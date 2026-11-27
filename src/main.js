@@ -58,6 +58,7 @@ import { relicsTabOpen } from './core/unlocks.js'; // v2.4.0：遗物/探采 tab
 import { accessStage } from './core/access.js'; // v2.6.0：解锁三态（open / gated=???灰显 / hidden=不显示）
 import { renderPetGrid, renderPetFloat, gainPetExp, activePetIds, refreshPetsAffordability, petUpkeepTotalPerSec, petStarving } from './modules/pets.js'; // v2.8.26：PT 灰态每秒刷新 // v3.2.1 反馈⑨：出战维持 // v3.2.3 反馈⑥：休战过渡日志
 import { renderPrestige, renderTalentModal, doPrestige, canPrestige } from './modules/prestige.js';
+import { gateTasks, taskDone, taskProgress, prestigeTasksReady, chapterTasksReady, prestigeGateOpen, tasksFor as chapterTasks } from './modules/tasks.js'; // v4.5.0：晋升/章节职守门
 import { renderEchoShop } from './modules/echoShop.js'; // v4.2.X：轮回移除，回响商店并入晋升面板
 import { moduleVisible, buyModuleUnlock } from './modules/moduleUnlocks.js'; // v3.12.0 反馈⑬：职级点买断大模块
 import { isStageUnlocked } from './core/progressive.js';
@@ -1734,7 +1735,7 @@ function renderRpPanel() {
 
 // v3.7.3 反馈⑤：晋升模块显隐的唯一判定源——与 btn-prestige 的 P3 阶段门控同源。
 // P3（游玩 1 天）之前整块面板（含标题/进度条/轮回区块）不展示，达标后即时出现。
-function prestigePanelVisible() { return isStageUnlocked('P3', S); }
+function prestigePanelVisible() { return isStageUnlocked('P3', S) && prestigeGateOpen(S); } // v4.6.0：再加经济准入（本章累计产出达门槛才出现）
 function syncPrestigePanelVisibility() {
   const el = document.getElementById('tab-prestige');
   if (el) el.style.display = prestigePanelVisible() ? '' : 'none';
@@ -2426,9 +2427,13 @@ function bindEvents() {
     if (S._collapseAt || S.collapsed || S._collapseChoicePending) { if (toast) toast('深渊已锁定你——转生不可脱离深渊吞噬'); return; }
     if (canPrestige()) { openTalentModal(); return; }
     // v2.7.3：未达标点击有反馈（不再静默 disabled）——「没反应」观感根治
-    const need = prestigeNeed();
-    const lack = Math.max(0, need - S.runEarned);
-    if (toast) toast(`晋升未达标：还差 ${fmt(lack)} EP 本局累计（1 PP 起步）`);
+    if (toast) {
+      const left = gateTasks(parseInt(String(S.chapter || '1'), 10)).filter(t => !taskDone(t)).length;
+      if (left > 0) { toast(`晋升未就绪：本章职守还差 ${left} 项`); return; }
+      const need = prestigeNeed();
+      const lack = Math.max(0, need - S.runEarned);
+      toast(`晋升未达标：还差 ${fmt(lack)} EP 本局累计（1 PP 起步）`);
+    }
   });
 
   // v2.5 ⑦：主面板离线栏已移除，离线入口保留「离线」tab 按钮（离线玩法不删）
@@ -3387,7 +3392,7 @@ if (typeof window !== 'undefined') {
     // 兼容旧用法：显式要求「落到第 N 章」（v4.3.36 行为）
     jumpChapter(n) { return window.__abyssCheat.fillChapter(n, true); },
   };
-  window.__qa = { doPrestige, canPrestige, computeCps, cpsBreakdown, epStorageCap, prestigeNeed, prestigeGain, totalDrainPerSec, staffSalaryPerSec, staffOutputPerSec,
+  window.__qa = { applyOffline, doPrestige, canPrestige, prestigeTasksReady, chapterTasksReady, chapterTasks, taskProgress, computeCps, cpsBreakdown, epStorageCap, prestigeNeed, prestigeGain, totalDrainPerSec, staffSalaryPerSec, staffOutputPerSec,
     rpCap, dmCap, ptCap, // v3.4.4 反馈①：三仓库上限（逐级扩容）测试钩子
     faithCap, // v3.5.0 ②：FP 上限（已从圣所搬到誓约圣龛）测试钩子
     crewStateMeta, // v4.0.0 ④：全局薪资状态真源转为只读 QA 钩子（面板不再展示状态行，但机制仍可查询）

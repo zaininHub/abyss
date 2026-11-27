@@ -43,6 +43,7 @@ export const COMPAT_KEYS = Object.freeze([
   'achievementTimes', // v4.3.2 反馈②：成就解锁时间戳（与 achievements 同寿命，旧档缺省 {} 回落注册表序）
   // v3.10.0：新增状态字段一律在此声明即自动兜底，无需 bump SAVE_VERSION
   'resonance',
+  'tasks', 'chapterPrestigeAt', '_taskChapter', '_echoBonus', 'chPrestigeCount', 'chPpAwarded', 'chEsAwarded', // v4.5.0：章节职守（跨晋升保留，换章重算）
   // v3.10.2 ④：本局运行时快照旧档缺省补齐（见 RUN_RUNTIME_KEYS）
   '_rpOverflowSeen', '_epCapBasisCps', '_epCapBasisSig', '_atriumTrickle', '_ptTrickle',
   '_purifierSeen',

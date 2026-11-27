@@ -6,7 +6,10 @@ import { renderCosmosHtml, buyCosmos, COSMOS, cosmosCost, cosmosLv } from './cos
 import { progressBar, panelShell } from '../ui/widgets.js'; // v3.6.1 抽出共性 UI 构件（进度条/面板壳）
 import { fmtLongDuration, fmtMultDelta } from '../core/format.js';
 import { accessCheck } from '../core/access.js'; // v2.3.0：出发/殖民权限唯一出口
-import { leaderGlobalMult } from './threadBinding.js'; // v4.3.25 反馈④：领导全局加成接入殖民 RP 产出
+// v4.3.25 反馈④：领导全局加成接入殖民 RP 产出
+import { leaderGlobalMult } from './threadBinding.js';
+// v4.4：一天 = 10 分钟的唯一真源（航行时间不能再按 86400s 算）
+import { SEC_PER_DAY } from '../core/time.js';
 export { fmtLongDuration }; // 保留原有导出路径，外部模块无需改动
 
 // v3.6.0 方向⑤⑧：星际探索重构——
@@ -19,12 +22,13 @@ export const GALAXIES = [
   // v4.3.3 反馈⑧（CH4 修复）：moon 的 RP/PT 门槛按 ch4 经济重标定（RP 峰值 ~650、PT 上限 ~1.2e3）——
   //   原 rp:1e5/pt:8e4 与 ch4 差两个数量级，星图解锁后仍无法派出任何远征 → ch5 条件 expeditionsDone>=8 永不可达。
   //   EP 1e6 不动（数量级链 1e6→1e11 保持，v360 单测零改）；后续星系成本不变，仅首站门槛对齐。
-  { id: 'moon',      name: '月球基地',   icon: '🌙', group: 'g6', durDays: 1,  cpsReq: 0,    cost: { ep: 1e6,  rp: 500,  pt: 500 },   cps: 2,    res: ['stardust', 'exo'],     resBase: 20,   colonyCps: 200,   colonyRp: 0.1,  desc: '近地深空前哨' },
-  { id: 'mars',      name: '火星前哨',   icon: '🔴', group: 'g1', durDays: 2,  cpsReq: 100,  cost: { ep: 1e7,  rp: 1e6,  pt: 8e5 },   cps: 10,   res: ['stardust', 'voidmite'], resBase: 60, colonyCps: 1500,  colonyRp: 0.5,  desc: '红色行星采样' },
-  { id: 'jupiter',   name: '木星轨道',   icon: '🪐', group: 'g4', durDays: 4,  cpsReq: 1e3,  cost: { ep: 1e8,  rp: 1e7,  pt: 8e6 },   cps: 40,   res: ['voidmite', 'dmite'],  resBase: 200, colonyCps: 1.2e4, colonyRp: 2,    desc: '气态巨行星勘探' },
-  { id: 'centauri',  name: '半人马座',   icon: '⭐', group: 'g2', durDays: 7,  cpsReq: 1e5,  cost: { ep: 1e9,  rp: 1e8,  pt: 8e7 },   cps: 200,  res: ['dmite', 'plasma'],   resBase: 600, colonyCps: 1e5,   colonyRp: 10,   desc: '恒星际远航' },
-  { id: 'edge',      name: '银河边缘',   icon: '🌌', group: 'g3', durDays: 14, cpsReq: 1e6,  cost: { ep: 1e10, rp: 1e9,  pt: 8e8 },   cps: 800,  es: 2,  res: ['exo', 'stardust'], resBase: 2000, colonyCps: 8e5, colonyRp: 50, desc: '银河边缘 · 额外 ES' },
-  { id: 'andromeda', name: '仙女座',     icon: '🌠', group: 'g5', durDays: 30, cpsReq: 1e8,  cost: { ep: 1e11, rp: 1e10, pt: 8e9 },   cps: 3000, es: 10, res: ['plasma', 'exo'],  resBase: 8000, colonyCps: 6e6, colonyRp: 300, desc: '河外远征 · 丰厚 ES' },
+  // v4.4.0：ch4 只开月球一站（1/6≈17%）；PT 约 300/2 日，8 趟 = 800 RP/2400 PT，按 ch4 经济重标。
+  { id: 'moon',      name: '月球基地',   icon: '🌙', group: 'g6', durDays: 1,  cpsReq: 0,    minChapter: 4, cost: { ep: 1e6,  rp: 100,  pt: 300 },   cps: 2,    res: ['stardust', 'exo'],     resBase: 20,   colonyCps: 200,   colonyRp: 0.1,  desc: '近地深空前哨' },
+  { id: 'mars',      name: '火星前哨',   icon: '🔴', group: 'g1', durDays: 2,  cpsReq: 100,  minChapter: 5, cost: { ep: 1e7,  rp: 1e6,  pt: 8e5 },   cps: 10,   res: ['stardust', 'voidmite'], resBase: 60, colonyCps: 1500,  colonyRp: 0.5,  desc: '红色行星采样' },
+  { id: 'jupiter',   name: '木星轨道',   icon: '🪐', group: 'g4', durDays: 4,  cpsReq: 1e3,  minChapter: 5, cost: { ep: 1e8,  rp: 1e7,  pt: 8e6 },   cps: 40,   res: ['voidmite', 'dmite'],  resBase: 200, colonyCps: 1.2e4, colonyRp: 2,    desc: '气态巨行星勘探' },
+  { id: 'centauri',  name: '半人马座',   icon: '⭐', group: 'g2', durDays: 7,  cpsReq: 1e5,  minChapter: 6, cost: { ep: 1e9,  rp: 1e8,  pt: 8e7 },   cps: 200,  res: ['dmite', 'plasma'],   resBase: 600, colonyCps: 1e5,   colonyRp: 10,   desc: '恒星际远航' },
+  { id: 'edge',      name: '银河边缘',   icon: '🌌', group: 'g3', durDays: 14, cpsReq: 1e6,  minChapter: 6, cost: { ep: 1e10, rp: 1e9,  pt: 8e8 },   cps: 800,  es: 2,  res: ['exo', 'stardust'], resBase: 2000, colonyCps: 8e5, colonyRp: 50, desc: '银河边缘 · 额外 ES' },
+  { id: 'andromeda', name: '仙女座',     icon: '🌠', group: 'g5', durDays: 30, cpsReq: 1e8,  minChapter: 7, cost: { ep: 1e11, rp: 1e10, pt: 8e9 },   cps: 3000, es: 10, res: ['plasma', 'exo'],  resBase: 8000, colonyCps: 6e6, colonyRp: 300, desc: '河外远征 · 丰厚 ES' },
 ];
 
 export const FUEL_BURN_PER_SEC = 2;   // 燃料模式：每秒燃烧 CPS
@@ -49,7 +53,16 @@ export function galaxyCost(g) {
 // 注意：面板/日志面向玩家用秒；S.expeditions[].duration 内部必须 ×1000 转毫秒（Date.now() 同口径）。
 export function galaxyDur(g) {
   const div = isColonized(g.id) ? (BALANCE.jump.colonizeTimeDiv) : 1;
-  return (g.durDays * 86400) / (jumpMult() * div);
+  // v4.4.0：随 v4.2.1 时间基座（1 游戏天 = 600s）重标，原 86400 会让「1 天」远征实际飞 24 小时，
+  //   ch4 的 8 次远征因此永远跑不完（400 游戏天实测只完成 0~2 次）。
+  return (g.durDays * SEC_PER_DAY) / (jumpMult() * div);
+}
+
+// v4.4.0 反馈（ch4 星图分章开放）：星图玩法跨 ch4~ch7 四章渐次展开——
+//   ch4 只开月球（1/6≈17%，对应「只开放 20% 的星图」），ch5 火星+木星，ch6 半人马+银河边缘，ch7 仙女座。
+export function galaxyUnlocked(g) {
+  const ch = parseInt(String(S.chapter || '1'), 10) || 1;
+  return ch >= (g.minChapter || 1);
 }
 // v3.10.2：fmtLongDuration 已下沉 core/format.js，本文件顶部 import 后 re-export。
 
@@ -121,6 +134,7 @@ export function launchExpedition(galaxyId) {
   if (!gate.ok) return { ok: false, reason: gate.reason };
   const g = GALAXIES.find(x => x.id === galaxyId);
   if (!g) return { ok: false, reason: '未知星系' };
+  if (!galaxyUnlocked(g)) return { ok: false, reason: `需第 ${g.minChapter} 章解锁该星域` };
   if (S.expeditions.length >= maxExpeditions()) return { ok: false, reason: '探索队列已满' };
   const c = galaxyCost(g);
   if ((S.ep || 0) < c.ep) return { ok: false, reason: `EP 不足（需 ${fmt(c.ep)}）` };
@@ -291,6 +305,7 @@ export function renderExpeditions(container) {
   //   已解锁但资源不够的保留行 + cant 灰显，让玩家知道「差在哪」而不是「看不见」。
   html += `<div style="font-size:11px;color:var(--text-2);margin:12px 0 4px">选择目的地</div>`;
   for (const g of GALAXIES) {
+    if (!galaxyUnlocked(g)) continue; // v4.4.0：星图随章节渐次开放（ch4 仅 1/6）
     if (cps < g.cpsReq) continue;
     const busy = S.expeditions.length >= maxExpeditions();
     const c = galaxyCost(g);

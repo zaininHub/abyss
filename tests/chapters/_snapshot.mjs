@@ -113,6 +113,17 @@ export function inRange(actual, [lo, hi]) {
 export function compareBudget(expected, input, actual, opts = {}) {
   const deviations = [];
   const out = {};
+  // v4.4.7：本章若「推进后未再晋升」，ES/PP 根本不会产生（esGain 只在晋升时结算），
+  //   此时按下界判 FAIL 是把「没晋升」误报成「数值异常」。跳过晋升类下界，只留观察标记。
+  if (opts.noPrestige) {
+    out.noPrestige = true;
+    out.prestigeDelta = (actual.prestige || 0) - (input.prestige || 0);
+    out.esDelta = 0;
+    out.ppDelta = (Number(actual.prestigePoints) || 0) - (Number(input.prestigePoints) || 0);
+    out.esDeltaBasis = '跳过（本章无晋升）';
+    // 调用方统一读 cmp.actual.*；缺这个键会在 noPrestige 章（如 ch1）崩「cmp.actual undefined」。
+    return { deviations, actual: out };
+  }
   // 规则 1：章内晋升次数增量 ≥ minPrestige
   const pD = (actual.prestige || 0) - (input.prestige || 0);
   out.prestigeDelta = pD;

@@ -80,21 +80,19 @@ test('E2 三线变体章节 16→18、事件 12→14，章节/事件 id 全局�
   assert.equal(new Set(evIds).size, evIds.length, '事件 id 撞号');
 });
 
-test('E3 新增章节均有 minDays / 文案 / 可安全求值的 cond', () => {
+test('E3 新增章节均有文案 / 可安全求值的 cond（v4.5.0 起不再有天数门）', () => {
   const rich = {
     prestige: 999, es: 1e6, faith: 1e6, expeditionsDone: 999, riftsSealed: 999,
     riftEmber: 1e9, dm: 1e6, allTimeEp: 1e18, projectsDone: 999,
     tech: {}, buildings: {}, unlockedBuildings: {}, upgrades: {}, religion: {},
     wageState: { state: 'ok' }, chapter: '1', chapterEnteredAt: 0,
   };
-  // 主线表自带 minDays；变体表未声明时由 currentChapter 统一按 3 天下限，属既有设计而非缺陷
+  // v4.5.0：天数门已全表移除（节奏改由职守 + 条件控制），章节数据不得再声明 minDays
   for (const c of CHAPTERS) {
-    assert.equal(typeof c.minDays, 'number', `主线第 ${c.id} 章缺 minDays`);
-    // v2.7.0：第 4/6/7 章的驻留门控（= 上一章停留天数）抬到 25/20/20，上限从 10 放宽到 25。
-    assert.ok(c.minDays >= 0 && c.minDays <= 25, `主线第 ${c.id} 章 minDays 异常`);
+    assert.equal(Object.hasOwn(c, 'minDays'), false, `主线第 ${c.id} 章不得再声明 minDays`);
+    assert.equal(typeof c.cond, 'function', `主线第 ${c.id} 章缺 cond`);
   }
   for (const c of [...CHAPTERS, ...LINE_PKGS.flatMap(p => p.data.chapters.append)]) {
-    if (typeof c.minDays === 'number') assert.ok(c.minDays >= 0 && c.minDays <= 25, `第 ${c.id} 章 minDays 异常`);
     assert.ok(c.name && c.desc, `第 ${c.id} 章缺文案`);
     assert.doesNotThrow(() => !!c.cond(rich), `第 ${c.id} 章 cond 抛错`);
   }

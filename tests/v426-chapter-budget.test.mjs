@@ -76,19 +76,17 @@ test('C1. 预算链：carry 锚点 + rush 推导满足晋升类章节门槛（v4
     `ch16 输出锚点 carry.prestige(${BUDGET[16].carry.prestige}) 应兜底覆盖 ch15 门槛 260`);
 });
 
-test('C2. ES 类门槛（11 章 >=150 / 12 章 >=800）在预算下界累计后可达', () => {
-  // v4.3.5 口径修正：ch11/12 门槛是 ES 余额（S.es），而 es 预算区间是「晋升奖励累计
-  //   （prestigeEsGain）」——自动玩家留 10% 底仓 + 永恒成本超线性增长（1.6^lv）后，
-  //   后期单次 esGain 大于永恒消费，余额开始净累积。余额下界 = esGain 累计下界 × 净存率。
-  //   净存率按 ch4 实测保守取 30%（D75 余额 12 / esGain 92，早期全消费；ch9+ 永恒
-  //   eff/cost 等级抬高后成本远超单次 esGain 的窗口已过，净存率回升）。
-  //   150/800 是产品 chapters.js cond 的字面值，预算只锁「下界累计 × 0.3 可达」。
+test('C2. ES 类门槛（11 章 >=150）可由章节奖励配额累计覆盖', async () => {
+  // v4.6.0：ES 只在第 5 章起发放，且每章有固定配额（6+3×ch）——不再依赖预算区间下界，
+  //   累计配额才是硬上限。这里锁住「配额累计足以跨过第 11 章门槛」这一可持续性前提。
+  const { esQuota } = await import('../src/data/rewardCaps.js');
   let es = 0;
-  for (let n = 1; n <= MAIN_CHAPTERS; n++) {
-    if (n === 11) assert.ok(es * 0.3 >= 150, `进入 ch11 前 esGain 下界累计 ${es}×0.3 应≥150`);
-    if (n === 12) assert.ok(es * 0.3 >= 800, `进入 ch12 前 esGain 下界累计 ${es}×0.3 应≥800`);
-    es += BUDGET[n].es[0];
-  }
+  for (let n = 5; n <= 11; n++) es += esQuota(n);
+  assert.ok(es >= 150, `第 5~11 章 ES 配额累计 ${es} 应 ≥ 第 11 章门槛 150`);
+  const { CHAPTERS } = await import('../src/data/chapters.js');
+  const ch11 = CHAPTERS.find((c) => parseInt(c.id, 10) === 11);
+  assert.ok(ch11 && typeof ch11.cond === 'function', '第 11 章应有可求值的 cond');
+  assert.ok(ch11.cond({ es: 150 }), '第 11 章 cond 在 es=150 时应成立');
 });
 
 test('D1. 快照键 = CROSS_RUN_KEYS ∪ PROGRESS_KEYS（无遗漏无孤儿）', () => {

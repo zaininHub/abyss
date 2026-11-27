@@ -126,8 +126,8 @@ test('D1 CSS 固定高度 246px（Chrome 实测 76px 卡 + 6px 间距）', () =>
 // ============ E. 反馈⑤ 晋升模块 P3 门控 ============
 console.log('[E] 晋升模块与 P3 渐进开放节点同源');
 
-test('E1 唯一判定源 = isStageUnlocked(P3)', () => {
-  assert.match(MAIN, /function prestigePanelVisible\(\) \{ return isStageUnlocked\('P3', S\); \}/, '判定源与 btn-prestige 同口径');
+test('E1 判定源 = P3 阶段 + 经济准入门槛（v4.6.0）', () => {
+  assert.match(MAIN, /function prestigePanelVisible\(\) \{ return isStageUnlocked\('P3', S\) && prestigeGateOpen\(S\); \}/, 'P3 阶段与 btn-prestige 同口径，并叠加本章累计产出门槛');
   const calls = (MAIN.match(/syncPrestigePanelVisibility\(\)/g) || []).length;
   assert.ok(calls >= 3, '定义 + 首屏 updateTabLocks + 周期 dirty.prestige 均接线');
 });

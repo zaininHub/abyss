@@ -7,14 +7,19 @@ import { crossRunUpgradeSubset } from '../data/upgrades.js'; // v3.12.3 反馈�
 import { BALANCE } from '../data/balance.js'; // v4.2.X：回响/遗物传承配置单一真源
 import { renderEchoShop } from './echoShop.js'; // v4.2.X：回响商店并入晋升面板（轮回已移除）
 import { prestigeGain, prestigeRpGain, esGain, prestigeNeed, fmt, elv, discoverEs, addRp, clampRunResourceBalances, gainRes } from './economy.js';
+import { ppQuota, esQuota, ppQuotaLeft, esQuotaLeft } from '../data/rewardCaps.js'; // v4.6.0：晋升奖励限幅与章节配额
 import { spawnProject } from './projects.js';
 import { resetBazaarRun } from './bazaar.js'; // v3.0.0：集市本局状态（库存/汇率/刷新次数）每轮重置
 import { crewPush } from './crew.js'; // v3.1.0 反馈③：班组流水
+import { chapterId, basicTasks, hiddenTasks, gateTasks, tasksFor, taskProgress, taskDone, prestigeEchoBonus, syncTasks, prestigeTasksReady, prestigeGateOpen } from './tasks.js'; // v4.5.0：章节职守
 
 export function canPrestige() {
   // v2.9.0 优化③：深渊吞噬锁定——倒计时/抉择/崩溃期间晋升不可脱离深渊（仅命运抉择可终结；
   // 此前 collapsed 豁免门槛 + doPrestige 清除 collapsed = 转生一键逃离吞噬，与新机制冲突）
   if (S._collapseAt || S.collapsed || S._collapseChoicePending) return false;
+  // v4.5.0：晋升 = 本局产出达标 + 本章职守已清（隐藏回响只加成，不阻塞）
+  if (!prestigeGateOpen()) return false; // v4.6.0：本章累计产出未达经济准入门槛
+  if (!prestigeTasksReady()) return false;
   return prestigeGain() >= 1;
 }
 
@@ -48,10 +53,16 @@ function grantPrestigeLegacy() {
 }
 
 export function doPrestige(talentId) {
+  // v4.6.0：本章晋升计奖次数 +1（第 13 次起奖励降为保底），换章时由 tasks.syncTasks 清零。
+  S.chPrestigeCount = Math.max(0, Math.floor(Number(S.chPrestigeCount) || 0)) + 1;
   const gain = prestigeGain();
   const rpg = prestigeRpGain();
   const esg = esGain();
   const echo = prestigeEchoGain(); // v4.2.X：回响在重置前按本局评分结算
+  // v4.6.0：把本次奖励记入本章配额（换章由 tasks.syncTasks 清零）。
+  const chNow = parseInt(String(S.chapter || '1'), 10) || 1;
+  S.chPpAwarded = Math.min(ppQuota(chNow), Math.max(0, Number(S.chPpAwarded) || 0) + Math.max(0, gain));
+  S.chEsAwarded = Math.min(esQuota(chNow), Math.max(0, Number(S.chEsAwarded) || 0) + Math.max(0, esg));
   S.prestigePoints = Math.max(0, Math.round(Number(S.prestigePoints) || 0) + gain); // v4.0.5：职级点恒为整数（结算侧再兜一层）
   S.prestige++;
   if (esg > 0) { S.es += esg; gainRes('es', esg); discoverEs(); } // v2.8.4：首次晋升获得 ES → 点亮 ES 发现锚点
@@ -121,67 +132,120 @@ export function getTalentChoices() {
 
 export function renderPrestige(container) {
   if (!container) return;
-  // v2.7.5 ①：晋升面板增量渲染——结构一次构建，此后只更新数值 span/状态行/按钮，
-  // 不再整面板 innerHTML 重建（原每 2s 重建使按钮在慢速点击窗口被替换 → click 丢失）
-  if (!container._prgBuilt) {
-    container._prgBuilt = true;
-    container.innerHTML = `<div style="font-size:11px;color:var(--text-2);margin-bottom:8px;line-height:1.7">清空本局，结算职级点 / RP / ES / 深渊回响，并按本局最强维度传承深渊遗存。所有收益跨晋升保留。</div>
+  if (!prestigeGateOpen()) { container.innerHTML = ''; return; } // v4.6.0：经济门槛未达，模块整体不出现
+  syncTasks();
+  const ch = chapterId();
+  // 结构：换章才整体重建（避免慢速点击窗口内按钮被替换导致 click 丢失）
+  if (container._prgChapter !== ch) {
+    container._prgChapter = ch;
+    container.innerHTML = `<div style="font-size:11px;color:var(--text-2);margin-bottom:8px;line-height:1.7">把这一局的产量交还给矩阵，换一次重写自己的机会。职级、研究点、永恒碎片与深渊回响都会留下。</div>
       <div class="off-stat"><span>本局累计</span><b id="prg-run">0</b></div>
-      <div class="off-stat"><span>晋升需求</span><b id="prg-need">0</b></div>
-      <div class="off-stat"><span>可获得职级点</span><b id="prg-gain">0/1 PP</b></div>
-      <div class="off-stat"><span>可获得 RP</span><b id="prg-rpg">0/1</b></div>
-      <div class="off-stat"><span>可获得 ES</span><b id="prg-esg">0/1</b></div>
-      <div class="off-stat"><span>可获得回响</span><b id="prg-echo">0/1</b></div>
+      <div class="off-stat"><span>晋升线</span><b id="prg-need">0</b></div>
+      <div class="off-stat"><span>可得职级点</span><b id="prg-gain">0/1 PP</b></div>
+      <div class="off-stat"><span>可得研究点</span><b id="prg-rpg">0/1</b></div>
+      <div class="off-stat"><span>可得永恒碎片</span><b id="prg-esg">0/1</b></div>
+      <div class="off-stat"><span>可得回响</span><b id="prg-echo">0/1</b></div>
       <div class="prestige-bar" id="prg-bar"><div id="prg-bar-fill" style="width:0%"></div></div>
+      <div class="prg-tasks-head">本章职守 <span id="prg-task-count"></span></div>
+      <div id="prg-tasks"></div>
+      <div class="prg-tasks-head" id="prg-hidden-head">隐藏回响 <span id="prg-hidden-count"></span></div>
+      <div id="prg-hidden"></div>
       <div class="prestige-status no" id="prg-status">未达标</div>
-      <button class="btn prestige-btn no" id="prestige-btn" title="">晋升</button>
+      <button class="btn prestige-btn no" id="prestige-btn" title="">重写自己</button>
       <div style="margin-top:6px;font-size:11px;color:var(--text-3)" id="prg-note"></div>
       <div style="margin-top:8px;font-size:11px;color:var(--text-2)" id="talent-display"></div>
       <div id="echo-shop-slot"></div>`;
+    container.querySelector('#prg-tasks').innerHTML = basicTasks(ch).map(t => taskRowHtml(t)).join('');
+    container.querySelector('#prg-hidden').innerHTML = hiddenTasks(ch).map(t => taskRowHtml(t, true)).join('');
   }
   const need = prestigeNeed();
   const gain = prestigeGain();
   const rpg = prestigeRpGain();
   const esg = esGain();
-  const abyssLock = !!(S._collapseAt || S.collapsed || S._collapseChoicePending); // v2.9.0：吞噬锁定（转生不可脱离）
-  const ready = !abyssLock && gain >= 1;
+  const abyssLock = !!(S._collapseAt || S.collapsed || S._collapseChoicePending);
+  const tasksReady = prestigeTasksReady();
+  const ready = !abyssLock && tasksReady && gain >= 1;
   const lack = Math.max(0, need - S.runEarned);
-  const pct = Math.min(100, S.runEarned / need * 100);
-  const reward = `${gain} PP · ${rpg} RP${esg >= 1 ? ' · ' + esg + ' ES' : ''}`;
-  const run = container.querySelector('#prg-run');
-  if (run) run.textContent = fmt(S.runEarned);
-  const nd = container.querySelector('#prg-need');
-  if (nd) nd.textContent = fmt(need);
-  const g = container.querySelector('#prg-gain');
-  if (g) g.textContent = gain < 1 ? '0/1 PP' : gain + ' PP';
-  const rg = container.querySelector('#prg-rpg');
-  if (rg) rg.textContent = rpg < 1 ? '0/1' : rpg;
-  const eg = container.querySelector('#prg-esg');
-  if (eg) eg.textContent = esg < 1 ? '0/1' : esg;
+  const pct = Math.min(100, (S.runEarned / need) * 100);
+  const set = (sel, text) => { const el = container.querySelector(sel); if (el) el.textContent = text; };
+  set('#prg-run', fmt(S.runEarned));
+  set('#prg-need', fmt(need));
+  set('#prg-gain', gain < 1 ? '0/1 PP' : gain + ' PP');
+  set('#prg-rpg', rpg < 1 ? '0/1' : rpg);
+  set('#prg-esg', esg < 1 ? '0/1' : esg);
+  set('#prg-echo', prestigeEchoGain());
   const bar = container.querySelector('#prg-bar-fill');
   if (bar) bar.style.width = pct + '%';
+  // 职守进度（终局指标不计入晋升前置，单独标「里程碑」）
+  const gs = gateTasks(ch);
+  const doneCount = gs.filter(t => taskDone(t)).length;
+  set('#prg-task-count', `${doneCount}/${gs.length}`);
+  for (const t of tasksFor(ch)) updateTaskRow(container, t);
+  const hs = hiddenTasks(ch);
+  const hDone = hs.filter(t => taskDone(t)).length;
+  set('#prg-hidden-count', hs.length ? `${hDone}/${hs.length}${hDone ? ` · 晋升加成 +${Math.round(prestigeEchoBonus() * 100)}%` : ''}` : '本章无');
   const st = container.querySelector('#prg-status');
-  if (st) { st.className = 'prestige-status ' + (ready ? 'ok' : 'no'); st.textContent = abyssLock ? '深渊吞噬：已被深渊锁定——转生不可脱离，直面命运抉择' : (ready ? '已达标：可晋升' : `未达标：还差 ${fmt(lack)} EP（${pct.toFixed(0)}%）`); }
+  if (st) {
+    st.className = 'prestige-status ' + (ready ? 'ok' : 'no');
+    st.textContent = abyssLock ? '深渊吞噬：已被深渊锁定——转生不可脱离，直面命运抉择'
+      : !tasksReady ? `职守未清：还差 ${gs.length - doneCount} 项`
+      : ready ? '条件已满：可以重写自己了'
+      : `产出未达：还差 ${fmt(lack)} EP（${pct.toFixed(0)}%）`;
+  }
   const btn = container.querySelector('#prestige-btn');
   if (btn) {
     btn.className = 'btn prestige-btn' + (ready ? '' : ' no');
-    btn.title = abyssLock ? '深渊已锁定你——转生不可脱离深渊吞噬' : (ready ? '晋升：本局产出清零，保留跨转生资产' : `晋升需求未达标：还差 ${fmt(lack)} EP 本局累计（1 PP 起步）`);
+    btn.title = abyssLock ? '深渊已锁定你——转生不可脱离深渊吞噬'
+      : !tasksReady ? '本章职守尚未完成，仪式还缺一环'
+      : ready ? '重写自己：本局产出清零，职级与永恒资产保留'
+      : `晋升线未达：还差 ${fmt(lack)} EP 本局累计`;
   }
-  const note = container.querySelector('#prg-note');
-  // v4.3.5 反馈⑦：去「晋升条件：本局累计 ≥ X EP 换 1 PP。」——「晋升需求」行与进度条已表达同口径，
-  //   重复文案（用户点名删除）；未达标态只保留差额提示。
-  if (note) note.textContent = abyssLock ? '深渊吞噬倒计时/崩溃期间，晋升被深渊锁定。主动净化（消耗 EP）压至满额以下可自救；否则直面终结时的抉择。' : (ready ? `清空所有资源，下局开局获得 ${reward}` : `还差 ${fmt(lack)} EP 本局累计`)
+  set('#prg-note', abyssLock
+    ? '深渊吞噬倒计时/崩溃期间，晋升被深渊锁定。主动净化（消耗 EP）压至满额以下可自救；否则直面终结时的抉择。'
+    : ready ? `重写后，下一局开局携带 ${gain} PP · ${rpg} RP${esg >= 1 ? ' · ' + esg + ' ES' : ''}（本章剩余奖励 ${ppQuotaLeft(S, S.chapter)}/${ppQuota(S.chapter)} PP · ${esQuotaLeft(S, S.chapter)}/${esQuota(S.chapter)} ES）`
+    : tasksReady ? `还差 ${fmt(lack)} EP 本局累计` : '先完成本章职守，再来启动仪式');
   const td = container.querySelector('#talent-display');
   if (td) {
-    // v3.12.3 反馈⑩：本局天赋同时展示名称与效果（原只有名字，玩家看不到自己这一局拿到了什么）
     const t = S.runTalent ? TALENTS.find(x => x.id === S.runTalent) : null;
     td.innerHTML = t
       ? `本局天赋：<b style="color:var(--purple)">${t.name}</b><span style="color:var(--text-2)"> —— ${t.desc}</span>`
       : '';
   }
-  const echoGainEl = container.querySelector('#prg-echo');
-  if (echoGainEl) echoGainEl.textContent = prestigeEchoGain();
-  renderEchoShop(container.querySelector('#echo-shop-slot')); // v4.2.X：轮回移除，回响商店嵌此
+  renderEchoShop(container.querySelector('#echo-shop-slot'));
+}
+
+function taskRowHtml(t, hidden) {
+  const done = taskDone(t);
+  const name = hidden && !done ? '？？？' : t.name;
+  const desc = hidden && !done ? '尚未共鸣。它不会主动来找你。' : t.desc;
+  const tag = t.capstone ? '<span class="prg-task-tag">里程碑</span>' : '';
+  return `<div class="prg-task${done ? ' done' : ''}" id="prg-task-${t.id}">
+    <div class="prg-task-top"><span class="prg-task-name">${done ? '✓ ' : ''}${name}</span>${tag}<span class="prg-task-num" id="prg-task-${t.id}-num"></span></div>
+    <div class="prg-task-desc">${desc}</div>
+    <div class="prg-task-bar"><div class="prg-task-fill" id="prg-task-${t.id}-bar"></div></div>
+  </div>`;
+}
+
+function updateTaskRow(container, t) {
+  const row = container.querySelector('#prg-task-' + t.id);
+  if (!row) return;
+  const cur = taskProgress(t);
+  const pct = Math.min(100, (cur / t.goal) * 100);
+  const done = cur >= t.goal;
+  row.classList.toggle('done', done);
+  const num = container.querySelector(`#prg-task-${t.id}-num`);
+  if (num) num.textContent = done ? '已完成' : `${fmt(cur)} / ${fmt(t.goal)}`;
+  const bar = container.querySelector(`#prg-task-${t.id}-bar`);
+  if (bar) bar.style.width = pct + '%';
+  // 隐藏回响未完成时，一旦完成需要把「？？？」换成真名
+  if (t.hidden && done) {
+    const nameEl = row.querySelector('.prg-task-name');
+    if (nameEl && nameEl.textContent.includes('？？？')) {
+      nameEl.textContent = '✓ ' + t.name;
+      const descEl = row.querySelector('.prg-task-desc');
+      if (descEl) descEl.textContent = t.desc;
+    }
+  }
 }
 
 export function renderTalentModal(container) {

@@ -509,7 +509,9 @@ t('A：预留线三档 + AI 核心科技定义（数值）', () => {
   const aiCore = TECHS.find(x => x.id === 'ai_core');
   assert.ok(aiCore, '科技树应含 ai_core');
   assert.equal(aiCore.cost && aiCore.cost.rp, 50, 'AI 管理核心 50 RP（v2.8.7 多资源成本）');
-  assert.equal(aiCore.cost && aiCore.cost.ep, 1e6, 'AI 管理核心 +100万 EP（v2.8.7 多资源成本）');
+  // v4.4 节奏重标定：早期科技 EP 成本按「1 游戏天=10 分钟」的新经济下调（1e6→3e5），
+  //   RP 成本不动（ch3 techCount 门槛仍锁在 231 RP 的攒取节奏上）。
+  assert.equal(aiCore.cost && aiCore.cost.ep, 3e5, 'AI 管理核心 +30万 EP（v4.4 节奏重标定）');
   assert.deepEqual(BALANCE.ai.reserveOptions, [0.1, 0.3, 0.5], '预留线三档 10%/30%/50%');
   assert.equal(BALANCE.ai.defaultReserve, 0.3, '默认 30%');
 });

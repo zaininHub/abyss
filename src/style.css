@@ -957,6 +957,20 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
   font-size: 14px;
   margin-top: 6px;
 }
+/* v4.5.0：章节职守 / 隐藏回响（晋升面板） */
+.prg-tasks-head { display:flex; justify-content:space-between; align-items:baseline; margin:14px 0 6px; font-size:12px; font-weight:600; color:var(--text-2); }
+.prg-tasks-head span { font-size:11px; font-weight:400; color:var(--text-3); }
+.prg-task { border:1px solid var(--border); border-radius:6px; padding:8px 10px; margin-bottom:6px; background:#101218; }
+.prg-task.done { border-color: rgba(63,185,80,.35); background: rgba(63,185,80,.06); }
+.prg-task-top { display:flex; align-items:baseline; gap:6px; }
+.prg-task-name { font-size:12.5px; font-weight:600; color:var(--text-1); }
+.prg-task.done .prg-task-name { color: var(--good); }
+.prg-task-tag { font-size:10px; padding:1px 5px; border-radius:3px; border:1px solid var(--border); color:var(--text-3); }
+.prg-task-num { margin-left:auto; font-size:11px; color:var(--text-3); font-variant-numeric: tabular-nums; }
+.prg-task-desc { font-size:11px; color:var(--text-2); line-height:1.6; margin:4px 0 6px; }
+.prg-task-bar { height:4px; background:var(--border); border-radius:2px; overflow:hidden; }
+.prg-task-fill { height:100%; width:0%; background:linear-gradient(90deg,var(--accent),var(--purple)); transition:width .3s; }
+
 
 #prestige-btn:not(:disabled) {
   background: linear-gradient(90deg, var(--accent), var(--purple));

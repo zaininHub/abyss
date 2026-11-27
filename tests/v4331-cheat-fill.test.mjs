@@ -66,7 +66,7 @@ test('techCount 用真实 tech/建筑 id 补足（ch3 需 8；v2.8.0 起 ch10 �
   assert.ok(!('rp_distill' in S.unlockedBuildings), 'via:upgrade 的 rp_distill 不应写进 unlockedBuildings');
 });
 
-test('特殊条件：ch18 end_shrine / ch21 dmmind / ch34 focus / ch4 es>0', () => {
+test('特殊条件：ch18 end_shrine / ch21 dmmind / ch34 focus / ch4 prestige>=6', () => {
   const s18 = defaultState();
   fillChapterResources(s18, 18);
   assert.ok(s18.buildings.end_shrine >= 1, 'ch18 应直接写 buildings.end_shrine=1');
@@ -84,26 +84,29 @@ test('特殊条件：ch18 end_shrine / ch21 dmmind / ch34 focus / ch4 es>0', () 
 
   const s4 = defaultState();
   fillChapterResources(s4, 4);
-  assert.ok(s4.es > 0, 'ch4 的 es>0 应成立');
+  assert.ok((s4.prestige || 0) >= 6, 'v4.6.0：ch4 的 prestige>=6 应成立（ES 改为第 5 章起发放）');
   assert.equal(CHAPTERS[3].cond(s4), true);
 });
 
-test('驻留天数按 MS_PER_DAY（游戏日）回拨，而不是 86400000', () => {
+test('v4.5.0：不再回拨驻留天数，改为把目标章职守标记为已清', () => {
   const S = defaultState();
   const r = fillChapterResources(S, 51);
-  assert.equal(r.days, CHAPTERS[50].minDays, '回拨天数 = 目标章节 minDays');
-  assert.ok(r.days > 0, '第 51 章 minDays 应 >0');
-  assert.ok(Date.now() - S.chapterEnteredAt >= r.days * MS_PER_DAY, '回拨量应 ≥ 目标 minDays × MS_PER_DAY');
-  assert.ok(daysSince(S.chapterEnteredAt) >= r.days, 'daysSince 应达到 minDays');
-  // 若误用 86400000 会回拨过多；这里锁住「游戏日 ≠ 真实日」的口径。
-  assert.ok(Date.now() - S.chapterEnteredAt < r.days * 86400000, '不应按真实日 86400000 回拨');
+  assert.equal(r.days, 0, '天数门已移除，不再回拨驻留');
+  assert.ok(S.tasks && S.tasks.cleared[51], '目标章职守应被标记为已清');
+  assert.ok(S.tasks.cleared[50], '目标章之前的职守也应标记（否则落章后立刻被卡）');
+  assert.equal(S._taskChapter, 51);
+  assert.ok(S.chapterPrestigeAt < (S.prestige || 0) + 1, '本章视为已发生过一次晋升');
+  assert.ok(daysSince(S.chapterEnteredAt) < 0.001, '落章计时从现在开始');
 });
 
-test('回拨后 currentChapter 能前进到下一章', () => {
+test('补齐后落章即放行（职守已清 + 本章视为已晋升）', async () => {
   const S = defaultState();
-  fillChapterResources(S, 6);
-  const cur = currentChapter(S);
-  assert.equal(cur.id, 2, '默认从第 1 章出发，满足第 2 章条件后应推进到第 2 章');
+  fillChapterResources(S, 7);
+  S.chapter = '7';
+  const { chapterTasksReady } = await import('../src/modules/tasks.js');
+  assert.equal(chapterTasksReady(S), true, '职守已清 + 本章视为已晋升 → 章节门放行');
+  const { currentChapter: storyChapter } = await import('../src/modules/story.js');
+  assert.ok(storyChapter(S).id >= 7, '真实调用链不得把已落章卡回去');
 });
 
 test('非法 targetChapter 钳制到 [1, CHAPTERS.length]，返回 fields 非空', () => {

@@ -1,94 +1,107 @@
-// v4.1.0 F5 章节速度重标定 防回归锁
+// v4.5.0 章节节奏重做：天数不再参与门控，节奏只由「内容量」决定。
 //
-// 用户口径：所有章节速度都应在 5 天左右；晋升带来的推进仅为解锁新模块/叙事体验，
-// 不压缩节奏（「第二章及之后速度过快」根因 = 晋升回拨 3 天 ≥ 旧 minDays 3~4 +
-// currentChapter 单帧连跳多章）。
+// 用户口径（m01913）：「禁止使用游戏天/真实天去限制游戏内容（函数限制天数解锁等），
+//   而是通过游戏数值、量来软控制天数」。因此 v4.5.0 把 minDays 全表移除，
+//   章节推进 = ① 本章基础职守全部清空 ② 本章内至少晋升一次 ③ 下一章 cond 成立。
 //
-// 三条不变量（本文件锁死）：
-//   A. 主线 2~6 章 minDays ≥5（5~7 天带），全表 minDays ∈ [0,7]；
-//   B. currentChapter 一次调用只推进一章（连跳防护，与变体分支同语义）；
-//   C. 晋升回拨 = 1 天（doPrestige 源码锁定）——晋升仍推动故事线，但不再整章抹平。
+// 本文件锁死四条不变量：
+//   A. 任何章节都不得声明 minDays / 不得再用 daysSince 做门控；
+//   B. 主线 1~18 章每章都有「晋升前置职守」（gate task），章节节奏有内容抓手；
+//   C. currentChapter（数据层）只做条件判定，一次调用只推进一章；
+//   D. 晋升/章节推进都必须先过职守（tasks 模块），职守未清时 canPrestige=false。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CHAPTERS, currentChapter } from '../src/data/chapters.js';
-import { MS_PER_DAY } from '../src/core/time.js';
+import { gateTasks, chapterTasksReady, prestigeTasksReady, markChapterTasksCleared } from '../src/modules/tasks.js';
+
+globalThis.localStorage = globalThis.localStorage || { getItem: () => null, setItem() {}, removeItem() {}, clear() {} };
+const { defaultState } = await import('../src/state.js');
 
 const MAIN = CHAPTERS.filter(c => typeof c.id === 'number' && c.id >= 1 && c.id <= 18);
 
-function rich(chapter, daysAgo) {
+function rich(chapter) {
   return {
-    chapter: String(chapter), chapterEnteredAt: Date.now() - daysAgo * MS_PER_DAY,
+    chapter: String(chapter),
     tech: Object.fromEntries(Array.from({ length: 60 }, (_, i) => ['t' + i, true])),
     unlockedBuildings: {}, prestige: 999, prestigePoints: 999, es: 1e9, faith: 999,
     expeditionsDone: 999, riftsSealed: 999, riftEmber: 1e9, dm: 1e9,
     allTimeEp: 1e21, projectsDone: 999, buildings: { end_shrine: 1 }, upgrades: {}, religion: {},
     wageState: { state: 'ok' }, storyline: 'default',
-    // v2.8.0 反馈⑧：第 8~12 章改为动作门槛，富资产夹具也要带上这些动作产物，
-    // 否则「只推进一章」的用例会被动作门槛挡住，测不到连跳防护本身。
     bazaar: { unlocked: true, trades: 50 }, delve: { up: {}, xp: 120, cycleT: 0 },
     mirror: { merit: 1e6, techs: { recycle: 1 }, seen: { output: true }, allSeen: true },
     mirrorRun: { contract: 'conqueror', base: 0, council: 'output', meritBasis: 0 },
   };
 }
 
-test('A1 主线 2~6 章 minDays ≥5（v4.1.0 F5 重标定）', () => {
-  for (const id of [2, 3, 4, 5, 6]) {
-    const ch = MAIN.find(c => c.id === id);
-    assert.ok(ch.minDays >= 5, `第 ${id} 章 minDays=${ch.minDays} < 5`);
+test('A 章节数据不再声明 minDays，也不再引入 daysSince 做门控', () => {
+  for (const ch of CHAPTERS) {
+    assert.equal(Object.hasOwn(ch, 'minDays'), false, `第 ${ch.id} 章仍声明了 minDays`);
+  }
+  const src = readFileSync(new URL('../src/data/chapters.js', import.meta.url), 'utf8');
+  assert.ok(!/\bminDays\s*:/.test(src), '章节表不得再出现 minDays 字段');
+  assert.ok(!/daysSince/.test(src), '章节判定不得再按天数门控');
+});
+
+test('B 主线 1~18 章每章都有晋升前置职守（内容抓手）', () => {
+  for (const ch of MAIN) {
+    assert.ok(gateTasks(ch.id).length >= 1, `第 ${ch.id} 章缺少晋升前置职守`);
+    for (const t of gateTasks(ch.id)) {
+      assert.equal(typeof t.progress, 'function', `${t.id} 缺少 progress(s)`);
+      assert.ok(t.goal > 0, `${t.id} goal 必须为正`);
+      assert.ok(t.name && t.desc, `${t.id} 缺少玩家向文案`);
+    }
   }
 });
 
-test('A2 主线 7~18 章 minDays 仍在 5~7 带（第 7 章 v2.7.0 单独抬高）', () => {
-  for (const ch of MAIN.filter(c => c.id >= 7)) {
-    // v2.7.0 前 7 章体验校准：第 7 章 minDays 是「进入第 7 章前在第 6 章的最短驻留」，
-    //   ch6（超验+永恒矩阵）实测 5 天即过，抬到 20 天；其余章仍在 5~7 带。
-    if (ch.id === 7) { assert.equal(ch.minDays, 20, '第 7 章驻留应为 20 天（v2.7.0）'); continue; }
-    assert.ok(ch.minDays >= 5 && ch.minDays <= 7, `第 ${ch.id} 章 minDays=${ch.minDays} 越界`);
-  }
-});
-
-test('A3 番外 19+ 章 minDays 5~7 不变', () => {
-  for (const ch of CHAPTERS.filter(c => typeof c.id === 'number' && c.id >= 19)) {
-    assert.ok(ch.minDays >= 5 && ch.minDays <= 7, `第 ${ch.id} 章 minDays=${ch.minDays} 越界`);
-  }
-});
-
-test('B1 驻留富余也只推进一章（连跳防护）', () => {
-  // 富资产 + 30 天驻留：从任何一章出发都只 +1，绝不连跳
+test('B2 条件满足也只推进一章（连跳防护）', () => {
   for (const from of [1, 2, 5, 9, 14, 17]) {
-    const ch = currentChapter(rich(from, 30), CHAPTERS);
-    assert.equal(ch.id, from + 1, `第 ${from} 章 + 30 天驻留应只推进到 ${from + 1}，实际 ${ch.id}`);
+    const ch = currentChapter(rich(from), CHAPTERS);
+    assert.equal(ch.id, from + 1, `第 ${from} 章应只推进到 ${from + 1}，实际 ${ch.id}`);
   }
 });
 
-test('B2 驻留不足时停在本章', () => {
-  assert.equal(currentChapter(rich(2, 4), CHAPTERS).id, 2, '4 天 < 第 3 章 5 天门槛');
-  assert.equal(currentChapter(rich(1, 4), CHAPTERS).id, 1, '4 天 < 第 2 章 5 天门槛');
+test('B3 条件不满足时停在本章', () => {
+  const s = rich(2);
+  s.prestige = 0; s.prestigePoints = 0; // 第 3 章 cond = techCount>=8，这里刚好满足；用第 4 章造不满足
+  s.es = 0;
+  assert.equal(currentChapter({ ...s, chapter: '3' }, CHAPTERS).id, 3, '第 4 章 cond(es>0) 未满足应停在 3');
 });
 
-test('C 晋升回拨恒为 1 天（doPrestige 源码锁定）', () => {
+test('C 职守未清时：不可晋升、不可推进章节', () => {
+  const S = defaultState();
+  Object.assign(S, { chapter: '3', prestige: 5, runEarned: 1e15, tech: { a: 1, b: 1, c: 1 } });
+  S._taskChapter = 3;
+  S.chapterPrestigeAt = 4; // 本章已晋升过一次
+  assert.equal(prestigeTasksReady(S), false, '第 3 章职守未清，不得晋升');
+  assert.equal(chapterTasksReady(S), false, '职守未清，不得推进章节');
+});
+
+test('C2 职守清空 + 本章晋升一次后：晋升与推进同时放行', () => {
+  const S = defaultState();
+  Object.assign(S, { chapter: '3', prestige: 5, runEarned: 1e15, tech: { a: 1, b: 1, c: 1 } });
+  S._taskChapter = 3;
+  S.chapterPrestigeAt = 4;
+  markChapterTasksCleared(S, 3);
+  assert.equal(prestigeTasksReady(S), true);
+  assert.equal(chapterTasksReady(S), true);
+});
+
+test('C3 职守清空但本章还没晋升 → 章节仍不推进', () => {
+  const S = defaultState();
+  Object.assign(S, { chapter: '3', prestige: 5, runEarned: 1e15, tech: { a: 1, b: 1, c: 1 } });
+  S._taskChapter = 3;
+  S.chapterPrestigeAt = 5; // 本章内 0 次晋升
+  markChapterTasksCleared(S, 3);
+  assert.equal(chapterTasksReady(S), false, '本章内必须至少晋升一次');
+});
+
+test('D 晋升面板源码仍保留「职守/回响」两段（面向玩家，不出现测试口径）', () => {
   const src = readFileSync(new URL('../src/modules/prestige.js', import.meta.url), 'utf8');
-  // v4.2.X：86400000 提到 core/time.js 的 MS_PER_DAY 真源，断言改锁符号名而非字面量。
-  assert.ok(/chapterEnteredAt = Date\.now\(\) - 1 \* MS_PER_DAY/.test(src),
-    'doPrestige 应回拨 1 天驻留（v4.1.0 F5：3→1，晋升只抵 1 天不再整章抹平）');
-  assert.ok(!/Date\.now\(\) - 3 \* (MS_PER_DAY|86400000)/.test(src), '不得恢复 3 天回拨');
-});
-
-test('D 主线全链驻留落在 135~155 天带（v2.7.0 前 7 章校准后）', () => {
-  const total = MAIN.reduce((n, c) => n + c.minDays, 0);
-  // v2.7.0：ch4/ch6/ch7 的驻留要求分别抬到 25/20/20（= 第 3/5/6 章真正的停留时长），
-  //   主线总驻留从 91 升到 141；上限仍远小于「每章 5 现实天」的全量口径，留给条件门控加时。
-  assert.ok(total >= 135 && total <= 155, `主线总驻留 ${total} 天越界（期望 135~155，v2.7.0 后）`);
-});
-
-test('A4 前 7 章每章驻留 ≥20 游戏天（≈3 现实天 @1 小时/天）', () => {
-  // 「第 N 章停留多久」= 第 N+1 章的 minDays（驻留门控挂在目标章上）
-  const stay = (id) => MAIN.find(c => c.id === id + 1).minDays;
-  for (const id of [1, 2, 3, 4, 5, 6]) {
-    assert.ok(stay(id) >= 5, `第 ${id} 章驻留 ${stay(id)} 天过低`);
-  }
-  for (const id of [3, 5, 6]) {
-    assert.ok(stay(id) >= 20, `第 ${id} 章（v2.7.0 重点校准）驻留 ${stay(id)} 天应 ≥20`);
-  }
+  assert.ok(src.includes('本章职守'), '晋升面板应展示本章职守');
+  assert.ok(src.includes('隐藏回响'), '晋升面板应展示隐藏回响');
+  // 只看玩家可见的渲染块（源码注释里保留历史说明是允许的）
+  const block = src.slice(src.indexOf('export function renderPrestige'), src.indexOf('function taskRowHtml'));
+  assert.ok(block.length > 200, '渲染块应存在');
+  assert.ok(!/游戏天|真实天|minDays|coverage/.test(block), '玩家可见文案不得出现测试口径');
 });

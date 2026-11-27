@@ -46,6 +46,8 @@ export function defaultState() {
     gotOffline: false, lastOfflineSec: 0, lastOfflineGain: 0,
     // 任务版
     projects: [], projectsDone: 0,
+    // v4.5.0：章节职守 / 隐藏回响（本局进度，跨晋升保留；换章后按章重新开始）
+    tasks: { cleared: {}, rewarded: {}, done: {} }, chapterPrestigeAt: 0, _taskChapter: 0, _echoBonus: 0, chPrestigeCount: 0, chPpAwarded: 0, chEsAwarded: 0,
     // v3.12.13：资源增减 / 升级购买全局统计（任务进度口径，按资源键聚合；跨局由 stateSchema 兜底）
     _gainRes: {}, _spentRes: {}, _buyRes: {},
     _projOnce: {}, // v2.8.0 反馈⑥：一次性任务 kind 的已刷记录（key = `${res}.${metric}`）

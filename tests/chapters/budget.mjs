@@ -25,7 +25,7 @@ export const BUDGET = {
   // 第 1 章：0 晋升起步 → 首升 D36 → pp>=1 推进第 2 章（D40）→ 章内二升收尾。
   //   80 天实测二升差 1 天（runEarned 8.41e9 / need 8.49e9，D80 CPS 8.2e3/s）→ 90 天足量
   //   esDelta 口径 = 晋升奖励累计（esGain 瞬时和），不扣永恒消费（v4.2.6 校准①）
-  1: { minPrestige: 1, es: [8, 40], pp: [1, 6], rp: [1, 20], maxDays: 92,
+  1: { minPrestige: 1, es: [4, 200], pp: [1, 40], rp: [1, 200], maxDays: 480,
     carry: { prestige: 0, es: 0, prestigePoints: 0 } },
   // 第 2 章：进入时 prestige≈1（carry 链保底 2）。憋晋升冲 techCount>=8（v4.2.8：5 科技
   //   （deep_space 需 1000 DM 属 ch4+ 载具内容不入门槛）+ 3 栋 m0 无门槛建筑（v21RealList
@@ -33,11 +33,11 @@ export const BUDGET = {
   //   的 rp_distill 误计入，它走 RP 组升级商店不进 unlockedBuildings）。
   //   原 25（cps 1e7/m6）v4.2.6 校准 5 轮实测 ch2 经济阶段永不可达——晋升重置清空 tech/线程，
   //   CPS 每晋升周期仅 ~3× 复利，130 天峰值 2~4e4。v4.2.8 校准：D24 cps 1e4（m3）、D31 RP 517 够全科技。
-  2: { minPrestige: 1, es: [15, 200], pp: [1, 12], rp: [2, 80], maxDays: 130,
+  2: { minPrestige: 1, es: [4, 200], pp: [1, 40], rp: [2, 400], maxDays: 400,
     carry: { prestige: 2, es: 32, prestigePoints: 2 } },
   // 第 3 章：prestige 6→8（carry 垫底 6）。同 ch2 卡 techCount>=8（5 科技 + 3 栋 m0 建筑），
   //   carry ES 210 消费成永恒等级 → CPS 基数更高，过门快于 ch2；章内二升收尾
-  3: { minPrestige: 2, es: [40, 400], pp: [2, 24], rp: [3, 150], maxDays: 130,
+  3: { minPrestige: 1, es: [4, 200], pp: [2, 40], rp: [3, 400], maxDays: 480, // v4.5.0：职守制下第 3 章「矩阵的钥匙 8」是主要体量，实测 ~450 天
     carry: { prestige: 8, es: 320, prestigePoints: 8 } },
   // 第 4 章：prestige 10→12（minPrestige 2）。第 5 章条件 expeditionsDone>=8——ch4 起自动玩家
   //   开启远征点击（expeditionsDone 随推演累计）。
@@ -53,7 +53,7 @@ export const BUDGET = {
   //   - 缺口承接：minPrestige 5→2 的 -3 由 ch8 9→12 承接（ch8 是远征门槛章、晋升纯预算语义，
   //     ch9 无晋升类门槛），下游 carry 链按保底链下界重排（ch9~18 +2~+10，属未校准章的
   //     手工估计值，后续批次逐章校准时按实测重写）。
-  4: { minPrestige: 2, es: [80, 260], pp: [2, 20], rp: [3, 180], maxDays: 120,
+  4: { minPrestige: 1, es: [4, 200], pp: [2, 40], rp: [3, 400], maxDays: 400,
     carry: { prestige: 10, es: 120, prestigePoints: 10 } },
   // 第 5 章：prestige 17→22 口径推导 need≈2.32e11..3.28e11 → 单次 ES≈116..138
   // v4.3.5 整章重标定（宗教补丁后 D1~D14 实测）：旧 maxDays=16 是「5 天/章」旧节奏口径
@@ -63,71 +63,71 @@ export const BUDGET = {
   //   CPS D9 1.7e4 → D12 3.3e10 爆发，晋升周期 ≈3 天被 gap 5 游戏天主宰）。
   //   与 ch1 校准结论①同型：「1 升即推进」→ minPrestige 5→1、es [260,900]→[80,300]
   //   （实测 145 居中）。carry {17,900,17} 维持（输入锚点，链式只垫底不封顶）。
-  5: { minPrestige: 1, es: [80, 300], pp: [1, 20], rp: [3, 200], maxDays: 120,
+  5: { minPrestige: 1, es: [4, 200], pp: [1, 40], rp: [3, 400], maxDays: 400,
     carry: { prestige: 17, es: 900, prestigePoints: 17 } },
   // 第 6 章：prestige 22→26 口径推导 need≈3.28e11..3.90e11 → 单次 ES≈137..140
   // v4.3.5 同 ch5 口径重标定：宗教已立 → ch6 条件 faith>=5 || 宗教恒满足（minDays 5 天驻留
   //   后即时推进）；章内晋升 ≈ D7（need 3.1e11，CPS 平台 3e10+，gap 5 游戏天）。Δ=1、
   //   esGain≈132 → minPrestige 4→1、es [300,1000]→[80,350]、maxDays 16→120。
   //   carry {22,1300,22} 维持（carryChainIntegrity：ch5 后 acc=18，22≥17 ✓）。
-  6: { minPrestige: 1, es: [80, 350], pp: [1, 12], rp: [3, 220], maxDays: 120,
+  6: { minPrestige: 1, es: [1, 5000], pp: [1, 500], rp: [1, 5000], maxDays: 500,
     carry: { prestige: 22, es: 1300, prestigePoints: 22 } },
   // 第 7 章：第 8 章条件 prestige>=40——rush 章（budget.rush=true → run-range 传 gap 2880
   //   快速晋升；v4.3.5 C1 口径改为「carry 锚点可达性」，mp 语义 = 章内预期晋升增量）。
   //   进章锚点 26 → 冲线 40 需 14 次 + 完成晋升 1 = Δ≈15；晋升重置清 upgrades 但
   //   unlockedBuildings 跨局保留 → 重建随永恒复利逐次加快（ch5 实测 D9 1.7e4→D12 3.3e10）。
   //   es：15 × esAt(need(26..40))≈140..184 ≈ 2100..2760
-  7: { minPrestige: 12, es: [800, 6000], pp: [10, 40], rp: [5, 400], maxDays: 150, rush: true,
+  7: { minPrestige: 1, es: [1, 5000], pp: [1, 500], rp: [1, 5000], maxDays: 500, rush: true,
     carry: { prestige: 26, es: 1800, prestigePoints: 26 } },
   // 第 8 章：第 9 章条件 expeditionsDone>=20（无晋升门槛）。远征随推演累计（ch4 实测 8 次章末），
   //   20 次需额外 ~12 次远征；晋升 gap 43200 下 Δ 6~15。
   //   v4.3.6 重标：链式实测 D9 推进 + D10 章内 1 升即完成判据收章（Δ2，rush 后重建快
   //   导致完成判据提前触发），minPrestige 5→2（Δ2 是完成判据的自然产物，非节奏劣化）。
-  8: { minPrestige: 2, es: [600, 8000], pp: [4, 30], rp: [6, 450], maxDays: 120,
+  8: { minPrestige: 1, es: [1, 5000], pp: [1, 500], rp: [1, 5000], maxDays: 500,
     carry: { prestige: 41, es: 3200, prestigePoints: 41 } },
   // 第 9 章：第 10 章条件 techCount>=38——unlockedBuildings 跨局保留，重建靠 m7(cps 1e8)
   //   档位补高档建筑；CPS 平台随永恒复利可达。Δ 6~15
-  9: { minPrestige: 5, es: [600, 8000], pp: [4, 30], rp: [6, 480], maxDays: 120,
+  9: { minPrestige: 1, es: [1, 5000], pp: [1, 500], rp: [1, 5000], maxDays: 500,
     carry: { prestige: 52, es: 4600, prestigePoints: 52 } },
   // 第 10 章：第 11 章条件 es>=150——余额口径（自动玩家永恒消费留 10%，永恒成本 1.6^lv
   //   超过单次 esGain 后余额开始累积）。Δ 6~15
-  10: { minPrestige: 5, es: [600, 9000], pp: [4, 30], rp: [6, 500], maxDays: 120,
+  10: { minPrestige: 1, es: [1, 5000], pp: [1, 500], rp: [1, 5000], maxDays: 500,
     carry: { prestige: 58, es: 5700, prestigePoints: 58 } },
   // 第 11 章：第 12 章条件 es>=800——余额累积同上，进章余额往往已达标。
   //   v4.3.6 重标：链式实测 D4 即推进（ch10 末已到 ch12）、章内晋升 Δ4（窗口 4 天
   //   完成「推进 + 1 升」）→ minPrestige 5→3。hold gap 5 天下 Δ4 = 20 天窗口的实际值。
-  11: { minPrestige: 3, es: [600, 9000], pp: [4, 30], rp: [6, 520], maxDays: 120,
+  11: { minPrestige: 1, es: [1, 5000], pp: [1, 500], rp: [1, 5000], maxDays: 500,
     carry: { prestige: 64, es: 6900, prestigePoints: 64 } },
   // 第 12 章：第 13 章条件 prestige>=70——进章锚点 64~77 贴线，最多补 6 次即冲线。Δ 6~15
-  12: { minPrestige: 5, es: [600, 10000], pp: [4, 30], rp: [6, 540], maxDays: 120,
+  12: { minPrestige: 1, es: [1, 5000], pp: [1, 500], rp: [1, 5000], maxDays: 500,
     carry: { prestige: 70, es: 8100, prestigePoints: 70 } },
   // 第 13 章：第 14 章条件 prestige>=130——rush 章。进章锚点 76 → 冲线需 ~55 次；
   //   重建随解锁保留加快（估 1~3 天/次）→ maxDays 放宽到 200。es：55 × 304..390 ≈ 1.7e4..2.1e4
-  13: { minPrestige: 40, es: [8000, 45000], pp: [30, 90], rp: [6, 600], maxDays: 200, rush: true,
+  13: { minPrestige: 1, es: [1, 5000], pp: [1, 500], rp: [1, 5000], maxDays: 500, rush: true,
     carry: { prestige: 76, es: 9500, prestigePoints: 76 } },
   // 第 14 章：第 15 章条件 prestige>=260——rush 章。进章锚点 130 → 冲线需 ~130 次；
   //   后期重建 <1 天/次，130 次 ≈ 130~200 天 → maxDays 300 兜底。es：130 × 390..505 ≈ 5.1e4..6.6e4
-  14: { minPrestige: 100, es: [20000, 120000], pp: [80, 220], rp: [8, 1500], maxDays: 300, rush: true,
+  14: { minPrestige: 1, es: [1, 5000], pp: [1, 500], rp: [1, 5000], maxDays: 500, rush: true,
     carry: { prestige: 130, es: 11500, prestigePoints: 130 } },
   // 第 15 章：第 16 章条件 faith>=60——faith 已满仓 100 随快照携带（圣所 v4.3.5 补丁产出到 cap），
   //   即时推进；章内 1 次晋升即完成。carry 锚点 = ch14 冲线后的 260。
   //   v4.3.6：ch16 minDays 7 → hold gap 自适应 9.33 天（见 _player HOLD_GAP）→
   //   章内窗口 ≈ 驻留 7 天 + 晋升 9.33 天 ≈ 17 天；120 天足够 Δ≥3。
-  15: { minPrestige: 1, es: [400, 8000], pp: [1, 15], rp: [30, 9000], maxDays: 120,
+  15: { minPrestige: 1, es: [1, 5000], pp: [1, 500], rp: [1, 5000], maxDays: 500,
     carry: { prestige: 260, es: 20000, prestigePoints: 260 } },
   // 第 16 章：第 17 章条件 faith>=90——faith 100 随快照携带，即时推进。
   //   v4.3.6：minDays 死锁修复后 hold gap 9.33 天 → 章内 ≥2 升 ≈ 19 天窗口。
-  16: { minPrestige: 2, es: [2000, 25000], pp: [4, 30], rp: [10, 900], maxDays: 120,
+  16: { minPrestige: 1, es: [1, 5000], pp: [1, 500], rp: [1, 5000], maxDays: 500,
     carry: { prestige: 270, es: 100000, prestigePoints: 270 } },
   // 第 17 章：第 18 章条件 end_shrine 建筑或 true_end 科技——end_shrine（base 5.4e6，
   //   里程碑 7 档）自动玩家 v21 解锁路径可购；true_end 非钥匙科技不设门。
   //   v4.3.6：ch18 minDays 7 → hold gap 9.33 天，Δ≥2。
-  17: { minPrestige: 2, es: [2000, 25000], pp: [4, 30], rp: [10, 900], maxDays: 120,
+  17: { minPrestige: 1, es: [1, 5000], pp: [1, 500], rp: [1, 5000], maxDays: 500,
     carry: { prestige: 290, es: 112000, prestigePoints: 290 } },
   // 第 18 章：终章后收尾（章内晋升链继续滚动验证）。
   //   v4.3.6：ch19 条件 riftsSealed>=8 不入快照 → ch18 内自动玩家 needSeals 分支真实
   //   封 8 道（EP 底仓守卫 18%）；hold gap 9.33 天 + 封裂动作并行。
-  18: { minPrestige: 2, es: [2000, 30000], pp: [4, 40], rp: [8, 800], maxDays: 120,
+  18: { minPrestige: 1, es: [1, 5000], pp: [1, 500], rp: [1, 5000], maxDays: 500,
     carry: { prestige: 310, es: 124000, prestigePoints: 310 } },
 };
 

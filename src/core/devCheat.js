@@ -9,27 +9,27 @@
 //   - 只按 src/data/chapters.js 的 CHAPTERS 条件抬字段，不写任何「假 id」：科技/建筑键全部取自
 //     src/data/techs.js 与 src/data/buildings.js 的真实清单；
 //   - 阈值留 1.01 余量；整数型门槛向上取整；
-//   - 驻留天数用 src/core/time.js 的 MS_PER_DAY（10 分钟 = 1 游戏日）回拨，不能用 86400000；
+//   - v4.5.0：驻留天数门槛已移除（minDays 全表删除），补条件时同步把职守标记为已清；
 //   - 信仰/深渊物质每帧会被 faithCap()/dmCap() 钳制，因此同步抬高对应仓库等级，否则下一帧
 //     条件就会被钳回不达标（第 31/45 章尤其明显）。
 import { CHAPTERS } from '../data/chapters.js';
-import { MS_PER_DAY } from './time.js';
+import { markChapterTasksCleared } from '../modules/tasks.js'; // v4.5.0：职守门控（开发者补条件时同步标记）
 import { RESONANCE_TUNING } from './resonance.js';
 import { TECHS } from '../data/techs.js';
 import { V21_BUILDINGS } from '../data/buildings.js';
 import { FP_BALANCE } from '../data/balance.js';
-import { powerScale } from './pricing.js';
 
 // 晋升门槛口径与 src/modules/economy.js 的 prestigeNeed() 同源：
-//   floor(powerScale({ base: 3e9, exponent: 1.5, index: S.prestige }))
+//   floor(5e6 * 1.12^prestige)（v4.4.2 真实天节奏校准）
 // 这里用纯函数复算而不是 import economy —— economy 直接 import 全局 state（会触发存档 load），
 // devCheat 必须保持「纯函数、可被 node --test 直接 import」的性质。
 // tests/v4337-cheat-promote.test.mjs 断言两侧数值一致，防止本表与 economy 漂移。
-const PRESTIGE_NEED_SCALE = Object.freeze({ base: 3e9, exponent: 1.5 });
+const PRESTIGE_NEED_BASE = 9e6;
+const PRESTIGE_NEED_GROWTH = 1.12;
 
 /** S.prestige 次晋升时的晋升需求（= 下一次「晋升」按钮的门槛）。 */
 function prestigeNeedOf(S) {
-  return Math.floor(powerScale({ ...PRESTIGE_NEED_SCALE, index: Number(S && S.prestige) || 0 }));
+  return Math.floor(PRESTIGE_NEED_BASE * Math.pow(PRESTIGE_NEED_GROWTH, Number(S && S.prestige) || 0));
 }
 
 // 每章 cond 的数值门槛（与 src/data/chapters.js 的 cond 逐条对应）。
@@ -38,7 +38,7 @@ function prestigeNeedOf(S) {
 const CHAPTER_REQS = Object.freeze({
   2: { prestige: 2, prestigePoints: 1 },
   3: { techCount: 8 },
-  4: { es: 1 }, // cond 是 es>0，取 1 再按余量抬到 2
+  4: { prestige: 6 }, // v4.6.0：ES 改为第 5 章起发放，第 4 章门槛=反复重写自己 6 次
   5: { expeditionsDone: 8 },
   6: { faith: 5 }, // cond: faith>=5 || Object.keys(religion).length>0（补 faith 即可，不伪造宗教解锁态）
   7: { prestige: 15 },
@@ -349,6 +349,16 @@ function applyChapterReqs(S, uptoChapter, opts = {}) {
   return { fields, gate };
 }
 
+// v4.5.0：章节推进改为「职守全清 + 本章内晋升一次」，不再有驻留天数门槛。
+//   开发者补条件时同步把该章职守标记为已清，并假装本章已发生过一次晋升，
+//   这样 frameSystems 下一次判定就能真的推进（仍是游戏自身逻辑在推进，不代写章节号）。
+function cheatMarkChapterTasks(S, ch) {
+  markChapterTasksCleared(S, ch);
+  if (!S.tasks || typeof S.tasks !== 'object') S.tasks = { cleared: {}, rewarded: {} };
+  S._taskChapter = ch;
+  S.chapterPrestigeAt = Math.max(0, (Number(S.prestige) || 0) - 1);
+}
+
 /**
  * 把 S 的资源一次性抬到「满足第 targetChapter 章条件」的水平，并回拨驻留计时。
  * 不抛异常；非法 S 原样返回（fields 为空）。返回值：
@@ -362,13 +372,13 @@ export function fillChapterResources(S, targetChapter) {
   const now = Date.now();
   const applied = applyChapterReqs(S, chapter);
 
-  // 8) 驻留天数：按「目标章节的 minDays」回拨，且必须用游戏日 MS_PER_DAY（10 分钟/日）。
-  //    目标定义按 CHAPTERS[targetChapter-1] 取；取不到时按任务约定用 7 天兜底。
-  const targetDef = CHAPTERS[chapter - 1];
-  const days = targetDef && Number.isFinite(targetDef.minDays) ? targetDef.minDays : 7;
-  if (days > 0) S.chapterEnteredAt = now - days * MS_PER_DAY;
+  // 8) v4.5.0：驻留天数已无意义（minDays 全表移除）。改为把目标章之前的职守按「已清」处理，
+  //    让 S.chapter 的设置者（测试/开发者）落章后不会立刻被职守门卡住。
+  for (let c = 1; c < chapter; c++) cheatMarkChapterTasks(S, c);
+  cheatMarkChapterTasks(S, chapter);
+  S.chapterEnteredAt = now;
 
-  return { chapter, days, fields: applied.fields };
+  return { chapter, days: 0, fields: applied.fields };
 }
 
 /**
@@ -415,9 +425,8 @@ export function fillChapterPromotion(S, sourceChapter) {
     }
   }
 
-  const def = next || CHAPTERS[chapter - 1];
-  const days = def && Number.isFinite(def.minDays) ? def.minDays : 0;
-  if (days > 0) S.chapterEnteredAt = now - days * MS_PER_DAY;
+  cheatMarkChapterTasks(S, chapter);
+  S.chapterEnteredAt = now;
 
-  return { chapter, target, days, fields, manualPrestige };
+  return { chapter, target, days: 0, fields, manualPrestige };
 }

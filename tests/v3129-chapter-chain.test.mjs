@@ -21,13 +21,22 @@ const { currentChapter: storyChapter } = await import('../src/modules/story.js')
 
 // 富状态：让主线 2~6 章的 cond 全部成立（tech 造 30 项假钥匙，仅用于 techCount 计数）
 function rich(chapter, daysAgo) {
+  // v4.5.0：章节推进改为「职守全清 + 本章内晋升一次」，夹具直接视为该章职守已清
+  const num = parseInt(String(chapter), 10) || 1;
+  const cleared = {};
+  for (let i = 1; i <= 18; i++) cleared[i] = true;
   return {
     chapter: String(chapter), chapterEnteredAt: Date.now() - daysAgo * MS_PER_DAY,
+    tasks: { cleared, rewarded: {} }, _taskChapter: num, chapterPrestigeAt: 0,
     tech: Object.fromEntries(Array.from({ length: 30 }, (_, i) => ['t' + i, true])),
     unlockedBuildings: {}, prestige: 999, prestigePoints: 999, es: 1e6, faith: 1e6,
     expeditionsDone: 999, riftsSealed: 999, riftEmber: 1e9, dm: 1e9,
     allTimeEp: 1e18, projectsDone: 999, buildings: {}, upgrades: {}, religion: {},
     wageState: { state: 'ok' }, storyline: 'line_order',
+    // v2.8.0 反馈⑧ 的动作门槛产物：让 8~12 章的 cond 也能成立
+    bazaar: { unlocked: true, trades: 50 }, delve: { up: {}, xp: 120, cycleT: 0 },
+    mirror: { merit: 1e6, techs: { recycle: 1 }, seen: { output: true }, allSeen: true },
+    mirrorRun: { contract: 'conqueror', base: 0, council: 'output', meritBasis: 0 },
   };
 }
 
@@ -46,8 +55,8 @@ test('C1 主线未到分叉点时，变体不得覆盖主线章节', () => {
   const S = rich(1, 3);
   const ch = currentChapter(S, LIST);
   assert.equal(typeof ch.id, 'number', '第 1 章不应被字符串变体接管');
-  // v4.1.0 F5：一次只推进一章 + 第 2 章 minDays 5 → 3 天驻留停在 1
-  assert.equal(ch.id, 1, '3 天驻留不足第 2 章 5 天门槛，停在 1');
+  // v4.5.0：无天数门；数据层只看条件，一次只推进一章
+  assert.equal(ch.id, 2, '第 2 章条件满足 → 只推进一章到 2，且不被变体接管');
 });
 
 test('C2 到达分叉点后进入变体分支，且一次只推进一章', () => {
@@ -69,11 +78,12 @@ test('C4 变体条件不满足时跳过而非断链', () => {
 });
 
 test('C5 默认线（无变体）一次只推进一章且不回退（v4.1.0 F5 连跳防护）', () => {
-  assert.equal(currentChapter(rich(2, 1), CHAPTERS).id, 2, '驻留 1 天停在 2');
-  assert.equal(currentChapter(rich(2, 4), CHAPTERS).id, 2, '驻留 4 天不足第 3 章 5 天门槛，停在 2');
-  assert.equal(currentChapter(rich(2, 30), CHAPTERS).id, 3, '驻留 30 天也只推进到 3（一次一章）');
-  assert.equal(currentChapter(rich(1, 3), CHAPTERS).id, 1, '第 1 章 3 天不足第 2 章 5 天门槛');
-  assert.equal(currentChapter(rich(5, 0), CHAPTERS).id, 5, '已抵达章节不回退');
+  assert.equal(currentChapter(rich(2, 1), CHAPTERS).id, 3, '第 3 章条件满足 → 只推进一章到 3');
+  assert.equal(currentChapter(rich(1, 3), CHAPTERS).id, 2, '第 1 章 → 第 2 章（一次一章）');
+  // 不回退：第 10 章 cond（坐过三方议会）不满足时保持 9
+  const stuck = rich(9, 0); stuck.mirrorRun = {};
+  assert.equal(currentChapter(stuck, CHAPTERS).id, 9, '条件不满足时保持当前章，不回退');
+  assert.equal(currentChapter(rich(9, 0), CHAPTERS).id, 10, '条件满足则推进一章');
 });
 
 test('C6 真实调用链（modules/story + provider 合并表）不越权', () => {

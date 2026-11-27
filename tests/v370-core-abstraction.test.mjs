@@ -241,10 +241,11 @@ test('C3 currentChapter 绝不回退到低于 S.chapter', () => {
   assert.ok(parseInt(String(ch.id), 10) >= 12, `不应回退，实际 ${ch.id}`);
 });
 
-test('C4 主线章节 id 唯一且每章都有 minDays 与文案', () => {
+test('C4 主线章节 id 唯一且每章都有文案与 cond（v4.5.0 起不再有 minDays）', () => {
   assert.equal(new Set(CHAPTERS.map(c => c.id)).size, CHAPTERS.length);
   for (const c of CHAPTERS) {
-    assert.equal(typeof c.minDays, 'number', `第 ${c.id} 章缺 minDays`);
+    assert.equal(Object.hasOwn(c, 'minDays'), false, `第 ${c.id} 章不得再有 minDays（禁止天数门）`);
+    assert.equal(typeof c.cond, 'function', `第 ${c.id} 章缺 cond`);
     assert.ok(c.name && c.desc, `第 ${c.id} 章缺文案`);
   }
 });

@@ -1,13 +1,14 @@
 // v2.1.0 wiki 重做（参照 KG wiki 的「资源 + 章节」组织）：
 //   五卷 = 导览 / 资源 / 章节 / 系统 / 查阅。
 //   导览只回答「怎么玩」：不写版本说明、设计心路、内部开发进度与尚未实装的内容。
-//   资源卷一个资源一页（来源 / 用途 / 上限 / 取舍）；章节卷覆盖 1~51 章（推进条件 + 最短驻留 + 本章新开）。
+//   资源卷一个资源一页（来源 / 用途 / 上限 / 取舍）；章节卷覆盖 1~51 章（推进条件 + 晋升职守 + 本章新开）。
 //   数值仍读 BALANCE / DELVE / BAZAAR / PRAISE 等真源，改数值后文案自动跟随。
 import { S } from '../state.js';
 import { BALANCE, FP_BALANCE } from './balance.js';
 import { MOOD_MULT } from './threads.js';
 import { PRAISE, SECRET_SANCTUMS, RELIGIONS, faithCap } from './religions.js';
 import { POLICY_GROUPS, policyGroupAvailable } from './policies.js'; // v2.9.0：组章节下限参与可见性判定
+import { chapterTasks } from './tasks.js'; // v4.5.0：章节职守（晋升前置）
 import { BAZAAR, QUALITY, RES_LABEL } from './bazaar.js';
 import { DELVE } from './delve.js';
 import { fmt, corruptionCap } from '../modules/economy.js';
@@ -62,12 +63,15 @@ const CH_HINT = {
   47: '归档满 500 个任务', 48: '余烬 ≥100,000', 49: 'ES ≥100,000', 50: '完成 120 次远征',
   51: '相位共鸣叠到 15 层',
 };
+// v4.5.0：天数门移除后，章节卷改为展示「晋升职守」条数（节奏由内容量决定）。
+const dutyCount = (id) => chapterTasks(id).filter(t => !t.hidden && !t.capstone).length;
 const chRow = (id) => {
   const c = chById(id);
   if (!c) return '';
-  return `<tr><td>${c.id}</td><td>${esc(c.name)}</td><td>${CH_HINT[id] || '—'}</td><td>${c.minDays} 天</td><td>${chUnlockNames(id)}</td></tr>`;
+  const n = dutyCount(id);
+  return `<tr><td>${c.id}</td><td>${esc(c.name)}</td><td>${CH_HINT[id] || '—'}</td><td>${n ? n + ' 项' : '—'}</td><td>${chUnlockNames(id)}</td></tr>`;
 };
-const CH_TABLE_HEAD = '<tr><th>章</th><th>名称</th><th>推进条件</th><th>最少驻留</th><th>本章新开</th></tr>';
+const CH_TABLE_HEAD = '<tr><th>章</th><th>名称</th><th>推进条件</th><th>晋升职守</th><th>本章新开</th></tr>';
 
 // 研究分组的开启条件（与 shop.js rpGroupShown 同口径的人话版）
 const RP_GATE = {
@@ -334,7 +338,7 @@ export const WIKI_SECTIONS = [
   { id: 'ch_extra', name: '番外与故事线', unlock: null, body: () => `
     <h4>第 19~51 章 · 番外</h4>
     <p>番外不提供数值加成，也不改变解锁顺序；条件全部落在已经持久化的长线资产上（封印数、余烬、远征次数、归档任务、共鸣层数、历史总产出）。走到就会亮，没走到也不会催。</p>
-    <table class="wiki-tbl"><tr><th>章</th><th>名称</th><th>推进条件</th><th>最少驻留</th></tr>${CHAPTERS.filter(c => Number(c.id) >= 19).map(c => `<tr><td>${c.id}</td><td>${esc(c.name)}</td><td>${CH_HINT[c.id] || '—'}</td><td>${c.minDays} 天</td></tr>`).join('')}</table>
+    <table class="wiki-tbl"><tr><th>章</th><th>名称</th><th>推进条件</th></tr>${CHAPTERS.filter(c => Number(c.id) >= 19).map(c => `<tr><td>${c.id}</td><td>${esc(c.name)}</td><td>${CH_HINT[c.id] || '—'}</td></tr>`).join('')}</table>
     <h4>三条故事线</h4>
     <p>第 5 章前后在岔路口立誓，单局锁定：秩序线偏规则与成本、深渊线偏裂隙与腐化、信仰线偏圣所与虔诚。每条线有独立的规则、专属随机事件与两段终章之后的番外。</p>
     <p class="wiki-hint">番外章节数靠长线资产堆出来，不需要专门为它调整玩法；共鸣类条件（1 / 12 / 15 / 20 层）需要你在同一相位里待够久。</p>

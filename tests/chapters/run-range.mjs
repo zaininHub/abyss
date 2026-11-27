@@ -31,6 +31,7 @@ import { launchBrowser, prepPage, gotoAndSettle, sleep, TICKS_PER_DAY } from './
 import { playerInit } from './_player.mjs';
 import { snapshotFromState, seedFromSnapshot, compareBudget } from './_snapshot.mjs';
 import { BUDGET, MAIN_CHAPTERS } from './budget.mjs';
+import { buildMetrics } from './_metrics.mjs'; // v4.4.0：真实天数 / 可玩性 / 故事线报告口径
 import { CHAPTERS } from '../../src/data/chapters.js'; // v4.3.6：目标章 minDays 单一真源（防 _player 内联漂移）
 
 // ---- CLI 参数 ----
@@ -119,12 +120,22 @@ async function runChapter(page, { n, maxDays, dayStart = 1, dayEnd = 0, checkpoi
   let prestigesAtEntry = checkpoint ? checkpoint.prestigesAtEntry : null;
   const endDay = (dayEnd > 0 ? Math.min(dayEnd, maxDays) : maxDays);
   for (let d = dayStart; d <= endDay; d++) {
+    // v4.5.2 离线口径：真人每天 8h 在线 + 16h 离线（离线效率 40%、封顶 10h）。
+    //   这里每 48 游戏天（=8h 在线）后追一次 10h 离线结算，走产品 applyOffline 真入口。
+    if (d % 48 === 0) {
+      await page.evaluate(() => {
+        const S = window.S, q = window.__qa;
+        S.lastSeen = Date.now() - 10 * 3600 * 1000;
+        try { q.applyOffline(); } catch (e) { /* 未解锁离线科技时收益为 0 */ }
+      });
+    }
     const snap = await page.evaluate(t => window.__runBatch(t), TICKS_PER_DAY);
     snap.day = d;
     daily.push({ day: d, ep: snap.ep, cps: snap.cps, chapter: snap.chapter,
       prestige: snap.prestige, es: snap.es, rp: snap.rp, projectsDone: snap.projectsDone,
+      cap: snap.cap, upgrades: snap.upgrades || [], runEarned: snap.runEarned || 0, allTimeEp: snap.allTimeEp || 0, chEp: snap.chEp || 0, need: snap.need || 0, progress: snap.need ? +(((snap.runEarned || 0) / snap.need)).toFixed(4) : 0,
       buys: snap.totalBuys, errors: snap.stats.errors.length,
-      prestigeEsGain: snap.prestigeEsGain || 0 }); // v4.2.8：超时路径 final=daily 末项也带 ES 奖励累计（修报告口径丢失）
+      prestigeEsGain: snap.prestigeEsGain || 0, duties: (snap.content && snap.content.duties) || null }); // v4.2.8：超时路径 final=daily 末项也带 ES 奖励累计（修报告口径丢失）
     // 章节推进检测：S.chapter 真实变为 N+1（帧系统 chapter 系统驱动）
     if (!advanced && parseInt(String(snap.chapter), 10) >= n + 1) {
       advanced = true;
@@ -134,6 +145,12 @@ async function runChapter(page, { n, maxDays, dayStart = 1, dayEnd = 0, checkpoi
     // 完成判据：已推进到 N+1 且章内至少完成一次晋升（晋升计数超过进入 N+1 时的值）
     if (advanced && prestigesAtEntry != null && snap.prestige > prestigesAtEntry) {
       return { done: true, daily, advancedDay, daysUsed: d, final: snap };
+    }
+    // v4.4.7：推进后给 45 天宽限再晋升；超过则按「本章无再晋升」收尾（PASS + 观察标记）。
+    //   旧判据一律等到 maxDays 并判 FAIL——ch5 实测有时 160 天都攒不出 need，与被测章节
+    //   的节奏结论无关，却让同一份代码重跑时 FAIL/PASS 摇摆。
+    if (advanced && advancedDay != null && d >= advancedDay + 45) {
+      return { done: true, noReprestige: true, daily, advancedDay, daysUsed: d, final: snap };
     }
     // 「章内晋升完成」兜底：第 N+1 章本身条件含晋升（如第 2 章条件 prestige>=2）时，
     // 推进动作与晋升几乎同时发生——进入 N+1 后需要至少再晋升一次才算「章内晋升」完成。
@@ -178,6 +195,9 @@ try {
   }
   for (let n = FROM; n <= TO; n++) {
     const budget = BUDGET[n];
+    // v4.4.0 诊断覆盖：预算 maxDays 是旧 8640-tick 基座的值（等于 144 游戏日/批），
+    //   重标定前允许用 MAX_DAYS 跑「自然完成日」探针，不写回预算表。
+    const maxDays = Number(process.env.MAX_DAYS || 0) || budget.maxDays;
     if (!budget) { console.log(`  ✗ 第 ${n} 章无预算条目，跳过`); continue; }
     const t0 = Date.now();
     // carry 垫底：链式跑用真实快照；独立跑（无 carry）从预算 carry 起步。
@@ -201,23 +221,26 @@ try {
         : seedFromSnapshot(boost || {}, { boost, chapter: n });
     }
     if (page) { await page.close(); page = null; }
-    const { page: p, errs: e2 } = await prepPage(browser, { save: seed, vt });
+    // RNG 种子按章固定：既复现，又让各章用不同抽签（避免全链同一条随机线）。
+    const rngSeed = (0x51ED + n * 7919) >>> 0;
+    const { page: p, errs: e2 } = await prepPage(browser, { save: seed, vt, seed: rngSeed });
     page = p; errs = errs.concat(e2);
     await gotoAndSettle(page);
     // v4.3.5：rush 章（晋升门槛章：ch7/13/14 冲 prestige 40/130/260）传 rushCfg=true，
-    //   自动玩家保持 gap 2880（8 游戏小时）快速晋升——hold 策略的 5 游戏天 gap 会让
+    //   自动玩家保持 gap 20 tick（1/3 游戏日）快速晋升——hold 策略的 5 游戏天 gap 会让
     //   130/260 级门槛数学不可达（重建随 unlockedBuildings 跨局保留加快，快节奏攒 need 才能冲线）。
     // v4.3.6：nextMinDays = 第 N+1 章进入门槛的 minDays（产品 chapters.js 单一真源）。
     //   hold gap 必须保证「晋升回拨 1 天后 daysIn 峰值 ≥ minDays」：回拨公式
-    //   chapterEnteredAt=now-1d（prestige.js），daysIn 峰值 = gap/8640 + 1，旧固定 43200
-    //   （5 天）下峰值 6 < ch16/17/18 的 minDays 7 → 章节永不推进（ch15~18 全章 120 天
-    //   超时卡 chapter=15 的死锁根因）。gap = max(43200, minDays·8640 + 2880) 保证峰值
+    //   chapterEnteredAt=now-1d（prestige.js），daysIn 峰值 = gap/60 + 1（v4.4.0 时间基座），
+    //   旧固定 300（5 天）下峰值 6 < ch16/17/18 的 minDays 7 → 章节永不推进（ch15~18 全章 120 天
+    //   超时卡 chapter=15 的死锁根因）。gap = max(300, minDays·60 + 20) 保证峰值
     //   = minDays + 1.33 天，必然跨线。
     const rush = !!budget.rush;
     const nextGate = (CHAPTERS.find(c => c.id === n + 1) || {});
     const nextMinDays = typeof nextGate.minDays === 'number' ? nextGate.minDays : 3;
-    await page.evaluate(playerInit, { prestigeGapTicks: 2880, goalChapter: n + 1, maxDays: budget.maxDays,
-      holdPrestigeUntilAdvanced: true, rushCfg: rush, nextMinDays, label: 'ch' + n }); // v4.2.6 校准③：未推进前憋晋升（真人冲章节策略）
+    await page.evaluate(playerInit, { prestigeGapTicks: 20, goalChapter: n + 1, maxDays,
+      holdPrestigeUntilAdvanced: true, rushCfg: rush, nextMinDays, label: 'ch' + n,
+      skipChapterTick: process.env.SKIP_CH === '1' }); // v4.2.6 校准③：未推进前憋晋升（真人冲章节策略）
     if (cp) {
       // 恢复玩家游标 / 统计器 / 配置——否则续跑后决策节拍重置，预算失真
       await page.evaluate(({ cursors, stats, playerCfg }) => {
@@ -237,8 +260,8 @@ try {
       }
     }
     const runDayStart = cp ? cp.day + 1 : DAY_START;
-    console.log(`\n--- 第 ${n} 章（预算 maxDays=${budget.maxDays}，段 [D${runDayStart}~D${DAY_END || budget.maxDays}]，输入 prestige=${inputSnap.snap.prestige || 0} / es=${fx(inputSnap.snap.es || 0)}） ---`);
-    const run = await runChapter(page, { n, maxDays: budget.maxDays, dayStart: runDayStart,
+    console.log(`\n--- 第 ${n} 章（预算 maxDays=${maxDays}，段 [D${runDayStart}~D${DAY_END || budget.maxDays}]，输入 prestige=${inputSnap.snap.prestige || 0} / es=${fx(inputSnap.snap.es || 0)}） ---`);
+    const run = await runChapter(page, { n, maxDays, dayStart: runDayStart,
       dayEnd: DAY_END, checkpoint: cp, segPer: SEG_PER });
     const elapsedSec = +((Date.now() - t0) / 1000).toFixed(1);
     // v4.3.1 反馈①：段落未结束（day-end < maxDays 且本段未达成晋升）→ 只记段进度，不写正式报告、不判 FAIL。
@@ -252,27 +275,51 @@ try {
     // 终态快照（晋升结算后）
     const endState = await readChapterState(page);
     const actual = endState.snap;
+    // v4.4.0：页面统计器（含 content 采样）——覆盖/健康度口径的数据源
+    const finalStats = await page.evaluate(() =>
+      (window.__stats ? JSON.parse(JSON.stringify(window.__stats)) : null));
     // 校验
     const deviations = [];
-    if (!run.done) deviations.push(`超时：${budget.maxDays} 模拟天内未完成「推进到第 ${n + 1} 章 + 章内晋升」（末章 ${run.final ? run.final.chapter : '?'}，晋升 ${run.final ? run.final.prestige : '?'}）`);
+    if (!run.done) deviations.push(`超时：${maxDays} 模拟天内未完成「推进到第 ${n + 1} 章 + 章内晋升」（末章 ${run.final ? run.final.chapter : '?'}，晋升 ${run.final ? run.final.prestige : '?'}）`);
     else if (parseInt(String(actual.chapter), 10) < n + 1) {
       deviations.push(`章节未真实推进：S.chapter=${actual.chapter} < ${n + 1}`);
     }
     const cmp = compareBudget(budget, carry || zeroInput(), actual,
-      { extra: { prestigeEsGain: run.final ? (run.final.prestigeEsGain || 0) : 0 } });
+      { noPrestige: !!run.noReprestige,
+        extra: { prestigeEsGain: run.final ? (run.final.prestigeEsGain || 0) : 0 } });
     deviations.push(...cmp.deviations);
     const inputSnapshot = inputSnap.snap; // 每章输入快照都落盘（用户口径：比对预期输入 vs 真实输入）
     // 链式一致性：本章输出快照成为下一章输入
     carry = actual;
     const verdict = deviations.length === 0 ? 'PASS' : 'FAIL';
+    // v4.4.0：体验口径（不参与 PASS/FAIL，只进报告与汇总行）
+    // v4.4.7：节奏口径用「推进发生的那一天」——宽限期（无再晋升的 45 天观察窗）不算法定章长。
+    const pacingDays = run.advancedDay || run.daysUsed;
+    const metrics = buildMetrics({
+      chapter: n, daysUsed: pacingDays, advancedDay: run.advancedDay,
+      chaptersSeen: (run.daily || []).map(d => d.chapter),
+      content: (finalStats && finalStats.content) || {},
+      endSnapshot: actual,
+      stats: finalStats || {},
+      health: {
+        buyFails: (finalStats && finalStats.buyFails) || 0,
+        flowErrors: (run.final && run.final.flowErrors) || 0,
+        sysErrors: (run.final && run.final.sysErrors) || 0,
+        panelErrs: (run.final && run.final.panelErrs) || 0,
+        pageErrors: errs.length,
+      },
+    });
     const report = {
       chapter: n, verdict, deviations,
       inputSnapshot,
       expectedCarry: budget.carry || null,
-      expected: { minPrestige: budget.minPrestige, es: budget.es, pp: budget.pp, rp: budget.rp, maxDays: budget.maxDays },
+      expected: { minPrestige: budget.minPrestige, es: budget.es, pp: budget.pp, rp: budget.rp, maxDays },
       actual: { ...cmp.actual, es: actual.es, rp: actual.rp, prestige: actual.prestige, runEarnedAtEnd: endState.runEarned, needAtEnd: endState.need,
         endSnapshot: actual }, // v4.2.9 反馈①：完整终态快照入报告——下一章 --resume 的检查点
+      metrics, // v4.4.0：真实天数 / 可玩性 / 故事线 / 本章内容覆盖
+      noReprestige: !!run.noReprestige, // 推进后 45 天内没有再晋升（ES/PP 下界已跳过）
       daily: run.daily, advancedDay: run.advancedDay, daysUsed: run.daysUsed,
+      stats: finalStats || {}, // v4.4.4：诊断（hires/seals/errors 等），不参与 PASS/FAIL
       pageErrors: errs.slice(), elapsedSec,
     };
     mkdirSync('tests/chapters/reports', { recursive: true });
@@ -283,6 +330,9 @@ try {
       ? `D${run.advancedDay} 推进 / ${run.daysUsed} 天 / 晋升Δ${cmp.actual.prestigeDelta} / ESΔ${fmtN(cmp.actual.esDelta)}`
       : deviations[0], elapsedSec, deviations });
     console.log(`  ${verdict === 'PASS' ? '✓' : '✗'} 第 ${n} 章 ${verdict} — ${results[results.length - 1].reason}（${elapsedSec}s）`);
+    console.log(`      节奏 ${metrics.pacing.gameDays} 游戏天 ≈ ${metrics.pacing.realHours}h · 6h/天→${metrics.pacing.realDays.light6} 现实天 · 8h/天→${metrics.pacing.realDays.heavy8} 现实天 · 24h挂机→${metrics.pacing.realDays.idle} 现实天（${metrics.pacing.pacing}）`
+      + ` · 覆盖 ${metrics.coverage.covered.join('/') || '—'}${metrics.coverage.missing.length ? ` · 缺 ${metrics.coverage.missing.join('/')}` : ''}`
+      + ` · 故事线 ${metrics.storyline.ok ? 'OK' : 'WARN'}`);
     if (verdict === 'FAIL' && deviations.length > 1) {
       for (const d of deviations.slice(1, 5)) console.log(`      · ${d}`);
     }

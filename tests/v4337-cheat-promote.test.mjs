@@ -5,12 +5,12 @@
 //   2) 静态条件（科技/建筑/数值/共鸣…）抬到「下一章 cond 成立」；
 //   3) 晋升门槛类条件（prestige / prestigePoints）只补到 门槛-1，并把 runEarned 抬过晋升线，
 //      模拟玩家点一次晋升（prestige++ / prestigePoints += gain）后 cond 立刻成立；
-//   4) 驻留天数按游戏日 MS_PER_DAY 回拨到「下一章 minDays」，与 fillChapterResources 同口径。
+//   4) v4.5.0 起不再回拨驻留天数（minDays 全表移除）：改为把该章职守标记为已清，
+//      并视为本章已发生过一次晋升，落章后不会被职守门卡住。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CHAPTERS, currentChapter } from '../src/data/chapters.js';
 import { fillChapterPromotion, MODULE_PP_BY_CHAPTER } from '../src/core/devCheat.js';
-import { daysSince } from '../src/core/time.js';
 
 if (!globalThis.localStorage) {
   globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
@@ -27,14 +27,14 @@ function clickPrestige(S, gain = 1) {
   S.prestigePoints = (Number(S.prestigePoints) || 0) + gain;
 }
 
-test('第 1 章 → 第 2 章：不写章节，晋升次数留最后一次，点一次晋升即达标', () => {
+test('第 1 章 → 第 2 章：不写章节，晋升次数留最后一次，点一次晋升即达标', async () => {
   const S = defaultState();
   const before = S.chapter;
   const r = fillChapterPromotion(S, 1);
 
   assert.equal(r.chapter, 1, '入参章节即「你所在的章」');
   assert.equal(r.target, 2, '目标是下一章（要晋升进入的章）');
-  assert.equal(r.days, CHAPTERS[1].minDays, '驻留回拨 = 下一章 minDays');
+  assert.equal(r.days, 0, 'v4.5.0：天数门已移除，不再回拨驻留');
   assert.equal(r.manualPrestige, true, '第 2 章门槛是晋升 → 必须留一次手动晋升');
 
   // 章节一个字节都不写
@@ -50,11 +50,13 @@ test('第 1 章 → 第 2 章：不写章节，晋升次数留最后一次，点
   clickPrestige(S);
   assert.equal(CHAPTERS[1].cond(S), true, '点一次晋升后第 2 章 cond 成立');
 
-  // 章节推进由游戏判定：驻留 + cond 都满足 → currentChapter 前进一步
-  assert.equal(currentChapter(S).id, 2, '点完晋升 + 驻留到位 → 第 2 章');
+  // 章节推进由游戏判定：条件 + 职守 + 本章晋升 都满足 → 前进一步
+  assert.equal(currentChapter(S).id, 2, '条件满足 → 数据层推进到第 2 章');
+  const { currentChapter: storyChapter } = await import('../src/modules/story.js');
+  assert.equal(storyChapter(S).id, 2, '真实调用链：点完晋升 + 职守已清 → 第 2 章');
 });
 
-test('非晋升门槛章（第 2 → 第 3 章）：条件直接成立，不需要手动晋升', () => {
+test('非晋升门槛章（第 2 → 第 3 章）：条件直接成立，不需要手动晋升', async () => {
   const S = defaultState();
   S.chapter = '2';
   const r = fillChapterPromotion(S, 2);
@@ -64,8 +66,10 @@ test('非晋升门槛章（第 2 → 第 3 章）：条件直接成立，不需�
   assert.equal(S.chapter, '2', 'S.chapter 不得被改写');
   assert.equal(CHAPTERS[2].cond(S), true, '第 3 章 cond 直接成立（科技 + 建筑 ≥8）');
   assert.ok(Object.keys(r.fields).length > 0, '应有字段被改写');
-  assert.ok(daysSince(S.chapterEnteredAt) >= CHAPTERS[2].minDays, '驻留达到第 3 章 minDays');
-  assert.equal(currentChapter(S).id, 3, '游戏自身判定可推进到第 3 章');
+  assert.equal(currentChapter(S).id, 3, '条件成立 → 数据层推进到第 3 章');
+  S.prestige = 1; // v4.5.0：章节推进还要求「本章内至少晋升一次」，这里模拟玩家已晋升
+  const { currentChapter: storyChapter } = await import('../src/modules/story.js');
+  assert.equal(storyChapter(S).id, 3, '真实调用链：职守已清 → 第 3 章');
 });
 
 test('晋升次数门槛章（第 6 → 第 7 章）：补到 14 次并买得起集市，点一次晋升即 15', () => {
@@ -89,7 +93,7 @@ test('末章没有下一章：target 为 null，不抛错，驻留按本章 minD
   assert.doesNotThrow(() => { r = fillChapterPromotion(S, CHAPTER_COUNT); });
   assert.equal(r.chapter, CHAPTER_COUNT);
   assert.equal(r.target, null, '末章没有可晋升进入的下一章');
-  assert.equal(r.days, CHAPTERS[CHAPTER_COUNT - 1].minDays);
+  assert.equal(r.days, 0, 'v4.5.0：末章也不再有天数门槛');
   assert.equal(S.chapter, '1', 'S.chapter 不得被改写');
 });
 

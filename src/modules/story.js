@@ -4,13 +4,32 @@
 import { S } from '../state.js';
 import { getChapters } from '../core/provider.js';
 import { currentChapter as gatedChapter } from '../data/chapters.js';
+import { chapterTasksReady } from './tasks.js'; // v4.5.0：章节推进 = 职守全清 + 本章内晋升一次
 
 function currentChapter(S) {
   const chapters = getChapters();
   if (!chapters || chapters.length === 0) {
     return { id: 1, name: '第一章 · 入职', desc: '你是矩阵科技内网中一个效能优化脚本。' };
   }
-  try { return gatedChapter(S, chapters); } catch { return chapters[0]; }
+  let next;
+  try { next = gatedChapter(S, chapters); } catch { return chapters[0]; }
+  // v4.5.0：主线章节推进 = 本章职守全清 + 本章内至少晋升一次（用户口径：禁止天数门）。
+  //   职守本身已经覆盖了本章的内容量（科技/建筑/远征/信仰…），因此主线不再看旧 cond：
+  //   cond 里的 techCount 之类会被晋升重置，若同时作为放行条件会与「晋升一次」互相锁死。
+  //   番外（19+）仍按各自 cond 推进，不受职守限制。
+  const curId = parseInt(String(S.chapter || '1'), 10) || 1;
+  if (curId <= 18) {
+    const cur = chapters.find(c => c.id === curId) || next;
+    if (!chapterTasksReady(S)) return cur; // 职守未清 / 本章还没晋升 → 停在本章
+    // 数据层已满足下一章 cond（含变体分支 6A/7A）→ 直接用它，一次只推进一章
+    const nextRank = next ? (parseInt(String(next.id), 10) || 0) : 0;
+    if (nextRank > curId) return next;
+    // 主线：cond 常被晋升重置（如 techCount），职守已覆盖同等内容量 → 按序推进一章
+    if (curId >= 18) return next;
+    const cand = chapters.find(c => (parseInt(String(c.id), 10) || 0) === curId + 1);
+    return cand || next || cur;
+  }
+  return next;
 }
 
 export function renderStoryBar(container) {

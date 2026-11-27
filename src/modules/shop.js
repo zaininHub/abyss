@@ -527,7 +527,7 @@ export function renderHatchUpgrade(container) {
   // v4.3.20 反馈③：卡面口径对齐实扣（15000×lv EP/s → 0.1×lv×绑定 PT/s，与 pt:hatch 流同式）——
   //   旧式 5000×lv → 0.15×lv（EP/PT=33333）与实扣 EP/PT=150000 矛盾 4.5 倍
   // v2.8.0 反馈④：文案去掉「自动孵化」字样，速率与实扣同源（BALANCE.hatch）
-  const hEp = BALANCE.hatch?.epPerSec || 12000;
+  const hEp = BALANCE.hatch?.epPerSec || 3000;
   const hPt = (hEp / Math.max(BALANCE.hatch?.epPerPt || 120000, 1));
   const desc = unlocked
     ? `-${fmt(hEp * lv)} EP/s → +${fmt(hPt * lv)} PT/s`
@@ -551,7 +551,7 @@ export function renderHatchUpgrade(container) {
         S.totalBuys = (S.totalBuys || 0) + 1;
         S.lazySince = null;
         save(S);
-        log(`异兽孵化工坊 ×${S.ptHatchLv}：-${fmt(15000 * S.ptHatchLv)} EP/s → +${fmt(0.1 * S.ptHatchLv)} PT/s`, 'good');
+        log(`异兽孵化工坊 ×${S.ptHatchLv}：-${fmt(hEp * (S.ptHatchLv || 1))} EP/s → +${fmt(hPt * (S.ptHatchLv || 1))} PT/s`, 'good');
         dirty.pets = true;
         renderHatchUpgrade(container);
       });

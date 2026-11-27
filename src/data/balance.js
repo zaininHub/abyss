@@ -52,7 +52,7 @@ export const BALANCE = {
   // 新口径：15000 EP/s/级 ÷ 15 万 EP/PT = 0.10 PT/s/级（boost 1）；原 5000 EP/s → 0.15 PT/s（3.3 万 EP/PT）。
   // 即：PT 产出 -33%，单位 PT 的 EP 成本 ×4.5；线程加成同时乘「消耗」与「产出」，EP/PT 恒定。
   // v2.8.0 反馈④：孵化工坊更贵、但持续 EP 消耗下调 20%（产出 0.1 PT/s 不变）
-  hatch: { epPerSec: 12000, epPerPt: 120000 },
+  hatch: { epPerSec: 3000, epPerPt: 6000 }, // v4.5.1：EP→PT 从 12 万降到 6000（同价 0.5 PT/s），第 2 章异兽（10 PT）从 120 万 EP 降到 6 万 EP 量级
   oracle: { base: 5e11, rate: 2 },
   thread: {
     firstCost: 360, baseOutput: 1.0, baseOutputJitter: 1.0, salaryBase: 1.12, salaryPerThreadCap: 1.8, // v2.8.27：线程成本 ×3、基础产出 ×0.5（首轮 7-10 天） // v2.8.24 ③：线程薪资大幅上调（1.04→1.12 指数增长、单线程封顶 0.9→1.8/s）——EP 一天爆仓根因是持续消耗占比过低（产出 329K/s 时消耗仅 200/s）

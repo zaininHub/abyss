@@ -11,13 +11,14 @@ import { devotionMult } from '../data/religions.js';
 import { faithDrainPerSec } from './religions.js'; // v2.8.30 ③：信仰生产 EP 消耗（悬浮/禁购）
 import { fxValue, fxBest } from '../core/effectEngine.js';
 import {
-  geomCostBase, geomCostRaw, bulkGeomCost, powerScale, compoundBuff, geomSeriesSum,
+  geomCostBase, geomCostRaw, bulkGeomCost, compoundBuff, geomSeriesSum,
 } from '../core/pricing.js'; // 纯价格内核：几何单价/批量/幂律/复利/等比级数和
 import { lineRule, lineFlag, LINE_RULE_KEYS as K } from '../core/lineRules.js'; // v3.7.0：线专属效果唯一入口
 import { researchMult } from '../core/research.js'; // v3.7.0：研究读侧下沉到 core
 export { researchMult };
 import { orchestrationMult } from '../core/orchestration.js'; // v3.8.0：效能编排读侧（ep / dm 标准乘区）
 import { V21_BUILDINGS, buildingCostV21 } from '../data/buildings.js';
+import { X_EFF_CAP, PP_CAP, RP_CAP, esCapForChapter, ppQuotaLeft, esQuotaLeft } from '../data/rewardCaps.js'; // v4.6.0：晋升奖励限幅 + 章节奖励配额
 import { relicMult } from '../data/relics.js'; // v2.7.0：深渊遗物乘区（古卷/虚眼/罗盘）
 import { mirrorGlobalMult, mirrorOfflineMult } from './mirror.js'; // v2.5.0：镜像协议乘区（全局 / 离线）
 import {
@@ -447,10 +448,16 @@ export function critExpectedMult() {
 }
 
 export function esGain() {
+  // v4.6.0：ES 改为中期货币——第 5 章起才在晋升时发放。前 4 章完全不产出 ES，
+  //   永恒矩阵（第 6 章解锁）才有真正可花的「第一桶」。
+  if ((parseInt(String(S.chapter || '1'), 10) || 1) < 5) return 0;
   // v2.5.1：ES 门槛 1e10→2e7（累计 2000 万起获得 ES；原门槛前期恒 0，「可获得 ES 0」观感不合理）
-  let g = Math.floor(Math.sqrt(S.runEarned / 2e7) * (1 + elv('shard') * 0.05));
+  const left = esQuotaLeft(S, S.chapter); // v4.6.0：本章 ES 配额用尽后不再产出
+  if (left <= 0) return 0;
+  let g = Math.floor(Math.sqrt(S.runEarned / 2e5) * (1 + elv('shard') * 0.05));
   if (S.religion && S.religion.immortal) g *= 2;
-  return g;
+  // v4.6.0：按章节封顶 + 受本章剩余配额约束，避免后期一次晋升给几万 ES。
+  return Math.min(g, esCapForChapter(S.chapter), left);
 }
 
 // ========== v1.3 模块 C/B：线程薪资四态状态机 读侧 ==========
@@ -844,9 +851,12 @@ export function clampRunResourceBalances() {
 }
 
 export function prestigeNeed() {
-  // v2.8.27：首升 1.5e8→3e9、增长指数 3.2→1.5——首轮 7-10 天转生、后续 3-5 天（模拟：cps×0.5+cost×3 下 13.5 模拟天）
-  // v3.6.1：幂律规模委托 pricing.js
-  return Math.floor(powerScale({ base: 3e9, exponent: 1.5, index: S.prestige }));
+  // v4.4.2（真实天节奏校准）：首升 3e9→5e6，增长由幂律 (p+1)^1.5 改为每轮 ×1.12。
+  //   幂律会让后期晋升成本爆炸；×1.12 与 prestigeBoost(+10%/点) 大致抵消，
+  //   使「每章 ≈ 一次晋升周期」的节奏不随轮次膨胀。
+  // v4.4.8（第 1 章节奏补丁）：首升 5e6→8e6（首轮 ≈ 200 游戏天 = 5~7 现实天），
+  //   此后每轮 ×1.12（与 prestigeBoost +10%/点 抵消，节奏不随轮次膨胀）。
+  return Math.floor(9e6 * Math.pow(1.12, S.prestige || 0));
 }
 
 export function prestigeGain() {
@@ -855,14 +865,24 @@ export function prestigeGain() {
   if (x < 1) return 0;
   // v3.12.0 反馈⑦：ppMult() 含 √2 / ×3 等倍率，旧实现返回小数，顶栏职级点显示 1.41421356…。
   //   倍率先乘、最终统一取整，保证任何来源的职级点都是整数。
-  return Math.max(1, Math.round(Math.max(1, Math.round(Math.sqrt(x))) * ppMult()));
+  // v4.5.0：隐藏回响加成（每个 +15%，最多计 3 个）——由 tasks.syncTasks 预写入 S._echoBonus，
+  //   经济层只读不依赖任务模块，避免 economy ↔ tasks 循环依赖。
+  const echoMul = 1 + Math.max(0, Math.min(0.45, Number(S._echoBonus) || 0));
+  // v4.6.0：奖励只认「超线倍数」，且倍数与单次收益双重封顶——本章超线再多也不会滚成指数。
+  // 本章 PP 配额用尽后只给保底 1 点（仍可晋升，但不再产生额外收益）。
+  const left = ppQuotaLeft(S, S.chapter);
+  const xEff = Math.min(x, X_EFF_CAP);
+  const soft = Math.max(1, Math.round(Math.max(1, Math.round(Math.sqrt(xEff))) * ppMult() * echoMul));
+  if (left <= 0) return 1;
+  return Math.max(1, Math.min(soft, PP_CAP, left));
 }
 
 export function prestigeRpGain() {
   // v2.5.1：与职级点同口径（round）；未达标不保底（晋升门槛由 prestigeGain 承担）
   const x = S.runEarned / prestigeNeed();
   if (x < 1) return 0;
-  return Math.max(1, Math.round(Math.pow(x, 0.45) * rpMult())); // v2.8.30 ⑤：首次晋升后节奏放缓（sqrt→x^0.45）
+  const soft = Math.max(1, Math.round(Math.pow(Math.min(x, X_EFF_CAP), 0.45) * rpMult())); // v2.8.30 ⑤：首次晋升后节奏放缓（sqrt→x^0.45）
+  return Math.min(soft, RP_CAP);
 }
 
 // ========== CPS 计算 ==========
@@ -1095,7 +1115,7 @@ export function totalDrainPerSec() {
 export function ptHatchEpPerSec() {
   if (S.ptAutoHatch !== true || S.ptDistillOn !== true) return 0;
   // v2.8.0 反馈④：单价改读 BALANCE.hatch（此前硬编码 15000，与 balance 两份漂移）
-  return (BALANCE.hatch?.epPerSec || 12000) * (S.ptHatchLv || 1) * converterThreadBoost('hatch');
+  return (BALANCE.hatch?.epPerSec || 3000) * (S.ptHatchLv || 1) * converterThreadBoost('hatch');
 }
 
 // ========== EP 存储上限 ==========

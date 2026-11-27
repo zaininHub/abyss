@@ -69,38 +69,32 @@ test('v3.6.0 ② 新研究键经 researchMult 生效（lv8）', () => {
   S.rpTheories = {};
 });
 
-// ===== T3 剧情 5-7 天/章（minDays 门控；v4.1.0 F5 一次只推进一章）=====
-function chS(chapter, daysAgo) {
+// ===== T3 剧情推进：v4.5.0 取消天数门，只按条件逐章推进（一次一章）=====
+function chS(chapter) {
   return {
-    chapter: String(chapter), chapterEnteredAt: Date.now() - daysAgo * MS_PER_DAY,
+    chapter: String(chapter),
     tech: Object.fromEntries(Array.from({ length: 30 }, (_, i) => ['t' + i, true])),
     unlockedBuildings: {}, es: 100, expeditionsDone: 100, faith: 100, prestige: 100,
     religion: {}, riftsSealed: 10, dm: 1000, upgrades: {}, buildings: {},
   };
 }
-test('v3.6.0 ③ 剧情进度受最短驻留天数(minDays)约束——不超前', () => {
-  // 第 2 章仅驻留 1 天：第 3 章需 5 天，绝不能跳到 3
-  assert.equal(currentChapter(chS(2, 1)).id, 2, '第2章 1 天：停在 2（ch3 需 5 天）');
-  // 第 2 章驻留 4 天：不足第 3 章 5 天门槛（v4.1.0 F5：3→5）
-  assert.equal(currentChapter(chS(2, 4)).id, 2, '第2章 4 天：停在 2（ch3 需 5 天）');
-  // 第 1 章驻留 2 天：第 2 章需 5 天，不能到 2
-  assert.equal(currentChapter(chS(1, 2)).id, 1, '第1章 2 天：停在 1（ch2 需 5 天）');
-  // 第 1 章驻留 5 天：恰好解锁第 2 章（v4.1.0 F5 一次只推进一章，不再连跳到 3）
-  assert.equal(currentChapter(chS(1, 5)).id, 2, '第1章 5 天：推进到第 2 章（一次一章）');
-  // 驻留富余（远超全部 minDays）也只推进一章：连跳防护
-  assert.equal(currentChapter(chS(1, 30)).id, 2, '第1章 30 天：仍只推进到 2（连跳防护）');
-  // 不回退：已到第 5 章但时间不足 → 仍保持 5（权威下限）
-  assert.equal(currentChapter(chS(5, 0)).id, 5, '已抵达章节不回退');
+test('v4.5.0 ③ 章节数据不再有 minDays（禁止天数门），条件满足即逐章推进', () => {
+  assert.ok(CHAPTERS.every(c => !Object.hasOwn(c, 'minDays')), '章节表不得再声明 minDays');
+  // 条件满足：一次只推进一章
+  assert.equal(currentChapter(chS(1)).id, 2, '第 1 章条件满足 → 第 2 章（一次一章）');
+  // 条件不满足就停：第 3 章 cond = techCount>=8
+  const poor = chS(2); poor.tech = {}; poor.unlockedBuildings = {};
+  assert.equal(currentChapter(poor).id, 2, '第 3 章条件不满足 → 停在本章');
+  // 不回退：已抵达章节保持权威下限
+  assert.equal(currentChapter(chS(5)).id, 6, '已抵达章节不回退（条件满足则前进一章）');
+  const stuck = chS(5); stuck.faith = 0; stuck.religion = {};
+  assert.equal(currentChapter(stuck).id, 5, '第 6 章条件（faith/religion）不满足时保持 5，不回退');
 });
-test('v3.6.0 ③ 章节 minDays 全表 ≥5（v2.7.0 后上限放宽到 25）', () => {
-  const mins = CHAPTERS.map(c => c.minDays);
-  assert.ok(mins.slice(1).every(d => d >= 5), '所有推进章节最短驻留 ≥5 天');
-  // v2.7.0 前 7 章体验校准：第 4/6/7 章驻留门控 5→25/20/20（第 3/5/6 章真的停留这么久），
-  //   原「≤7 天」的旧节奏口径作废，改为「≤25 天」并允许这三章单独抬高。
-  assert.ok(Math.max(...mins) <= 25, '最长驻留 ≤25 天');
-  assert.deepEqual(
-    CHAPTERS.filter(c => c.minDays > 7).map(c => c.id), [4, 6, 7],
-    '仅第 4/6/7 章可超 7 天（v2.7.0 校准）');
+test('v4.5.0 ③ 每章推进都绑定本章职守（节奏由内容量决定）', async () => {
+  const { gateTasks } = await import('../src/modules/tasks.js');
+  for (let id = 1; id <= 18; id++) {
+    assert.ok(gateTasks(id).length >= 1, `第 ${id} 章必须有晋升前置职守`);
+  }
 });
 
 // ===== T4 星际探索：M 量级消耗 + 殖民降一数量级/时间转小时 =====
@@ -111,11 +105,12 @@ test('v3.6.0 ④ 星系出发消耗起步 M 量级、按数量级递增', () => 
 });
 test('v3.6.0 ④ 星系时间按天计；殖民后消耗 ×0.1、时间 ÷24（天→小时）', () => {
   const moon = E.GALAXIES[0];
-  assert.ok(Math.abs(E.galaxyDur(moon) - 86400) < 1, '月球未殖民航行 = 1 天');
+  // v4.4.0：1 游戏天 = 600s（src/core/time.js SEC_PER_DAY），不再是 24h
+  assert.ok(Math.abs(E.galaxyDur(moon) - 600) < 1, '月球未殖民航行 = 1 游戏天 = 600s');
   // 模拟殖民
   S.colonies = { moon: true };
   assert.ok(Math.abs(E.galaxyCost(moon).ep - 1e5) < 1, '殖民后月球出发 EP 1e6×0.1=1e5（降一数量级）');
-  assert.ok(Math.abs(E.galaxyDur(moon) - 3600) < 1, '殖民后月球航行 1 天÷24 = 1 小时');
+  assert.ok(Math.abs(E.galaxyDur(moon) - 25) < 1, '殖民后月球航行 1 天÷24 = 25s（1 游戏小时）');
   S.colonies = {};
 });
 test('v3.6.0 ④ 专属星际资源按星系群产出，星蕴提纯加成', () => {
