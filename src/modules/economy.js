@@ -19,6 +19,7 @@ export { researchMult };
 import { orchestrationMult } from '../core/orchestration.js'; // v3.8.0：效能编排读侧（ep / dm 标准乘区）
 import { V21_BUILDINGS, buildingCostV21 } from '../data/buildings.js';
 import { X_EFF_CAP, PP_CAP, RP_CAP, esCapForChapter, ppQuotaLeft, esQuotaLeft } from '../data/rewardCaps.js'; // v4.6.0：晋升奖励限幅 + 章节奖励配额
+import { prestigeNeedFor } from '../data/curve.js'; // v4.6.1：晋升曲线常量单一真源
 import { relicMult } from '../data/relics.js'; // v2.7.0：深渊遗物乘区（古卷/虚眼/罗盘）
 import { mirrorGlobalMult, mirrorOfflineMult } from './mirror.js'; // v2.5.0：镜像协议乘区（全局 / 离线）
 import {
@@ -856,7 +857,7 @@ export function prestigeNeed() {
   //   使「每章 ≈ 一次晋升周期」的节奏不随轮次膨胀。
   // v4.4.8（第 1 章节奏补丁）：首升 5e6→8e6（首轮 ≈ 200 游戏天 = 5~7 现实天），
   //   此后每轮 ×1.12（与 prestigeBoost +10%/点 抵消，节奏不随轮次膨胀）。
-  return Math.floor(9e6 * Math.pow(1.12, S.prestige || 0));
+  return prestigeNeedFor(S.prestige || 0);
 }
 
 export function prestigeGain() {

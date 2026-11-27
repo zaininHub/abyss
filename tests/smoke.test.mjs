@@ -270,7 +270,7 @@ t('拍板：离线收益受 EP 上限约束 + v2.4.1 预期不再动态展示（
   const src = readFileSync(new URL('../src/modules/offline.js', import.meta.url), 'utf8');
   assert.ok(src.includes('addEp('), '离线结算应经 addEp 统一入口（受上限约束）');
   assert.ok(!src.includes('预期收益'), 'v2.4.1：离线预期不再动态展示（移除动态数值行）');
-  assert.ok(src.includes('按效率×上限结算'), '面板改为静态口径说明离线收益');
+  assert.ok(!src.includes('按效率×上限结算'), 'v4.6.1 反馈：暂停面板不再展示离线收益口径文案');
 });
 t('R2：任务面板事件委托 + 原地更新，取消每秒整面板重建（源码断言）', () => {
   const src = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');

@@ -24,12 +24,11 @@ import { FP_BALANCE } from '../data/balance.js';
 // 这里用纯函数复算而不是 import economy —— economy 直接 import 全局 state（会触发存档 load），
 // devCheat 必须保持「纯函数、可被 node --test 直接 import」的性质。
 // tests/v4337-cheat-promote.test.mjs 断言两侧数值一致，防止本表与 economy 漂移。
-const PRESTIGE_NEED_BASE = 9e6;
-const PRESTIGE_NEED_GROWTH = 1.12;
+import { PRESTIGE_NEED_BASE, PRESTIGE_NEED_GROWTH, prestigeNeedFor } from '../data/curve.js'; // v4.6.1：与经济层同源
 
 /** S.prestige 次晋升时的晋升需求（= 下一次「晋升」按钮的门槛）。 */
 function prestigeNeedOf(S) {
-  return Math.floor(PRESTIGE_NEED_BASE * Math.pow(PRESTIGE_NEED_GROWTH, Number(S && S.prestige) || 0));
+  return prestigeNeedFor(Number(S && S.prestige) || 0);
 }
 
 // 每章 cond 的数值门槛（与 src/data/chapters.js 的 cond 逐条对应）。
