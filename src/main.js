@@ -103,6 +103,8 @@ import { FRAME_DEPS_KEYS } from './systems/frameSystems.js';
 import { buildQaSurface } from './core/qaSurface.js'; // v4.6.3：run 内 QA 钩子面
 import { createTabRouter } from './ui/tabRouter.js'; // v4.6.4：Tab 路由抽出
 import { createKeepAwake } from './ui/keepAwake.js'; // v4.6.5：浏览器保活
+import { bindAbyssInteract } from './ui/abyssInteract.js'; // v4.6.7：深渊交互
+import { bindTabButtons } from './ui/tabButtons.js'; // v4.6.7：顶栏 tab 绑定
 // v3.10.0：新玩法「相位共鸣」
 import { RESONANCE_FOCI, RESONANCE_TUNING, RESONANCE_UNLOCK, DEFAULT_RESONANCE,
   resonanceUnlocked, resonanceState, resonanceSummary, resonanceMult,
@@ -1794,11 +1796,6 @@ function bindEvents() {
     }
   });
 
-  document.getElementById('btn-shop')?.addEventListener('click', () => switchTab('shop'));
-  document.getElementById('btn-tech')?.addEventListener('click', () => switchTab('tech'));
-  document.getElementById('btn-relics')?.addEventListener('click', () => switchTab('relics'));
-  document.getElementById('btn-policy')?.addEventListener('click', () => switchTab('policy')); // v2.7.0：深渊遗物
-  document.getElementById('btn-rp')?.addEventListener('click', () => switchTab('rp')); // v2.5 ④：研究点栏目
   // v2.7.4 ⑦：RP 蒸馏——消耗 25% 当前 EP 转化 RP（主动消耗，防溢出）
   document.getElementById('rp-panel')?.addEventListener('click', (e) => {
     if (!e.target || e.target.id !== 'rp-distill-btn') return;
@@ -1814,64 +1811,9 @@ function bindEvents() {
     save(S); dirty.top = true; dirty.rp = true;
     if (toast) toast(`蒸馏完成：-${fmt(spend)} EP → +${rp} RP`);
   });
-  document.getElementById('btn-pets')?.addEventListener('click', () => switchTab('pets'));
-  document.getElementById('btn-prestige')?.addEventListener('click', () => switchTab('prestige'));
-  document.getElementById('btn-achievement')?.addEventListener('click', () => switchTab('achievement'));
-  document.getElementById('btn-offline')?.addEventListener('click', () => switchTab('offline'));
-  // v3.12.3 反馈⑥：触手连击——深渊里 5 秒内连点触手 5 次，扣 1% EP 并发放成就（日记不展示逐次计数）
-  let tentacleTaps = [];
-  document.getElementById('tentacle-tap-zone')?.addEventListener('click', () => {
-    const deco = document.getElementById('tentacle-deco');
-    if (!deco) return;
-    deco.classList.remove('tap');
-    void deco.offsetWidth; // 重排以重启动画
-    deco.classList.add('tap');
-    clearTimeout(S._tentacleTapTimer);
-    S._tentacleTapTimer = setTimeout(() => deco.classList.remove('tap'), 600);
-    // 触手有了真正的「交互」：连击触发深渊回应（日志只在结算时写一条，不展示逐次计数）
-    const now = Date.now();
-    tentacleTaps = tentacleTaps.filter(t => now - t < 5000);
-    tentacleTaps.push(now);
-    if (tentacleTaps.length >= 5 && !(S.achievements && S.achievements.tentacle_combo)) {
-      tentacleTaps = [];
-      const lost = (S.ep || 0) * 0.01;
-      S.ep = Math.max(0, (S.ep || 0) - lost);
-      unlockAchievement(S, 'tentacle_combo');
-      log(`深渊回应了你的执念：触手连击收走了 ${fmt(lost)} EP`, 'bad');
-      if (toast) toast('🐙 深渊连击！-1% EP');
-      dirty.achievements = true; dirty.top = true; dirty.hero = true;
-    }
-  });
-  // v3.12.2：深渊凝视点击交互——点一下「凝视深渊」给出反馈（视觉在 abyssGaze.js）
-  // v3.12.7 ②：连击口径与触手一致——5 秒内点 5 次，深渊收走 20% EP 并点亮成就。
-  //   日志只写结算那一条（不记逐次计数），平时点击只给一个轻提示，避免刷屏。
-  let gazeTaps = [];
-  setGazeInteract(() => {
-    const now = Date.now();
-    gazeTaps = gazeTaps.filter(t => now - t < 5000);
-    gazeTaps.push(now);
-    const done = S.achievements && S.achievements.gaze_stare;
-    if (gazeTaps.length < 5) {
-      try { toast('👁 凝视深渊'); } catch (_) { /* 早期 toast 未就绪 */ }
-      return;
-    }
-    gazeTaps = [];
-    if (done) { // 已点亮过：只保留「它记得你」的回应，不再重复扣 EP
-      log('深渊回望了你一眼——它记得你的凝视。', 'good');
-      try { toast('👁 深渊记住了你'); } catch (_) { /* 同上 */ }
-      return;
-    }
-    const lost = Math.max(0, (S.ep || 0) * 0.20);
-    S.ep = Math.max(0, (S.ep || 0) - lost);
-    unlockAchievement(S, 'gaze_stare');
-    log(`深渊回望了你：一次凝视收走 ${fmt(lost)} EP`, 'bad');
-    try { toast('👁 五目相对！-20% EP'); } catch (_) { /* 同上 */ }
-    save(S);
-    dirty.achievements = true; dirty.top = true; dirty.hero = true;
-  });
-  document.getElementById('btn-expedition')?.addEventListener('click', () => switchTab('expedition'));
-  document.getElementById('btn-storyline')?.addEventListener('click', () => switchTab('storyline'));
-  document.getElementById('btn-religion')?.addEventListener('click', () => switchTab('religion'));
+  // v4.6.7：触手连击 / 凝视深渊交互抽到 ui/abyssInteract.js（自带 5 秒窗口与成就结算）
+  bindAbyssInteract({ S, dirty, save, log, toast, fmt, setGazeInteract });
+  bindTabButtons(switchTab); // v4.6.7：顶栏 tab 映射表
   bindReligionPanel(document.getElementById('religion-panel')); // v2.5.7：宗教面板事件委托
   bindQuickSwitches(); // v3.2.2 反馈①：自动转化快捷开关事件委托
   bindOrchestrationPanel(); // v3.8.0：效能编排策略切换 / 潮汐排班事件委托
@@ -1885,12 +1827,8 @@ function bindEvents() {
   _policyOpenHash = policyOpenGroups().map(g => g.id).sort().join(',') + '|' + (hasPendingPolicy() ? 1 : 0);
   renderPolicyPanel(document.getElementById('policy-panel'));
   setPolicyLogFn(log); setPolicyToastFn(toast); // v2.8.6：政策模块日志/toast 接入
-  document.getElementById('btn-delve')?.addEventListener('click', () => switchTab('delve'));
   bindDelvePanel(document.getElementById('delve-panel')); // v2.6.0：深潜面板事件委托
-  document.getElementById('btn-rift-tab')?.addEventListener('click', () => switchTab('rift-tab'));
   // v3.0.0：深渊集市
-  document.getElementById('btn-bazaar')?.addEventListener('click', () => switchTab('bazaar'));
-  document.getElementById('btn-mirror')?.addEventListener('click', () => switchTab('mirror'));
   bindBazaarPanel(document.getElementById('bazaar-panel'));
   // v3.12.0 反馈⑬：模块购买卡（轮回页 / 集市页共用同一 data 属性与同一购买入口）
   document.addEventListener('click', (e) => {
