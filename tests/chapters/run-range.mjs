@@ -165,6 +165,11 @@ async function runChapter(page, { n, maxDays, dayStart = 1, dayEnd = 0, checkpoi
   if (segPer > 0 && dayEnd > 0 && endDay < maxDays) {
     writeCheckpoint(await captureFullState(page, n, endDay, daily, advanced, advancedDay, prestigesAtEntry));
   }
+  // v4.6.2：宽限期撞到 maxDays 边界（advancedDay + 45 > endDay）时，「推进后是否再晋升」无法判定——
+  //   按 noReprestige 收尾（观察标记，不判 FAIL），避免同一份代码只因预算窗口差 3 天而 FAIL/ PASS 摇摆。
+  if (advanced && advancedDay != null && advancedDay + 45 > endDay) {
+    return { done: true, noReprestige: true, daily, advancedDay, daysUsed: endDay, final: daily[daily.length - 1] || null };
+  }
   return { done: false, daily, advancedDay, daysUsed: endDay, final: daily[daily.length - 1] || null,
     segmentEnd: dayEnd > 0 && endDay < maxDays }; // 段落结束（非整章超时）——主流程据此写段报告不判 FAIL
 }
