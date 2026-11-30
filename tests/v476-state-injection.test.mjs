@@ -13,6 +13,9 @@ test('v4.6.13 已迁移模块：函数接受显式 state（st = S）', () => {
     ['src/modules/wages.js', 'tickWages'],
     ['src/modules/vehicles.js', 'tickVehicleCollect'],
     ['src/modules/offline.js', 'applyOffline'],
+    ['src/modules/crew.js', 'renderCrewPanel'],
+    ['src/modules/threadBinding.js', 'tickThreads'],
+    ['src/modules/story.js', 'renderStoryBar'],
   ]) {
     const src = read(file);
     assert.ok(src.includes('st = S'), `${file} 未接显式 state`);
@@ -23,7 +26,7 @@ test('v4.6.13 已迁移模块：函数接受显式 state（st = S）', () => {
 });
 
 test('v4.6.13 已迁移模块不再在函数体内直写模块级 S', () => {
-  for (const file of ['src/core/research.js', 'src/modules/wages.js', 'src/modules/vehicles.js', 'src/modules/offline.js']) {
+  for (const file of ['src/core/research.js', 'src/modules/wages.js', 'src/modules/vehicles.js', 'src/modules/offline.js', 'src/modules/crew.js', 'src/modules/threadBinding.js']) {
     const src = read(file).replace(/^import[^;]*;/gm, '');
     assert.ok(!/\bS\./.test(src), `${file} 仍直接读写模块级 S`);
   }

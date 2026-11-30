@@ -32,9 +32,9 @@ function currentChapter(S) {
   return next;
 }
 
-export function renderStoryBar(container) {
+export function renderStoryBar(container, st = S) {
   if (!container) return;
-  const ch = currentChapter(S);
+  const ch = currentChapter(st);
   // v4.2.0 反馈⑦：剧情文案不再省略号截断——旧版 max-width:280px + nowrap + ellipsis
   //   让「你的岗位是这张工…」看不到后半句。改为完整换行显示，章节名/正文各归其位。
   // v4.3.3 反馈④：「剧情」角标与章节名强制同行（inline-flex 组不被 flex-wrap 拆开），角标字号加大。

@@ -2,7 +2,7 @@
 // 设计边界：薪资四态仍是全局状态机（wages.js），个人卡片的状态灯派生自全局态；
 // 个体差异通过「个人产出基数（招募时随机）/ 心情（正交叠加）/ 累计贡献（按实际入账份额分摊）」表达。
 // v3.7.2 反馈③：卡面不再展示共事时长（信息噪音，且与岗位调度无关）。
-// 流水 S.crewFeed 持久化（cap 40，随存档落盘），跨刷新保留——流失的线程不会被遗忘。
+// 流水 st.crewFeed 持久化（cap 40，随存档落盘），跨刷新保留——流失的线程不会被遗忘。
 import { S } from '../state.js';
 import { fmtMultDelta } from '../core/format.js'; // v3.12.0 反馈⑮：倍率 → 带符号百分比
 import { fmt, isLazy, staffSalaryPerSec, threadOutMult } from './economy.js'; // v4.2.7：个人消耗显示复用薪资真源（函数提升使 crew↔economy 循环 import 安全）；v4.3.18 反馈②：产线乘数补齐卡面产出口径；v4.3.23 反馈①：领导津贴下线
@@ -29,36 +29,36 @@ let crewPage = 1; // v4.3.6b：语义 = 已展示 chunk 数（累积加载，非
 let crewFilter = ''; // v3.4.6 反馈⑥：岗位筛选（'' = 全部；'free' = 空闲；其余 = converter id）——会话级，不落盘
 
 // 班组流水：cap 40 滚动窗口，随存档持久化
-export function crewPush(msg, cls = '') {
-  if (!Array.isArray(S.crewFeed)) S.crewFeed = [];
-  S.crewFeed.push({ t: Date.now(), msg, cls });
-  if (S.crewFeed.length > 40) S.crewFeed.splice(0, S.crewFeed.length - 40);
+export function crewPush(msg, cls = '', st = S) {
+  if (!Array.isArray(st.crewFeed)) st.crewFeed = [];
+  st.crewFeed.push({ t: Date.now(), msg, cls });
+  if (st.crewFeed.length > 40) st.crewFeed.splice(0, st.crewFeed.length - 40);
 }
 
 // v3.6.2 反馈①：班组面板 ≥10 条线程后解锁。
 //   达标即置持久标记（跨转生保留）：线程后来流失也不收回面板；旧档（已有 ≥10 线程）加载即自动达标。
-export function crewShown() {
-  if (S._crewUnlocked) return true;
-  if ((S.cultists || []).length >= (BALANCE.thread.crewUnlockThreads || 10)) { S._crewUnlocked = true; return true; }
+export function crewShown(st = S) {
+  if (st._crewUnlocked) return true;
+  if ((st.cultists || []).length >= (BALANCE.thread.crewUnlockThreads || 10)) { st._crewUnlocked = true; return true; }
   return false;
 }
 
 // 全局态元信息（状态灯颜色/文案）：待招募 → 懒惰 → 四态
 // v4.0.0 反馈④：面板不再渲染此状态行，但四态薪资机制仍是真实玩法，
 //   此函数作为状态真源由 main.js 注册到 __qa 只读钩子（避免留下无消费的死导出）。
-export function crewStateMeta() {
-  if (!S.cultists.length) return { label: '待招募', color: 'var(--text-3,#6e7681)' };
+export function crewStateMeta(st = S) {
+  if (!st.cultists.length) return { label: '待招募', color: 'var(--text-3,#6e7681)' };
   if (isLazy()) return { label: `懒惰怠工 · 产出 ${fmtMultDelta(BALANCE.lazy.prodMult)} 消耗 ${fmtMultDelta(BALANCE.lazy.costMult)}`, color: 'var(--warn,#c8a24a)' };
-  return STATE_META[(S.wageState || {}).state] || STATE_META.ok;
+  return STATE_META[(st.wageState || {}).state] || STATE_META.ok;
 }
 
-export function renderCrewPanel(container) {
+export function renderCrewPanel(container, st = S) {
   if (!container) return;
   // v3.6.3 反馈③：只展示已解锁岗位（超线程恒解锁）；筛选目标若是已隐藏的旧岗位则回到「全部」
   const visibleTypes = unlockedConverterIds();
   if (crewFilter && crewFilter !== 'free' && !visibleTypes.includes(crewFilter)) crewFilter = '';
   // v3.4.6 反馈⑥：岗位筛选——先过滤再分页（'' 全部 / 'free' 空闲 / converter id）
-  const all = S.cultists;
+  const all = st.cultists;
   const filtered = !crewFilter ? all : all.filter(c => crewFilter === 'free' ? !c.boundTo : c.boundTo === crewFilter);
   const n = filtered.length;
   const nTotal = all.length;
@@ -76,7 +76,7 @@ export function renderCrewPanel(container) {
   // v4.3.18 反馈①：有领导态入签名——智能分配按钮 disabled 随领导存在性切换，不入签名则
   //   晋升/卸任后 detail 未变走增量刷新，灰显不解除
   // v4.3.23 反馈①：领导等级 = 普通等级（c.level 已入 detail），独立 leadlv 段下线
-  const hasLeaderNow = (S.cultists || []).some(c => isLeader(c));
+  const hasLeaderNow = (st.cultists || []).some(c => isLeader(c));
   const sig = `${n}|${crewPage}|${detail}|${crewFilter}|${visibleTypes.join(',')}|fold:${container.dataset.crewFold || '0'}|lead:${hasLeaderNow ? 1 : 0}`;
   // 原生 <select> 展开期间绝不能改写其所在 DOM：无论重渲染来自 1s shop-unlock
   // 还是外部 dirty，innerHTML 重建都会让浏览器立刻关闭下拉。动态数字在 refreshCrewDyn
@@ -135,7 +135,7 @@ export function renderCrewPanel(container) {
     // v4.3.15 反馈③：已有领导时其他线程不显示晋升按钮（领导唯一），卸任后恢复——
     //   「换领导」入口统一收敛到现任领导的「卸任★」，避免玩家误点直接顶替。
     // v4.3.23 反馈①：手动「升级★」按钮下线——领导等级走普通 XP 自动升级。
-    const hasLeader = (S.cultists || []).some(x => isLeader(x) && x !== c);
+    const hasLeader = (st.cultists || []).some(x => isLeader(x) && x !== c);
     const leaderBtn = isLazyProfession(c) || (!isLead && hasLeader) ? '' :
       `<button class="btn" data-leader="${c.id}" style="font-size:11px;padding:2px 6px;margin-left:6px">${isLead ? '卸任★' : '晋升★'}</button>`; // v4.3.13 反馈⑥：去「领导」字样防错位
     // v4.2.8 反馈①②③：卡片三行紧凑栅格——
@@ -178,7 +178,7 @@ export function renderCrewPanel(container) {
     <div class="orch-block-title crew-block-title" data-crew-fold role="button" tabindex="0" aria-expanded="${container.dataset.crewFold === '1' ? 'false' : 'true'}"><span class="rp-fold-arrow">${foldArrow}</span> 班组</div>
     <div class="crew-fold-body" style="${container.dataset.crewFold === '1' ? 'display:none' : ''}">
     <div class="crew-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
-      <button class="btn" data-autobind="1" ${(S.cultists || []).some(c => isLeader(c)) ? '' : 'disabled'} title="${(S.cultists || []).some(c => isLeader(c)) ? '按设施容量分配：先把所有已解锁且开启的资源岗位按容量填满，放不下的才转入超线程；优先安排空闲线程，再纠正错位岗位；原本手动设定的超线程也会被拉回来优先补资源岗位' : '需先晋升一名领导（★）——领导是全局加成位、恒空闲，没有领导时全班组都在岗位上，没有可调配的全局位'}">智能分配</button>
+      <button class="btn" data-autobind="1" ${(st.cultists || []).some(c => isLeader(c)) ? '' : 'disabled'} title="${(st.cultists || []).some(c => isLeader(c)) ? '按设施容量分配：先把所有已解锁且开启的资源岗位按容量填满，放不下的才转入超线程；优先安排空闲线程，再纠正错位岗位；原本手动设定的超线程也会被拉回来优先补资源岗位' : '需先晋升一名领导（★）——领导是全局加成位、恒空闲，没有领导时全班组都在岗位上，没有可调配的全局位'}">智能分配</button>
       <button class="btn" data-release-all="1" title="把所有线程从岗位撤离，全部置为空闲（消耗恢复）">一键收回</button>
       <select data-crew-filter-select title="按线程类型（在岗岗位）筛选" style="font-size:12px;padding:3px 8px;margin-left:4px;max-width:180px">
         <option value="" ${crewFilter === '' ? 'selected' : ''}>全部</option>
@@ -234,11 +234,11 @@ export function renderCrewPanel(container) {
       //   （自动化脚本兼容：列表 scrollTop = scrollHeight 触发滚动翻页）
       const lb = ev.target.closest ? ev.target.closest('[data-leader]') : null;
       if (lb) {
-        const c = S.cultists.find(x => String(x.id) === String(lb.dataset.leader));
+        const c = st.cultists.find(x => String(x.id) === String(lb.dataset.leader));
         if (c) {
           // v3.3.1 反馈⑤：领导者同一时间只能有一位——晋升新人即自动卸任上一位
           if (!c.leader) {
-            const prev = S.cultists.find(x => x.leader && x !== c);
+            const prev = st.cultists.find(x => x.leader && x !== c);
             if (prev) {
               prev.leader = false;
               // v4.3.23 反馈①：卸任/任命都不动 level/xp——等级是线程自身属性，跨任命保留
@@ -265,7 +265,7 @@ export function renderCrewPanel(container) {
       if (ab) {
         // v4.3.13 反馈⑥：智能分配前置要求已设置领导——领导是全局加成位、恒空闲，
         //   无领导时全班组都在岗位上，玩家没有可调配的全局位；先晋升一名领导再分配。
-        if (!(S.cultists || []).some(c => isLeader(c))) {
+        if (!(st.cultists || []).some(c => isLeader(c))) {
           crewPush('请先晋升一名领导（★），再使用智能分配', 'bad');
           renderCrewPanel(container);
           return;
@@ -324,7 +324,7 @@ export function renderCrewPanel(container) {
       const sel = ev.target.closest ? ev.target.closest('[data-bind]') : null;
       if (!sel) return;
       // 下拉点击不触发班组折叠/重建；仅 change 时更新绑定，避免原生选择器被立即收起
-      const c = S.cultists.find(x => String(x.id) === String(sel.dataset.bind));
+      const c = st.cultists.find(x => String(x.id) === String(sel.dataset.bind));
       if (!c) return;
       const v = sel.value;
       if (v) {
@@ -382,11 +382,11 @@ export function renderCrewPanel(container) {
 // 每秒原地更新动态数值（个人产出），不重建 DOM（v2.6.7 防闪烁纪律）
 // v3.2.3 反馈①：索引跟随当前分页切片（原全量前 24 条直读）
 // v3.6.3 反馈④：累计贡献已从卡面移除，动态刷新不再维护 c-earned
-function refreshCrewDyn(container, start = 0, pageCultists = S.cultists.slice(0, PAGE_SIZE)) {
+function refreshCrewDyn(container, start = 0, pageCultists = st.cultists.slice(0, PAGE_SIZE)) {
   // v4.2.7 反馈③：班组产出/薪资行已删除（顶栏同口径），此处不再刷新 .crew-sum
   const outEls = container.querySelectorAll('.c-out');
   const salEls = container.querySelectorAll('.c-sal');
-  const n = S.cultists.length || 1;
+  const n = st.cultists.length || 1;
   const salPer = staffSalaryPerSec() / n; // 全局平均薪资 ÷ 人数 = 单人消耗基数
   // v4.3.18 反馈②：产线放大（专注/建筑/研究/CPU/GPU）真源——消耗侧 salPer 已含该放大
   //（salaryBase 按 outMult 后口径计薪），产出行不吃就会在产线成型后倒挂（10 级超线程
@@ -408,7 +408,7 @@ function refreshCrewDyn(container, start = 0, pageCultists = S.cultists.slice(0,
 }
 
 // v4.2.7 反馈①：单人薪资系数（与 economy.staffSalaryPerSec 的 bindAvg 同口径）
-function salaryFactorOf(c) {
+function salaryFactorOf(c, st = S) {
   if (!c.boundTo) return 1;
   if (c.boundTo === HYPER_CONVERTER_ID) return 1.1;
   return 1; // 其它岗位的差异已由 economy 的 bindAvg 全局摊平，卡内展示取平均口径

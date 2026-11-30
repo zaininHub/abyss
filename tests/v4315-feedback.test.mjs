@@ -56,7 +56,7 @@ test('R2b crew.js 满员提示 + 回显旧值 + 下拉源头移除满员岗位�
 test('R3 有领导时其他线程不渲染晋升按钮（卸任后恢复）', () => {
   const crew = stripComments(read('src/modules/crew.js'));
   // hasLeader 定义与 leaderBtn 消费分两行——分两段断言
-  assert.match(crew, /const hasLeader = \(S\.cultists \|\| \[\]\)\.some\(x => isLeader\(x\) && x !== c\)/, '缺「已有其他领导」判定');
+  assert.match(crew, /const hasLeader = \((?:S|st)\.cultists \|\| \[\]\)\.some\(x => isLeader\(x\) && x !== c\)/, '缺「已有其他领导」判定');
   // v4.3.23 反转：升级按钮下线，leaderBtn 语句以 `</button>`; 结尾
   const m = crew.match(/const leaderBtn = [\s\S]{0,600}?<\/button>`;/);
   assert.ok(m, 'leaderBtn 渲染缺失');

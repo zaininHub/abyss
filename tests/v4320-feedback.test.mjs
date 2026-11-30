@@ -33,7 +33,7 @@ test('R1 multBreakdown 补领导全局乘区（语义「全局产出」，非 EP
 test('R2a setConverterEnabled 关闭时下岗该岗位线程并返回数量', () => {
   const tb = stripComments(read('src/modules/threadBinding.js'));
   // 返回下岗数（调用侧打日志用）
-  assert.ok(/const off = \(S\.cultists \|\| \[\]\)\.filter\(c => c\.boundTo === type && !isLeader\(c\)\);/.test(tb), '应筛该岗位非领导线程');
+  assert.ok(/const off = \((?:S|st)\.cultists \|\| \[\]\)\.filter\(c => c\.boundTo === type && !isLeader\(c\)\);/.test(tb), '应筛该岗位非领导线程');
   assert.ok(/c\.boundTo = null; c\.assignSince = null;/.test(tb), '下岗应清绑定与计时');
   assert.ok(/return off\.length;/.test(tb), '应返回下岗数');
   // 超线程不参与（无转化开关）

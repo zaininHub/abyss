@@ -66,8 +66,8 @@ test('R5 领导等级走普通线程等级（v4.3.23 反转：独立制下线）
   const tb = stripComments(read('src/modules/threadBinding.js'));
   assert.ok(/export function leaderLvOf/.test(tb), 'threadBinding 应导出 leaderLvOf（兼容门面）');
   // v4.3.23 反转：leaderLvOf 委托 threadLevel（等级真源统一）
-  assert.ok(/export function leaderLvOf\(c\)\s*\{\s*return threadLevel\(c\);\s*\}/.test(tb), 'leaderLvOf 应委托 threadLevel（v4.3.23）');
-  assert.ok(/export function leaderGlobalMult\(\)/.test(tb), 'threadBinding 应导出 leaderGlobalMult');
+  assert.ok(/export function leaderLvOf\(c(?:, st = S)?\)\s*\{\s*return threadLevel\(c, st\);\s*\}/.test(tb), 'leaderLvOf 应委托 threadLevel（v4.3.23）');
+  assert.ok(/export function leaderGlobalMult\((?:st = S)?\)/.test(tb), 'threadBinding 应导出 leaderGlobalMult');
   assert.ok(/1 \+ B\(\)\.leaderGlobalPerLeader \+ B\(\)\.leaderGlobalPerLevel \* \(lv - 1\)/.test(tb), '公式 1 + 1% + 每级 0.01 个百分点（v4.3.25 线性）');
   // v4.3.23 反转：手动升级函数应删除（等级自动提升）
   assert.ok(!/export function levelUpLeader/.test(tb), 'levelUpLeader 应已删除（v4.3.23）');

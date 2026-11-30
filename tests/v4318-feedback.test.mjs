@@ -44,7 +44,7 @@ test('R1 economy：领导消耗走普通薪资口径（v4.3.23 津贴下线）',
 test('R1c 无领导时智能分配灰显 + 提示文案 + 签名含领导态', () => {
   const crew = stripComments(read('src/modules/crew.js'));
   // 按钮 disabled 绑定领导存在性
-  assert.ok(/data-autobind="1"\s*\$\{\(S\.cultists\s*\|\|\s*\[\]\)\.some\(c\s*=>\s*isLeader\(c\)\)\s*\?\s*''\s*:\s*'disabled'\}/.test(crew), '智能分配按钮应随领导存在性灰显');
+  assert.ok(/data-autobind="1"[^>]*some\(c => isLeader\(c\)\)[^>]*'disabled'/.test(crew), '智能分配按钮应随领导存在性灰显');
   // 签名含 lead 字段（晋升/卸任后 disabled 态能解除）
   assert.ok(/lead:\$\{hasLeaderNow \? 1 : 0\}/.test(crew), '渲染签名应含领导存在性');
   // v4.3.23 反转：独立 leadlv 签名段下线（等级 = c.level 已入 detail）

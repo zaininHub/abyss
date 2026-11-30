@@ -64,7 +64,7 @@ test('R2d 领导走普通 XP 路径：tickThreads 不跳 leader + 任命不重�
   const tb = stripComments(read('src/modules/threadBinding.js'));
   // v4.3.23 反转：tickThreads 不再跳领导——领导也按普通 XP 积累升级
   //   （精确锁 tickThreads 函数体：autoAssignThreads 的 isLeader continue 是合法逻辑，不能误杀）
-  const tt = tb.match(/export function tickThreads\(dt\)\s*\{[\s\S]{0,600}?\n\}/);
+  const tt = tb.match(/export function tickThreads\(dt(?:, st = S)?\)\s*\{[\s\S]{0,600}?\n\}/);
   assert.ok(tt, 'tickThreads 函数缺失');
   assert.ok(!/isLeader\(c\)\)\s*continue;/.test(tt[0]), 'tickThreads 不应再跳过领导（v4.3.23 普通 XP 路径）');
   // threadXpGainPerSec 领导特判：恒按合适口径积 XP（领导不绑岗位）

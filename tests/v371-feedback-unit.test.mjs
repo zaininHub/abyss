@@ -138,7 +138,7 @@ test('A7 晋升入口自动撤离岗位（源码接线，防止 UI 只改标记�
   // v4.3.21 反馈⑥：bindCtrl 变量改名 isLead（领导等级制重构），语义不变
   assert.match(CREW_SRC, /const bindCtrl = isLead\s*\? ''/, '领导卡不再提供岗位下拉、也不展示「不占岗位」文案（v3.7.3 ③）');
   assert.match(STATE_SRC, /c\.boundTo = null;\s*\n\s*if \(seenLeader\)/, '旧档加载清除领导岗位残留');
-  assert.match(TB_SRC, /export function canBind\(c\) \{ return !isLeader\(c\); \}/, '单一判定源存在');
+  assert.match(TB_SRC, /export function canBind\(c(?:, st = S)?\) \{ return !isLeader\(c\); \}/, '单一判定源存在');
 });
 
 // ============ B. 反馈② 超线程兜底 ============

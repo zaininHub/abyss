@@ -36,11 +36,11 @@ test('F2 手动升级全链下线：balance 三键删除 + threadBinding 函数�
 
 test('F3 等级走普通 XP 路径：tickThreads 不跳领导 + threadXpGainPerSec 领导特判 + leaderLvOf 门面', () => {
   const tb = strip(read('src/modules/threadBinding.js'));
-  const tt = tb.match(/export function tickThreads\(dt\)\s*\{[\s\S]{0,600}?\n\}/);
+  const tt = tb.match(/export function tickThreads\(dt(?:, st = S)?\)\s*\{[\s\S]{0,600}?\n\}/);
   assert.ok(tt, 'tickThreads 函数缺失');
   assert.ok(!/isLeader/.test(tt[0]), 'tickThreads 不应有领导特判（普通 XP 路径）');
   assert.ok(/isLeader\(c\)\)\s*return\s*B\(\)\.xpPerSec\s*\*\s*B\(\)\.xpSuitableMult/.test(tb), 'threadXpGainPerSec 领导恒按合适口径积 XP');
-  assert.match(tb, /export function leaderLvOf\(c\)\s*\{\s*return threadLevel\(c\);\s*\}/, 'leaderLvOf 应委托 threadLevel');
+  assert.match(tb, /export function leaderLvOf\(c(?:, st = S)?\)\s*\{\s*return threadLevel\(c, st\);\s*\}/, 'leaderLvOf 应委托 threadLevel');
   assert.match(tb, /1 \+ B\(\)\.leaderGlobalPerLeader \+ B\(\)\.leaderGlobalPerLevel \* \(lv - 1\)/, 'leaderGlobalMult = 1 + 1% + 每级 0.01 个百分点（v4.3.25 线性）');
 });
 

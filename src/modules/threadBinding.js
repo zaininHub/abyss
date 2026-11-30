@@ -13,14 +13,14 @@ import { PROFESSION_BY_ID, LEADER_PROFESSION_ID, LAZY_PROFESSION_ID, CONVERTER_I
 
 const B = () => BALANCE.thread.binding;
 
-export function threadProfession(c) { return c && c.profession ? PROFESSION_BY_ID[c.profession] : null; }
-export function isLazyProfession(c) { return !!(c && c.profession === LAZY_PROFESSION_ID); }
-export function isLeader(c) { return !!(c && c.leader); }
+export function threadProfession(c, st = S) { return c && c.profession ? PROFESSION_BY_ID[c.profession] : null; }
+export function isLazyProfession(c, st = S) { return !!(c && c.profession === LAZY_PROFESSION_ID); }
+export function isLeader(c, st = S) { return !!(c && c.leader); }
 // v3.7.1 反馈①：领导者只提供全局加成（leaderGlobalMult），不占用任何岗位。
 // 这是「能否占岗位」的唯一判定源——绑定 / 智能分配 / 晋升 / 班组 UI 四处共用，
 // 避免又出现同一玩法两套口径（项目历史上的同名双实现陷阱）。
-export function canBind(c) { return !isLeader(c); }
-export function threadLevel(c) { return Math.max(1, Math.min(B().levelCap, c && c.level ? c.level : 1)); }
+export function canBind(c, st = S) { return !isLeader(c); }
+export function threadLevel(c, st = S) { return Math.max(1, Math.min(B().levelCap, c && c.level ? c.level : 1)); }
 
 // ---- 绑定生效性（转化器开启且已分配）----
 // v3.3.1 反馈④：转化器开关统一口径——班组「转化器开关」/「自动转化」快捷开关/研究点蒸馏开关
@@ -28,7 +28,7 @@ export function threadLevel(c) { return Math.max(1, Math.min(B().levelCap, c && 
 // v3.6.3 反馈③：「岗位解锁」唯一判定源——班组下拉/筛选按钮与快捷开关灰显共用此处，
 //   避免同名双实现导致「班组看得到、开关却锁着」。口径与 v3.3.1 快捷开关一致。
 //   超线程恒解锁（反馈②：未解锁其它模块时也能分配）。
-export function converterUnlocked(type, S0 = S) {
+export function converterUnlocked(type, S0 = S, st = S) {
   if (type === HYPER_CONVERTER_ID) return true;
   const up = (S0 && S0.upgrades) || {};
   switch (type) {
@@ -48,7 +48,7 @@ export function converterUnlocked(type, S0 = S) {
 //   hatch   ：异兽孵化工坊数量（孵化升级级数，未解锁时为 0）
 //   temple  ：信仰圣所数量（建造等级）
 //   hyper   ：无上限（满员后的兜底岗位）
-export function converterCapacity(type, S0 = S) {
+export function converterCapacity(type, S0 = S, st = S) {
   if (type === HYPER_CONVERTER_ID) return Infinity;
   const up = (S0 && S0.upgrades) || {};
   switch (type) {
@@ -61,55 +61,55 @@ export function converterCapacity(type, S0 = S) {
 }
 
 // 某岗位当前在岗线程数（容量钳制后不应超额；此值供面板展示与 bindThread 容量判定）
-export function converterLoad(type) {
-  return (S.cultists || []).filter(c => c.boundTo === type).length;
+export function converterLoad(type, st = S) {
+  return (st.cultists || []).filter(c => c.boundTo === type).length;
 }
 
 // 当前可展示 / 可分配的岗位（含恒解锁的超线程）
-export function unlockedConverterIds() {
+export function unlockedConverterIds(st = S) {
   return CONVERTER_IDS.filter(t => converterUnlocked(t));
 }
 
-export function converterEnabled(type) {
+export function converterEnabled(type, st = S) {
   if (type === HYPER_CONVERTER_ID) return true; // 超线程无开关，恒生效
-  if (S.converterOn && S.converterOn[type] === false) return false;
-  if (type === 'atrium') return S.atriumOn !== false;
-  if (type === 'vehicles') return S._probeEnabled !== false;
-  if (type === 'hatch') return S.ptDistillOn !== false; // v3.3.3 反馈⑦：孵化开关统一口径
-  if (type === 'temple') return !(S.religion && S.religion.templeOff); // v3.3.3 反馈⑦：圣所开关统一口径
+  if (st.converterOn && st.converterOn[type] === false) return false;
+  if (type === 'atrium') return st.atriumOn !== false;
+  if (type === 'vehicles') return st._probeEnabled !== false;
+  if (type === 'hatch') return st.ptDistillOn !== false; // v3.3.3 反馈⑦：孵化开关统一口径
+  if (type === 'temple') return !(st.religion && st.religion.templeOff); // v3.3.3 反馈⑦：圣所开关统一口径
   return true;
 }
-export function setConverterEnabled(type, on) {
-  S.converterOn = S.converterOn || {};
-  S.converterOn[type] = !!on;
-  if (type === 'atrium') S.atriumOn = !!on;
-  if (type === 'vehicles') S._probeEnabled = !!on;
-  if (type === 'hatch') S.ptDistillOn = !!on;
+export function setConverterEnabled(type, on, st = S) {
+  st.converterOn = st.converterOn || {};
+  st.converterOn[type] = !!on;
+  if (type === 'atrium') st.atriumOn = !!on;
+  if (type === 'vehicles') st._probeEnabled = !!on;
+  if (type === 'hatch') st.ptDistillOn = !!on;
   if (type === 'temple') {
-    S.religion = S.religion || {};
-    S.religion.templeOff = !on;
-    if (on) { S.religion._templeAutoPaused = false; S._templeEpShortSec = 0; }
+    st.religion = st.religion || {};
+    st.religion.templeOff = !on;
+    if (on) { st.religion._templeAutoPaused = false; st._templeEpShortSec = 0; }
   }
   // v4.3.20 反馈②：关闭转化 → 该岗位线程下岗（置空闲）。此前 boundTo 仍挂已关闭岗位，
   //   玩家视角「线程被冻结在岗位上」（靠 bindingActive 隐性失效，卡面看不出）。四条调用路径
   //   （快捷开关/蒸馏/探采/孵化原位置开关/圣所）经此单一入口全覆盖。下岗日志在调用侧打
   //   （本模块无 runtime 依赖，避免反向 import log 成环）——返回下岗名单供调用侧 log。
   if (!on && type !== HYPER_CONVERTER_ID) {
-    const off = (S.cultists || []).filter(c => c.boundTo === type && !isLeader(c));
+    const off = (st.cultists || []).filter(c => c.boundTo === type && !isLeader(c));
     for (const c of off) { c.boundTo = null; c.assignSince = null; }
     return off.length;
   }
   return 0;
 }
-export function bindingActive(c) {
+export function bindingActive(c, st = S) {
   if (!c || !c.boundTo) return false;
   return converterEnabled(c.boundTo);
 }
-export function affinityMatches(c, type) {
+export function affinityMatches(c, type, st = S) {
   const p = threadProfession(c);
   return !!(p && p.affinity && p.affinity === type);
 }
-export function isSuitable(c) {
+export function isSuitable(c, st = S) {
   if (!bindingActive(c)) return false;
   // v3.7.1：领导者恒不在岗，此分支仅为旧档残留绑定的兼容兜底（正常路径不可达）
   if (isLeader(c)) return true;
@@ -117,7 +117,7 @@ export function isSuitable(c) {
 }
 
 // ---- 方向①：绑定对「线程自由 EP 产出」的影响（×）----
-export function threadBindOutputFactor(c) {
+export function threadBindOutputFactor(c, st = S) {
   if (!bindingActive(c)) return 1;
   if (c.boundTo === HYPER_CONVERTER_ID) return B().hyperOutputMult; // v3.6.3 ②：超线程产出 +10%
   if (affinityMatches(c, c.boundTo)) return 1;          // 擅长岗位：不减少 EP
@@ -125,7 +125,7 @@ export function threadBindOutputFactor(c) {
   return B().outputFactor;
 }
 // ---- 方向①：绑定对「线程消耗」的影响（×）----
-export function threadBindSalaryFactor(c) {
+export function threadBindSalaryFactor(c, st = S) {
   if (!bindingActive(c)) return 1;
   if (c.boundTo === HYPER_CONVERTER_ID) return B().hyperSalaryMult; // v3.6.3 ②：超线程消耗 +10%
   if (affinityMatches(c, c.boundTo)) return 1;          // 擅长岗位：不增加消耗
@@ -135,31 +135,31 @@ export function threadBindSalaryFactor(c) {
 
 // ---- 方向④：等级 ----
 // 达到某等级所需累计 XP（指数曲线，封顶 levelCap）
-export function xpThreshold(level) {
+export function xpThreshold(level, st = S) {
   if (level <= 1) return 0;
   return Math.floor(100 * Math.pow(level, 1.8));
 }
-export function threadLevelFromXp(xp) {
+export function threadLevelFromXp(xp, st = S) {
   const cap = B().levelCap;
   let lv = 1;
   while (lv < cap && (xp || 0) >= xpThreshold(lv + 1)) lv++;
   return lv;
 }
-export function threadLevelMult(level) {
+export function threadLevelMult(level, st = S) {
   return 1 + (Math.max(1, level) - 1) * B().levelMultPerLevel;
 }
 // v4.2.4 反馈①：班组未解锁（<10 线程且无持久标记）时线程不获取 XP——
 //   玩家在班组面板还看不见的阶段就收到「线程晋升」日志，体验割裂且等级加成凭空出现。
 //   XP 门控与 crewShown（crew.js）同口径，但不直接 import（crew → threadBinding 已存在依赖，
-//   反向 import 会成环）：读同一持久标记 S._crewUnlocked + 同一线程数阈值 BALANCE.thread.crewUnlockThreads。
-function crewGateOpen() {
-  if (S._crewUnlocked) return true;
-  return (S.cultists || []).length >= (BALANCE.thread.crewUnlockThreads || 10);
+//   反向 import 会成环）：读同一持久标记 st._crewUnlocked + 同一线程数阈值 BALANCE.thread.crewUnlockThreads。
+function crewGateOpen(st = S) {
+  if (st._crewUnlocked) return true;
+  return (st.cultists || []).length >= (BALANCE.thread.crewUnlockThreads || 10);
 }
 // 在岗每秒 XP 获取（合适岗位更快）—— 方向④「合适岗位增加的多」
 // v4.3.23 反馈①：领导走普通 XP 路径——领导不绑岗位（bindingActive 恒 false），
 //   此前会因「不在岗」拿 0 XP 卡死在 Lv1；特判领导恒按合适岗位口径（×2.5）积 XP。
-export function threadXpGainPerSec(c) {
+export function threadXpGainPerSec(c, st = S) {
   if (!crewGateOpen()) return 0; // v4.2.4 反馈①：班组未解锁不积 XP
   if (isLeader(c)) return B().xpPerSec * B().xpSuitableMult;
   if (!bindingActive(c)) return 0;
@@ -169,7 +169,7 @@ export function threadXpGainPerSec(c) {
 }
 
 // ---- 方向③：领导者全局加成 ----
-export function leaderCount() { return (S.cultists || []).filter(isLeader).length; }
+export function leaderCount(st = S) { return (st.cultists || []).filter(isLeader).length; }
 // v4.3.14 反馈②：领导全局加成改「固定 +1%/位」（原 +10%/位且被班组扩编放大）。
 //   用户口径：领导是全局 1% 产出加成位，文案「+1%」，数值恒定不吃研究点放大——
 //   移除 researchMult('crew') 乘区（rp_crew 语义改为按 desc 直接生效，见 balance.js）。
@@ -178,25 +178,25 @@ export function leaderCount() { return (S.cultists || []).filter(isLeader).lengt
 //   leaderLvOf 保留为兼容门面（委托 threadLevel）。
 // v4.3.25 反馈③：全局加成改线性——Lv1 = +1.00%，每级 +0.01 个百分点
 //  （Lv2 = +1.01%，Lv10 = +1.09%）。旧口径 1% × threadLevelMult 在 Lv2 就跳到 1.08%。
-export function leaderLvOf(c) { return threadLevel(c); }
-export function leaderGlobalMult() {
+export function leaderLvOf(c, st = S) { return threadLevel(c, st); }
+export function leaderGlobalMult(st = S) {
   const n = leaderCount();
   if (n <= 0) return 1;
   // 领导唯一（state.js 归一化保证），取现任领导的等级
-  const lead = (S.cultists || []).find(isLeader);
+  const lead = (st.cultists || []).find(isLeader);
   const lv = Math.max(1, leaderLvOf(lead));
   return 1 + B().leaderGlobalPerLeader + B().leaderGlobalPerLevel * (lv - 1);
 }
 // v4.3.25 反馈③：领导全局加成的百分点文案（供班组卡 / 产出悬浮窗共用同一口径）
-export function leaderGlobalPercent() { return (leaderGlobalMult() - 1) * 100; }
+export function leaderGlobalPercent(st = S) { return (leaderGlobalMult() - 1) * 100; }
 
 // ---- 方向①/②：绑定对「转化器产出」的加成（乘区，≥1）----
 // 每个生效绑定的线程按等级/职业/领导叠加；转化器关闭或无绑定 → 1
-export function converterThreadBoost(type) {
+export function converterThreadBoost(type, st = S) {
   if (type === HYPER_CONVERTER_ID) return 1; // 超线程不产出转化资源，无转化加成
   if (!converterEnabled(type)) return 1;
   let mult = 1;
-  for (const c of (S.cultists || [])) {
+  for (const c of (st.cultists || [])) {
     if (!bindingActive(c) || c.boundTo !== type) continue;
     const lvl = threadLevel(c);
     const match = affinityMatches(c, type);
@@ -213,7 +213,7 @@ export function converterThreadBoost(type) {
 // v4.3.15 反馈②：手动绑定同样受岗位容量钳制（灵感工坊买 2 座最多 2 条线程，其他岗位同理；
 // 超线程除外恒无上限）。同岗位已满（其他线程占着）→ 拒绝并返回 false，由 UI 提示玩家。
 //   目标岗位是线程当前岗位 → 属于原地重选（没占新坑），放行。
-export function bindThread(c, type) {
+export function bindThread(c, type, st = S) {
   // v3.7.1 反馈①：领导者是全局加成位，任何岗位都不收；顺手纠正旧档残留绑定
   if (!canBind(c)) { c.boundTo = null; return false; }
   if (!CONVERTERS[type]) return false;
@@ -227,13 +227,13 @@ export function bindThread(c, type) {
   c.assignSince = Date.now();
   return true;
 }
-export function unbindThread(c) { c.boundTo = null; }
+export function unbindThread(c, st = S) { c.boundTo = null; }
 
 // v3.7.2 反馈②：一键收回全部线程岗位 → 空闲（消耗恢复）。
 // 与 autoAssignThreads 同属「岗位编排」单一真源；领导者恒不占岗位，本就空闲，不受影响。
-export function releaseAllThreads() {
+export function releaseAllThreads(st = S) {
   let changed = 0;
-  for (const c of (S.cultists || [])) {
+  for (const c of (st.cultists || [])) {
     if (!c.boundTo) continue;
     c.boundTo = null;
     c.assignSince = null;
@@ -257,8 +257,8 @@ export function releaseAllThreads() {
 //   7) 「优先空闲」：先安排空闲（未绑定）线程，再重排已在岗/超线程线程以纠正错位
 //   only：传入单条线程时做「增量安置」（招募新线程用），其余线程一律视为固定不动；
 //         其余线程在超线程不占资源岗位坑，新线程仍优先补资源岗位空缺。
-export function autoAssignThreads(only = null) {
-  const cultists = (S.cultists || []);
+export function autoAssignThreads(only = null, st = S) {
+  const cultists = (st.cultists || []);
   const before = new Map(cultists.map(c => [c, c.boundTo || null]));
   // 资源岗位：已解锁 + 开关开启 + 容量 > 0；超线程恒解锁，作为阶段 C 的统一兜底
   const types = RESOURCE_CONVERTER_IDS.filter(t =>
@@ -329,7 +329,7 @@ export function autoAssignThreads(only = null) {
 }
 
 // ---- 方向⑤：AI 与线程职业联动 —— 招募时按需求建议职业 ----
-export function aiSuggestedProfession() {
+export function aiSuggestedProfession(st = S) {
   // v3.6.3 ③：招募建议只按已解锁的资源岗位，避免建议一个玩家拿不到的职业
   // v3.6.5 ⑤：按「剩余空位」而非「在岗人数」排序——满载模块不再建议，新线程优先补空缺岗位
   const types = RESOURCE_CONVERTER_IDS.filter(t => converterUnlocked(t) && converterEnabled(t));
@@ -337,18 +337,18 @@ export function aiSuggestedProfession() {
   for (const t of types) {
     const cap = converterCapacity(t);
     if (!(cap > 0)) continue;
-    const n = (S.cultists || []).filter(c => c.boundTo === t && bindingActive(c)).length;
+    const n = (st.cultists || []).filter(c => c.boundTo === t && bindingActive(c)).length;
     const slack = cap - n;
     if (slack > bestSlack) { bestSlack = slack; best = profByAffinity(t); }
   }
   return best;
 }
-function profByAffinity(t) {
+function profByAffinity(t, st = S) {
   const p = Object.values(PROFESSION_BY_ID).find(p => p.affinity === t);
   return p ? p.id : 'prospector';
 }
 // 招募掷职业：70% 采纳建议（与需求联动），12% 懒惰负面，其余均匀正常职业
-export function rollProfession(suggested) {
+export function rollProfession(suggested, st = S) {
   if (suggested && Math.random() < B().autoAssignShare) return suggested;
   if (Math.random() < B().lazySpawnChance) return LAZY_PROFESSION_ID;
   const pool = Object.values(PROFESSION_BY_ID).filter(p => p.id !== LAZY_PROFESSION_ID && p.id !== LEADER_PROFESSION_ID);
@@ -356,9 +356,9 @@ export function rollProfession(suggested) {
 }
 
 // ---- 每帧推进：累积 XP → 刷新等级（返回升过级的线程名列表，供 main.js 弹提示）----
-export function tickThreads(dt) {
+export function tickThreads(dt, st = S) {
   const leveled = [];
-  for (const c of (S.cultists || [])) {
+  for (const c of (st.cultists || [])) {
     // v4.3.23 反馈①：领导也走普通 XP 升级路径（v4.3.21 的「跳过领导、手动升级」反转）；
     //   worker 等级在任命时不再重置，全部线程共用同一套 level/xp 状态。
     const g = threadXpGainPerSec(c);
