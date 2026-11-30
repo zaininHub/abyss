@@ -484,7 +484,10 @@ export function playerInit(cfg = {}) {
     const chapNumEarly = parseInt(String(S.chapter), 10);
     const expTarget = chapNumEarly >= 5 ? 26 : (chapNumEarly >= 4 ? 24 : 8);
     const expsNeeded = [4, 8].includes(chapNumEarly + 1) || (chapNumEarly >= 4 && (S.expeditionsDone || 0) < Math.max(24, expTarget));
-    const needLaunchEarly = expsNeeded && (S.expeditionsDone || 0) < (chapNumEarly >= 5 ? 26 : (chapNumEarly >= 4 ? 24 : 8));
+    // v4.6.18：星图第 4 章才解锁，第 3 章不要为远征保留 RP——旧条件在第 3 章也成立，
+    //   keepRp=620 把全部科技挡在门外（实测 ch3 只能买到 2 个科技、techCount 卡 5/7）。
+    const needLaunchEarly = chapNumEarly >= 4 && expsNeeded
+      && (S.expeditionsDone || 0) < (chapNumEarly >= 5 ? 26 : 24);
     const RES_PT_E = 620, RES_RP_E = 620;
     // v4.4.6：第 2 章的主内容是异兽（PT），但 PT 锚点只能靠孵化工坊产出——旧玩家只在
     //   wantExps 章买工坊，ch2 永远 pt=0、异兽面板锁死（覆盖 1/2）。真玩家会为「本章新玩法」投入。

@@ -92,6 +92,7 @@ export async function prepPage(browser, { save, vt = 0, seed = 0x9E3779B9 }) {
     //   480 天不推进两种结果（实测）。改为冻结基准 + 纯虚拟偏移：时间只随 __vt 前进。
     const baseNow = Date.now();
     Date.now = () => baseNow + window.__vt;
+
     // v4.4.7：performance.now 也必须吃同一份虚拟偏移。原来只虚拟化 Date.now，而主循环
     //   tick(performance.now()) 用真实时钟 → 两个时钟在推演中漂移（Date.now 只随 __vt 走、
     //   performance 随真实耗时走），所有「buff 到期 / 冷却 / 计时器」比较都随机器负载变化：
