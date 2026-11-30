@@ -74,6 +74,16 @@ export function seedFromSnapshot(snap, { storyline = 'default', boost = null, ch
   // 章节驻留基准重置：chapterEnteredAt 语义是「进入本章的时刻」，
   // 恢复种子必须从注入时刻重新起算（minDays 驻留门控照常真实跑，时间门控不绕过）。
   seed.chapterEnteredAt = Date.now();
+  // v4.6.21：职守账本必须是「这一局新做」——快照是跨局保留的，上一轮已完成的 done[ch] 会让
+  //   本章职守开局即通过，测出来的节奏是假的（实测同一份代码加不加体量职守天数完全一样）。
+  //   这里清空账本并重置本章起点，让每次推演都老老实实把本章职守做一遍。
+  seed.tasks = { cleared: {}, done: {}, rewarded: {} };
+  seed._taskChapter = 0;
+  seed.chapterPrestigeAt = Number(seed.prestige) || 0;
+  seed.chPrestigeCount = 0;
+  seed.chPpAwarded = 0;
+  seed.chEsAwarded = 0;
+  seed.chEpStart = 0;
   // 独立跑章号覆盖：--from N 时直接从第 N 章开局（carry 垫底按 BUDGET[N].carry 注入起点）
   if (chapter != null) seed.chapter = String(chapter);
   return JSON.stringify(seed);

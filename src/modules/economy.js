@@ -18,7 +18,7 @@ import { researchMult } from '../core/research.js';
 import { orchestrationMult } from '../core/orchestration.js';
 import { V21_BUILDINGS, buildingCostV21 } from '../data/buildings.js';
 import { esCapForChapter, ppQuotaLeft, esQuotaLeft } from '../data/rewardCaps.js';
-import { prestigeNeedFor } from '../data/curve.js';
+import { prestigeNeedFor, compressCps, cpsCapFor } from '../data/curve.js';
 import { prestigeGainOf, prestigeRpGainOf, esGainOf } from '../core/prestigeMath.js';
 import { relicMult } from '../data/relics.js';
 import { mirrorGlobalMult, mirrorOfflineMult } from './mirror.js';
@@ -931,7 +931,8 @@ export function computeCps(st = S) {
   m *= researchMult('ep') * researchMult('global') * legacyGlobalMult(st) * techGlobalMult(st); // v2.8.4：研究点 + 深渊遗存 + 长线科技
   let r = base * m;
   if (!isFinite(r)) r = 0;
-  return r;
+  // v4.6.21：按本章量级做对数封顶（1~4 章不生效；见 data/curve.js 的 cpsCapFor）
+  return compressCps(r, cpsCapFor(st.chapter));
 }
 
 // ========== v2.8.14：顶部产出/消耗来源明细（按升级类目合并） ==========

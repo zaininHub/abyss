@@ -13,3 +13,27 @@ export function prestigeNeedFor(prestige) {
   const raw = PRESTIGE_NEED_BASE * Math.pow(PRESTIGE_NEED_GROWTH, Number(prestige) || 0);
   return Math.floor(Math.min(raw, PRESTIGE_NEED_MAX));
 }
+
+// v4.6.21：CPS 通胀封顶（对数压缩）。
+//   背景：第 4 章末 maxCps ≈ 1.5e5，第 5 章末冲到 3e11、第 10 章 1.9e16——六七个数量级/章，
+//   基础数值膨胀到后续章节无法设计（用户目标：膨胀的应是玩法，不是数字）。
+//   做法：给「本章应有的产量量级」一个上限，超出部分按对数压缩；低于上限完全不变（第 1~4 章逐位不变）。
+//   上限每章 ×10，第 5 章 1e6、第 6 章 1e7 … 第 12 章 1e13、第 18 章 1e19。
+//   压缩后仍是严格单调：r' = cap * (1 + ln(1 + r/cap))，r=cap → cap，r=1e5*cap → cap*(1+11.5)。
+export const CPS_CAP_BASE = 1e6;
+export const CPS_CAP_GROWTH = 10;
+export const CPS_CAP_FROM_CHAPTER = 5;
+
+/** 第 chapter 章的 CPS 上限；1~4 章返回 Infinity（不压缩）。 */
+export function cpsCapFor(chapter) {
+  const ch = Number(chapter) || 1;
+  if (ch < CPS_CAP_FROM_CHAPTER) return Infinity;
+  return CPS_CAP_BASE * Math.pow(CPS_CAP_GROWTH, ch - CPS_CAP_FROM_CHAPTER);
+}
+
+/** 对数压缩：r <= cap 时原样返回；超出部分按 log 压缩，保证单调且连续。 */
+export function compressCps(r, cap) {
+  if (!Number.isFinite(r) || r <= 0) return 0;
+  if (!Number.isFinite(cap) || cap <= 0 || r <= cap) return r;
+  return cap * (1 + Math.log(1 + r / cap));
+}

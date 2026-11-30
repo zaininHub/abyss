@@ -297,8 +297,6 @@ try {
     // 链式一致性：本章输出快照成为下一章输入
     carry = actual;
     const verdict = deviations.length === 0 ? 'PASS' : 'FAIL';
-    // v4.6.20：健康度不通过时打 WARN（不直接 FAIL，先让人看到）
-    if (metrics.health && !metrics.health.ok) console.log(`[ch${n}]   ⚠ 健康度：${metrics.health.issues.join(' · ')}`);
     // v4.4.0：体验口径（不参与 PASS/FAIL，只进报告与汇总行）
     // v4.4.7：节奏口径用「推进发生的那一天」——宽限期（无再晋升的 45 天观察窗）不算法定章长。
     const pacingDays = run.advancedDay || run.daysUsed;
@@ -316,6 +314,8 @@ try {
         pageErrors: errs.length,
       },
     });
+    // v4.6.20：健康度不通过时打 WARN（不直接 FAIL，先让人看到）——必须在 metrics 初始化之后
+    if (metrics.health && !metrics.health.ok) console.log(`[ch${n}]   ⚠ 健康度：${metrics.health.issues.join(' · ')}`);
     const report = {
       chapter: n, verdict, deviations,
       inputSnapshot,

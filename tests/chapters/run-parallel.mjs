@@ -85,7 +85,8 @@ function runOne(n) {
         try { report = JSON.parse(readFileSync(reportPath, 'utf8')); } catch { /* 忽略 */ }
       }
       // SEGMENT（--day-end 冒烟）不算失败；无报告且 exit!=0 才算失败
-      const verdict = report ? report.verdict : (code === 0 ? 'SEGMENT' : 'FAIL');
+      // v4.6.21：子进程非 0 一律 FAIL——否则子进程崩溃时旧报告会被误读成 PASS（本轮踩过）。
+      const verdict = (code !== 0) ? 'FAIL' : (report ? report.verdict : 'SEGMENT');
       resolve({
         n, verdict, exitCode: code, elapsedSec,
         daysUsed: report ? report.daysUsed : null,
