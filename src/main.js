@@ -102,6 +102,7 @@ import { PANEL_KEYS, PANEL_DIRTY_ON_START } from './core/panelKeys.js';
 import { FRAME_DEPS_KEYS } from './systems/frameSystems.js';
 import { buildQaSurface } from './core/qaSurface.js'; // v4.6.3：run 内 QA 钩子面
 import { createTabRouter } from './ui/tabRouter.js'; // v4.6.4：Tab 路由抽出
+import { createKeepAwake } from './ui/keepAwake.js'; // v4.6.5：浏览器保活
 // v3.10.0：新玩法「相位共鸣」
 import { RESONANCE_FOCI, RESONANCE_TUNING, RESONANCE_UNLOCK, DEFAULT_RESONANCE,
   resonanceUnlocked, resonanceState, resonanceSummary, resonanceMult,
@@ -1594,63 +1595,13 @@ function bindQuickSwitches() {
 // 用户诉求：电脑休眠/息屏导致浏览器挂起时游戏不产出。主循环 dt 钳到 10s、挂起时长只记账给裂隙，
 // 全局产出确实丢失；Wake Lock 让屏幕保持唤醒，从源头避免休眠。仅阻止系统休眠，切后台仍由浏览器节流——
 // 这是 Web 平台限制，不伪造产出（伪造会破坏经济平衡）。不支持 Wake Lock 时按钮降级为提示，不假装已生效。
-let wakeLockSentinel = null;
 const WAKE_LOCK_SUPPORTED = typeof navigator !== 'undefined' && !!navigator.wakeLock && typeof navigator.wakeLock.request === 'function';
-async function requestWakeLock() {
-  if (!WAKE_LOCK_SUPPORTED || wakeLockSentinel) return !!wakeLockSentinel;
-  try {
-    wakeLockSentinel = await navigator.wakeLock.request('screen');
-    // 浏览器可能在系统休眠/切标签时主动释放——监听 release 后按开关意图重请求
-    wakeLockSentinel.addEventListener('release', () => { wakeLockSentinel = null; if (S.keepAwake) tryRequestWakeLock(); }, { once: true });
-    return true;
-  } catch { wakeLockSentinel = null; return false; }
-}
-function tryRequestWakeLock() { return requestWakeLock(); } // 宿主可能未授予，静默重试不打扰
-async function releaseWakeLock() {
-  if (!wakeLockSentinel) return;
-  const s = wakeLockSentinel; wakeLockSentinel = null;
-  try { await s.release(); } catch { /* 已释放/页面隐藏：忽略 */ }
-}
-function syncKeepAwakeUI() {
-  const btn = document.getElementById('keep-awake-btn');
-  if (!btn) return;
-  const on = !!S.keepAwake;
-  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-  btn.classList.toggle('on', on);
-  btn.classList.toggle('unsupported', !WAKE_LOCK_SUPPORTED);
-  btn.title = !WAKE_LOCK_SUPPORTED
-    ? '当前浏览器不支持屏幕保活（Wake Lock），开关不可用'
-    : on ? '已开启保活：屏幕保持唤醒，防止休眠中断挂机产出（点击关闭）'
-         : '保持屏幕唤醒：防止休眠/息屏导致浏览器挂起、挂机产出中断（点击开启）';
-}
-function bindKeepAwake() {
-  const btn = document.getElementById('keep-awake-btn');
-  if (!btn) return;
-  syncKeepAwakeUI();
-  btn.addEventListener('click', async () => {
-    if (!WAKE_LOCK_SUPPORTED) {
-      toast('此浏览器不支持屏幕保活（Wake Lock）');
-      return;
-    }
-    S.keepAwake = !S.keepAwake;
-    save(S);
-    if (S.keepAwake) {
-      const ok = await requestWakeLock();
-      if (!ok) { S.keepAwake = false; save(S); toast('保活请求被浏览器拒绝，未开启'); }
-      else log('浏览器保活已开启：屏幕保持唤醒，挂机产出不再因休眠中断', 'good');
-    } else {
-      await releaseWakeLock();
-      log('浏览器保活已关闭', 'bad');
-    }
-    syncKeepAwakeUI();
-  });
-  // 切回前台时浏览器可能已释放锁——仅在开关仍打开时重请求（开关意图为单一真源）
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && S.keepAwake && !wakeLockSentinel) tryRequestWakeLock();
-  });
-  // 启动即按存档偏好请求（多数浏览器要求用户手势，首次可能被拒——下次点击/切前台会重试）
-  if (S.keepAwake) tryRequestWakeLock();
-}
+const keepAwake = createKeepAwake({ S, save, toast, log, supported: WAKE_LOCK_SUPPORTED }); // v4.6.5：保活逻辑抽到 ui/keepAwake.js
+const requestWakeLock = () => keepAwake.request();
+const tryRequestWakeLock = () => keepAwake.request(); // 宿主可能未授予，静默重试不打扰
+const releaseWakeLock = () => keepAwake.release();
+const syncKeepAwakeUI = () => keepAwake.syncUI();
+const bindKeepAwake = () => keepAwake.bind();
 
 // v2.5 ④：研究点（RP）独立栏目——v3.0.9 反馈②：解锁唯一入口 = 购入「矩阵存储库」；
 // tab 未解锁时入口整体隐藏，原「EP 已溢出存储上限…」引导文案随 v3.0.9 反馈① 移除
@@ -3332,7 +3283,7 @@ if (typeof window !== 'undefined') {
   };
   window.__qa = buildQaSurface({
     WAKE_LOCK_SUPPORTED, doClick, prestigePanelVisible, render, switchTab,
-    getWakeLock: () => wakeLockSentinel,
+    getWakeLock: () => keepAwake.sentinel,
   });
 }
 
