@@ -71,6 +71,7 @@ test('A1 ep:main 一帧：_gainRes.ep 增量 == earnedFull 增量 == CPS × dt',
   const cps = eco.computeCps();
   assert.ok(cps > 0, '夹具应产生非零 CPS');
   flow.runFlows({ S, dt: 10, now: 0 }, P.EP_PRODUCE);
+  flow.runFlows({ S, dt: 10, now: 0 }, P.CONVERTERS); // v4.6.25：产出走流水，帧尾结算才落账
   const gained = (S._gainRes && S._gainRes.ep) || 0;
   assert.ok(Math.abs(gained - cps * 10) < 1e-6, `任务累加器 ${gained} 应与挂机入账 ${cps * 10} 同口径`);
   assert.ok(Math.abs(gained - S.earnedFull) < 1e-6, '任务累加器与 earnedFull 必须同口径（都取钳后 credited）');
@@ -80,6 +81,7 @@ test('A2 溢出部分不算「获得」：满仓时累加器不再增长', () =>
   const cap = eco.epStorageCap();
   S.ep = cap; // 已满仓：本帧全是溢出
   flow.runFlows({ S, dt: 10, now: 0 }, P.EP_PRODUCE);
+  flow.runFlows({ S, dt: 10, now: 0 }, P.CONVERTERS);
   const gained = (S._gainRes && S._gainRes.ep) || 0;
   assert.equal(gained, 0, '满仓溢出的 EP 不应计入任务进度');
 }));
@@ -99,6 +101,7 @@ test('A3 端到端：「限时内累计获得 EP」任务真的会涨，达目�
   let grew = false;
   for (let i = 0; i < frames && S.projects[0].status === 'active'; i++) {
     flow.runFlows({ S, dt, now }, P.EP_PRODUCE);
+    flow.runFlows({ S, dt, now }, P.CONVERTERS); // v4.6.25：帧尾结算落账
     projects.tickProjects();
     if (S.projects[0] && S.projects[0].progress > 0) grew = true;
   }
@@ -109,10 +112,11 @@ test('A3 端到端：「限时内累计获得 EP」任务真的会涨，达目�
 
 console.log('[B] 自然结算的消耗侧也要记 spendRes');
 
-test('B1 灵感工坊蒸馏扣掉的 EP 记入「限时内消耗 EP」', () => withEcoFixture(() => {
+test('B1 灵感工坊蒸馏扣掉的 EP 记入「限时内消耗 EP」（帧尾结算后口径）', () => withEcoFixture(() => {
   S.upgrades = { scribble: 1, atrium: 1 };
   S.ep = 1e6; S.rp = 0;
   flow.runFlows({ S, dt: 1, now: 0 }, P.EP_AUX);
+  flow.runFlows({ S, dt: 1, now: 0 }, P.CONVERTERS); // ledger:settle 帧尾统一落账
   const spent = (S._spentRes && S._spentRes.ep) || 0;
   assert.ok(spent > 0, '蒸馏消耗 EP 必须计入任务累加器');
 }));

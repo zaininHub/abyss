@@ -19,6 +19,7 @@ const { ETERNALS } = await import('../src/data/eternals.js');
 const { applyEvent } = await import('../src/modules/events.js');
 // v1.3 新模块
 const { tickWages } = await import('../src/modules/wages.js');
+const { ledgerPeek } = await import('../src/core/flowEngine.js');
 const { tickVehicleCollect } = await import('../src/modules/vehicles.js');
 const { tickAI } = await import('../src/modules/ai.js');
 const { TECHS } = await import('../src/data/techs.js');
@@ -307,18 +308,20 @@ t('P1-B：一次性入口仍截断不产腐化（addEp 口径不变）', () => {
   assert.equal(S.corruption, 0, '一次性入口不产腐化');
   S.ep = 50;
 });
-t('P1-B：挂机产出走「先加后截」+ 钳后记账（源码断言，v2.3.1 缺陷③修订口径；v3.8.0 迁移到资源流声明层）', () => {
-  // v3.8.0：产出结算从 main.js tick() 下沉到 systems/resourceFlows.js 的 ep:main 流，公式逐字不变。
-  // 此处改读新的单一真源，并守住「主循环只做调度、不再内联结算」这条重构红线。
+t('P1-B：挂机产出走「流水 + 帧尾钳后入账」（源码断言，v4.6.25 批处理结算口径）', () => {
+  // v4.6.25：产出不再即时落账——ep:main 只记流水，ledger:settle 帧尾统一结算：
+  //   先满足本帧消费（不透支未来帧），再把净增量走 addEp（内部钳上限 + runEarned/allTimeEp/_gainRes）。
+  //   earnedFull（挂机任务口径）在结算处按「名义净产出 - 被钳部分」累加，与 credited 语义一致。
   const src = readFileSync(new URL('../src/systems/resourceFlows.js', import.meta.url), 'utf8');
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
     + readFileSync(new URL('../src/core/gameLoop.js', import.meta.url), 'utf8');
-  assert.ok(src.includes('S.ep += gain;'), '产出流应先全额加（不预先截断）');
-  // v2.3.1 缺陷③：EP 满上限后被钳制的增量不再计入本局/累计（用户反馈③），
-  // runEarned/allTimeEp 改记 credited（= min(gain, cap - S.ep)，与 addEp 同口径）。
-  assert.ok(src.includes('S.runEarned += credited;'), '产出应按钳后口径计入本局累计');
-  assert.ok(src.includes('const credited = Math.min(gain, Math.max(0, capNow - S.ep));'), 'credited 钳后增量定义存在');
-  assert.ok(!src.includes('addEp(gain); // v2.1 D1'), '产出不应再走 addEp 预截断');
+  assert.ok(src.includes("ledgerAdd('ep', gain)"), '产出流应记入流水（不再即时 S.ep +=）');
+  assert.ok(src.includes("if (net > 0) {"), '帧尾结算存在净产出分支');
+  assert.ok(src.includes('S.earnedFull = (S.earnedFull || 0) +'), 'earnedFull 挂机口径在结算处累加');
+  assert.ok(src.includes('const credited = addEp(net, S);'), '净产出统一走 addEp 钳后入账');
+  assert.ok(src.includes('S.earnedFull = (S.earnedFull || 0) - (net - credited)'), '被钳部分从挂机口径回撤');
+  assert.ok(src.includes("id: 'ledger:settle'"), '帧尾结算流已注册');
+  assert.ok(!src.includes('S.ep += gain;'), '产出流不得再即时落账');
   assert.ok(!main.includes('S.ep += gain;') && main.includes('runFlows(flowCtx, FLOW_PHASES.EP_PRODUCE)'),
     '主循环只做阶段调度，不再内联结算公式');
 });
@@ -375,10 +378,14 @@ t('C2（v2.8.1）：连续欠薪 60s → 强制休眠 ×0.3，保命成本 = 0.3
   assert.equal(S.wageState.state, 'dormant', 'debtSec≥60 应迁移到休眠');
   assert.equal(wageOutputMult(), 0.3, '休眠产出 ×0.3（v2.5.3 温和产出）');
   const ep0 = S.ep;
+  const tookBefore = ledgerPeek('ep');
   tickWages(1);
   // v3.4.8 反馈⑥：薪资保底改为「产出的 2/3」，随线程产出/情绪变化 → 用 tick 后的薪资口径比对
+  // v4.6.25 反馈③：扣薪并入帧内流水（ledgerTake），帧尾 settleResources 一次性落账——
+  //   单测不走帧循环，余额不变；断言「本 tick 增量」= 流水差 = -0.3×薪资。
   const salNow = staffSalaryPerSec();
-  assert.ok(Math.abs((ep0 - S.ep) - salNow * 0.3) < 1e-6, `保命成本应 = 0.3×当前薪资（${salNow * 0.3}），实际扣 ${ep0 - S.ep}`);
+  const took = ledgerPeek('ep') - tookBefore;
+  assert.ok(Math.abs(-took - salNow * 0.3) < 1e-6, `保命成本应 = 0.3×当前薪资（${salNow * 0.3}），流水增量实扣 ${-took}，余额差 ${ep0 - S.ep}`);
 });
 t('C3（v2.8.1）：休眠 1800s → 流失预警，每 60s roll 流失；维修坞免疫（数值）', () => {
   wageSetup(0);
@@ -943,7 +950,7 @@ t('v3.4.7：旧档 cache=25 全额计入（逐级 ×1.15）——2000 + 8000×Σ
 t('v2.4：buyThreadUpgrade 无限购买守卫（maxLevel || Infinity，无封顶项恒可购）', () => {
   const shopSrc = readFileSync(new URL('../src/modules/shop.js', import.meta.url), 'utf8')
     + readFileSync(new URL('../src/modules/shopPurchase.js', import.meta.url), 'utf8'); // v4.6.6：购买语义已外置
-  const fnMatch = shopSrc.match(/function buyThreadUpgrade\(u\) \{[\s\S]*?\n  \}/);
+  const fnMatch = shopSrc.match(/function buyThreadUpgrade\(u\) \{[\s\S]*?\n {2}\}/);
   assert.ok(fnMatch, 'buyThreadUpgrade 函数应存在');
   const fnSrc = fnMatch[0];
   assert.ok(fnSrc.includes('u.maxLevel || Infinity'), 'buyThreadUpgrade 应有 maxLevel 满级守卫（无 maxLevel → Infinity 恒可购）');

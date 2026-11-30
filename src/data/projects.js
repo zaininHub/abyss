@@ -45,8 +45,10 @@ export const RES_PROJECTS = {
   es: {
     label: 'ES', anchor: 'es',
     kinds: {
-      // ES 主要经晋升获得、靠永恒矩阵消耗——不刷「获取」类（跨晋升周期不可达）
-      spend: { name: '永恒献祭', desc: '限时内消耗 ES（永恒矩阵）',  metric: 'spend' },
+      // ES 主要经晋升获得、靠永恒矩阵消耗——不刷「获取」类（跨晋升周期不可达）。
+      // v4.6.25：spend（永恒献祭）挂 kindGate——ES 锚点在首次晋升即点亮，但唯一消费口
+      //   永恒矩阵第 6 章才开放；此前刷出「消耗 ES」任务无处可花（用户实测第 3 章刷出）。
+      spend: { name: '永恒献祭', desc: '限时内消耗 ES（永恒矩阵）', metric: 'spend', gate: 'eternalBuy' },
     },
   },
   fp: {

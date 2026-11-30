@@ -10,6 +10,7 @@ import { S } from '../state.js';
 import { BALANCE } from '../data/balance.js';
 import { staffSalaryPerSec, wageDebtMult, wageKeepCostMult, wageLoseChance, fmt } from './economy.js';
 import { crewPush } from './crew.js'; // v3.1.0 反馈③：班组流水（状态切换写入班组事件）
+import { ledgerTake, ledgerPeek } from '../core/flowEngine.js'; // v4.6.25 反馈③：扣薪并入帧内流水，与产出同帧互抵
 
 let logFn = null;
 let toastFn = null;
@@ -37,19 +38,25 @@ export function tickWages(dt, st = S) {
   const recoverLine = salary * W.recoverSec;     // 恢复线：60s 薪资
 
   // ---- 扣薪 ----
+  // v4.6.25 反馈③：扣薪不再直扣余额，而是记入帧内流水——与同帧产出互抵，
+  //   帧尾 settleResources 按「净变化」一次性落账。此前帧中瞬扣会把 EP 打到 0，
+  //   触发 debt → dormant → 产出归零的死锁（ch4 实测 D3 起购买冻结、班组流失）。
+  //   阈值判断（warnLine/recoverLine）用「余额 + 帧内净水位」评估，语义与旧直扣一致。
+  const epNow = (st.ep || 0) + ledgerPeek('ep');
   if (w.state === 'ok' || w.state === 'debt') {
     // 满薪/欠薪：按余额比例扣（可扣至 0）
-    st.ep = Math.max(0, st.ep - Math.min(st.ep, salary * dt));
+    ledgerTake('ep', Math.min(epNow, salary * dt));
   } else {
     // 休眠/流失预警：只扣保命成本
-    st.ep = Math.max(0, st.ep - Math.min(st.ep, salary * wageKeepCostMult() * dt));
+    ledgerTake('ep', Math.min(epNow, salary * wageKeepCostMult() * dt));
   }
   // v4.3.23 反馈①：领导津贴独立实扣段删除——津贴机制下线，领导消耗并入普通薪资
   //  （staffSalaryPerSec 内领导按同产出同口径计薪，跟随薪资四态状态机）。
 
   // ---- 状态迁移 ----
   if (w.state === 'ok') {
-    if (st.ep < warnLine) {
+    const epView = (st.ep || 0) + ledgerPeek('ep');
+    if (epView < warnLine) {
       // v2.8.7：状态转换需要时间——EP 跌破黄线后维持 5s 过渡再进入欠薪，避免瞬间切换
       w.transition = (w.transition || 0) + dt;
       if (w.transition >= W.transitionSec) {
@@ -63,11 +70,12 @@ export function tickWages(dt, st = S) {
   }
 
   if (w.state === 'debt') {
-    if (st.ep >= recoverLine) {
+    const epView2 = (st.ep || 0) + ledgerPeek('ep');
+    if (epView2 >= recoverLine) {
       if (w.bufferSec > 0) {
         // 休眠恢复缓冲期：倒计时结束后回到满薪
         w.bufferSec = Math.max(0, w.bufferSec - dt);
-        if (w.bufferSec <= 0 && st.ep >= recoverLine) {
+        if (w.bufferSec <= 0 && epView2 >= recoverLine) {
           resetWageState(w);
           wlog('恢复缓冲结束，线程回到满薪运行', 'good');
           crewPush('班组恢复满薪运行', 'good'); // v3.1.0 反馈③
@@ -81,7 +89,7 @@ export function tickWages(dt, st = S) {
           crewPush('EP 回到安全线，班组恢复满薪', 'good'); // v3.1.0 反馈③
         }
       }
-    } else if (st.ep < recoverLine && w.bufferSec <= 0) {
+    } else if (epView2 < recoverLine && w.bufferSec <= 0) {
       // v2.8.7：只要未达恢复线即持续累计欠薪（原仅 <warnLine 才累计——中间态倒计时卡住）
       w.transition = 0;
       w.debtSec += dt;
@@ -90,7 +98,7 @@ export function tickWages(dt, st = S) {
         wlog(`连续欠薪 ${W.dormantAfterSec}s，线程强制休眠：产出 ×0，仅扣保命成本（×${wageKeepCostMult()}）`, 'bad');
         crewPush('班组被迫强制休眠——产出归零，只扣保命成本', 'bad'); // v3.1.0 反馈③
       }
-    } else if (w.bufferSec > 0 && st.ep < warnLine) {
+    } else if (w.bufferSec > 0 && epView2 < warnLine) {
       // 缓冲期内资金再度告急：取消缓冲，回到普通欠薪
       w.bufferSec = 0;
     }
@@ -107,7 +115,8 @@ export function tickWages(dt, st = S) {
   }
 
   if (w.state === 'dormant') {
-    if (st.ep >= recoverLine) {
+    const epView2 = (st.ep || 0) + ledgerPeek('ep');
+    if (epView2 >= recoverLine) {
       grantRestBonus(w);
       w.state = 'debt'; w.debtSec = 0; w.bufferSec = W.bufferSec;
       wlog(`EP 回到安全线，休眠缓解：${W.bufferSec}s 缓冲后恢复满薪`, 'good');
@@ -124,7 +133,8 @@ export function tickWages(dt, st = S) {
   }
 
   if (w.state === 'losing') {
-    if (st.ep >= recoverLine) {
+    const epView2 = (st.ep || 0) + ledgerPeek('ep');
+    if (epView2 >= recoverLine) {
       // v2.5.6 review：流失预警恢复同样触发休眠补偿（转机一致，dormantSec 在预警期持续累计）
       grantRestBonus(w);
       w.state = 'debt'; w.debtSec = 0; w.bufferSec = W.bufferSec;

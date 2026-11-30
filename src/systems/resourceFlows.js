@@ -24,6 +24,52 @@ import { petUpkeepTotalPerSec, petStarving } from '../modules/pets.js';
 
 const { EP_PRODUCE, EP_AUX, PRODUCERS, CONVERTERS } = P;
 
+// ========== v4.6.25 反馈③：帧内资源流水账 ==========
+// 目标：一帧内对同一资源的多次增 / 扣不再各自立即结算，而是先记入流水，
+// 帧尾（SETTLE 阶段）一次性按净值结算：余额一次增/减、统计一次记账。
+// 好处：①玩家看到的是净变化，不再有「+X → -Y → +X」锯齿；
+//       ②消费类任务（限时内消耗 EP 等）按净消耗计，不再把「先加后扣」重复计数；
+//       ③余额写入从 O(流数) 降到 O(资源数)。
+// 兼容：未走流水的直改（事件奖励、购买、离线结算等离散动作）仍即时生效；
+//       ledgerAdd/ledgerTake 只由 resourceFlows 内的「随时间流动」管道调用。
+// 流水账内核在 core/flowEngine.js（v4.6.25 反馈③）；这里 re-export 供旧调用点兼容。
+import { ledgerAdd, ledgerTake, ledgerPeek, settleLedger, ledgerFlush } from '../core/flowEngine.js';
+export { ledgerAdd, ledgerTake, ledgerPeek, settleLedger, ledgerFlush };
+// 把一帧的流水净额真正落到状态上（余额 / 统计 / 任务累加器，一次完成）。
+// ep 走「先扣后加」：先满足本帧消费（不超过当前余额 + 本帧产出），再把剩余入账。
+export function settleResources(S, dt) {
+  for (const { key, net, grossOut } of settleLedger()) {
+    if (key === 'ep') {
+      // ① 先扣本帧消费：可动用额度 = 当前余额 + 本帧将入账的产出（不透支到未来帧）
+      const spendBudget = (S.ep || 0) + Math.max(0, net);
+      const spent = Math.min(grossOut, spendBudget);
+      if (spent > 0) {
+        S.ep -= spent;
+        spendRes('ep', spent); // 消费类任务只按「真实扣走的量」记账一次
+        bookFlow('ep', 'out', spent);
+      }
+      // ② 再落净产出（>0 时走 addEp：带上限钳制 + runEarned/allTimeEp/_gainRes 全套统计）。
+      //    earnedFull（挂机任务口径，v2.8.13）由挂机流单独累加——一次性入账（点击/奖励/离线）不计。
+      if (net > 0) {
+        S.earnedFull = (S.earnedFull || 0) + Math.min(net, Math.max(0, net)); // 先按名义净产出记挂机口径
+        const credited = addEp(net, S);
+        if (credited < net) S.earnedFull = (S.earnedFull || 0) - (net - credited); // 溢出被钳的部分回撤
+      }
+    } else if (key === 'rp') {
+      if (net >= 0) addRp(net);
+      else { const take = Math.min(-net, S.rp || 0); S.rp -= take; if (take > 0) spendRes('rp', take); }
+    } else if (key === 'pt') {
+      if (net >= 0) addPt(net);
+      else { const take = Math.min(-net, S.pt || 0); S.pt -= take; if (take > 0) spendRes('pt', take); }
+    }
+  }
+}
+// 每帧末调用（由 main 的 tick 在 flows 跑完后触发）
+export function registerSettleFlow() {
+  registerFlow({ id: 'ledger:settle', phase: CONVERTERS, order: 9999, resource: 'all',
+    run({ S }) { settleResources(S); return null; } });
+}
+
 // v4.3.25 反馈④：领导加成改为**全局**产出加成——RP / PT 的声明式流统一挂修饰器。
 //   EP 已由 economy.globalMult 内乘 leaderGlobalMult；这里补齐 RP/PT，避免「只有 EP 吃加成」。
 //   修饰器在流内读取 leaderGlobalMult()，领导升级后下一帧即生效，无需重建流。
@@ -36,19 +82,14 @@ registerModifier('pt', (mult) => mult * leaderGlobalMult());
 registerFlow({
   id: 'ep:main', phase: EP_PRODUCE, order: 10, resource: 'ep',
   run({ S, dt }) {
+    // v4.6.25 反馈③：批处理结算——产出先记入流水，不再立刻落账。
+    //   同一帧内后续扣费流（蒸馏 / 孵化 / 维持）直接从流水扣，帧尾一次性按
+    //   「净增量 / 净消耗」结算余额与统计。这样玩家看到的是「这一帧净赚多少」，
+    //   而不是「加一点 → 扣一点 → 加一点」的锯齿；消费类任务（spend EP）也只按净消耗记账。
     const cps = computeCps();
     const gain = cps * dt;
-    const capNow = epStorageCap();
-    const credited = Math.min(gain, Math.max(0, capNow - S.ep));
-    S.ep += gain;
-    S.runEarned += credited;
-    S.allTimeEp += credited;
-    S.earnedFull = (S.earnedFull || 0) + credited;
-    // v4.0.4 反馈①：挂机（线程自然产出）此前只记 runEarned/allTimeEp/earnedFull，
-    //   漏了任务系统的 _gainRes 累加器 →「限时内累计获得 EP」任务进度恒为 0（卡死到过期）。
-    //   这里补记与 addEp() 同口径的 credited（钳后增量，溢出部分不算获得）。
-    gainRes('ep', credited);
-    return { resource: 'ep', produced: credited, gross: gain };
+    ledgerAdd('ep', gain);
+    return { resource: 'ep', produced: gain, gross: gain, deferred: true };
   },
 });
 
@@ -116,8 +157,8 @@ registerFlow({
       //   RP 产出保持 ×n 线性（设计即「消耗增长快于产出」），与 EP 扣费解耦：
       //   按名义扣费 150×n 计算，EP 不足（used < epNeed）时按实扣比例缩放。
       const epNeed = (BALANCE.atrium.epRate || 150) * atriumN * atriumN * dt;
-      const used = Math.min(S.ep, epNeed);
-      S.ep -= used;
+      const used = Math.min(S.ep + Math.max(0, ledgerPeek('ep')), epNeed);
+      ledgerTake('ep', used);
       // 严格线性：RP = 名义扣费(150×n×dt) × (rate / epRate) × 绑定加成 ÷ 效率递增系数；
       // EP 不足时乘 used/epNeed（扣不到足额 EP → RP 同比例少产）
       const nominal = (BALANCE.atrium.epRate || 150) * atriumN * dt;
@@ -126,8 +167,7 @@ registerFlow({
         * Math.min(converterThreadBoost('atrium'), 2) / rpEffScale() * mult * scale;
       const before = S.rp || 0;
       addRp(rpGain);
-      spendRes('ep', used); // v4.0.4：蒸馏扣掉的 EP 同样计入「限时内消耗 EP」任务进度
-      bookFlow('ep', 'out', used);
+      bookFlow('ep', 'out', used); // 实际 spendRes 记账在帧尾 settleResources 统一做
       return { resource: 'rp', produced: (S.rp || 0) - before, epCost: used };
     }
 
@@ -135,9 +175,8 @@ registerFlow({
     S._atriumTrickle = (S._atriumTrickle || 0) + dt;
     if (S._atriumTrickle >= 5) {
       S._atriumTrickle = 0;
-      if ((S.ep || 0) >= 50000) {
-        S.ep -= 50000;
-        spendRes('ep', 50000);
+      if ((S.ep || 0) + Math.max(0, ledgerPeek('ep')) >= 50000) {
+        ledgerTake('ep', 50000);
         const before = S.rp || 0;
         addRp(0.01 * mult); // v3.10.2 ④：满仓涓流改走统一入口，不再直写 S.rp 越过 rpCap
         bookFlow('ep', 'out', 50000);
@@ -198,21 +237,19 @@ registerFlow({
       const need = hatchCfg.epPerSec * hatchLv * boost * dt;
       const rate = (1 / Math.max(hatchCfg.epPerPt, 1)) * ptMult;
       const needClamped = Math.min(need, ptRoom / Math.max(rate, 1e-12));
-      const take = Math.min(needClamped, S.ep);
-      S.ep -= take;
+      const take = Math.min(needClamped, S.ep + Math.max(0, ledgerPeek('ep')));
+      ledgerTake('ep', take);
       const before = S.pt || 0;
       addPt(take * rate); // v3.10.2 ④：与 RP 同口径，统一走带上限钳制的入口
-      spendRes('ep', take); // v4.0.4：孵化扣掉的 EP 计入「限时内消耗 EP」任务进度
-      bookFlow('ep', 'out', take);
+      bookFlow('ep', 'out', take); // spendRes 帧尾统一记账
       return { resource: 'pt', produced: (S.pt || 0) - before, epCost: take };
     }
 
     S._ptTrickle = (S._ptTrickle || 0) + dt;
     if (S._ptTrickle >= 5) {
       S._ptTrickle = 0;
-      if ((S.ep || 0) >= 50000) {
-        S.ep -= 50000;
-        spendRes('ep', 50000);
+      if ((S.ep || 0) + Math.max(0, ledgerPeek('ep')) >= 50000) {
+        ledgerTake('ep', 50000);
         const before = S.pt || 0;
         addPt(0.01 * ptMult); // v3.10.2 ④：满仓涓流改走统一入口，不再直写 S.pt 越过 ptCap
         bookFlow('ep', 'out', 50000);
@@ -263,4 +300,8 @@ registerFlow({
 export const RESOURCE_FLOW_IDS = Object.freeze([
   'ep:main', 'ep:tentacle', 'ep:lazy', 'rp:atrium',
   'upgrades:produces', 'pt:hatch', 'fuel:burn', 'pt:upkeep',
+  'ledger:settle',
 ]);
+
+// v4.6.25：副作用注册帧尾结算流——导入本模块即生效（main.js 在 tick 前导入）。
+registerSettleFlow();

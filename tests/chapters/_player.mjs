@@ -707,8 +707,36 @@ export function playerInit(cfg = {}) {
         && parseInt(String(S.chapter), 10) >= 17;
       // v4.4.5：真实玩家会在解锁星图后先买最便宜载具（外勤摩托队 1500 EP）开探采——
       //   DM 采集是 deep_space（dm:50）唯一可持续来源，旧玩家从不买载具，ch4 永远卡在 dm 35~42。
-      if (chapNow >= 4 && !(S.upgrades && S.upgrades.scooter) && (S.ep || 0) > 1500 * 1.1) {
-        try { const sc = (q.UPGRADES || []).find(u => u.id === 'scooter'); if (sc) q.sim.buyUpgrade(sc); } catch (e) { window.__stats.errors.push('scooter: ' + e.message); }
+      //   v4.6.25：探采是 EP 负资产（每 1 DM 烧 epPerDm≈15900 EP，0.045DM/min ≈ 12EP/s），
+      //   cps < 税率×2 时买/开探采会把经济拖死（实测 ch4 前期 ep 恒≈0、scribble 冻结）。
+      //   门槛：cps ≥ 2×探采 EP 税（12EP/s→24/s）才买载具；已买但 cps 不足时关探采开关，
+      //   攒到 cps 达标再开（真实玩家行为：先关着，等有钱了再开）。
+      {
+        const hasVeh = !!(S.upgrades && S.upgrades.scooter);
+        // v4.6.25：税率用「静态满额口径」——vehicleDmPerMin 在探采关闭时返回 0，
+        // 若直接用它算税，关掉后税=0 → probeAffordable 恒 true → 立刻重开 → 又关……抖动。
+        // nominal perMin = 0.045×载具加成（用 epPerDm 与由 upgrades 反推的载具数还原），
+        // 或简单取「上一帧观测到的税」缓存（首帧用固定 0.045/scooter 近似）。
+        const scooters = (S.upgrades && S.upgrades.scooter) || 0;
+        const nominalPerMin = q.vehicleRateMult ? 0.045 * q.vehicleRateMult() * scooters : 0.045 * scooters;
+        const vehTax = q.vehicleEpPerDm ? (nominalPerMin / 60) * q.vehicleEpPerDm() : 0;
+        const probeAffordable = q.computeCps() >= vehTax * 2;
+        if (chapNow >= 4 && !hasVeh && (S.ep || 0) > 1500 * 1.1 && probeAffordable) {
+          try { const sc = (q.UPGRADES || []).find(u => u.id === 'scooter'); if (sc) q.sim.buyUpgrade(sc); } catch (e) { window.__stats.errors.push('scooter: ' + e.message); }
+        } else if (hasVeh && S._probeEnabled !== false && !probeAffordable && !(S.expeditions || []).length && (S.expeditionsDone || 0) < 1) {
+          // 已有载具但养不起：只在前 1 次远征完成前允许关（deep_space 之后远征优先级高于省钱）
+          try {
+            q.sim.switchTab('shop'); q.sim.render();
+            const pb = document.querySelector('[data-probe-toggle]');
+            if (pb) { pb.click(); st.probeToggles = (st.probeToggles || 0) + 1; }
+          } catch (e) { /* 面板未解锁时静默 */ }
+        } else if (hasVeh && S._probeEnabled === false && probeAffordable) {
+          try {
+            q.sim.switchTab('shop'); q.sim.render();
+            const pb = document.querySelector('[data-probe-toggle]');
+            if (pb) { pb.click(); st.probeToggles = (st.probeToggles || 0) + 1; }
+          } catch (e) { /* ignore */ }
+        }
       }
       // v4.5.0：第 1 章职守「别一个人扛」要求至少 1 名线程——真人开局就会招 1~2 名。
       //   星图（ch4+）/封裂（ch17+）仍需招满 8 名，沿用原门槛。
@@ -722,8 +750,15 @@ export function playerInit(cfg = {}) {
         //   （300 日实测 D181 起 EP 恒 0、购买冻结在 83 次）。净额≤0 时不再招。
         // v4.4.4：QA 没有导出 staffNetPerSec（之前恒 undefined→0→ch2+ 一个线程都招不到，
         //   ch4 因此拿不到 DM、星图永锁）。改为 EP 水位门槛 + 全程最多 8 次招募（防欠薪重招抽血）。
-        const canAffordHire = (S.ep || 0) > q.epStorageCap() * 0.12;
-        if (canAffordHire && (S.cultists || []).length < 8 && (st.hires || 0) < hireGoal) {
+        // v4.6.25 复盘：水位门槛挡不住「招了之后净额转负」——ch4 前期 scribble 未起量时
+        //   线程产出 < 薪资，招满 8 人即自锁（dormant→流失→只剩保命成本）。改为用工资产出比
+        //   门槛：下一名线程的薪资 ≤ 当前产出的 1/4 才招（真人不会在入不敷出时扩编）。
+        const outNow = q.staffOutputPerSec ? q.staffOutputPerSec() : 0;
+        const salaryNow = q.staffSalaryPerSec ? q.staffSalaryPerSec() : 0;
+        const nextSalary = (q.BALANCE && q.BALANCE.thread && q.BALANCE.thread.salaryPerSec) || 1.2;
+        const netOk = (outNow - salaryNow) > nextSalary * 2 || (S.cultists || []).length === 0;
+        const canAffordHire = (S.ep || 0) > Math.max(q.epStorageCap() * 0.12, salaryNow * 120);
+        if (netOk && canAffordHire && (S.cultists || []).length < 8 && (st.hires || 0) < hireGoal) {
           try { q.sim.switchTab('shop'); q.sim.render(); } catch (e) { /* ignore */ }
           const before = (S.cultists || []).length;
           const hb = document.getElementById('hire-btn');

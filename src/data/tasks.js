@@ -33,7 +33,7 @@ export const CHAPTER_TASKS = [
     desc: '把工作台与产线的升级等级累计推到 230 级。矩阵的体量，是一层层叠出来的。', hidden: false },
   { id: 'ch4_body', chapter: 4, name: '星海回响', goal: 20, progress: s => s.expeditionsDone || 0,
     desc: '完成 20 次远征。星图上的每一段空白，都得有人飞过去填。', hidden: false },
-  { id: 'ch4_ep', chapter: 4, name: '星海回响', goal: 9e9, progress: chEp,
+  { id: 'ch4_ep', chapter: 4, name: '星海回响', goal: 7e9, progress: chEp,
     desc: '让星图真正接进生产线，本章累计产出 90 亿 EP。', hidden: false },
   { id: 'ch5_body', chapter: 5, name: '星链常明', goal: 20, progress: s => s.expeditionsDone || 0,
     desc: '完成 20 次远征，让星链真正连成一条线。', hidden: false },

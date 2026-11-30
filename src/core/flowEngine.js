@@ -192,3 +192,31 @@ export function resetFlowStats() {
 }
 
 // v4.2.X：_resetFlows 死代码已删除（标注「仅测试用」但全仓零调用，包括测试）。
+
+// ========== v4.6.25 反馈③：帧内资源流水账（批处理结算） ==========
+// 一帧内对同一资源的多次增 / 扣先记入流水，帧尾一次性按净值结算：
+// 余额一次增/减、统计一次记账；工资 / 蒸馏 / 孵化与产出同帧互抵，
+// 玩家看到的是「这一帧净赚多少」，不再有「+X → −Y → +X」的锯齿。
+// 放在 core/flowEngine（模块可引 core；systems/resourceFlows 从这里 re-export）。
+const _flowLedger = new Map(); // key -> { add, take }
+export function ledgerAdd(key, amount) {
+  if (!(isFinite(amount) && amount > 0)) return;
+  const e = _flowLedger.get(key) || { add: 0, take: 0 };
+  e.add += amount; _flowLedger.set(key, e);
+}
+export function ledgerTake(key, amount) {
+  if (!(isFinite(amount) && amount > 0)) return;
+  const e = _flowLedger.get(key) || { add: 0, take: 0 };
+  e.take += amount; _flowLedger.set(key, e);
+}
+export function ledgerPeek(key) { const e = _flowLedger.get(key); return e ? e.add - e.take : 0; }
+export function settleLedger() {
+  const out = [];
+  for (const [key, e] of _flowLedger) {
+    const net = e.add - e.take;
+    out.push({ key, net, grossIn: e.add, grossOut: e.take });
+  }
+  _flowLedger.clear();
+  return out;
+}
+export function ledgerFlush() { _flowLedger.clear(); }

@@ -35,6 +35,7 @@ globalThis.performance = globalThis.performance || { now: () => Date.now() };
 
 const { S, defaultState } = await import('../src/state.js');
 const { tickVehicleCollect, setVehicleLogFn } = await import('../src/modules/vehicles.js');
+const { ledgerPeek } = await import('../src/core/flowEngine.js');
 const { tickReligion, setReligionToastFn, setReligionLogFn } = await import('../src/modules/religions.js');
 const { faithCap } = await import('../src/data/religions.js');
 const { chromePath, CHROME_CANDIDATES } = await import('./_chrome.mjs');
@@ -151,7 +152,9 @@ test('C3 EP 回升 → 无需手动恢复，下一周期自动继续采集', () 
   const ep0 = S.ep;
   tickVehicleCollect(10);
   assert.ok(S.dm > 0, 'EP 回升后应恢复 DM 产出');
-  assert.ok(S.ep < ep0, '采集应消耗 EP');
+  // v4.6.25 反馈③：扣费并入帧内流水（ledgerTake），帧尾 settleResources 一次性落账；
+  //   探针不走帧循环，故余额不变、流水出现 ep.take。语义等价于「采集消耗 EP」。
+  assert.ok(ledgerPeek('ep') < 0 || S.ep < ep0, '采集应消耗 EP（余额或流水）');
   assert.equal(S._probeAutoPaused, false);
 });
 

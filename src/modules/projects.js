@@ -5,8 +5,11 @@ import {
   researchMult, rpProdPerSec, rpCap, totalDrainPerSec, vehicleDmPerMin,
 } from './economy.js';
 import { templeFaithPerSec } from '../data/religions.js'; // 信仰圣所 FP/s（data 层定义）
+import { dmCap } from './economy.js'; // v4.6.25 反馈②：DM spend 目标按上限估
 import { anchorDone } from './disclosure.js'; // v3.12.13：资源未解锁不刷出对应任务（与顶栏同口径）
 import { relicsUnlocked } from '../data/relics.js'; // v4.3.7 反馈⑤：DM spend/buy 任务要求遗物升级可用
+import { gateOpen } from '../core/chapterGates.js'; // v4.6.25：ES spend 任务要求永恒矩阵章节门
+import { accessCheck } from '../core/access.js';    // v4.6.25：eternal.buy 的完整权限口径
 import { fxValue } from '../core/effectEngine.js'; // v2.1 建筑驱动：项目平行台
 import { BALANCE } from '../data/balance.js';
 
@@ -62,7 +65,17 @@ export function availableResKinds() { // v2.8.0：导出供反馈测试断言「
     // 可用（relicsUnlocked = 遗物章节开启 ∧ DM 已发现 ∧ 裂隙已触发），但资源锚点（scooter∨dm_vault）
     // 远早于遗物门达成，导致「DM 解锁了但遗物未开」时任务要求花费 DM 却无处可花。
     // gain（深渊采掘）不受影响：scooter 本身即产 DM。其余资源无 kind 级附加条件（kindGate 为空）。
-    const kindGate = kind => !(key === 'dm' && kind.metric !== 'gain') || relicsUnlocked();
+    // v4.6.25：kind 级门控扩展——
+    //   dm 的 消耗/购入 依赖遗物系统可用（v4.3.7 反馈⑤）；
+    //   es 的 消耗 依赖永恒矩阵开放（CHAPTER_GATES.eternals=6），否则任务无处可花。
+    const kindGate = kind => {
+      if (key === 'dm' && kind.metric !== 'gain') return relicsUnlocked();
+      if (kind.gate === 'eternalBuy') {
+        if (!gateOpen('eternals', S)) return false;
+        return accessCheck('eternal.buy', S).ok;
+      }
+      return true;
+    };
     for (const kind of Object.values(def.kinds)) {
       if (!kindGate(kind)) continue;
       // v2.8.0 反馈⑥：一次性 kind 一旦刷过就不再进候选池
@@ -181,6 +194,12 @@ export function spawnProject() {
     goal = 1 + Math.floor(Math.random() * 2); // 相关升级：1-2 次购买 / 1-2 级升级
   } else if (pick.key === 'rp' && pick.metric === 'spend') {
     goal = Math.max(MIN_GOAL.rp, Math.round(rpCap() * (0.35 + Math.random() * 0.2)));
+  } else if (pick.key === 'dm' && pick.metric === 'spend') {
+    // v4.6.25 反馈②：DM spend 目标曾回落 MIN_GOAL=1——DM 无连续产出速率（探采开关常关），
+    //   est=0 → 目标恒 1，而单件遗物 150 DM 起、用户实测单次升级 50 DM，任务形同秒过。
+    //   改按消费能力口径（与 rp.spend 同思路）：DM 上限 ×(0.10~0.20)，
+    //   下限抬到 20——够覆盖首件遗物 150 DM 的「攒一截去花」节奏，又不至于锁死低上限期。
+    goal = Math.max(20, Math.round(dmCap() * (0.10 + Math.random() * 0.10)));
   } else {
     const est = (rate || 0) * windowSec * GOAL_FACTOR;
     goal = Math.max(MIN_GOAL[pick.key] || 10, Math.round(est));

@@ -44,10 +44,10 @@ console.log('[A] 资源流声明与阶段调度');
 
 // v3.11.2：v3.11.0 加入的第 9 条流 assistant:supply（AI 助手自动补给）已随「消耗模型反转」彻底删除。
 // 数量基线回到 8 条，并保留「与 RESOURCE_FLOW_IDS 清单逐字对齐」的双向审计。
-test('A1 8 条流全部注册，阶段分布与声明清单一致', () => {
+test('A1 9 条流全部注册，阶段分布与声明清单一致（v4.6.25 加帧尾结算流 ledger:settle）', () => {
   const all = flow.allFlows();
   assert.equal(all.length, RESOURCE_FLOW_IDS.length, '流数量与声明清单不符');
-  assert.equal(all.length, 8);
+  assert.equal(all.length, 9);
   assert.equal(new Set(all.map(f => f.id)).size, all.length, '流 id 不重复');
   for (const id of RESOURCE_FLOW_IDS) assert.ok(all.some(f => f.id === id), `缺流 ${id}`);
   for (const f of all) assert.ok(flow.FLOW_PHASE_ORDER.includes(f.phase), `${f.id} 阶段非法`);
@@ -60,7 +60,7 @@ test('A2 EP 主产出是 EP_PRODUCE 阶段唯一且第一条（后续流都吃�
   const aux = flow.flowsOfPhase(P.EP_AUX).map(f => f.id);
   assert.deepEqual(aux, ['ep:tentacle', 'ep:lazy', 'rp:atrium'], 'EP_AUX 顺序应为 触手→懒惰→蒸馏');
   const conv = flow.flowsOfPhase(P.CONVERTERS).map(f => f.id);
-  assert.deepEqual(conv, ['pt:hatch', 'fuel:burn', 'pt:upkeep'], 'CONVERTERS 顺序应为 孵化→燃料→维持');
+  assert.deepEqual(conv, ['pt:hatch', 'fuel:burn', 'pt:upkeep', 'ledger:settle'], 'CONVERTERS 顺序应为 孵化→燃料→维持→帧尾结算');
 });
 
 test('A3 主循环只做阶段调度，不再内联任何结算公式', () => {
@@ -249,6 +249,7 @@ test('D1 单帧流增量 = computeCps() × dt，切换策略后同步变化', ()
     assert.ok(cpsB > 0, '夹具应产生非零 CPS');
     flow.resetFlowStats();
     flow.runFlows({ S, dt: 10, now: 0 }, P.EP_PRODUCE);
+    flow.runFlows({ S, dt: 10, now: 0 }, P.CONVERTERS); // v4.6.25：帧尾结算落账
     assert.ok(Math.abs(S.earnedFull - cpsB * 10) < 1e-6, `均衡：入账 ${S.earnedFull} vs ${cpsB * 10}`);
     const epLedger = flow.flowLedger().ep;
     assert.ok(Math.abs(epLedger.gross - cpsB * 10) < 1e-6, '台账 gross 应等于钳前理论产出');
@@ -258,6 +259,7 @@ test('D1 单帧流增量 = computeCps() × dt，切换策略后同步变化', ()
     const cpsO = eco.computeCps();
     assert.ok(Math.abs(cpsO / cpsB - 1.25) < 1e-9, `产能优先应把 CPS 抬到 ×1.25，实际 ×${cpsO / cpsB}`);
     flow.runFlows({ S, dt: 10, now: 0 }, P.EP_PRODUCE);
+    flow.runFlows({ S, dt: 10, now: 0 }, P.CONVERTERS);
     assert.ok(Math.abs(S.earnedFull - cpsO * 10) < 1e-6, '切换策略后入账仍与 CPS 同口径');
 
     S.orchestration = { mode: 'research', autoTide: false };

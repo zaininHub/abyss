@@ -21,6 +21,7 @@ const { UPGRADES } = await import('../src/data/upgrades.js');
 const ECO = await import('../src/modules/economy.js');
 const { computeCps, cpsBreakdown, vehicleDmPerMin, vehicleRateMult, probeFlowPerSec } = ECO;
 const { tickVehicleCollect } = await import('../src/modules/vehicles.js');
+const FE = await import('../src/core/flowEngine.js');
 const { isStageUnlocked } = await import('../src/core/progressive.js');
 
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
@@ -196,7 +197,9 @@ test('F5 载具仍然真实扣 EP、入账 DM（核心玩法不回归）', () =>
   const cps = computeCps();
   const ran = tickVehicleCollect(1);
   assert.equal(ran, true, '有载具即结算');
-  assert.ok(S.ep < epBefore, 'EP 被消耗');
+  // v4.6.25 反馈③：扣费并入帧内流水（ledgerTake），帧尾 settleResources 一次性落账；
+  //   单测不走帧循环 → 断言流水出现扣项（或余额下降）。
+  assert.ok(FE.ledgerPeek('ep') < 0 || S.ep < epBefore, 'EP 被消耗（余额或流水）');
   assert.ok(S.dm > 0, 'DM 入账');
   assert.ok(Math.abs(computeCps() - cps) < 1e-9, '结算不改变 CPS');
 });

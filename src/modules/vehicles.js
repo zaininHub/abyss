@@ -6,6 +6,7 @@ import { BALANCE } from '../data/balance.js';
 import { vehicleDmPerMin, vehicleEpPerDm, dmCap } from './economy.js';
 import { addDm, fmt } from './economy.js'; // v2.8.27 ②：DM 上限
 import { converterEnabled } from './threadBinding.js'; // v3.3.4 反馈①：开关统一口径
+import { ledgerTake, ledgerPeek } from '../core/flowEngine.js'; // v4.6.25 反馈③：探采扣费并入帧内流水
 
 let logFn = null;
 export function setVehicleLogFn(fn, st = S) { logFn = fn; }
@@ -25,10 +26,14 @@ export function tickVehicleCollect(dt, st = S) {
   if (room <= 1e-9) { st._dmFull = true; return false; } // DM 满仓：停止采集也不扣 EP
   st._dmFull = false;
   const epPerDm = vehicleEpPerDm();
-  const budgetDm = epPerDm > 0 ? (st.ep || 0) / epPerDm : Infinity; // 当前 EP 还能买多少 DM
+  // v4.6.25 反馈③：可动用额度 = 余额 + 帧内流水净水位——与产出同帧互抵，不再把帧中余额瞬扣到 0
+  //   （此前探采在 FRAME 段直扣余额，批处理下产出要等帧尾 settle 落账 → ch4 前期 ep 恒 ≈0、
+  //   scribble 永远差一步买不起，经济冻结在 cps≈7.5）。
+  const epNow = (st.ep || 0) + ledgerPeek('ep');
+  const budgetDm = epPerDm > 0 ? epNow / epPerDm : Infinity; // 当前 EP 还能买多少 DM
   const dm = Math.min((perMin / 60) * dt, room, budgetDm);
   if (dm <= 1e-12) return false;
-  st.ep = Math.max(0, (st.ep || 0) - dm * epPerDm);
+  ledgerTake('ep', dm * epPerDm);
   addDm(dm); // v2.8.27 ②：DM 存储上限（星尘金库扩容）
   return true;
 }
