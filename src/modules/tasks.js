@@ -93,7 +93,7 @@ export function syncTasks(s = S) {
     if (!taskDone(t, s)) continue;
     if (t.reward && !st.rewarded[t.id]) {
       st.rewarded[t.id] = true;
-      grantReward(t.reward);
+      grantReward(t.reward, s);
     }
   }
   // 隐藏回响加成写回 S，供 economy.prestigeGain 读取（每个 +15%，最多 3 个）
@@ -101,15 +101,15 @@ export function syncTasks(s = S) {
   if (gateDone(ch, s)) st.cleared[ch] = true;
 }
 
-function grantReward(r) {
-  if (!r || !S) return;
+function grantReward(r, s = S) {
+  if (!r || !s) return;
   if (r.kind === 'pt') addPt(r.amount || 0);
   else if (r.kind === 'es') {
-    S.es = (S.es || 0) + (r.amount || 0);
+    s.es = (s.es || 0) + (r.amount || 0);
     gainRes('es', r.amount || 0);
     discoverEs();
   } else if (r.kind === 'pp') {
-    S.prestigePoints = Math.max(0, Math.round((Number(S.prestigePoints) || 0) + (r.amount || 0)));
+    s.prestigePoints = Math.max(0, Math.round((Number(s.prestigePoints) || 0) + (r.amount || 0)));
   }
 }
 

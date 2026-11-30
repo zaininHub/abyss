@@ -8,27 +8,27 @@ import { addDm, fmt } from './economy.js'; // v2.8.27 ②：DM 上限
 import { converterEnabled } from './threadBinding.js'; // v3.3.4 反馈①：开关统一口径
 
 let logFn = null;
-export function setVehicleLogFn(fn) { logFn = fn; }
+export function setVehicleLogFn(fn, st = S) { logFn = fn; }
 
 export { vehicleDmPerMin };
 
 // v3.3.8 反馈①：改为**连续结算**（每帧按 EP/s 扣、DM/s 入账）——不再有「周期」概念：
 // 开启后一路扣 EP 直到扣到 0，EP 归零即停产（回升自动继续），不会再出现「EP 不足，本周期跳过」这类打断感文案。
 // DM 按剩余容量钳制（装不下就不买），永不为溢出量付费。
-export function tickVehicleCollect(dt) {
-  if (!converterEnabled('vehicles')) { S.vehCollectTimer = 0; return false; } // v3.3.4 反馈①：统一口径
+export function tickVehicleCollect(dt, st = S) {
+  if (!converterEnabled('vehicles')) { st.vehCollectTimer = 0; return false; } // v3.3.4 反馈①：统一口径
   const perMin = vehicleDmPerMin();
-  if (perMin <= 0) { S.vehCollectTimer = 0; return false; } // 无载具不采集
-  if (S._probeAutoPaused) S._probeAutoPaused = false; // v3.2.2：旧档自动暂停标记清理（机制已废除）
-  S.vehCollectTimer = (S.vehCollectTimer || 0) + dt; // 兼容旧档字段（仅计时展示用）
-  const room = Math.max(0, dmCap() - (S.dm || 0));
-  if (room <= 1e-9) { S._dmFull = true; return false; } // DM 满仓：停止采集也不扣 EP
-  S._dmFull = false;
+  if (perMin <= 0) { st.vehCollectTimer = 0; return false; } // 无载具不采集
+  if (st._probeAutoPaused) st._probeAutoPaused = false; // v3.2.2：旧档自动暂停标记清理（机制已废除）
+  st.vehCollectTimer = (st.vehCollectTimer || 0) + dt; // 兼容旧档字段（仅计时展示用）
+  const room = Math.max(0, dmCap() - (st.dm || 0));
+  if (room <= 1e-9) { st._dmFull = true; return false; } // DM 满仓：停止采集也不扣 EP
+  st._dmFull = false;
   const epPerDm = vehicleEpPerDm();
-  const budgetDm = epPerDm > 0 ? (S.ep || 0) / epPerDm : Infinity; // 当前 EP 还能买多少 DM
+  const budgetDm = epPerDm > 0 ? (st.ep || 0) / epPerDm : Infinity; // 当前 EP 还能买多少 DM
   const dm = Math.min((perMin / 60) * dt, room, budgetDm);
   if (dm <= 1e-12) return false;
-  S.ep = Math.max(0, (S.ep || 0) - dm * epPerDm);
+  st.ep = Math.max(0, (st.ep || 0) - dm * epPerDm);
   addDm(dm); // v2.8.27 ②：DM 存储上限（星尘金库扩容）
   return true;
 }

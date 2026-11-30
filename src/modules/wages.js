@@ -13,21 +13,21 @@ import { crewPush } from './crew.js'; // v3.1.0 反馈③：班组流水（状�
 
 let logFn = null;
 let toastFn = null;
-export function setWageLogFn(fn) { logFn = fn; }
-export function setWageToastFn(fn) { toastFn = fn; }
-function wlog(msg, cls) { if (logFn) logFn(`[薪资] ${msg}`, cls); }
+export function setWageLogFn(fn, st = S) { logFn = fn; }
+export function setWageToastFn(fn, st = S) { toastFn = fn; }
+function wlog(msg, cls, st = S) { if (logFn) logFn(`[薪资] ${msg}`, cls); }
 
-function resetWageState(w) {
+function resetWageState(w, st = S) {
   w.state = 'ok'; w.debtSec = 0; w.dormantSec = 0; w.bufferSec = 0; w.loseTimer = 0; w.transition = 0;
 }
 
-export function tickWages(dt) {
-  const w = S.wageState;
+export function tickWages(dt, st = S) {
+  const w = st.wageState;
   if (!w) return;
   const W = BALANCE.thread.wages;
 
   // 无线程：一切归位
-  if (S.cultists.length === 0) {
+  if (st.cultists.length === 0) {
     if (w.state !== 'ok') { resetWageState(w); }
     return;
   }
@@ -39,17 +39,17 @@ export function tickWages(dt) {
   // ---- 扣薪 ----
   if (w.state === 'ok' || w.state === 'debt') {
     // 满薪/欠薪：按余额比例扣（可扣至 0）
-    S.ep = Math.max(0, S.ep - Math.min(S.ep, salary * dt));
+    st.ep = Math.max(0, st.ep - Math.min(st.ep, salary * dt));
   } else {
     // 休眠/流失预警：只扣保命成本
-    S.ep = Math.max(0, S.ep - Math.min(S.ep, salary * wageKeepCostMult() * dt));
+    st.ep = Math.max(0, st.ep - Math.min(st.ep, salary * wageKeepCostMult() * dt));
   }
   // v4.3.23 反馈①：领导津贴独立实扣段删除——津贴机制下线，领导消耗并入普通薪资
   //  （staffSalaryPerSec 内领导按同产出同口径计薪，跟随薪资四态状态机）。
 
   // ---- 状态迁移 ----
   if (w.state === 'ok') {
-    if (S.ep < warnLine) {
+    if (st.ep < warnLine) {
       // v2.8.7：状态转换需要时间——EP 跌破黄线后维持 5s 过渡再进入欠薪，避免瞬间切换
       w.transition = (w.transition || 0) + dt;
       if (w.transition >= W.transitionSec) {
@@ -63,11 +63,11 @@ export function tickWages(dt) {
   }
 
   if (w.state === 'debt') {
-    if (S.ep >= recoverLine) {
+    if (st.ep >= recoverLine) {
       if (w.bufferSec > 0) {
         // 休眠恢复缓冲期：倒计时结束后回到满薪
         w.bufferSec = Math.max(0, w.bufferSec - dt);
-        if (w.bufferSec <= 0 && S.ep >= recoverLine) {
+        if (w.bufferSec <= 0 && st.ep >= recoverLine) {
           resetWageState(w);
           wlog('恢复缓冲结束，线程回到满薪运行', 'good');
           crewPush('班组恢复满薪运行', 'good'); // v3.1.0 反馈③
@@ -81,7 +81,7 @@ export function tickWages(dt) {
           crewPush('EP 回到安全线，班组恢复满薪', 'good'); // v3.1.0 反馈③
         }
       }
-    } else if (S.ep < recoverLine && w.bufferSec <= 0) {
+    } else if (st.ep < recoverLine && w.bufferSec <= 0) {
       // v2.8.7：只要未达恢复线即持续累计欠薪（原仅 <warnLine 才累计——中间态倒计时卡住）
       w.transition = 0;
       w.debtSec += dt;
@@ -90,24 +90,24 @@ export function tickWages(dt) {
         wlog(`连续欠薪 ${W.dormantAfterSec}s，线程强制休眠：产出 ×0，仅扣保命成本（×${wageKeepCostMult()}）`, 'bad');
         crewPush('班组被迫强制休眠——产出归零，只扣保命成本', 'bad'); // v3.1.0 反馈③
       }
-    } else if (w.bufferSec > 0 && S.ep < warnLine) {
+    } else if (w.bufferSec > 0 && st.ep < warnLine) {
       // 缓冲期内资金再度告急：取消缓冲，回到普通欠薪
       w.bufferSec = 0;
     }
   }
 
   // v2.5.6 review：休眠补偿（dormant/losing 恢复共用）——持续 ≥30s 后恢复即触发
-  function grantRestBonus(w) {
+  function grantRestBonus(w, st = S) {
     if ((w.dormantSec || 0) >= 60) { // v2.8.1：补偿门槛 30s→60s（转换节奏放缓后同步）
-      S.restBonusMult = W.restBonusMult || 1.5;
-      S.restBonusUntil = Date.now() + (W.restBonusSec || 60) * 1000;
-      wlog(`休眠 ${Math.round(w.dormantSec)}s 后恢复：获得休眠补偿，产出 ×${S.restBonusMult} 持续 ${W.restBonusSec || 120}s`, 'good');
+      st.restBonusMult = W.restBonusMult || 1.5;
+      st.restBonusUntil = Date.now() + (W.restBonusSec || 60) * 1000;
+      wlog(`休眠 ${Math.round(w.dormantSec)}s 后恢复：获得休眠补偿，产出 ×${st.restBonusMult} 持续 ${W.restBonusSec || 120}s`, 'good');
       if (toastFn) toastFn('😴 休眠补偿：恢复后产出 ×1.5（120s）');
     }
   }
 
   if (w.state === 'dormant') {
-    if (S.ep >= recoverLine) {
+    if (st.ep >= recoverLine) {
       grantRestBonus(w);
       w.state = 'debt'; w.debtSec = 0; w.bufferSec = W.bufferSec;
       wlog(`EP 回到安全线，休眠缓解：${W.bufferSec}s 缓冲后恢复满薪`, 'good');
@@ -124,7 +124,7 @@ export function tickWages(dt) {
   }
 
   if (w.state === 'losing') {
-    if (S.ep >= recoverLine) {
+    if (st.ep >= recoverLine) {
       // v2.5.6 review：流失预警恢复同样触发休眠补偿（转机一致，dormantSec 在预警期持续累计）
       grantRestBonus(w);
       w.state = 'debt'; w.debtSec = 0; w.bufferSec = W.bufferSec;
@@ -135,15 +135,15 @@ export function tickWages(dt) {
       w.loseTimer += dt;
       if (w.loseTimer >= 60) {
         w.loseTimer -= 60; // 流失后计数重置，下次判定仍在 60s 后
-        if (Math.random() < wageLoseChance() && S.cultists.length > 0) {
-          const lost = S.cultists.pop();
+        if (Math.random() < wageLoseChance() && st.cultists.length > 0) {
+          const lost = st.cultists.pop();
           // v4.3.11 反馈③：记录流失名单（本局，尾部最新），供「离职礼盒召回」按名字带回；
           //   run 级数据挂 wageState（本局重置键）不新增顶层字段
           if (!Array.isArray(w.lostLog)) w.lostLog = [];
           w.lostLog.push({ name: lost.name, at: Date.now() });
           if (w.lostLog.length > 20) w.lostLog.shift(); // 只留最近 20 名，防长局膨胀
-          if (S.cultists.length === 0) resetWageState(w);
-          wlog(`线程【${lost.name}】在休眠中流失（余额 ${fmt(S.ep)} EP）`, 'bad');
+          if (st.cultists.length === 0) resetWageState(w);
+          wlog(`线程【${lost.name}】在休眠中流失（余额 ${fmt(st.ep)} EP）`, 'bad');
           crewPush(`【${lost.name}】在休眠中流失了${lost.earned ? `（累计贡献 ${fmt(lost.earned)} EP）` : ''}`, 'bad'); // v3.1.0 反馈③：个人档案式流失记录
           if (toastFn) toastFn(`线程【${lost.name}】流失了！`);
         }
@@ -153,7 +153,7 @@ export function tickWages(dt) {
 
   // ---- 个体 mood（与四态正交叠加） ----
   if (w.state === 'ok') {
-    for (const c of S.cultists) {
+    for (const c of st.cultists) {
       c.moodTimer -= dt;
       if (c.moodTimer <= 0 && c.mood !== '超频' && Math.random() < 0.1) {
         const moods = ['超频', '优化', '高效', '正常'];
@@ -163,7 +163,7 @@ export function tickWages(dt) {
     }
   } else {
     // 欠薪及以下：正常/阻塞线程死锁（与 v2.1 语义一致）
-    for (const c of S.cultists) {
+    for (const c of st.cultists) {
       if (c.mood === '正常' || c.mood === '阻塞') c.mood = '死锁';
     }
   }

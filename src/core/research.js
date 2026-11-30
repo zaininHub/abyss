@@ -7,11 +7,11 @@ import { BALANCE } from '../data/balance.js';
 import { compoundBuff } from './pricing.js';
 
 // 同一 fx.key 的多个研究项逐级连乘；global 走乘算复利，其余走线性加成。
-export function researchMult(key) {
+export function researchMult(key, st = S) {
   const T = BALANCE.researchUpgs || [];
   let m = 1;
   for (const u of T) {
-    const lv = (S.rpTheories && S.rpTheories[u.id]) || 0;
+    const lv = (st.rpTheories && st.rpTheories[u.id]) || 0;
     if (lv <= 0 || !u.fx || u.fx.key !== key) continue;
     m *= compoundBuff({ base: 1, perLevel: u.fx.v, levels: lv, mode: key === 'global' ? 'multiplicative' : 'linear' });
   }
