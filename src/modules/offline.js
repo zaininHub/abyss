@@ -1,12 +1,15 @@
 import { S } from '../state.js';
-import { computeCps, offlineEffRate, offlineCap, addEp, addRp, addDm, addPt } from './economy.js';
+import { computeCps, offlineEffRate, offlineCap, addEp, addRp, addDm, addPt, epStorageCap } from './economy.js';
+import { offlineSettleOf } from '../core/offlineMath.js'; // v4.6.2：离线算术纯函数层
 
 export function applyOffline() {
   const now = Date.now();
   const dt = (now - (S.lastSeen || now)) / 1000;
   if (dt < 60) return null;
-  const eff = Math.min(dt, offlineCap());
+  // v4.6.2 重构：算术走 core/offlineMath.js，记账仍在本模块（addEp 写 runEarned/allTimeEp/任务累加器）。
   const cps = computeCps();
+  const plan = offlineSettleOf({ dtSec: dt, capSec: offlineCap(), cps, effRate: offlineEffRate(), ep: S.ep, epCap: epStorageCap() });
+  const eff = plan.effSec;
   let gain = 0;
   // v4.0.5：v2.6.6 的口径「离线不增加任务进度」必须显式守住——addEp/addRp 从 v3.12.13 起
   //   会顺带记任务累加器（_gainRes），若不回退，离线一夜回来会让限时任务凭空完成/过期前爆满。

@@ -18,8 +18,9 @@ import { researchMult } from '../core/research.js'; // v3.7.0：研究读侧下�
 export { researchMult };
 import { orchestrationMult } from '../core/orchestration.js'; // v3.8.0：效能编排读侧（ep / dm 标准乘区）
 import { V21_BUILDINGS, buildingCostV21 } from '../data/buildings.js';
-import { X_EFF_CAP, PP_CAP, RP_CAP, esCapForChapter, ppQuotaLeft, esQuotaLeft } from '../data/rewardCaps.js'; // v4.6.0：晋升奖励限幅 + 章节奖励配额
-import { prestigeNeedFor } from '../data/curve.js'; // v4.6.1：晋升曲线常量单一真源
+import { esCapForChapter, ppQuotaLeft, esQuotaLeft } from '../data/rewardCaps.js'; // v4.6.0：晋升奖励限幅 + 章节奖励配额
+import { prestigeNeedFor } from '../data/curve.js';
+import { prestigeGainOf, prestigeRpGainOf, esGainOf } from '../core/prestigeMath.js'; // v4.6.2：纯计算层（公式与状态解耦） // v4.6.1：晋升曲线常量单一真源
 import { relicMult } from '../data/relics.js'; // v2.7.0：深渊遗物乘区（古卷/虚眼/罗盘）
 import { mirrorGlobalMult, mirrorOfflineMult } from './mirror.js'; // v2.5.0：镜像协议乘区（全局 / 离线）
 import {
@@ -449,16 +450,16 @@ export function critExpectedMult() {
 }
 
 export function esGain() {
-  // v4.6.0：ES 改为中期货币——第 5 章起才在晋升时发放。前 4 章完全不产出 ES，
-  //   永恒矩阵（第 6 章解锁）才有真正可花的「第一桶」。
+  // v4.6.0：ES 改为中期货币——第 5 章起才在晋升时发放。
+  // v4.6.2 重构：计算进入 core/prestigeMath.js#esGainOf，这里只做章节门与入参收集。
   if ((parseInt(String(S.chapter || '1'), 10) || 1) < 5) return 0;
-  // v2.5.1：ES 门槛 1e10→2e7（累计 2000 万起获得 ES；原门槛前期恒 0，「可获得 ES 0」观感不合理）
-  const left = esQuotaLeft(S, S.chapter); // v4.6.0：本章 ES 配额用尽后不再产出
-  if (left <= 0) return 0;
-  let g = Math.floor(Math.sqrt(S.runEarned / 2e5) * (1 + elv('shard') * 0.05));
-  if (S.religion && S.religion.immortal) g *= 2;
-  // v4.6.0：按章节封顶 + 受本章剩余配额约束，避免后期一次晋升给几万 ES。
-  return Math.min(g, esCapForChapter(S.chapter), left);
+  return esGainOf({
+    runEarned: S.runEarned,
+    shardLv: elv('shard'),
+    immortal: !!(S.religion && S.religion.immortal),
+    esCap: esCapForChapter(S.chapter),
+    quotaLeft: esQuotaLeft(S, S.chapter),
+  });
 }
 
 // ========== v1.3 模块 C/B：线程薪资四态状态机 读侧 ==========
@@ -861,29 +862,23 @@ export function prestigeNeed() {
 }
 
 export function prestigeGain() {
-  // v2.5.1：奖励合理化——round 而非 floor（27.68M/需求 10M → 2 PP，原 1 PP）；未达标仍为 0
-  const x = S.runEarned / prestigeNeed();
-  if (x < 1) return 0;
-  // v3.12.0 反馈⑦：ppMult() 含 √2 / ×3 等倍率，旧实现返回小数，顶栏职级点显示 1.41421356…。
-  //   倍率先乘、最终统一取整，保证任何来源的职级点都是整数。
-  // v4.5.0：隐藏回响加成（每个 +15%，最多计 3 个）——由 tasks.syncTasks 预写入 S._echoBonus，
-  //   经济层只读不依赖任务模块，避免 economy ↔ tasks 循环依赖。
-  const echoMul = 1 + Math.max(0, Math.min(0.45, Number(S._echoBonus) || 0));
-  // v4.6.0：奖励只认「超线倍数」，且倍数与单次收益双重封顶——本章超线再多也不会滚成指数。
-  // 本章 PP 配额用尽后只给保底 1 点（仍可晋升，但不再产生额外收益）。
-  const left = ppQuotaLeft(S, S.chapter);
-  const xEff = Math.min(x, X_EFF_CAP);
-  const soft = Math.max(1, Math.round(Math.max(1, Math.round(Math.sqrt(xEff))) * ppMult() * echoMul));
-  if (left <= 0) return 1;
-  return Math.max(1, Math.min(soft, PP_CAP, left));
+  // v4.6.2 重构：公式搬到 core/prestigeMath.js，这里只负责把 S 摊平成入参。
+  //   行为与 v4.6.0 逐位一致（tests/v463 做奇偶校验），后续调数值只改纯函数层。
+  return prestigeGainOf({
+    runEarned: S.runEarned,
+    need: prestigeNeed(),
+    ppMult: ppMult(),
+    echoBonus: S._echoBonus,
+    quotaLeft: ppQuotaLeft(S, S.chapter),
+  });
 }
 
 export function prestigeRpGain() {
-  // v2.5.1：与职级点同口径（round）；未达标不保底（晋升门槛由 prestigeGain 承担）
-  const x = S.runEarned / prestigeNeed();
-  if (x < 1) return 0;
-  const soft = Math.max(1, Math.round(Math.pow(Math.min(x, X_EFF_CAP), 0.45) * rpMult())); // v2.8.30 ⑤：首次晋升后节奏放缓（sqrt→x^0.45）
-  return Math.min(soft, RP_CAP);
+  return prestigeRpGainOf({
+    runEarned: S.runEarned,
+    need: prestigeNeed(),
+    rpMult: rpMult(),
+  });
 }
 
 // ========== CPS 计算 ==========
@@ -1273,6 +1268,10 @@ function accountEpOverflow(overflow) {
 export function addEp(amount) {
   if (!isFinite(amount) || amount <= 0) return 0;
   const cap = epStorageCap();
+  // v4.6.2 重构中发现：EP 已在上限之上（如读档/降级后 cap 变小）时，
+  //   旧实现 min(cap, ep+amount) 会把余额「回剪」，gained 变负、溢出记账错位。
+  //   入账只应加不应减——满仓时全额记溢出并返回 0。
+  if (S.ep >= cap) { accountEpOverflow(amount); return 0; }
   const before = S.ep;
   S.ep = Math.min(cap, S.ep + amount);
   const gained = S.ep - before;
