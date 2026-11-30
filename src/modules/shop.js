@@ -1,6 +1,7 @@
 // v1.3 模块 E：全列表「可购买置前（成本升序，??? 最后）+ 已升级折叠」分区规范
 // 交互约束：容器级事件委托 + 购后原地更新（×N/成本/灰态），严禁整列表 DOM 重建
 import { S, save } from '../state.js';
+import { geomCostBase } from '../core/pricing.js'; // v4.6.2：价格公式收口到纯函数层
 import { faithCap, religionUnlocked } from '../data/religions.js'; // v3.5.0 ②：FP 上限建筑（誓约圣龛）
 import { UPGRADES } from '../data/upgrades.js';
 import { OFF_UPGRADES } from '../data/offlineUpgrades.js';
@@ -299,7 +300,8 @@ function rpFamilyCost(u) {
   const owned = (S.upgrades[u.id] || 0);
   // v3.3.3 反馈⑪：晋升 RP 加成族大幅涨价——每级额外 ×1.35（有效曲线 1.28~1.42 → 1.73~1.92）
   // v3.3.7 反馈②：再大幅涨价 ×1.35→×1.8（有效曲线 2.30~2.56）
-  return Math.ceil((u.rpCost || 8) * Math.pow((u.growth || 1.18) * 1.8, owned));
+  // v4.6.2：几何价格统一走 core/pricing.js（qty=0 → base·growth^owned，与原式逐位一致）
+  return geomCostBase({ base: u.rpCost || 8, growth: (u.growth || 1.18) * 1.8, owned, qty: 0 });
 }
 function makeRpFamilyItem(u) {
   const owned = (S.upgrades[u.id] || 0);
@@ -444,7 +446,8 @@ export function renderAtriumDistill(container) {
 }
 // v3.0.3 第四批③：灵感工坊升级成本——EP 指数曲线（参考研究升级项），消耗大幅增多
 export function atriumUpgCost(n) {
-  return Math.ceil((BALANCE.atrium.base || 5e4) * Math.pow(BALANCE.atrium.growth || 2.2, n - 1));
+  // v4.6.2：同 pricing 口径（owned = n-1，qty=0）。
+  return geomCostBase({ base: BALANCE.atrium.base || 5e4, growth: BALANCE.atrium.growth || 2.2, owned: n - 1, qty: 0 });
 }
 
 // v3.3.1 反馈①：灵感工坊「自动蒸馏」开关移入研究点页（设施区只留购买/升级）
@@ -1933,7 +1936,7 @@ export function researchUpgCost(id) {
   const u = (BALANCE.researchUpgs || []).find(x => x.id === id);
   if (!u) return 0;
   const lv = (S.rpTheories && S.rpTheories[id]) || 0;
-  return Math.ceil(u.base * Math.pow(u.growth, lv));
+  return geomCostBase({ base: u.base, growth: u.growth, owned: lv, qty: 0 }); // v4.6.2：pricing 收口
 }
 export function buyResearchUpgrade(id) {
   const u = (BALANCE.researchUpgs || []).find(x => x.id === id);
