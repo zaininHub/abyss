@@ -3,6 +3,7 @@
 import { S, save } from '../state.js';
 import { geomCostBase } from '../core/pricing.js'; // v4.6.2：价格公式收口到纯函数层
 import { levelCountText, lockedItemHtml, itemHtml, maxedItemHtml } from '../ui/shopItemView.js'; // v4.6.2：单卡 HTML 片段
+import { createShopDesc, stripPct } from '../ui/shopDesc.js'; // v4.6.2：卡面描述（依赖注入）
 import { faithCap, religionUnlocked } from '../data/religions.js'; // v3.5.0 ②：FP 上限建筑（誓约圣龛）
 import { UPGRADES } from '../data/upgrades.js';
 import { OFF_UPGRADES } from '../data/offlineUpgrades.js';
@@ -627,70 +628,17 @@ function withTempLv(bucket, id, fn) {
   b[id] = cur + 1;
   try { return fn(); } finally { if (had) b[id] = cur; else delete b[id]; } // 原不存在的键直接删除，不往存档写 0
 }
-// 差值文案：'+1.2K EP/s' / '-12.5 EP/s'；无实际变化（重复购买一次性效果等）返回 null
-function deltaStr(diff, unit) {
-  const abs = Math.abs(diff);
-  if (!(abs > 1e-9)) return null;
-  return `${diff > 0 ? '+' : '-'}${fmt(abs)}${unit}`;
-}
-// 从静态 desc 剥离「+5%/级」「×1.04/级」「-4%/s」等百分比尾巴，只留效果名
-function stripPct(desc) {
-  return (desc || '').replace(/\s*[+×-][\d.]+(%|\/级|\/s)?.*$/, '').trim();
-}
-
-// v3.0.8：存储类卡面统一口径 → v3.0.9 反馈④：改为「+变化量」（当前 1.05M 买下一级 +234K 就写 +234K，不写总量）
-const EP_STORAGE_IDS = ['storage', 'reserve_bin', 'deep_bin', 'cache'];
-// 资源仓库（RP/DM/PT 上限）同口径：{资源} 上限 +{本级增量}——v3.0.9 修正原「+购买后总量」误读（+2900 实为总量，真实增量 +400）
-const VAULT_RES = [['rp_vault', 'RP', () => rpCap()], ['dm_vault', 'DM', () => dmCap()], ['pt_vault', 'PT', () => ptCap()], ['faith_vault', 'FP', () => faithCap()]];
-// v3.10.5：含「产出基座」（EP 上限 × 比例）联动的仓库，卡面补一行来源，避免玩家误以为上限全是建筑给的
-const VAULT_CAP_PARTS = { rp_vault: rpCapParts, pt_vault: ptCapParts, dm_vault: dmCapParts };
-function vaultDesc(u) {
-  const row = VAULT_RES.find(([id]) => id === u.id);
-  if (!row) return null;
-  const [, label, capFn] = row;
-  const before = capFn();
-  const after = withTempLv('upgrades', u.id, capFn);
-  // v3.5.0 反馈④：扩容已改为「叠在产出基座之上」，增量恒 >0——文案只写本级增量，
-  //   不再出现「已由产出基座接管，扩容不再叠加」这种内部术语
-  // v3.12.6 ⑧：去掉「（当前 5.20K）」这类括注——上限本身在顶栏/资源行就能看到，
-  //   卡面只陈述「买这一级得到多少」，避免同一句里塞两个数字。
-  if (after <= before) return `${label} 上限 ${fmt(before)}（本级已达上限）`;
-  let s = `${label} 上限 +${fmt(after - before)}`;
-  const partsFn = VAULT_CAP_PARTS[u.id];
-  if (partsFn) {
-    const p = partsFn();
-    if (p.floor > 0) s += ` · 产出基座 ${fmt(p.floor)}（EP 上限 +${Math.round(p.ratio * 100)}%）`;
-    // v3.12.3：去除「产出基座未启用（需研究「星图同调」）」后半段——未启用时不再补缀说明
-  }
-  return s;
-}
-// 线程强化变化量：cpu/gpu → 线程产出差值；subsist1-3/mem → 线程消耗差值；cache → 存储差值 + 消耗差值
-function threadEffectDesc(u) {
-  const isOut = u.id === 'cpu' || u.id === 'gpu';
-  const isCost = ['subsist1', 'subsist2', 'subsist3', 'mem'].includes(u.id);
-  if (!isOut && !isCost && u.id !== 'cache') return null;
-  const label = stripPct(u.desc) || (isOut ? '线程产出' : '线程消耗');
-  if (u.id === 'cache') {
-    const capBefore = epStorageCap();
-    const capAfter = epCapAfterBuy(u.id);
-    const s = deltaStr(withTempLv('upgrades', u.id, staffSalaryPerSec) - staffSalaryPerSec(), ' EP/s');
-    return `EP 存储上限 +${fmt(capAfter - capBefore)}${s ? '，线程消耗 ' + s : ''}`;
-  }
-  const metric = isOut ? staffOutputPerSec : staffSalaryPerSec;
-  const d = deltaStr(withTempLv('upgrades', u.id, metric) - metric(), ' EP/s');
-  return d ? `${label} ${d}` : null; // 一次性效果已生效 → 重复购买无变化，回落静态 desc
-}
-function storageDesc(u) {
-  const vd = vaultDesc(u);
-  if (vd) return vd;
-  const th = threadEffectDesc(u);
-  if (th) return th;
-  if (!EP_STORAGE_IDS.includes(u.id)) return u.desc || '';
-  try {
-    const before = epStorageCap();
-    return `EP 存储上限 +${fmt(epCapAfterBuy(u.id) - before)}`;
-  } catch { return u.desc || ''; }
-}
+// v4.6.2 重构：卡面描述搬到 src/ui/shopDesc.js（依赖注入），此处只装配依赖。
+const { storageDesc, deltaStr } = createShopDesc({
+  fmt,
+  epCapAfterBuy: (id, kind) => epCapAfterBuy(id, kind),
+  epStorageCap: () => epStorageCap(),
+  staffSalaryPerSec: () => staffSalaryPerSec(),
+  staffOutputPerSec: () => staffOutputPerSec(),
+  withTempLv: (bucket, id, fn) => withTempLv(bucket, id, fn),
+  vaultCaps: { rp_vault: () => rpCap(), dm_vault: () => dmCap(), pt_vault: () => ptCap(), faith_vault: () => faithCap() },
+  vaultParts: { rp_vault: () => rpCapParts(), pt_vault: () => ptCapParts(), dm_vault: () => dmCapParts() },
+});
 
 // v2.8.18 ③：购后满级/一次性已购 → 移入组最下侧「已升级」折叠区（不重建列表，无闪烁）
 function moveToOwnedFold(u, el) {
