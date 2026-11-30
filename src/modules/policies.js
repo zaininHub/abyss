@@ -1,6 +1,9 @@
 // v2.8.6 B2a：政策模块——开放判定/选择/改选/渲染（每轮重选，组内互斥，正负成对）
 import { S, save } from '../state.js';
 import { fmt, computeCps } from './economy.js';
+
+// 政策名/描述来自静态数据，但 title 属性仍需转义，避免描述里的引号截断标签
+const escAttr = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 import {
   POLICY_GROUPS, groupByName, groupPolicyId, selectedPolicy,
   policyOpenGroups, policyLv, nextPolicyInGroup,
@@ -103,14 +106,21 @@ export function renderPolicyPanel(container) {
   if (chosenList.length > 0) {
     // v4.6.22 反馈③：已选政策原先只有一圈绿边，混在候选卡里几乎看不出来。
     //   改为「顶部摘要条（几组已锁定 + 逐组名字）+ 已选卡整卡着色 + 左侧色条 + 锁定角标」三层提示。
-    const chips = chosenList.map(g => {
+    // v4.6.23：多个已选政策要能逐条区分——一行一条（组 / 选定项 / 状态三列），
+    //   原先把组名与政策名连成一串 chip，选两组就糊成「路线抉择秩序指令」。
+    const rows = chosenList.map(g => {
       const id = groupPolicyId(g.id);
       const nm = (g.policies.find(x => x.id === id) || {}).name || id;
-      return `<span class="policy-chip" data-policy-jump="${g.id}"><b>${g.name}</b>${nm}</span>`;
+      const eff = (g.policies.find(x => x.id === id) || {}).desc || '';
+      return `<div class="policy-picked-row" data-policy-jump="${g.id}" title="${escAttr(eff)}">
+        <span class="pp-group">${escAttr(g.name)}</span>
+        <span class="pp-name">${escAttr(nm)}</span>
+        <span class="pp-state">已锁定</span>
+      </div>`;
     }).join('');
     html += `<div class="policy-summary">
       <div class="policy-summary-head">本周期已选定 <b>${chosenList.length}</b> 组 · 晋升后重选<span class="policy-locked-tag">已锁定</span></div>
-      <div class="policy-chips">${chips}</div>
+      <div class="policy-picked-list">${rows}</div>
     </div>
     <div class="group-title" style="margin-top:8px">已选政策（点击展开查看全部候选）</div>`;
     for (const g of chosenList) {

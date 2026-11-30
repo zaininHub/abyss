@@ -8,11 +8,11 @@ import { fileURLToPath } from 'node:url';
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const read = p => readFileSync(join(SRC, p), 'utf8');
 
-test('① 星辰精炼：增量 <0.01 时回落百分比，并给出当前绝对值（不再出现 +0）', () => {
+test('① 研究卡只写固定百分比（不按当前存量折算绝对值，也不出现 +0）', () => {
   const shop = read('modules/shop.js');
-  assert.ok(/Math\.abs\(diff\) >= 0\.01/.test(shop), 'DM 等小基数轴必须设 0.01 阈值');
-  assert.ok(/cur\.toFixed\(2\)/.test(shop), '小值要两位小数，避免 0.05 被 fmt 成 0.1');
-  assert.ok(/下一级 \$\{pct\}/.test(shop), '保留百分比兜底');
+  assert.ok(/return `\$\{label\} \$\{pct\}`/.test(shop), '卡面应只拼 标签+百分比');
+  assert.ok(!/cur\.toFixed\(2\)/.test(shop), '不得再写「当前绝对值」');
+  assert.ok(!/Math\.abs\(diff\) >= 0\.01/.test(shop), '不再按运行时差值判定');
 });
 
 test('② 深空探测与星图同章（第 4 章），不得早于门', () => {
@@ -30,14 +30,15 @@ test('② 深空探测与星图同章（第 4 章），不得早于门', () => {
   assert.ok(Number(m[1]) >= Number(sm[1]), 'deep_space 章节门不得早于星图门');
 });
 
-test('③ 已选政策：摘要条 + 锁定角标 + 已选卡高亮（三层提示）', () => {
+test('③ 已选政策：一条一行（组/政策/状态），多组不会糊成一串', () => {
   const pol = read('modules/policies.js');
-  assert.ok(pol.includes('policy-summary'), '缺顶部摘要条');
-  assert.ok(pol.includes('policy-locked-tag'), '缺「已锁定」角标');
-  assert.ok(pol.includes('data-policy-jump'), 'chip 应可跳转到对应组');
+  assert.ok(pol.includes('policy-picked-row'), '缺逐行结构');
+  assert.ok(pol.includes('pp-group') && pol.includes('pp-name') && pol.includes('pp-state'), '缺三列');
+  assert.ok(!pol.includes('policy-chip'), '旧的拼接 chip 必须移除');
+  assert.ok(pol.includes('policy-locked-tag'), '保留锁定角标');
   const css = read('style.css');
+  assert.ok(/\.policy-picked-row\s*\{[^}]*grid-template-columns/.test(css), '逐行用三列网格');
   assert.ok(/\.item\.policy-on\s*\{[^}]*border-left:\s*3px/.test(css), '已选卡要有左侧色条');
-  assert.ok(css.includes('.policy-chips'));
 });
 
 test('④ 自动研究在默认线可达：techs 自带 auto_tech，故事线不再重复 append', () => {
@@ -51,6 +52,8 @@ test('④ 自动研究在默认线可达：techs 自带 auto_tech，故事线不
 test('⑤ wiki：同一条目不在一行里重复出现；长内容用折叠块与次标题', () => {
   const wiki = read('data/wiki.js');
   assert.ok(wiki.includes('wikiFold'), '缺折叠块 helper');
+  // 用户反馈：相关章节（周期政策 / 深潜）原先左右并排，改上下
+  assert.ok(/\.wiki-related\s*\{[^}]*flex-direction:\s*column/.test(read('style.css')), '相关章节要上下排列');
   const body = read('data/wiki.js');
   // 解锁总表里「深潜」行：说明列不得再重复「深潜」
   assert.ok(!/<tr><td>深潜<\/td><td>[^<]*<\/td><td>深潜/.test(body), '深潜行说明重复了条目名');

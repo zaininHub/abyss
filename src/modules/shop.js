@@ -1868,20 +1868,13 @@ const RESEARCH_METRIC = {
   dm:      { fn: () => vehicleDmPerMin(),   unit: ' /min' },
 };
 function researchDeltaDesc(u, maxed) {
+  // v4.6.23 反馈①：研究卡只写「固定百分比」，不再按当前状态折算绝对值。
+  //   理由：绝对值随存量浮动（同一张卡今天 +0.05、明天 +200），玩家反而算不清性价比；
+  //   百分比是该级效果的单一真源（fx.v），也避免小基数被四舍五入成「+0」。
   if (maxed || !u.fx) return null;
   const label = stripPct(u.desc) || u.name;
-  const m = RESEARCH_METRIC[u.fx.key];
   const pct = `${u.fx.v > 0 ? '+' : ''}${Math.round(u.fx.v * 100)}%`;
-  if (!m) return `${label} 下一级 ${pct}`;
-  const diff = withTempLv('rpTheories', u.id, m.fn) - m.fn();
-  // v4.6.22 反馈①：DM 轴基数极小（0.05/min），+8% 的增量只有 0.004 → 会被 fmt 四舍五入成「+0 /min」。
-  //   低于 0.01 的增量一律回落百分比（百分比是真值，不会骗人），绝不显示「+0」。
-  const d = Math.abs(diff) >= 0.01 ? deltaStr(diff, m.unit) : null;
-  if (d) return `${label} ${d}`;
-  // 增量太小时把「当前绝对值」一并写出来，玩家能确认不是 0 再决定买不买
-  const cur = m.fn();
-  const curStr = cur < 1 ? cur.toFixed(2) : fmt(cur); // 0.05 这类小值别被 fmt 四舍五入成 0.1
-  return cur > 0 ? `${label} ${curStr}${m.unit} · 下一级 ${pct}` : `${label} 下一级 ${pct}`;
+  return `${label} ${pct}`;
 }
 export function renderResearchUpgrades(container) {
   if (!container) return;
