@@ -2,6 +2,7 @@
 // 交互约束：容器级事件委托 + 购后原地更新（×N/成本/灰态），严禁整列表 DOM 重建
 import { S, save } from '../state.js';
 import { geomCostBase } from '../core/pricing.js'; // v4.6.2：价格公式收口到纯函数层
+import { levelCountText, lockedItemHtml, itemHtml, maxedItemHtml } from '../ui/shopItemView.js'; // v4.6.2：单卡 HTML 片段
 import { faithCap, religionUnlocked } from '../data/religions.js'; // v3.5.0 ②：FP 上限建筑（誓约圣龛）
 import { UPGRADES } from '../data/upgrades.js';
 import { OFF_UPGRADES } from '../data/offlineUpgrades.js';
@@ -582,8 +583,7 @@ function maxedLevel(u) {
   return u.maxLevel && (S.upgrades[u.id] || 0) >= u.maxLevel;
 }
 function levelCountHtml(u) {
-  const owned = S.upgrades[u.id] || 0;
-  return u.maxLevel ? `Lv.${owned}/${u.maxLevel}` : `×${owned}`;
+  return levelCountText(S.upgrades[u.id] || 0, u.maxLevel);
 }
 
 function makeShopItem(u) {
@@ -595,7 +595,7 @@ function makeShopItem(u) {
   if (u.cat === 'purifier') div.title = `净化节点：每秒清除 ${u.rate || 0}% 矩阵腐化；腐化越低，全局产出惩罚越弱（每 60 秒结算一次）。`;
   if (!unlocked) {
     div.className = 'item locked';
-    div.innerHTML = `<div class="name"><span>???</span></div><div class="desc">${lockedHint(u)}</div><div class="cost">—</div>`;
+    div.innerHTML = lockedItemHtml(lockedHint(u));
     return div;
   }
   // v2.0.2：满级锁定——购买入口移除、卡片转满级态（不再参与可购排序灰态刷新）
@@ -603,18 +603,14 @@ function makeShopItem(u) {
     delete div.dataset.buy;
     div.className = 'item owned-item';
     div.title = '已满级：建筑数量受控，成长靠等级';
-    div.innerHTML = `<div class="name"><span>${u.name}</span><span class="count mono">Lv.${Math.min(owned, u.maxLevel)}/${u.maxLevel} 满</span></div>
-      <div class="desc">${signedDesc(storageDesc(u))}</div>
-      <div class="cost mono">已满级</div>`;
+    div.innerHTML = maxedItemHtml({ name: u.name, lv: owned, maxLevel: u.maxLevel, desc: signedDesc(storageDesc(u)) });
     return div;
   }
   const cost = bulkCostCalc(u, 1); // v2.3.1 ⑥：固定 ×1
   const afford = u.dmCost ? (S.dm || 0) >= cost : S.ep >= cost; // v2.8.21 ⑥：DM 消耗升级
   div.className = 'item' + (!afford ? ' cant' : '');
   const cpsStr = u.cps > 0 ? `${fmt(u.cps * globalMult())} EP/s` : storageDesc(u); // v3.0.3 后续①：storage desc 动态化
-  div.innerHTML = `<div class="name"><span>${u.name}</span><span class="count mono">${levelCountHtml(u)}</span></div>
-    <div class="desc">${cpsStr}</div>
-    <div class="cost mono">${fmt(cost)}${u.dmCost ? ' DM' : ''}</div>`;
+  div.innerHTML = itemHtml({ name: u.name, level: levelCountHtml(u), desc: cpsStr, cost: fmt(cost), unit: u.dmCost ? ' DM' : '' });
   return div;
 }
 
@@ -724,9 +720,7 @@ function updateShopItem(u) {
     delete el.dataset.buy;
     el.className = 'item owned-item';
     el.title = '已满级：建筑数量受控，成长靠等级';
-    el.innerHTML = `<div class="name"><span>${u.name}</span><span class="count mono">Lv.${Math.min(owned, u.maxLevel)}/${u.maxLevel} 满</span></div>
-      <div class="desc">${signedDesc(storageDesc(u))}</div>
-      <div class="cost mono">已满级</div>`;
+    el.innerHTML = maxedItemHtml({ name: u.name, lv: owned, maxLevel: u.maxLevel, desc: signedDesc(storageDesc(u)) });
     moveToOwnedFold(u, el); // v2.8.18 ③：移入折叠区
     return;
   }
@@ -793,9 +787,7 @@ function makeThreadItem(u) {
     delete div.dataset.buy;
     div.className = 'item owned-item';
     div.title = '已满级：建筑数量受控，成长靠等级';
-    div.innerHTML = `<div class="name"><span>${u.name}</span><span class="count mono">Lv.${Math.min(owned, u.maxLevel)}/${u.maxLevel} 满</span></div>
-      <div class="desc">${signedDesc(storageDesc(u))}</div>
-      <div class="cost mono">已满级</div>`;
+    div.innerHTML = maxedItemHtml({ name: u.name, lv: owned, maxLevel: u.maxLevel, desc: signedDesc(storageDesc(u)) });
     return div;
   }
   const cost = threadCost(u);
@@ -816,9 +808,7 @@ function updateThreadItem(u) {
     delete el.dataset.buy;
     el.className = 'item owned-item';
     el.title = '已满级：建筑数量受控，成长靠等级';
-    el.innerHTML = `<div class="name"><span>${u.name}</span><span class="count mono">Lv.${Math.min(owned, u.maxLevel)}/${u.maxLevel} 满</span></div>
-      <div class="desc">${signedDesc(storageDesc(u))}</div>
-      <div class="cost mono">已满级</div>`;
+    el.innerHTML = maxedItemHtml({ name: u.name, lv: owned, maxLevel: u.maxLevel, desc: signedDesc(storageDesc(u)) });
     moveToOwnedFold(u, el); // v2.8.18 ③：移入折叠区
     return;
   }
@@ -981,9 +971,7 @@ export function renderVehicles(container) {
 function makeVehicleLockedCard(u) {
   const div = document.createElement('div');
   div.className = 'item locked';
-  div.innerHTML = `<div class="name"><span>???</span></div>
-    <div class="desc">${CHAIN_PREVIEW}</div>
-    <div class="cost">—</div>`;
+  div.innerHTML = lockedItemHtml(CHAIN_PREVIEW); // v4.6.2：统一走 view 层
   return div;
 }
 
@@ -991,9 +979,7 @@ function makeVehicleLockedCard(u) {
 function makeVehicleGateCard(reason) {
   const div = document.createElement('div');
   div.className = 'item locked';
-  div.innerHTML = `<div class="name"><span>???</span></div>
-    <div class="desc">${reason}</div>
-    <div class="cost">—</div>`;
+  div.innerHTML = lockedItemHtml(reason); // v4.6.2：统一走 view 层
   return div;
 }
 
@@ -1080,7 +1066,7 @@ export function renderDmShop(container) {
   if (!dmGate.ok) {
     const div = document.createElement('div');
     div.className = 'item locked';
-    div.innerHTML = `<div class="name"><span>???</span></div><div class="desc">${dmGate.reason}</div><div class="cost">—</div>`;
+    div.innerHTML = lockedItemHtml(dmGate.reason); // v4.6.2：统一走 view 层
     container.appendChild(div);
     return;
   }
