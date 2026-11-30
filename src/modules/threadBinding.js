@@ -127,10 +127,14 @@ export function threadBindOutputFactor(c, st = S) {
 // ---- 方向①：绑定对「线程消耗」的影响（×）----
 export function threadBindSalaryFactor(c, st = S) {
   if (!bindingActive(c)) return 1;
-  if (c.boundTo === HYPER_CONVERTER_ID) return B().hyperSalaryMult; // v3.6.3 ②：超线程消耗 +10%
-  if (affinityMatches(c, c.boundTo)) return 1;          // 擅长岗位：不增加消耗
-  if (isLazyProfession(c)) return B().lazySalaryFactor;
-  return B().salaryFactor;
+  // v4.6.26 反馈⑤：线程消耗随自身等级上涨——每级 +2%（Lv1 基准）。
+  //   领导不占岗位（恒空闲、factor=1），其「每级 +10%」走 staffSalaryPerSec 的领导单独项。
+  const lv = Math.max(1, leaderLvOf(c));
+  let f = 1 + (lv - 1) * 0.02;
+  if (c.boundTo === HYPER_CONVERTER_ID) return f * B().hyperSalaryMult; // v3.6.3 ②：超线程消耗 +10%
+  if (affinityMatches(c, c.boundTo)) return f;          // 擅长岗位：只吃等级税
+  if (isLazyProfession(c)) return f * B().lazySalaryFactor;
+  return f * B().salaryFactor;
 }
 
 // ---- 方向④：等级 ----

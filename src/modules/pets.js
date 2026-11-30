@@ -417,5 +417,5 @@ export function refreshPetsAffordability() {
 export function ptHatchUpgCost(lv) {
   // v2.8.0 反馈④：参考灵感工坊（BALANCE.atrium.base 5e4）并更贵 → 首级 8e4，growth 仍 2.2。
   //   购买价抬高、运行 EP 单价下调（BALANCE.hatch.epPerSec 12000），让「先投入、后便宜跑」成立。
-  return Math.ceil(20000 * Math.pow(2.2, lv - 1)); // v4.5.1：首级 8 万→2 万，配合 6000 EP/PT 让第 2 章养得起异兽
+  return Math.ceil(200000 * Math.pow(2.2, lv - 1)); // v4.6.26 反馈③：首价 ×10（2 万→20 万）——工坊是重投资设施，跑价（BALANCE.hatch.epPerSec）不变
 }

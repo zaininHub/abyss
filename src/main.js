@@ -715,11 +715,12 @@ function tideTipHtml() {
   if (epMult !== 1) { html += row('产出', pct(epMult), epMult > 1 ? 'w-good' : 'w-bad'); any = true; }
   if (salMult !== 1) { html += row('薪资', pct(salMult), salMult > 1 ? 'w-good' : 'w-bad'); any = true; }
   if (techMult !== 1) { html += row('科技树价格', pct(techMult), techMult < 1 ? 'w-good' : 'w-bad'); any = true; } // v4.3.19 反馈④：「科技成本」→「科技树价格」（仅科技树 RP 项打折，升级/建筑不吃）
+  if (techMult !== 1) html += `<div class="ft-note w-dim">科技树按当前相位价格结算（折扣只作用于科技树研究价，升级/建筑不打折）。</div>`; // v4.6.26 反馈④：原「四相位循环」整行科普删除，结算说明并入价格行尾注
   if (info.eventBadWeight !== 1) { html += row('负面事件概率', `×${info.eventBadWeight}`, info.eventBadWeight > 1 ? 'w-bad' : 'w-good'); any = true; }
   if (info.eventGoodDur !== 1) { html += row('正面事件持续', `×${info.eventGoodDur}`, info.eventGoodDur > 1 ? 'w-good' : 'w-bad'); any = true; }
   if (!any) html += `<div class="w-dim">· 无修正</div>`;
   html += `</div>`;
-  html += `<div class="ft-note w-dim">四相位循环：涨潮（产出↑薪资↑）→ 平潮（无修正）→ 退潮（产出↓薪资↓）→ 乱流（负面事件↑）。科技树按当前相位价格结算（折扣只作用于科技树研究价，升级/建筑不打折）。</div>`;
+  // v4.6.26 反馈④：删除「四相位循环」科普行——气泡只留当前相位的状态与修正，玩家在玩中理解循环。
   return html;
 }
 
@@ -1072,7 +1073,33 @@ function bindAiTipPop() {
 // 旧实现用 attr(data-tip) + ::after{white-space:nowrap}，长串「产出来源：A · B｜加成：C · D」挤成一团，
 // 且 absolute 定位被顶栏 overflow 裁剪。这里改 fixed + JS rect 定位 + 每条来源/加成独占一行。
 let _flowTipKind = null;
+// v4.6.26 反馈⑦：RP/PT/DM 资源气泡——来源/去向/当前容量三段式。
+//   数据口径：行内统计走 status（S 对象），速率类（孵化 PT/s、圣所 FP）复用既有 breakdown。
+function resourceTipHtml(kind) {
+  const cap = kind === 'rp' ? rpCap() : kind === 'pt' ? ptCap() : dmCap();
+  const cur = S[kind] || 0;
+  const name = kind === 'rp' ? 'RP（研究点）' : kind === 'pt' ? 'PT（异兽饼干）' : 'DM（深渊物质）';
+  let html = `<b>${name} <span class="w-good">${fmt(Math.floor(cur))} / ${fmt(cap)}</span></b>`;
+  const src = kind === 'rp'
+    ? ['任务与里程碑奖励', '灵感工坊蒸馏（EP 满仓涓流，需矩阵存储库）']
+    : kind === 'pt'
+      ? ['异兽孵化工坊（EP 转化，ptDistill 开启时持续产出）', '任务奖励 / 深渊集市 / 宇宙探索']
+      : ['封印深渊裂隙（#seal-rift）', '载具探采（外勤摩托队等，持续采集）'];
+  const use = kind === 'rp'
+    ? ['科技树研究', '镜像科技', '自动购建激活（1,000 RP）', ' RP 上限扩容（矩阵存储库）']
+    : kind === 'pt'
+      ? ['异兽购买 / 升级 / 出战维持（-X PT/s）', '孵化工坊升级', '星图远征派出']
+      : ['深渊商店特殊升级', '深潜注入', '封印裂隙消耗'];
+  html += `<div class="ft-group"><span class="ft-label">来源</span>`;
+  for (const s of src) html += `<div>· ${escHtml(s)}</div>`;
+  html += `</div><div class="ft-group"><span class="ft-label">去向</span>`;
+  for (const s of use) html += `<div>· ${escHtml(s)}</div>`;
+  html += `</div>`;
+  html += `<div class="ft-note w-dim">注：${kind === 'rp' ? 'RP' : kind === 'pt' ? 'PT' : 'DM'} 上限可用${kind === 'rp' ? '矩阵存储库' : kind === 'pt' ? '星尘兽栏' : '星尘金库'}扩容；跨晋升保留当前余额。</div>`;
+  return html;
+}
 function flowTipHtml(kind) {
+  if (kind === 'rp' || kind === 'pt' || kind === 'dm') return resourceTipHtml(kind);
   const isOut = kind === 'output';
   const parts = isOut ? cpsBreakdown() : displayedDrainBreakdown();
   // v4.3.21 反馈③：消耗弹窗只显示「消耗减少」类乘区（drainMultBreakdown），不再复读产出侧全局加成
@@ -1149,6 +1176,17 @@ function bindFlowTipPop() {
     _flowTipKind = null;
   };
   for (const [id, kind] of [['h-output-stat', 'output'], ['h-drain-stat', 'drain']]) {
+    const zone = document.getElementById(id);
+    if (!zone || zone._flowTipBound) continue;
+    zone._flowTipBound = true;
+    zone.addEventListener('mouseenter', () => show(kind, zone));
+    zone.addEventListener('focusin', () => show(kind, zone));
+    zone.addEventListener('mouseleave', hide);
+    zone.addEventListener('focusout', hide);
+  }
+  // v4.6.26 反馈⑦：RP/PT/DM 三个资源气泡复用同一弹层（hover 顶栏 stat 即出）——
+  //   原先只有原生 title，移动端无效且样式割裂。
+  for (const [id, kind] of [['h-rp', 'rp'], ['h-pt', 'pt'], ['h-dm', 'dm']]) {
     const zone = document.getElementById(id);
     if (!zone || zone._flowTipBound) continue;
     zone._flowTipBound = true;

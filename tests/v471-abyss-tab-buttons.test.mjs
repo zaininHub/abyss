@@ -30,6 +30,7 @@ test('v4.6.7 深渊交互：5 秒内 5 次触手点击扣 1% EP 并解锁成就'
   globalThis.document = {
     getElementById: id => nodes[id] || null,
     querySelector: () => null,
+    addEventListener: (_t, fn) => { nodes.doc = fn; }, // v4.6.26：document 级委托（触手本体命中）
   };
   globalThis.window = { setTimeout: () => 0, clearTimeout: () => {} };
   const S = { ep: 100000, achievements: {} };
@@ -42,9 +43,32 @@ test('v4.6.7 深渊交互：5 秒内 5 次触手点击扣 1% EP 并解锁成就'
     // 模块内部直接用了 global setTimeout/clearTimeout，这里挂到全局
   });
   globalThis.setTimeout = () => 0; globalThis.clearTimeout = () => {};
-  for (let i = 0; i < 5; i++) nodes['tentacle-tap-zone'].fn();
+  // v4.6.26 反馈①：命中判定改为「事件目标在触手臂内」（closest('.td-arm')）——
+  //   夹具的事件对象带 closest 返回触手臂，等价于点在触手本体上。
+  const armTarget = { closest: sel => sel === '.td-arm' ? ({}) : null };
+  for (let i = 0; i < 5; i++) nodes['tentacle-tap-zone'].fn({ target: armTarget });
   assert.equal(S.ep, 99000, '扣 1%');
   assert.deepEqual(logs[0][1], 'bad');
   assert.match(toasts[0], /深渊连击/);
   assert.equal(dirty.achievements, true);
+});
+
+test('v4.6.26 触手交互只在触手本体上：目标不在 .td-arm 内不计数', async () => {
+  const { bindAbyssInteract } = await import('../src/ui/abyssInteract.js');
+  const nodes = {
+    'tentacle-tap-zone': { addEventListener: (_t, fn) => (nodes['tentacle-tap-zone'].fn = fn) },
+    'tentacle-deco': { classList: { add: () => {}, remove: () => {} }, offsetWidth: 1 },
+  };
+  globalThis.document = {
+    getElementById: id => nodes[id] || null,
+    querySelector: () => null,
+    addEventListener: (_t, fn) => { nodes.doc = fn; },
+  };
+  globalThis.window = { setTimeout: () => 0, clearTimeout: () => {} };
+  globalThis.setTimeout = () => 0; globalThis.clearTimeout = () => {};
+  const S = { ep: 100000, achievements: {} };
+  bindAbyssInteract({ S, dirty: {}, save: () => {}, fmt: n => String(n), log: () => {}, toast: () => {}, setGazeInteract: () => {} });
+  // 点在条带空白处（非触手臂）：5 次也不应触发连击（走 document 委托路径）
+  for (let i = 0; i < 5; i++) nodes.doc({ target: { closest: () => null } });
+  assert.equal(S.ep, 100000, '空白区点击不应扣 EP');
 });

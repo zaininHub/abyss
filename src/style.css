@@ -891,8 +891,10 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
   justify-content: center;
   font-size: 15px;
   filter: drop-shadow(0 0 4px rgba(123, 31, 162, .6));
-  /* v2.5.9 像素克苏鲁：离散步进浮动（老像素帧动画手感） */
-  animation: petFloat 2.2s steps(3, end) infinite;
+  /* v4.6.26 反馈②：悬浮动画重做——废弃「框内 2.2s 离散步进」的呆板平移，
+     改用 petFloatA~D 复合轨迹（±9px 水平游动 / ±7px 起伏 / 倾侧 / 呼吸缩放），
+     位移溢出 30px 圆框，观感是「游」而非「框内抖」；保留 steps(3) 像素手感只作用于 hover 蠕动。 */
+  animation: petFloatA 4.6s cubic-bezier(.45,0,.55,1) infinite;
   transition: transform .15s;
 }
 
@@ -915,6 +917,8 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
   75% { transform: translateX(-1px) translateY(1px) rotate(-2deg); }
 }
 
+/* v4.6.26 反馈②：旧 petFloat（框内 ±4px 平移）已废弃——浮标改用 petFloatA~D 复合轨迹（见 1808 行区），
+   keyframes 保留占位防止旧档 CSS 缓存引用报错（无元素再挂载）。 */
 @keyframes petFloat {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-4px); }
@@ -1550,12 +1554,18 @@ body.paused .pet-grid .pet-card {
   0%, 100% { transform: translateY(0) rotate(-.35deg); }
   50%      { transform: translateY(-1px) rotate(.35deg); }
 }
-/* 点击彩蛋热区：与条带同宽同高，32px 仍 ≥24px 原生点击目标下限。 */
+/* 点击彩蛋热区：v4.6.26 反馈①——热区仍在触手臂正下方（与条带同宽同高），
+   但命中判定改由 .td-arm 本体接管（abyssInteract 里 closest('.td-arm')），
+   异兽悬浮窗（z-index 4）与触手（z-index 2）不再互相误触。 */
 .tentacle-tap-zone {
   position: fixed; left: 0; right: 0; bottom: 0;
   width: 100%; height: var(--bottom-deco-h, 32px);
   z-index: 2; pointer-events: auto; cursor: pointer;
 }
+/* v4.6.26 反馈②：触手臂自身参与命中（SVG 子元素命中即算摸到触手） */
+.tentacle-deco .td-arm { pointer-events: auto; }
+/* v4.6.26 反馈②：异兽悬浮窗抬高到触手之上，点击优先落在异兽上 */
+.pet-float { z-index: 4; }
 
 
 /* ===== v2.5.7 宗教系统 ===== */
@@ -1800,18 +1810,45 @@ h3.foldable-h3 .rp-fold-arrow { display: inline-block; width: 14px; text-align: 
 }
 /* v2.8.17 ③：宠物 idle 动画差异化——每只出战宠物不同动效（不再统一爱心/统一漂浮） */
 .pet-item { position: relative; }
-.pet-anim-a { animation: petFloatA 2.8s ease-in-out infinite; }
-.pet-anim-b { animation: petFloatB 3.4s ease-in-out infinite; }
-.pet-anim-c { animation: petFloatC 2.4s ease-in-out infinite; }
-.pet-anim-d { animation: petFloatD 4s ease-in-out infinite; }
+.pet-anim-a { animation: petFloatA 4.6s cubic-bezier(.45,0,.55,1) infinite; }
+.pet-anim-b { animation: petFloatB 5.8s cubic-bezier(.42,0,.58,1) infinite; }
+.pet-anim-c { animation: petFloatC 3.9s cubic-bezier(.47,0,.53,1) infinite; }
+.pet-anim-d { animation: petFloatD 6.4s cubic-bezier(.44,0,.56,1) infinite; }
 /* v3.2.3 反馈⑥：PT 不足休战（异兽回家）视觉——浮标灰显停动画、卡片降饱和 */
 .pet-item.starving { filter: grayscale(1); opacity: .45; animation-play-state: paused !important; }
 .pet-card.starving { filter: saturate(.4); opacity: .75; }
-@keyframes petFloatA { 0%,100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-4px) rotate(-6deg); } }
-@keyframes petFloatB { 0%,100% { transform: translateX(0); } 50% { transform: translateX(5px); } }
-/* v3.3.9 反馈⑥：去掉「不停放大缩小」的缩放脉冲，改为轻浮动 */
-@keyframes petFloatC { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-@keyframes petFloatD { 0%,100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-3px) rotate(8deg); } }
+/* v4.6.26 反馈②：悬浮动画重做——不再是「框内小幅平移」，改为 Lissajous 式复合轨迹：
+   水平 ±9px、垂直 ±7px、伴倾侧与呼吸缩放，节奏不规则（长短周期叠加），
+   从视觉上「游」出 30px 圆框的感觉（item 无 overflow 裁剪，位移自然溢出）。 */
+@keyframes petFloatA {
+  0%   { transform: translate(0, 0) rotate(0deg) scale(1); }
+  22%  { transform: translate(7px, -6px) rotate(-9deg) scale(1.05); }
+  47%  { transform: translate(-5px, -2px) rotate(4deg) scale(.97); }
+  74%  { transform: translate(-8px, 5px) rotate(-6deg) scale(1.02); }
+  100% { transform: translate(0, 0) rotate(0deg) scale(1); }
+}
+@keyframes petFloatB {
+  0%   { transform: translate(0, 0) rotate(0deg); }
+  30%  { transform: translate(-9px, -5px) rotate(10deg); }
+  55%  { transform: translate(4px, -8px) rotate(-5deg); }
+  80%  { transform: translate(8px, 3px) rotate(6deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+@keyframes petFloatC {
+  0%   { transform: translate(0, 0) scale(1); }
+  25%  { transform: translate(6px, -7px) scale(1.07); }
+  50%  { transform: translate(-7px, 4px) scale(.95); }
+  78%  { transform: translate(3px, 6px) scale(1.03); }
+  100% { transform: translate(0, 0) scale(1); }
+}
+@keyframes petFloatD {
+  0%   { transform: translate(0, 0) rotate(0deg); }
+  18%  { transform: translate(-6px, -4px) rotate(-12deg); }
+  42%  { transform: translate(8px, -2px) rotate(5deg); }
+  66%  { transform: translate(5px, -9px) rotate(-7deg); }
+  88%  { transform: translate(-4px, 4px) rotate(9deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
 /* 点击粒子（按宠物 spark 字符，彩色无边框） */
 .pet-spark {
   position: fixed; pointer-events: none;

@@ -24,7 +24,7 @@ import { relicMult } from '../data/relics.js';
 import { mirrorGlobalMult, mirrorOfflineMult } from './mirror.js';
 import {
   threadBindOutputFactor, threadBindSalaryFactor, converterThreadBoost,
-  leaderGlobalMult, threadLevel, threadLevelMult, converterEnabled,
+  leaderGlobalMult, threadLevel, threadLevelMult, converterEnabled, leaderLvOf,
 } from './threadBinding.js';
 import { fmt, fmtRes, fmtTime } from '../core/format.js';
 
@@ -673,7 +673,12 @@ export function staffSalaryPerSec(st = S) {
     for (const c of st.cultists) sum += threadBindSalaryFactor(c);
     bindAvg = sum / n;
   }
-  return salaryBase * ratio * m * bindAvg * lazyCostMult(st); // v2.7.1：懒惰态消耗 ×1.8（消耗 > 产出）
+  // v4.6.26 反馈⑤：领导 EP 消耗每级 +10%——领导不占岗位（bindAvg 不含其等级税），
+  //   单独乘区叠加在总薪水上（唯一领导，Lv1 基准，每级 +0.10）。
+  let leaderTax = 1;
+  const lead = (st.cultists || []).find(c => c && c.leader);
+  if (lead) leaderTax = 1 + (Math.max(1, leaderLvOf(lead)) - 1) * 0.10;
+  return salaryBase * ratio * m * bindAvg * lazyCostMult(st) * leaderTax; // v2.7.1：懒惰态消耗 ×1.8（消耗 > 产出）
 }
 
 // v2.8.30：专注每级加成曲线——低等级加成少、逐段递增至上限 20%/级（达到上限后固定不变）
