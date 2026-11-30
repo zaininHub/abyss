@@ -106,6 +106,7 @@ import { createKeepAwake } from './ui/keepAwake.js'; // v4.6.5：浏览器保活
 import { bindAbyssInteract } from './ui/abyssInteract.js'; // v4.6.7：深渊交互
 import { bindTabButtons } from './ui/tabButtons.js'; // v4.6.7：顶栏 tab 绑定
 import { createSavePanel } from './ui/savePanel.js'; // v4.6.8：存档/快照面板
+import { wireModules } from './core/moduleWiring.js'; // v4.6.9：模块注入集中
 // v3.10.0：新玩法「相位共鸣」
 import { RESONANCE_FOCI, RESONANCE_TUNING, RESONANCE_UNLOCK, DEFAULT_RESONANCE,
   resonanceUnlocked, resonanceState, resonanceSummary, resonanceMult,
@@ -2943,27 +2944,8 @@ function startApp() {
 
   refreshTabVisibility();
 
-  // v2.1 R4：把 toast 注入 shop 模块（灰态点击提示）
-  setToastFn(toast);
-  // v1.3 C/D/A：日志与 toast 注入（[薪资]/[采集]/[AI] 前缀统一走系统日志）
-  setWageLogFn(log);
-  setWageToastFn(toast);
-  setVehicleLogFn(log);
-  setAiLogFn(log);
-  setRelicsLogFn(log); // v2.7.0：深渊遗物
-  setRelicsToastFn(toast);
-  // v2.6.6 ③：AI/混沌买入后单卡原地刷新（不整面板重建，消除 hover 闪烁/点击竞争）
-  setAiUiRefreshFn((pick) => {
-    if (pick.kind === 'upgrade') refreshShopItem(pick.u);
-    else if (pick.kind === 'building') refreshV21Item(pick.b);
-  });
-  setProjectLogFn(log); // v2.5.6 review：任务过期日志
-  setReligionLogFn(log);
-  setReligionToastFn(toast); // v2.5.7：宗教日志/toast
-  setDelveLogFn(log);
-  setCollapseHooks(log, toast, showCollapseChoice); // v2.8.3：深渊吞噬日志/toast；v2.9.0：终结抉择弹框
-  setDelveToastFn(toast); // v2.6.0：深潜日志/toast
-  setBazaarLogFn(log); setBazaarToastFn(toast); // v3.0.0：深渊集市
+  // v4.6.9：日志/toast/局部刷新注入集中到 core/moduleWiring.js
+  wireModules({ log, toast, refreshShopItem, refreshV21Item, showCollapseChoice });
 
   for (const k of PANEL_DIRTY_ON_START) dirty[k] = true; // v3.10.0：清单来自 core/panelKeys.js
 
