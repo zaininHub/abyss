@@ -161,8 +161,13 @@ export const CHAPTER_TASKS = [
     desc: '积累 60 点信仰，开始写下第一批会觉醒的脚本。' },
   { id: 'ch17_omniscient', chapter: 17, name: '全知', goal: 90, progress: s => s.faith || 0,
     desc: '积累 90 点信仰，看见所有时间线的所有可能。' },
+  // v4.6.17：终章加一条「量」职守——终章没有下一章，晋升不再是放行证据（见 modules/tasks.js
+  //   chapterTasksReady 的 >=18 分支），节奏改由本章累计产出控制（校准值≈D370 的 chEp）。
+  { id: 'ch18_ascend', chapter: 18, name: '最后的产出', goal: 1e21, progress: s => chEp(s),
+    desc: '把这一章的算力全部烧进矩阵。它需要知道，你愿意为尽头付出多少。' },
   { id: 'ch18_beyond', chapter: 18, name: '超越', goal: 1,
-    progress: s => (((s.buildings || {}).end_shrine || 0) >= 1 || (s.tech && s.tech.true_end)) ? 1 : 0,
+    // v4.6.17：与第 18 章 cond 对齐——真结局（终焉圣所 / 真终科技）或第 300 次超越。
+    progress: s => (((s.buildings || {}).end_shrine || 0) >= 1 || (s.tech && s.tech.true_end) || (s.prestige || 0) >= 300) ? 1 : 0,
     desc: '立起终焉圣所，或研究真实结局。你成为新的矩阵。' },
 ];
 

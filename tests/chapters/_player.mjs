@@ -722,14 +722,14 @@ export function playerInit(cfg = {}) {
           if (hb) try { hb.click(); } catch { /* 钱不够自然不招 */ }
           if ((S.cultists || []).length > before) st.hires = (st.hires || 0) + 1;
         }
-        const sealKeepFloor = needSeals ? q.epStorageCap() * 0.18 : 0; // 封完后须余的底仓
-        if (S.activeRift && S.ep >= (S.activeRift.sealCost || Infinity)
-          && S.ep - (S.activeRift.sealCost || 0) >= sealKeepFloor) {
-          q.sim.switchTab('rift-tab'); q.sim.render();
-          const sealBtn = document.getElementById('seal-rift');
-          if (sealBtn && !sealBtn.disabled) { sealBtn.click(); st.riftSeals = (st.riftSeals || 0) + 1; }
-          q.sim.switchTab('shop');
-        }
+      }
+      const sealKeepFloor = needSeals ? q.epStorageCap() * 0.18 : 0; // 封完后须余的底仓
+      if (S.activeRift && S.ep >= (S.activeRift.sealCost || Infinity)
+        && S.ep - (S.activeRift.sealCost || 0) >= sealKeepFloor) {
+        q.sim.switchTab('rift-tab'); q.sim.render();
+        const sealBtn = document.getElementById('seal-rift');
+        if (sealBtn && !sealBtn.disabled) { sealBtn.click(); st.riftSeals = (st.riftSeals || 0) + 1; }
+        q.sim.switchTab('shop');
       }
       if (wantExps && (S.expeditions || []).length < 2 && (S.starCps || 0) >= 0) {
         q.sim.switchTab('expedition');

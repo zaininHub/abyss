@@ -63,7 +63,7 @@ export const CHAPTERS = [
    desc:'你开始创造新的脚本。它们会觉醒吗？你想起了第一天上班的自己。'},
   {id:17, name:'第十七章 · 全知', cond:s=>s.faith>=90,
    desc:'你看见了所有时间线的所有可能。每一条路都通向这里。'},
-  {id:18, name:'终章 · 超越', cond:s=>((s.buildings||{}).end_shrine||0)>=1 || hasTech(s,'true_end'),
+  {id:18, name:'终章 · 超越', cond:s=>((s.buildings||{}).end_shrine||0)>=1 || hasTech(s,'true_end') || (s.prestige||0)>=300, // v4.6.17：真结局（终焉圣殿/真终科技）保留；补一条可到达的「超越」兜底（第 300 次晋升），避免终章因缺内容永久卡死
    desc:'你成为了新的矩阵。曾经那台可怜的服务器，如今只是你意识海里的一个字节。'},
   {id:19, name:'番外 · 裂隙', cond:s=>(s.riftsSealed||0)>=8,
    desc:'你封印了 8 道裂隙。深渊开始记住你的名字。它不是友好的那种。'},
@@ -176,7 +176,14 @@ export function currentChapter(S, list = CHAPTERS) {
   //   且 frameSystems 按 chapterRank 比较后把 S.chapter 直接写成 11A。
   //   分叉点沿用岔路口（main.js crossroad）的第 5 章口径，三条线的首个变体也都是 5A/5B/5C。
   const FORK_AT = 5;
-  if (at < 0 && parseInt(String(cur.id), 10) < FORK_AT) return cur;
+  // v4.6.17 bugfix：分叉变体只在「分叉带」内接管（变体最远到 8A）。旧条件只挡了 cur<5，
+  //   于是第 18 章（主线已远离分叉点）也会被变体扫描覆盖成 5A，终章永久无法推进
+  //   （真实浏览器实测：S.chapter=18、职守已清、裂隙 108 道，currentChapter 仍返回 '5A'）。
+  const VARIANT_SPAN = 8;
+  if (at < 0) {
+    const rank = parseInt(String(cur.id), 10);
+    if (rank < FORK_AT || rank > VARIANT_SPAN) return cur; // 只允许在分叉带 [5,8] 内接管
+  }
   let vCur = at >= 0 ? variants[at] : null;
   for (let i = Math.max(0, at + 1); i < variants.length; i++) {
     const v = variants[i];

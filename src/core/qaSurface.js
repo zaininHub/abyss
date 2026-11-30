@@ -39,6 +39,7 @@ import { claimProject, maxProjects } from '../modules/projects.js';
 import { buyRiftLevelTech, riftEtaSec, riftLevelOf, riftLevelTech, riftNextSec } from '../modules/rift.js';
 import { RESEARCH_RES_ANCHORS, RP_GROUPS, buyUpgrade, researchResourceUnlocked, researchUpgCost } from '../modules/shop.js';
 import { chapterTasksReady, prestigeTasksReady, taskProgress } from '../modules/tasks.js';
+import { currentChapter as storyCurrentChapter } from '../modules/story.js';
 import { buyEternal, buyTech } from '../modules/tech.js';
 import { aiSuggestedProfession, autoAssignThreads, bindThread, canBind, converterCapacity, converterLoad, converterThreadBoost, converterUnlocked, leaderCount, leaderGlobalMult, leaderLvOf, releaseAllThreads, rollProfession, threadBindOutputFactor, threadBindSalaryFactor, threadLevelFromXp, tickThreads, unbindThread, unlockedConverterIds } from '../modules/threadBinding.js';
 import { vehicleDmPerMin } from '../modules/vehicles.js';
@@ -47,7 +48,7 @@ import { FRAME_DEPS_KEYS } from '../systems/frameSystems.js';
 export function buildQaSurface(local) {
   const { WAKE_LOCK_SUPPORTED, doClick, prestigePanelVisible, render, switchTab } = local;
   return {
- applyOffline, doPrestige, canPrestige, prestigeTasksReady, chapterTasksReady, chapterTasks, taskProgress, computeCps, cpsBreakdown, epStorageCap, prestigeNeed, prestigeGain, totalDrainPerSec, staffSalaryPerSec, staffOutputPerSec,
+ applyOffline, doPrestige, canPrestige, prestigeTasksReady, chapterTasksReady, chapterTasks, taskProgress, storyCurrentChapter, computeCps, cpsBreakdown, epStorageCap, prestigeNeed, prestigeGain, totalDrainPerSec, staffSalaryPerSec, staffOutputPerSec,
     rpCap, dmCap, ptCap, // v3.4.4 反馈①：三仓库上限（逐级扩容）测试钩子
     faithCap, // v3.5.0 ②：FP 上限（已从圣所搬到誓约圣龛）测试钩子
     crewStateMeta, // v4.0.0 ④：全局薪资状态真源转为只读 QA 钩子（面板不再展示状态行，但机制仍可查询）

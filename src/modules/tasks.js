@@ -127,6 +127,10 @@ export function chapterTasksReady(s = S) {
   syncTasks(s);
   const ch = chapterId(s);
   if (!store(s).cleared[ch] && !allBasicDone(ch, s)) return false;
+  // v4.6.17：终章（18）没有下一章，晋升不再是「可以开下一章」的凭证；继续要求一次章内晋升
+  //   会让终章永久卡死（高转生下 prestigeNeed 已超过 EP 存储上限，canPrestige 恒 false）。
+  //   终章的节奏由本章累计产出职守控制。
+  if (ch >= 18) return true;
   return (Number(s.prestige) || 0) > (Number(s.chapterPrestigeAt) || 0);
 }
 
