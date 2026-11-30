@@ -197,7 +197,7 @@ test('E3b AI 自动购买全部走 unitCost(u,0)（不再多扣 growth 倍）', 
 
 test('E4 信仰线 ×3 已移入软上限之前（源码位置断言）', () => {
   const eco = readFileSync(join(srcRoot, 'modules', 'economy.js'), 'utf8');
-  const gm = eco.slice(eco.indexOf('export function globalMult()'), eco.indexOf('export function echoMult()'));
+  const gm = eco.slice(eco.indexOf('export function globalMult('), eco.indexOf('export function echoMult('));
   const capAt = gm.indexOf('softCapThreshold');
   const lineAt = gm.indexOf('K.GLOBAL_MULT');
   assert.ok(lineAt >= 0 && capAt >= 0 && lineAt < capAt, '线专属全局乘区必须在软上限压缩之前');

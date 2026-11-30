@@ -378,8 +378,8 @@ test('D6 面板摘要四管线与数值读侧同源', () => {
 test('D7 声明 → 求值 → 消费：帧系统 / 乘区 / 面板 / QA 四处接上', () => {
   assert.match(SYS_FULL, /tickResonance\(S, ctx\.dt\)/);
   assert.match(ORCH_SRC, /resonanceMult\(key, S\)/);
-  assert.match(ECONOMY_SRC, /orchestrationMult\('ep', S\)/);
-  assert.match(ECONOMY_SRC, /orchestrationMult\('dm', S\)/);
+  assert.match(ECONOMY_SRC, /orchestrationMult\('ep', (?:S|st)\)/);
+  assert.match(ECONOMY_SRC, /orchestrationMult\('dm', (?:S|st)\)/);
   assert.match(MAIN, /data-res-toggle/);
   assert.match(MAIN, /data-res-focus/);
   assert.match(MAIN, /resonanceSummary\(S\)/);

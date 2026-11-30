@@ -117,8 +117,8 @@ test('F4b 持续产出全接领导乘区：RP/PT 流 + FP 圣所 + DM 探采/深
   const rel = strip(read('src/modules/religions.js'));
   assert.match(rel, /mult \*= leaderGlobalMult\(\)/, '圣所 FP 产出应挂领导乘区');
   const eco = strip(read('src/modules/economy.js'));
-  const rate = eco.match(/export function vehicleRateMult\(\)[\s\S]*?\n\}/)?.[0] || '';
-  assert.match(rate, /m \*= leaderGlobalMult\(\)/, '载具 DM 探采乘区应挂领导');
+  const rate = eco.match(/export function vehicleRateMult\((?:st = S)?\)[\s\S]*?\n\}/)?.[0] || '';
+  assert.match(rate, /m \*= leaderGlobalMult\((?:st)?\)/, '载具 DM 探采乘区应挂领导');
   const rift = strip(read('src/modules/rift.js'));
   assert.match(rift, /delveDmPerLevel \* rewardMul \* leaderGlobalMult\(\)/, '裂隙深入 DM 持续产出应挂领导');
   // 一次性奖励不乘（避免「产出加成」变「奖励加成」）

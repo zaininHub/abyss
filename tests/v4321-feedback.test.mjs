@@ -26,11 +26,11 @@ test('R1 透镜文案「封印/拥抱的 DM·RP 奖励 +20%/级（深入不含�
 
 test('R2 threadOutMultParts 拆分 focus/rest；薪资口径只吃 rest（oneSal）', () => {
   const eco = stripComments(read('src/modules/economy.js'));
-  assert.ok(/function threadOutMultParts\(\)/.test(eco), 'economy 应有 threadOutMultParts');
-  assert.ok(/const focus = 1 \+ focusTotalBonus\(S\.focusLevel\)/.test(eco), 'focus 段 = 1 + focusTotalBonus');
+  assert.ok(/function threadOutMultParts\((?:st = S)?\)/.test(eco), 'economy 应有 threadOutMultParts');
+  assert.ok(/const focus = 1 \+ focusTotalBonus\((?:S|st)\.focusLevel(?:, st)?\)/.test(eco), 'focus 段 = 1 + focusTotalBonus');
   assert.ok(/let rest = 1/.test(eco), 'rest 段柔性初始化');
   assert.ok(/return \{ focus, rest \}/.test(eco), 'parts 返回 {focus, rest}');
-  assert.ok(/export function threadOutMult\(\)/.test(eco), 'threadOutMult 复用 parts');
+  assert.ok(/export function threadOutMult\((?:st = S)?\)/.test(eco), 'threadOutMult 复用 parts');
   assert.ok(/salaryBase \+= oneSal \*/.test(eco), '薪资基数用 oneSal（只吃 rest）');
 });
 
@@ -38,7 +38,7 @@ test('R2 threadOutMultParts 拆分 focus/rest；薪资口径只吃 rest（oneSal
 
 test('R3 drainMultBreakdown 只列消耗减少类，悬浮窗按产出/消耗分流', () => {
   const eco = stripComments(read('src/modules/economy.js'));
-  assert.ok(/export function drainMultBreakdown\(\)/.test(eco), 'economy 应导出 drainMultBreakdown');
+  assert.ok(/export function drainMultBreakdown\((?:st = S)?\)/.test(eco), 'economy 应导出 drainMultBreakdown');
   assert.ok(/dmmind/.test(eco), '应列 dmmind ×0.60 消耗减少');
   assert.ok(/researchMult\('wage'\)/.test(eco), '应列薪资科技减免');
   const main = stripComments(read('src/main.js'));

@@ -54,8 +54,8 @@ test('R3 crew 卡面产出行与 staffOutputParts 同口径（outMult 放大）'
   // economy 侧 threadOutMult 真源存在且 staffOutputParts 复用同一真源
   // v4.3.21 反转：staffOutputParts 改用 threadOutMultParts()（focus/rest 拆分），outMult = focus × rest
   const eco = stripComments(read('src/modules/economy.js'));
-  assert.ok(/export function threadOutMult\(\)/.test(eco), 'economy 应导出 threadOutMult 真源');
-  assert.ok(/const\s+\{\s*focus,\s*rest\s*\}\s*=\s*threadOutMultParts\(\);/.test(eco), 'staffOutputParts 应复用 threadOutMultParts 真源');
+  assert.ok(/export function threadOutMult\((?:st = S)?\)/.test(eco), 'economy 应导出 threadOutMult 真源');
+  assert.ok(/const\s+\{\s*focus,\s*rest\s*\}\s*=\s*threadOutMultParts\([^)]*\);/.test(eco), 'staffOutputParts 应复用 threadOutMultParts 真源');
   assert.ok(/const\s+outMult\s*=\s*focus \* rest;/.test(eco), '产出侧 outMult = focus × rest');
 });
 

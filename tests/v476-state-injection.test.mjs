@@ -25,6 +25,15 @@ test('v4.6.13 已迁移模块：函数接受显式 state（st = S）', () => {
   assert.match(read('src/modules/tasks.js'), /function chapterId\(s = S\)/);
 });
 
+test('v4.6.15 economy.js：所有导出函数都接受显式 state', () => {
+  const src = read('src/modules/economy.js');
+  const bad = [];
+  for (const m of src.matchAll(/^export function (\w+)\(([^)]*)\)/gm)) {
+    if (!/st = S/.test(m[2])) bad.push(m[1]);
+  }
+  assert.deepEqual(bad, [], `economy 导出函数缺 st 参数：${bad.join(', ')}`);
+});
+
 test('v4.6.13 已迁移模块不再在函数体内直写模块级 S', () => {
   for (const file of ['src/core/research.js', 'src/modules/wages.js', 'src/modules/vehicles.js', 'src/modules/offline.js', 'src/modules/crew.js', 'src/modules/threadBinding.js']) {
     const src = read(file).replace(/^import[^;]*;/gm, '');

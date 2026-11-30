@@ -218,10 +218,10 @@ test('C5 无死修饰器：注册 keys 与流 modKey 双向对齐，EP 主流不
 
 test('C6 四个倍率键都有真实消费点（ep/dm 走标准乘区，rp/pt 走流修饰器）', () => {
   const ecoSrc = read('modules/economy.js');
-  const cpsBody = ecoSrc.slice(ecoSrc.indexOf('export function computeCps()'), ecoSrc.indexOf('export function multBreakdown()'));
-  assert.ok(cpsBody.includes("orchestrationMult('ep', S)"), 'ep 必须落在 computeCps 乘区内');
-  const vehBody = ecoSrc.slice(ecoSrc.indexOf('export function vehicleRateMult()'), ecoSrc.indexOf('export function vehicleDmPerMin()'));
-  assert.ok(vehBody.includes("orchestrationMult('dm', S)"), 'dm 必须落在 vehicleRateMult 乘区内');
+  const cpsBody = ecoSrc.slice(ecoSrc.indexOf('export function computeCps('), ecoSrc.indexOf('export function multBreakdown('));
+  assert.ok(/orchestrationMult\('ep', (?:S|st)\)/.test(cpsBody), 'ep 必须落在 computeCps 乘区内');
+  const vehBody = ecoSrc.slice(ecoSrc.indexOf('export function vehicleRateMult('), ecoSrc.indexOf('export function vehicleDmPerMin('));
+  assert.ok(/orchestrationMult\('dm', (?:S|st)\)/.test(vehBody), 'dm 必须落在 vehicleRateMult 乘区内');
   const orchSrc = read('core/orchestration.js');
   assert.ok(orchSrc.includes('registerModifier(key, (mult, ctx) => mult * orchestrationMult(key, ctx && ctx.S))'),
     'rp/pt 必须由声明式修饰器统一消费');

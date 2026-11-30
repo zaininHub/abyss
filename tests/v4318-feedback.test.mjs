@@ -62,10 +62,10 @@ test('R2 卡面产出行补 outMult（与消耗侧 salPer 同口径），EP 真�
   // economy 侧真源收敛（一处定义两处消费，杜绝口径漂移）
   // v4.3.21 反转：staffOutputParts 改用 threadOutMultParts()（focus/rest 拆分），outMult = focus × rest
   const eco = stripComments(read('src/modules/economy.js'));
-  assert.ok(/export function threadOutMult\(\)/.test(eco), 'economy 应导出 threadOutMult');
-  assert.ok(/const\s+\{\s*focus,\s*rest\s*\}\s*=\s*threadOutMultParts\(\);/.test(eco), 'staffOutputParts 应复用 threadOutMultParts 真源');
+  assert.ok(/export function threadOutMult\((?:st = S)?\)/.test(eco), 'economy 应导出 threadOutMult');
+  assert.ok(/const\s+\{\s*focus,\s*rest\s*\}\s*=\s*threadOutMultParts\([^)]*\);/.test(eco), 'staffOutputParts 应复用 threadOutMultParts 真源');
   // 显示层红线：threadOutMult 不写 S（纯读），EP 生产速度不变
-  const fn = eco.match(/export function threadOutMult\(\)\s*\{[\s\S]*?\n\}/);
+  const fn = eco.match(/export function threadOutMult\((?:st = S)?\)\s*\{[\s\S]*?\n\}/);
   assert.ok(fn && !/S\.\w+\s*=/.test(fn[0].replace(/S\.upgrades\.\w+/g, '')), 'threadOutMult 必须纯读不写状态');
 });
 

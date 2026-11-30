@@ -175,7 +175,7 @@ test('F3 载具协议 ×1.5 作用于 DM 采集速率（不再乘 CPS）', () =>
   assert.ok(Math.abs(m1 / m0 - BALANCE.vehicles.protocolMult) < 1e-9, `速率乘区 ×${BALANCE.vehicles.protocolMult}`);
   assert.ok(Math.abs(vehicleDmPerMin() / dm0 - BALANCE.vehicles.protocolMult) < 1e-9, 'DM/min 同比例提升');
   assert.ok(Math.abs(computeCps() - cps0) < 1e-9, '协议不再抬高 EP 产出');
-  assert.match(ECON, /if \(S\.upgrades\.dmprotocol\) m \*= BALANCE\.vehicles\.protocolMult/, '乘区落在 vehicleRateMult');
+  assert.match(ECON, /if \((?:S|st)\.upgrades\.dmprotocol\) m \*= BALANCE\.vehicles\.protocolMult/, '乘区落在 vehicleRateMult');
   assert.ok(!ECON.includes('全载具 CPS ×1.5'), 'CPS 侧旧乘区已删');
 });
 
