@@ -208,7 +208,7 @@ test('B4 unlockAchievement 是手动点亮的单一入口', () => {
 });
 
 test('B5 main.js 只保留薄适配，成就表与判定都在新层', () => {
-  const main = read('main.js');
+  const main = read('main.js') + read(join('ui', 'collapseChoice.js')); // v4.6.12：抉择外置
   assert.ok(!main.includes('const ACHIEVEMENTS = ['), '表不得再内联在 main.js');
   assert.ok(main.includes('evaluateAchievements(S, ctx)'));
   assert.ok(main.includes("unlockAchievement(S, 'demon_friend')"));
@@ -450,8 +450,9 @@ test('E5 新增事件 / 章节 / 政策条件全部可执行且类型合法', ()
   }
   assert.equal(ACHIEVEMENTS.filter(a => typeof a.test !== 'function').length, 4,
     '仅 demon_friend / gaze_abyss / tentacle_combo / gaze_stare 为手动点亮（v3.12.7 新增凝视连击）');
-  assert.ok(MAIN.includes("unlockAchievement(S, 'demon_friend')")
-    && MAIN.includes("unlockAchievement(S, 'gaze_abyss')"));
+  const COLLAPSE = read(join('ui', 'collapseChoice.js')); // v4.6.12：抉择外置
+  assert.ok(COLLAPSE.includes("unlockAchievement(S, 'demon_friend')")
+    && COLLAPSE.includes("unlockAchievement(S, 'gaze_abyss')"));
 });
 
 console.log('[F] v3.10.1 编排 / 班组口径澄清（方案 A：仅文案，不动数值与交互）');

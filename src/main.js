@@ -109,6 +109,7 @@ import { createSavePanel } from './ui/savePanel.js'; // v4.6.8：存档/快照�
 import { wireModules } from './core/moduleWiring.js'; // v4.6.9：模块注入集中
 import { createCodeRain } from './ui/codeRain.js'; // v4.6.10：代码雨粒子
 import { createGameLoop } from './core/gameLoop.js'; // v4.6.11：主循环
+import { createCollapseChoice } from './ui/collapseChoice.js'; // v4.6.12：深渊抉择
 // v3.10.0：新玩法「相位共鸣」
 import { RESONANCE_FOCI, RESONANCE_TUNING, RESONANCE_UNLOCK, DEFAULT_RESONANCE,
   resonanceUnlocked, resonanceState, resonanceSummary, resonanceMult,
@@ -1696,6 +1697,7 @@ function updateTabLocks() {
 
 // ========== 事件绑定 ==========
 function bindEvents() {
+  collapseChoice.bind(); // v4.6.12：深渊抉择按钮（原为模块级监听）
   // v3.2.4 反馈①：故事线面板收起/展开（记忆在 localStorage，跨开档保留）
   const slPanel = document.getElementById('tab-storyline');
   const slH3 = document.getElementById('storyline-h3');
@@ -2337,50 +2339,14 @@ function bindEvents() {
 // 否则模块求值时 DOM 尚未解析，#confirm-ok/#confirm-cancel 为 null，确认框会关闭却不会执行回调。
 registerConfirmHooks({ pause: pauseGameClock, resume: resumeGameClock });
 
-// ========== v2.9.0：深渊吞噬·命运抉择（倒计时终结触发；不可关闭，二选一） ==========
-function showCollapseChoice() {
-  const m = document.getElementById('collapse-modal');
-  if (!m) return;
-  pauseGameClock(); // 抉择期间一切计时暂停（含崩溃倒计时/探索/buff/任务）
-  m.style.display = 'flex';
-}
-function resolveCollapseChoice(kind) {
-  const m = document.getElementById('collapse-modal');
-  if (m) m.style.display = 'none';
-  S._collapseChoicePending = false;
-  S._collapseAt = null; S._collapseTimer = 0;
-  S.collapsed = false; // v3.0.1：显式清除崩溃标记（防刷新后启动检查再次弹出抉择）
-  resumeGameClock();
-  if (kind === 'bribe') {
-    // 贿赂深渊：上缴 90% EP，成为深渊的朋友——本局继续
-    // v3.0.1：腐化清零（原回落 50%——但线程被吞殆尽时无线程净化，腐化卡住或快速回满再次触发倒计时→抉择，形成死循环）
-    const paid = Math.floor((S.ep || 0) * 0.9);
-    S.ep = Math.max(0, (S.ep || 0) - paid);
-    S.corruption = 0;
-    unlockAchievement(S, 'demon_friend');
-    log(`贿赂深渊：上缴 ${fmt(paid)} EP（90%）——深渊收下了祭品，你成为了深渊的朋友（本局继续，腐化已被深渊收回）`, 'good');
-    toast('🤝 成就解锁：恶魔的朋友');
-    checkAch(); // 立即点亮成就面板
-  } else {
-    // 同归于尽：立即触发崩溃杀死深渊——本局湮灭并强制转生（湮灭残片 +1，成就「凝视深渊」）
-    unlockAchievement(S, 'gaze_abyss');
-    unlockAchievement(S, 'collapsed'); // 旧「被深渊吞噬」成就同步点亮
-    S.abyssSplinter = (S.abyssSplinter || 0) + 1;
-    S.collapsed = true;
-    log('同归于尽：你引爆了全部效能核心——崩溃吞没了你，也杀死了深渊。新局将在灰烬中重启', 'bad');
-    toast('🌑 成就解锁：凝视深渊');
-    S.collapsed = false; // 崩溃已结算（强制转生是唯一收尾，非「转生逃离吞噬」）
-    doPrestige(null);
-    dirty.shop = true; dirty.tech = true; dirty.pets = true;
-  }
-  save(S);
-  dirty.top = true; dirty.hero = true; dirty.corruption = true; dirty.prestige = true; dirty.projects = true;
-}
-document.getElementById('collapse-bribe')?.addEventListener('click', () => resolveCollapseChoice('bribe'));
-document.getElementById('collapse-mutual')?.addEventListener('click', () => {
-  // 同归于尽不可撤销，加一道确认（确认期间同样计时暂停）
-  askConfirm('同归于尽 · 最终确认', '崩溃将吞没本局（强制转生，湮灭残片 +1），深渊与你一同湮灭。\n确定执行？', () => resolveCollapseChoice('mutual'));
+// v4.6.12：深渊抉择外置
+const collapseChoice = createCollapseChoice({
+  S, save, dirty, log, toast, fmt, askConfirm,
+  unlockAchievement, doPrestige, checkAch,
+  pause: () => gameLoop.pause(), resume: () => gameLoop.resume(),
 });
+const showCollapseChoice = () => collapseChoice.show();
+const resolveCollapseChoice = kind => collapseChoice.resolve(kind);
 
 // v4.2.3 反馈③：快照改名——点名称原地变输入框（Enter/失焦提交，Esc 取消）。
 //   不用原生 prompt（阻塞主线程、样式脱离主题）；改名只动 name 不动 time，

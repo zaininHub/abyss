@@ -24,12 +24,13 @@ const reset = () => Object.assign(S, {
 
 // ===== 问题2+3：贿赂后腐化清零（源码断言——resolveCollapseChoice 在 main.js，Node 无法直接执行）=====
 test('问题2+3：贿赂后腐化清零（非 50）+ 清除所有吞噬标记', () => {
-  const src = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
+    + readFileSync(new URL('../src/ui/collapseChoice.js', import.meta.url), 'utf8'); // v4.6.12：抉择已外置
   // 贿赂分支：S.corruption = 0（非 50）
   assert.ok(src.includes('S.corruption = 0;'), '贿赂后腐化清零（S.corruption = 0）');
   assert.ok(!src.includes('S.corruption = 50;'), '不再有腐化回落 50% 的旧逻辑');
   // 显式清除 collapsed（防刷新启动检查 main.js:if(S.collapsed||S._collapseChoicePending) showCollapseChoice()）
-  assert.ok(/resolveCollapseChoice[\s\S]*?S\.collapsed = false/.test(src), 'resolveCollapseChoice 显式清除 S.collapsed');
+  assert.ok(/function resolve\(kind\)[\s\S]*?S\.collapsed = false/.test(src), 'resolve 显式清除 S.collapsed');
   // 日志含"腐化已被深渊收回"
   assert.ok(src.includes('腐化已被深渊收回'), '贿赂日志含"腐化已被深渊收回"');
 });

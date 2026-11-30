@@ -60,8 +60,8 @@ test('B4 深渊吞噬抉择文案不写「达成成就」，但成就仍默认�
   assert.doesNotMatch(modal, /达成成就/, '抉择按钮文案不应再写「达成成就」（默认给成就即可）');
   assert.match(modal, /贿赂深渊/, '贿赂深渊选项缺失');
   assert.match(modal, /同归于尽/, '同归于尽选项缺失');
-  const main = read('src/main.js');
-  const resolve = main.match(/function resolveCollapseChoice\(kind\)[\s\S]*?\n\}/)?.[0] || '';
+  const main = read('src/ui/collapseChoice.js'); // v4.6.12：抉择已外置
+  const resolve = main.match(/function resolve\(kind\)[\s\S]*?\n  \}/)?.[0] || main;
   assert.match(resolve, /unlockAchievement\(S, 'demon_friend'\)/, '贿赂深渊仍需默认解锁「恶魔的朋友」');
   assert.match(resolve, /unlockAchievement\(S, 'gaze_abyss'\)/, '同归于尽仍需默认解锁「凝视深渊」');
 });
