@@ -95,7 +95,7 @@ export function renderPolicyPanel(container) {
       : kind === 'done' ? '本组已选定其它政策'
       : kind === 'lock' ? (p.lockText || '未满足前置')
       : '点击选定（本局锁定，晋升后重选）';
-    return `<div class="item ${kind === 'on' ? 'policy-on' : kind === 'lock' ? 'cant' : ''}" data-policy-group="${g.id}" data-policy="${p.id}" data-tip="${p.name}：${p.desc}" style="cursor:pointer;${kind === 'on' ? 'border-color:var(--green,#2ea043);opacity:1' : ''}">
+    return `<div class="item ${kind === 'on' ? 'policy-on' : kind === 'lock' ? 'cant' : kind === 'done' ? 'policy-done' : ''}" data-policy-group="${g.id}" data-policy="${p.id}" data-tip="${p.name}：${p.desc}" style="cursor:pointer;${kind === 'on' ? 'border-color:var(--green,#2ea043);opacity:1' : ''}">
       <div class="name"><span>${kind === 'on' ? '✓ ' : ''}${p.name}</span><span class="count">${stateBadge(kind)}</span></div>
       <div class="desc">${p.desc}${kind === 'lock' ? '' : deadNote(p)}</div>
       <div class="cost mono policy-foot">${foot}</div>
@@ -104,34 +104,26 @@ export function renderPolicyPanel(container) {
   // 已选政策收起区（点击展开查看全部候选）
   const chosenList = groups.filter(g => groupPolicyId(g.id));
   if (chosenList.length > 0) {
-    // v4.6.22 反馈③：已选政策原先只有一圈绿边，混在候选卡里几乎看不出来。
-    //   改为「顶部摘要条（几组已锁定 + 逐组名字）+ 已选卡整卡着色 + 左侧色条 + 锁定角标」三层提示。
-    // v4.6.23：多个已选政策要能逐条区分——一行一条（组 / 选定项 / 状态三列），
-    //   原先把组名与政策名连成一串 chip，选两组就糊成「路线抉择秩序指令」。
+    // v4.6.24：一张「已选总表」取代「摘要行 + 每组的重复大卡」——
+    //   多组已选时读者只需扫一列；点行展开该组全部候选（原 data-policy-fold 行为保留）。
     const rows = chosenList.map(g => {
       const id = groupPolicyId(g.id);
-      const nm = (g.policies.find(x => x.id === id) || {}).name || id;
-      const eff = (g.policies.find(x => x.id === id) || {}).desc || '';
-      return `<div class="policy-picked-row" data-policy-jump="${g.id}" title="${escAttr(eff)}">
+      const hit = g.policies.find(x => x.id === id) || {};
+      return `<div class="policy-picked-row" data-policy-fold="${g.id}" title="${escAttr(hit.desc || '')}">
         <span class="pp-group">${escAttr(g.name)}</span>
-        <span class="pp-name">${escAttr(nm)}</span>
+        <span class="pp-body"><span class="pp-name">✓ ${escAttr(hit.name || id)}</span><span class="pp-eff">${escAttr(hit.desc || '')}</span></span>
         <span class="pp-state">已锁定</span>
       </div>`;
     }).join('');
     html += `<div class="policy-summary">
       <div class="policy-summary-head">本周期已选定 <b>${chosenList.length}</b> 组 · 晋升后重选<span class="policy-locked-tag">已锁定</span></div>
       <div class="policy-picked-list">${rows}</div>
-    </div>
-    <div class="group-title" style="margin-top:8px">已选政策（点击展开查看全部候选）</div>`;
+      <div class="policy-picked-hint">点击任意一行展开该组全部候选</div>
+    </div>`;
     for (const g of chosenList) {
-      const chosen = groupPolicyId(g.id);
-      const chosenName = g.policies.find(x => x.id === chosen);
-      html += `<div class="item policy-on policy-picked" data-policy-fold="${g.id}" style="cursor:pointer;opacity:1">
-        <div class="name"><span>✓ ${g.name}：${chosenName ? chosenName.name : chosen}</span><span class="count">${stateBadge('on')}</span></div>
-        <div class="desc">${chosenName ? chosenName.desc : ''}</div>
-        <div class="cost mono policy-foot">点击展开查看全部候选</div></div>
-      <div data-fold-body="${g.id}" style="display:none"><div class="shop-grid" style="margin:4px 0 8px">`;
-      for (const p of g.policies) html += card(g, p, chosen === p.id ? 'on' : 'done');
+      html += `<div data-fold-body="${g.id}" style="display:none"><div class="shop-grid" style="margin:4px 0 8px">`;
+      const chosenNow = groupPolicyId(g.id);
+      for (const p of g.policies) html += card(g, p, chosenNow === p.id ? 'on' : 'done');
       html += `</div></div>`;
     }
   }

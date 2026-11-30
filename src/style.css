@@ -2372,8 +2372,11 @@ html.theme-autumn body {
 }
 .policy-picked-row:hover { background: rgba(63,185,80,.14); border-color: rgba(63,185,80,.5); }
 .policy-picked-row .pp-group { color: var(--text-3); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.policy-picked-row .pp-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .policy-picked-row .pp-name { color: var(--green); font-size: 12.5px; font-weight: 600; }
+.policy-picked-row .pp-eff { color: var(--text-3); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .policy-picked-row .pp-state { font-size: 10px; color: var(--text-3); border: 1px solid var(--border); border-radius: 8px; padding: 0 6px; white-space: nowrap; }
+.policy-picked-hint { margin-top: 6px; color: var(--text-3); font-size: 10.5px; }
 .policy-chip:hover { background: rgba(63,185,80,.2); }
 .item.policy-on {
   background: linear-gradient(90deg, rgba(63,185,80,.14), rgba(63,185,80,.04));
@@ -2382,6 +2385,8 @@ html.theme-autumn body {
 }
 .item.policy-on .name span:first-child { color: var(--green); font-weight: 700; }
 .item.policy-on .policy-foot { color: var(--green) !important; opacity: .85; }
+.item.policy-on .count, .item.policy-on .policy-foot { color: var(--green); }
+.item.policy-done { opacity: .55; }
 .item.policy-picked { cursor: pointer; }
 .item.policy-picked:hover { border-left-color: var(--green); background: rgba(63,185,80,.18); }
 
