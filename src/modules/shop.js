@@ -53,103 +53,22 @@ function escAttrShop(s) { return String(s).replace(/&/g, '&amp;').replace(/"/g, 
 // v3.0.7 反馈②：「产出不足」禁购只针对「消耗 EP 换其他资源」的转化项——
 // 基础产出升级 / 存储扩容 / 一次性设施一律放行。原实现一刀切（净产出 ≤0 全禁），
 // 把能提升产出、唯一能自救的那类升级也拦了 → 越卡越死（用户：EP 上限 2K 时什么都买不了）
-const CONVERSION_IDS = ['atrium', 'rp_distill']; // 灵感工坊（自动蒸馏）/ 灵感蒸馏塔（EP→RP）
-export function isConversionUpgrade(u) {
-  return !!u && (!!u.produces || CONVERSION_IDS.includes(u.id));
-}
-function drainBlocked(u) {
-  if (!isConversionUpgrade(u)) return false;
-  return computeCps() - totalDrainPerSec() <= 0;
-}
-export function buyUpgrade(u) {
-  if (drainBlocked(u)) { shopToast('产出不足：总消耗 ≥ 产出，暂不可购买「EP 换资源」类升级'); return { ok: false, reason: '产出不足' }; } // v2.8.30 ③ → v3.0.7 收窄范围
-  const owned = S.upgrades[u.id] || 0;
-  // v2.0.2：级制封顶——满级后购买入口锁定
-  const maxLv = u.maxLevel || Infinity;
-  if (owned >= maxLv) return false;
-  const n = 1; // v2.3.1 ⑥：倍率移除，固定单件购买
-  const cost = bulkCostCalc(u, n);
-  // v2.8.21 ⑥：净化节点等 DM 消耗升级（不耗 EP）
-  if (u.dmCost) {
-    if ((S.dm || 0) < cost) return false;
-    S.dm -= cost; spendRes('dm', cost); buyRes('dm');
-  } else {
-    if (S.ep < cost) return false;
-    S.ep -= cost; spendRes('ep', cost); buyRes('ep');
-  }
-  S.upgrades[u.id] = owned + n;
-  S.totalBuys += n;
-  S.lazySince = null; // v2.7.1：任意升级/购买解除线程懒惰
-  // v3.0.3 第三批③：购买后立即刷新主商店灰态/成本（不依赖每秒快刷）
-  if (typeof refreshShopAffordability === 'function') refreshShopAffordability();
-  return true;
-}
-
-// v2.0.2 复验 P0 修复：线程区成本统一走 threadCost——扩容项（cache）经 unitCost
-// 挂 30% 防死锁钳制（显示与实扣同口径，杜绝显示误导/实扣穿透），其余项维持裸公式
-// v3.12.0 反馈⑨：售价曲线单一真源。线程区原自算 1.9^owned、载具区/其他区原自算 1.30^owned，
-// 而卡面统一用 bulkCostCalc(u,1)（默认 1.30）——显示价与实付价长期不一致。
-// 现将全部购买路径收敛到同一函数（含 costMult 与 30% 防死锁钳制），任何等级下都严格逐级递增。
-function threadCost(u) {
-  return bulkCostCalc(u, 1); // v2.8.2：成本曲线 1.15→1.30 // v3.3.3 反馈⑪：1.30→1.55 // v3.3.7 反馈②：1.55→1.90（线程/薪资强化再大幅涨价）
-}
-
-export function buyThreadUpgrade(u) {
-  const owned = S.upgrades[u.id] || 0;
-  const maxLv = u.maxLevel || Infinity;
-  if (owned >= maxLv) return false; // v2.0.2 maxLevel：cache 20 级封顶，满级不可购
-  const cost = threadCost(u);
-  if (S.ep < cost) return false;
-  S.ep -= cost; spendRes('ep', cost);
-  S.upgrades[u.id] = owned + 1;
-  S.totalBuys++;
-  S.lazySince = null; // v2.7.1：线程购买解除懒惰
-  return true;
-}
-
-export function buyVehicle(u) {
-  // v2.4.0 反馈②：探采基础载具（外勤摩托队）= 裂隙已触发即可买；后三档 = 星图（探采高级）。
-  //   两个门禁走访问层同一出口，渲染与购买同源。
-  const tierIdx = VEHICLE_IDS.indexOf(u.id);
-  const gate = tierIdx > 0 ? accessCheck('vehicle.advanced', S) : accessCheck('vehicle.buy', S);
-  if (!gate.ok) { if (toastFn) toastFn(gate.reason); return false; }
-  const owned = S.upgrades[u.id] || 0;
-  const cost = bulkCostCalc(u, 1); // v3.12.0 反馈⑨：单一售价真源
-  if (S.ep < cost) return false;
-  S.ep -= cost; spendRes('ep', cost);
-  S.upgrades[u.id] = owned + 1;
-  S.totalBuys++;
-  return true;
-}
-
-export function buyDmUpgrade(u) {
-  // v2.4.0 反馈②：深渊商店属于「探采高级内容」，随星图解锁（裂隙仍是基础前置）。
-  const gate = accessCheck('dm.shop', S);
-  if (!gate.ok) { if (toastFn) toastFn(gate.reason); return false; }
-  if ((S.dm || 0) < u.dmCost) return false;
-  S.dm -= u.dmCost; spendRes('dm', u.dmCost); buyRes('dm');
-  S.upgrades[u.id] = 1;
-  dirty.shop = true; // v2.0 修复：购买后重渲染商店
-  return true;
-}
-
-export function buyOfflineUpgrade(o) {
-  // v2.7.5 ⑥：离线升级改为 EP + RP 双消耗（EP 门槛随级提高，RP 主消耗不变）
-  // v4.3.5 反馈⑩：加 offline1（远程协作）科技门禁——此前只查链内 req，
-  //   未研究「远程协作」时离线升级仍可购买（用户反馈），渲染与购买双兜底。
-  //   （economy.hasTech 单参闭包读 S，勿传双参）
-  const gate = accessCheck('shop.offline', S); // v2.3.0：离线升级门禁（offline1 科技）走访问层
-  if (!gate.ok) return false;
-  const epCost = o.epCost || 0;
-  if (S.ep < epCost) return false;
-  if (S.rp < o.cost) return false;
-  if (o.req && !S.offUpgrades[o.req]) return false;
-  S.ep -= epCost; spendRes('ep', epCost);
-  S.rp -= o.cost; spendRes('rp', o.cost); buyRes('rp');
-  S.offUpgrades[o.id] = true;
-  save(S); // v2.7.5 ⑥：购买即落盘（与主商店 v2.7.1 同口径，消除 5s 节流保存窗口）
-  return true;
-}
+// v4.6.6：售卖/购买事务层已抽到 modules/shopPurchase.js（依赖注入、无 DOM）。
+// shop.js 只保留装配与 UI 刷新回调，对外导出名保持兼容（其它模块仍从本文件 import）。
+import { createShopPurchase, isConversionUpgrade as _isConversionUpgrade } from './shopPurchase.js';
+export const isConversionUpgrade = _isConversionUpgrade;
+const purchase = createShopPurchase({
+  S, save, toast: m => shopToast(m), dirty, accessCheck, VEHICLE_IDS,
+  bulkCostCalc, computeCps, totalDrainPerSec, spendRes, buyRes,
+  refreshAfterBuy: () => { if (typeof refreshShopAffordability === 'function') refreshShopAffordability(); },
+});
+export const buyUpgrade = u => purchase.buyUpgrade(u);
+export const buyThreadUpgrade = u => purchase.buyThreadUpgrade(u);
+export const buyVehicle = u => purchase.buyVehicle(u);
+export const buyDmUpgrade = u => purchase.buyDmUpgrade(u);
+export const buyOfflineUpgrade = o => purchase.buyOfflineUpgrade(o);
+function threadCost(u) { return purchase.threadCost(u); }
+function drainBlocked(u) { return purchase.drainBlocked(u); }
 
 // ========== v1.3 E：容器级事件委托（绑定一次，全列表共用） ==========
 function bindDelegate(container, onBuy) {

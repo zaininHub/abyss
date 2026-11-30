@@ -917,7 +917,8 @@ t('5.3：DM 展示源码断言（v2.4.2 深渊商店余额移除，保留裂隙/
 });
 
 t('5.1：满级锁定 UI 源码断言（maxLevel 项满级锁定；无 maxLevel 项无限可购）', () => {
-  const shopSrc = readFileSync(new URL('../src/modules/shop.js', import.meta.url), 'utf8');
+  const shopSrc = readFileSync(new URL('../src/modules/shop.js', import.meta.url), 'utf8')
+    + readFileSync(new URL('../src/modules/shopPurchase.js', import.meta.url), 'utf8'); // v4.6.6：购买语义已外置
   assert.ok(shopSrc.includes('maxedLevel(u)'), 'makeShopItem 应有满级判定');
   assert.ok(shopSrc.includes('已满级'), '满级卡片应有锁定文案');
   assert.ok(shopSrc.includes('u.maxLevel || Infinity'), 'buyUpgrade 应按 maxLevel 截断（无封顶项恒可购）');
@@ -937,8 +938,9 @@ t('v3.4.7：旧档 cache=25 全额计入（逐级 ×1.15）——2000 + 8000×Σ
 });
 
 t('v2.4：buyThreadUpgrade 无限购买守卫（maxLevel || Infinity，无封顶项恒可购）', () => {
-  const shopSrc = readFileSync(new URL('../src/modules/shop.js', import.meta.url), 'utf8');
-  const fnMatch = shopSrc.match(/export function buyThreadUpgrade\(u\) \{[\s\S]*?\n\}/);
+  const shopSrc = readFileSync(new URL('../src/modules/shop.js', import.meta.url), 'utf8')
+    + readFileSync(new URL('../src/modules/shopPurchase.js', import.meta.url), 'utf8'); // v4.6.6：购买语义已外置
+  const fnMatch = shopSrc.match(/function buyThreadUpgrade\(u\) \{[\s\S]*?\n  \}/);
   assert.ok(fnMatch, 'buyThreadUpgrade 函数应存在');
   const fnSrc = fnMatch[0];
   assert.ok(fnSrc.includes('u.maxLevel || Infinity'), 'buyThreadUpgrade 应有 maxLevel 满级守卫（无 maxLevel → Infinity 恒可购）');
