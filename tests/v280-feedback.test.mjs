@@ -33,7 +33,7 @@ test('①探采文案统一为「-X EP/s  +Y DM/s」，不再出现「购入后�
 });
 
 test('②深渊遗物：不再有折叠下拉，也不再重复输出分类标题', () => {
-  const main = stripComments(read('src/main.js'));
+  const main = stripComments(read('src/main.js') + read('src/ui/tabRouter.js')); // v4.6.4：Tab 路由已抽出
   assert.ok(/\['dm-shop-title'\]/.test(main), '只剩深渊商店标题可折叠');
   assert.ok(!/\[[^\]]*'relic-title'[^\]]*\]/.test(main), '遗物标题不应再进折叠列表');
   const relics = stripComments(read('src/modules/relics.js'));
