@@ -107,6 +107,7 @@ import { bindAbyssInteract } from './ui/abyssInteract.js'; // v4.6.7：深渊交
 import { bindTabButtons } from './ui/tabButtons.js'; // v4.6.7：顶栏 tab 绑定
 import { createSavePanel } from './ui/savePanel.js'; // v4.6.8：存档/快照面板
 import { wireModules } from './core/moduleWiring.js'; // v4.6.9：模块注入集中
+import { createCodeRain } from './ui/codeRain.js'; // v4.6.10：代码雨粒子
 // v3.10.0：新玩法「相位共鸣」
 import { RESONANCE_FOCI, RESONANCE_TUNING, RESONANCE_UNLOCK, DEFAULT_RESONANCE,
   resonanceUnlocked, resonanceState, resonanceSummary, resonanceMult,
@@ -2846,7 +2847,8 @@ function tickTide(dt) {
 
 // ========== 主循环 ==========
 let lastTick = performance.now();
-let _codeRainStarted = false, _codeRainTimer = null; // v3.0.0：前置声明（配合 __advance 时间加速，消除 TDZ）
+const codeRain = createCodeRain({ getS: () => S }); // v4.6.10：代码雨外置
+const ensureCodeRain = () => codeRain.ensure();
 
 // v3.9.0：帧上下文（长生命周期对象，避免每帧分配）。
 // 原主循环十余个模块级缓存变量统一迁到此处，由 systemScheduler 与各声明式系统读写；
@@ -3063,54 +3065,3 @@ if (typeof window !== 'undefined') {
 // ========== v2.8.4 ⑤：编译器神殿——青色代码雨粒子（背景特效） ==========
 // v2.8.21 ①：setInterval 替代 RAF（headless/低功耗环境 RAF 可能暂停 → 粒子不绘制）；字符可见度 0.22→0.45
 // v3.0.0：_codeRainStarted / _codeRainTimer 已前置声明于主循环区
-function ensureCodeRain() {
-  const canvas = document.getElementById('code-rain');
-  if (!canvas) return;
-  const owned = (S.upgrades && S.upgrades.compiler_temple) >= 1;
-  if (!owned) {
-    canvas.style.display = 'none';
-    if (_codeRainTimer) { clearInterval(_codeRainTimer); _codeRainTimer = null; }
-    _codeRainStarted = false;
-    return;
-  }
-  if (_codeRainStarted) return;
-  _codeRainStarted = true;
-  canvas.style.display = '';
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
-  const ctx = canvas.getContext('2d');
-  const CHARS = '01<>/\\{}[]=+*#%&αβγδεθλμπΣΩ§¶†‡';
-  const COLS = Math.floor(canvas.width / 10); // v2.8.26：列距 16→10——1440 宽 144 列，字符雨密度再翻倍（上一轮截图仍被用户判定「没有」）
-  // v2.9.1 impeccable：列速随机化（0.22~0.48）——同屏字符流速参差，破除整齐感，更接近 Matrix 真实雨幕
-  const drops = new Array(COLS).fill(0).map(() => ({ y: Math.random() * -80, v: 0.22 + Math.random() * 0.26 }));
-  const drops2 = new Array(COLS).fill(0).map(() => ({ y: Math.random() * -80 + 40, v: 0.22 + Math.random() * 0.26 })); // 双层雨：每列两串字符错位下落，同屏字符 ×2
-  const FONT = 18; // 18px 配合 10px 列距——字符紧凑成流
-  // resize 重设画布尺寸
-  window.addEventListener('resize', () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; });
-  _codeRainTimer = setInterval(() => {
-    if (!_codeRainStarted) return;
-    if (document.hidden) return; // v2.9.0 优化⑤：标签页隐藏时跳过绘制（节省 CPU/电池，回归前台无缝续绘）
-    ctx.fillStyle = 'rgba(8,6,14,0.10)'; // 拖尾加深——字符尾迹连成光流
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.font = 'bold ' + FONT + 'px monospace';
-    for (let i = 0; i < COLS; i++) {
-      const ch = CHARS[Math.floor(Math.random() * CHARS.length)];
-      const d = drops[i];
-      const y = d.y * FONT;
-      // v2.9.1 impeccable：偶发紫色「故障」字符（~2%）——破除纯青单调，呼应深渊紫主题
-      const glitch = Math.random() < 0.02;
-      ctx.fillStyle = glitch ? 'rgba(163,113,247,1)' : 'rgba(102, 255, 224, 1)';
-      ctx.fillText(ch, i * 10, y);
-      ctx.fillStyle = 'rgba(230, 255, 250, 1)'; // 列首白光
-      ctx.fillText(ch, i * 10, y - FONT);
-      d.y += d.v;
-      if (y > canvas.height && Math.random() > 0.972) d.y = 0;
-      const d2 = drops2[i];
-      const y2 = d2.y * FONT;
-      ctx.fillStyle = 'rgba(80, 220, 200, 0.95)';
-      ctx.fillText(CHARS[Math.floor(Math.random() * CHARS.length)], i * 10, y2);
-      d2.y += d2.v;
-      if (y2 > canvas.height && Math.random() > 0.972) d2.y = 0;
-    }
-  }, 60);
-}
