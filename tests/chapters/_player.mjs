@@ -114,6 +114,11 @@ export function playerInit(cfg = {}) {
       c.mirrorContract = !!(S2 && S2.mirrorRun && S2.mirrorRun.contract);
       c.crossroad = (S2 && S2.crossroad) || null;
       c.transcendLevel = (S2 && S2.religion && S2.religion.transcend) || 0;
+      // v4.6.19：8~18 章覆盖采样（镜像科技 / 议会席位 / 深潜 / 信仰）
+      c.mirrorTech = Object.values(((S2 && S2.mirror && S2.mirror.techs) || {})).reduce((a, v) => a + (v || 0), 0);
+      c.council = !!(S2 && S2.mirrorRun && S2.mirrorRun.council);
+      c.delveXp = (S2 && S2.delve && S2.delve.xp) || 0;
+      c.faith = Math.max(c.faith || 0, (S2 && S2.faith) || 0);
       c.eventsSeen = (S2 && S2.eventsSeen) || 0;
       c.totalBuys = (S2 && S2.totalBuys) || 0;
       c.totalClicks = (S2 && S2.totalClicks) || 0;

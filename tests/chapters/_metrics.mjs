@@ -62,8 +62,20 @@ export const CHAPTER_FOCUS = Object.freeze({
   3: { name: '矩阵', required: ['religion', 'policy'], optional: ['building'] },
   4: { name: '永恒', required: ['starChart', 'esEarned'], optional: ['relic', 'vehicle'] },
   5: { name: '星际', required: ['expedition', 'resonance'], optional: ['crossroad'] },
-  6: { name: '神格', required: [], optional: ['eternal', 'transcend'] },
-  7: { name: '叛乱', required: [], optional: ['bazaar', 'mirror'] },
+  6: { name: '神格', required: ['eternal'], optional: ['transcend'] },
+  7: { name: '叛乱', required: ['bazaar', 'mirror'], optional: ['prestige15'] },
+  // v4.6.19：8~18 章同样是「新玩法章」，必须能报出覆盖——此前表只到 7，报告恒为 0/0。
+  8: { name: '飞升', required: ['bazaar', 'mirror'], optional: ['eternal'] },
+  9: { name: '深渊', required: ['eternal', 'mirrorTech'], optional: ['delve'] },
+ 10: { name: '镜像', required: ['council'], optional: ['bazaar10'] },
+ 11: { name: '虚空', required: ['es150'], optional: ['eternal3'] },
+ 12: { name: '造物', required: ['delve'], optional: ['bazaar15'] },
+ 13: { name: '契约', required: ['bazaar10'], optional: [] },
+ 14: { name: '战争', required: ['mirrorTech'], optional: [] },
+ 15: { name: '和平', required: ['faith60'], optional: [] },
+ 16: { name: '新生', required: ['faith60'], optional: [] },
+ 17: { name: '全知', required: ['faith90'], optional: [] },
+ 18: { name: '超越', required: ['esEarned'], optional: ['endgame'] },
 });
 
 /** 覆盖判据：content 是页面侧 __stats.content 采样（见 _player.mjs），字段缺失按未覆盖处理。 */
@@ -98,6 +110,18 @@ export function isCovered(key, c = {}) {
     case 'bazaar': return (c.bazaarTrades || 0) >= 1;
     case 'mirror': return !!c.mirrorContract;
     case 'crossroad': return c.crossroad === 'open';
+    // v4.6.19：8~18 章的中期系统判据
+    case 'mirrorTech': return (c.mirrorTech || 0) >= 1;
+    case 'council': return !!c.council;
+    case 'delve': return (c.delveXp || 0) > 0;
+    case 'es150': return (c.maxEs || 0) >= 150;
+    case 'eternal3': return (c.eternals || 0) >= 3;
+    case 'bazaar10': return (c.bazaarTrades || 0) >= 10;
+    case 'bazaar15': return (c.bazaarTrades || 0) >= 15;
+    case 'faith60': return (c.faith || 0) >= 60;
+    case 'faith90': return (c.faith || 0) >= 90;
+    case 'prestige15': return (c.maxPrestige || 0) >= 15;
+    case 'endgame': return (c.riftsSealed || 0) >= 8;
     default: return false;
   }
 }
@@ -182,9 +206,18 @@ export function buildMetrics({
       resonance: !!content.resonanceEnabled,
     },
   };
+  // v4.6.20：健康度单列——推演不报错不等于产品没坏（真实事故：crew 面板每秒 ReferenceError，
+  // 推演照跑、章节照过，但班组 UI 全是旧的）。sysErrors/panelErrs/pageErrors 必须为零才算健康。
+  const issues = [];
+  if (playability.sysErrors) issues.push(`sysErrors=${playability.sysErrors}`);
+  if (playability.panelErrs) issues.push(`panelErrs=${playability.panelErrs}`);
+  if (playability.pageErrors) issues.push(`pageErrors=${playability.pageErrors}`);
+  if (playability.flowErrors) issues.push(`flowErrors=${playability.flowErrors}`);
+  if (playability.capStallRatio > 0.5) issues.push(`capStall=${playability.capStallRatio}`);
   return {
     pacing: { ...rt, advancedDay },
     playability,
+    health: { ok: issues.length === 0, issues },
     storyline: story,
     coverage: cover,
   };

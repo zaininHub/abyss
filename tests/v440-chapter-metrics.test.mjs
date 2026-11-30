@@ -120,3 +120,14 @@ test('v4.4.0 buildMetrics：报告四块口径齐全且可序列化', () => {
   assert.equal(m.playability.content.pets, 1);
   assert.doesNotThrow(() => JSON.parse(JSON.stringify(m)));
 });
+
+test('health：系统/面板/页面错误必须为零才算健康', async () => {
+  const { buildMetrics } = await import('../tests/chapters/_metrics.mjs');
+  const base = { chapter: 10, daysUsed: 360, advancedDay: 360, content: {}, endSnapshot: {}, stats: {} };
+  assert.equal(buildMetrics({ ...base, health: {} }).health.ok, true);
+  const bad = buildMetrics({ ...base, health: { sysErrors: 50 } }).health;
+  assert.equal(bad.ok, false);
+  assert.deepEqual(bad.issues, ['sysErrors=50']);
+  assert.equal(buildMetrics({ ...base, health: { pageErrors: 1 } }).health.ok, false);
+  assert.equal(buildMetrics({ ...base, health: { panelErrs: 2 } }).health.ok, false);
+});

@@ -169,7 +169,9 @@ export function runSystems(ctx, phase) {
     } catch (err) {
       st.errors++;
       st.lastError = String((err && err.message) || err);
-      _errors.push({ id: f.id, phase, error: st.lastError, at: ctx && ctx.now });
+      // v4.6.19：带上首行堆栈，错误面板能直接定位抛出点（此前只有 message，`st is not defined` 无从追）。
+      const _stk = (err && err.stack ? String(err.stack).split('\n').slice(1, 3).join(' | ') : '');
+      _errors.push({ id: f.id, phase, error: st.lastError, at: ctx && ctx.now, stack: _stk });
       if (_errors.length > 50) _errors.shift();
       if (ctx && typeof ctx.onSystemError === 'function') {
         try { ctx.onSystemError(f.id, err); } catch { /* 钩子自身异常也隔离 */ }

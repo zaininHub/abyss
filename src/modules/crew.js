@@ -382,7 +382,10 @@ export function renderCrewPanel(container, st = S) {
 // 每秒原地更新动态数值（个人产出），不重建 DOM（v2.6.7 防闪烁纪律）
 // v3.2.3 反馈①：索引跟随当前分页切片（原全量前 24 条直读）
 // v3.6.3 反馈④：累计贡献已从卡面移除，动态刷新不再维护 c-earned
-function refreshCrewDyn(container, start = 0, pageCultists = st.cultists.slice(0, PAGE_SIZE)) {
+function refreshCrewDyn(container, start = 0, pageCultists = null, st = S) {
+  // v4.6.19：默认参数在模块作用域求值，不能引用函数内的 st（曾写成 `= st.cultists` → 每次调用抛
+  // `st is not defined`，shop-unlock 帧系统每秒失败、班组面板不刷新）。改为 null 兜底 + 显式 st 参数。
+  const page = pageCultists || st.cultists.slice(0, PAGE_SIZE);
   // v4.2.7 反馈③：班组产出/薪资行已删除（顶栏同口径），此处不再刷新 .crew-sum
   const outEls = container.querySelectorAll('.c-out');
   const salEls = container.querySelectorAll('.c-sal');
@@ -392,8 +395,8 @@ function refreshCrewDyn(container, start = 0, pageCultists = st.cultists.slice(0
   //（salaryBase 按 outMult 后口径计薪），产出行不吃就会在产线成型后倒挂（10 级超线程
   // 「+8.9/-14」观感根因）。补齐后产出/消耗同口径可比；纯显示层，EP 生产速度不变。
   const outLine = threadOutMult();
-  for (let i = 0; i < outEls.length && i < pageCultists.length; i++) {
-    const c = pageCultists[i];
+  for (let i = 0; i < outEls.length && i < page.length; i++) {
+    const c = page[i];
     // v4.3.21 反馈⑥：领导卡产出行由 crewCardHtml 模板直出（+X% 全局），
     //   动态刷新只跳产出行；普通线程产出行照刷（同 staffOutputParts 口径）。
     if (c.leader !== true) {
