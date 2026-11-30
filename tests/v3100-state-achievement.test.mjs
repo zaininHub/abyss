@@ -155,7 +155,7 @@ test('A7 resetRunState：晋升 / 轮回共用一条路径，差异由 opts 表�
 });
 
 test('A8 静态接线：各处不再内联手写清单', () => {
-  const st = read('state.js'), main = read('main.js');
+  const st = read('state.js'), main = read('main.js') + read(join('core', 'gameLoop.js')); // v4.6.11
   const pre = read(join('modules', 'prestige.js'));
   assert.ok(st.includes('mergeCrossRun(') && st.includes('fillMissingFields(') && st.includes('applyNestedDefaults('));
   assert.ok(!st.includes("const crossRun = ['es'"), 'load() 不得再内联跨局白名单');

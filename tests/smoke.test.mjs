@@ -282,7 +282,9 @@ t('R2：任务面板事件委托 + 原地更新，取消每秒整面板重建（
 t('R4：可购态快刷由 affordability 帧系统声明（源码断言）', () => {
   // v3.9.0 设计变更：主循环收敛为声明式帧系统调度，300ms 灰态快刷从 tick 内联块
   // 迁到 systems/frameSystems.js 的 affordability 系统（行为不变，仍每 300ms 原地刷新）。
-  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  // v4.6.11：主循环已抽到 core/gameLoop.js，断言合并两处真源
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
+    + readFileSync(new URL('../src/core/gameLoop.js', import.meta.url), 'utf8');
   const sys = readFileSync(new URL('../src/systems/frameSystems.js', import.meta.url), 'utf8');
   assert.ok(sys.includes('refreshShopAffordability();'), 'affordability 系统应调用灰态刷新');
   assert.ok(/id: 'affordability'[\s\S]{0,200}intervalMs: 300/.test(sys), '快刷应声明 300ms 节流');
@@ -309,7 +311,8 @@ t('P1-B：挂机产出走「先加后截」+ 钳后记账（源码断言，v2.3.
   // v3.8.0：产出结算从 main.js tick() 下沉到 systems/resourceFlows.js 的 ep:main 流，公式逐字不变。
   // 此处改读新的单一真源，并守住「主循环只做调度、不再内联结算」这条重构红线。
   const src = readFileSync(new URL('../src/systems/resourceFlows.js', import.meta.url), 'utf8');
-  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
+    + readFileSync(new URL('../src/core/gameLoop.js', import.meta.url), 'utf8');
   assert.ok(src.includes('S.ep += gain;'), '产出流应先全额加（不预先截断）');
   // v2.3.1 缺陷③：EP 满上限后被钳制的增量不再计入本局/累计（用户反馈③），
   // runEarned/allTimeEp 改记 credited（= min(gain, cap - S.ep)，与 addEp 同口径）。

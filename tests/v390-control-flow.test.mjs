@@ -27,6 +27,8 @@ const { ACHIEVEMENT_IDS } = await import('../src/core/achievementRegistry.js');
 const SRC_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const read = p => readFileSync(join(SRC_ROOT, p), 'utf8');
 const MAIN = read('main.js') + read(join('core', 'qaSurface.js')); // v4.6.3：QA 面已抽到 core/qaSurface.js
+const LOOP = read(join('core', 'gameLoop.js')); // v4.6.11：主循环已抽到 core/gameLoop.js
+const LOOPED = MAIN + LOOP;
 const SYS = read(join('systems', 'frameSystems.js'));
 function allSource() {
   let out = '';
@@ -181,12 +183,12 @@ test('B3 同 key 替换不叠加，注销生效', () => {
 console.log('[C] 控制流层静态接线审计');
 
 test('C1 主循环只剩 7 次阶段调用，且执行顺序与 v3.8.0 逐字对应', () => {
-  const calls = [...MAIN.matchAll(/runFlows\(flowCtx, FLOW_PHASES\.(\w+)\)|runSystems\(frameCtx, FRAME_PHASES\.(\w+)\)/g)]
+  const calls = [...LOOPED.matchAll(/runFlows\(flowCtx, FLOW_PHASES\.(\w+)\)|runSystems\(frameCtx, FRAME_PHASES\.(\w+)\)/g)]
     .map(m => m[1] || m[2]);
   assert.deepEqual(calls, [
     'EP_PRODUCE', 'EP_AUX', 'AFTER_EP_AUX', 'PRODUCERS', 'AFTER_PRODUCERS', 'CONVERTERS', 'FRAME',
   ]);
-  const tickBody = MAIN.match(/function tick\(now\) \{[\s\S]*?\n\}/);
+  const tickBody = LOOPED.match(/function tick\(now\) \{[\s\S]*?\n\}/);
   assert.ok(tickBody, '取不到 tick 函数体');
   const body = tickBody[0];
   for (const fn of ['tickWages(', 'tickAI(', 'tickReligion(', 'refreshShopAffordability(', 'renderShop(', 'checkAch(']) {
@@ -240,7 +242,7 @@ test('C4 300ms 可购态快刷与潮汐预案同步都由帧系统声明，不�
   assert.ok(aff.includes('refreshShopAffordability();') && aff.includes('refreshAssistantAffordability();'));
   const tide = seg('tide-schedule');
   assert.ok(tide.includes('effectiveModeId(S)') && tide.includes('ctx.dirty.orchestration = true'));
-  assert.ok(MAIN.includes('runSystems(frameCtx, FRAME_PHASES.FRAME);'));
+  assert.ok(LOOPED.includes('runSystems(frameCtx, FRAME_PHASES.FRAME);'));
 });
 
 test('C5 __qa 暴露帧系统 / 面板注册表 / 潮汐预案钩子', () => {

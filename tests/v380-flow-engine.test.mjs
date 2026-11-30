@@ -64,7 +64,7 @@ test('A2 EP 主产出是 EP_PRODUCE 阶段唯一且第一条（后续流都吃�
 });
 
 test('A3 主循环只做阶段调度，不再内联任何结算公式', () => {
-  const main = read('main.js');
+  const main = read('main.js') + read(join('core', 'gameLoop.js')); // v4.6.11：主循环已抽出
   assert.ok(!main.includes('S.ep += gain;'), '主循环不应再出现 EP 结算');
   assert.ok(!main.includes('const hatchLv ='), '主循环不应再出现孵化结算');
   assert.ok(!main.includes('petUpkeepTotalPerSec()'), '主循环不应再出现异兽维持结算');

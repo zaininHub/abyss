@@ -108,6 +108,7 @@ import { bindTabButtons } from './ui/tabButtons.js'; // v4.6.7：顶栏 tab 绑�
 import { createSavePanel } from './ui/savePanel.js'; // v4.6.8：存档/快照面板
 import { wireModules } from './core/moduleWiring.js'; // v4.6.9：模块注入集中
 import { createCodeRain } from './ui/codeRain.js'; // v4.6.10：代码雨粒子
+import { createGameLoop } from './core/gameLoop.js'; // v4.6.11：主循环
 // v3.10.0：新玩法「相位共鸣」
 import { RESONANCE_FOCI, RESONANCE_TUNING, RESONANCE_UNLOCK, DEFAULT_RESONANCE,
   resonanceUnlocked, resonanceState, resonanceSummary, resonanceMult,
@@ -2331,20 +2332,6 @@ function bindEvents() {
 // ========== v2.9.0 优化②：模态暂停——确认/抉择弹框打开期间一切计时暂停 ==========
 // 两层冻结：① tick 的 dt 直接跳过（不再累积）；② 恢复时把绝对时间戳字段整体顺延，
 // 否则 Date.now() 型计时（裂隙探索/吞噬倒计时/buff/任务截止等）会在弹框期间暗中流逝。
-let modalPauseAt = 0;
-function pauseGameClock() { if (!modalPauseAt) modalPauseAt = Date.now(); }
-function resumeGameClock() {
-  if (!modalPauseAt) return;
-  const cm = document.getElementById('collapse-modal');
-  if (cm && cm.style.display === 'flex') return; // 抉择弹框仍打开（如取消同归于尽二次确认）→ 保持暂停
-  const shift = Date.now() - modalPauseAt;
-  modalPauseAt = 0;
-  if (shift <= 0) return;
-  shiftAbsoluteClocks(S, shift); // v3.10.0：字段清单来自 core/stateSchema.js，新增计时字段不再靠人肉记得改这里
-  S._lastActionAt = Date.now();
-  lastTick = performance.now();
-}
-
 // v2.5.4 ①：通用二级确认弹框已下沉至 src/core/runtime.js（askConfirm / bindConfirmButtons / registerConfirmHooks）。
 // 注入游戏时钟的暂停/恢复钩子；按钮监听须在 bindEvents/startApp 后绑定，
 // 否则模块求值时 DOM 尚未解析，#confirm-ok/#confirm-cancel 为 null，确认框会关闭却不会执行回调。
@@ -2846,54 +2833,22 @@ function tickTide(dt) {
 // v2.1.1 P1-B：函数体迁至 economy.js 导出（便于数值自测），main.js 顶部统一 import
 
 // ========== 主循环 ==========
-let lastTick = performance.now();
 const codeRain = createCodeRain({ getS: () => S }); // v4.6.10：代码雨外置
 const ensureCodeRain = () => codeRain.ensure();
 
-// v3.9.0：帧上下文（长生命周期对象，避免每帧分配）。
-// 原主循环十余个模块级缓存变量统一迁到此处，由 systemScheduler 与各声明式系统读写；
-// 节流节拍由 systemScheduler 按 intervalSec / intervalMs / everyFrames 统一维护。
-const frameCtx = {
-  S, dirty, log, toast,
-  dt: 0, now: 0, frame: 0,
-  // 初值与 v3.8.0 模块级 let 逐字一致，重构不引入首次帧行为差异
-  lastOrchUnlocked: false,
-  tideCachePhase: -1, tideCacheTimer: -1,
-  corruptionCacheFloor: -1, wageStateCache: '',
-  lastGateHash: '', relicSig: '',
-  lastUnlockedCount: -1,
-  lastAiUnlocked: false, lastAbVisible: false, lastAbEpOk: false,
-};
-
-function tick(now) {
-  frameCtx.frame++;
-  const rawDt = (now - lastTick) / 1000;
-  const dt = Math.max(0, Math.min(10, rawDt)); // v2.8.1：dt 上限 1→10s；v3.0.0：下限钳 0（时钟回拨/加速注入防负时间）
-  // v3.3.5 反馈③：后台限流/挂起被钳掉的时间记账（单次上限 30 分钟），供裂隙计时补偿
-  if (rawDt > 10) S._riftCatchup = Math.min(1800, (S._riftCatchup || 0) + Math.min(rawDt, 1800) - 10);
-  lastTick = now;
-  if (S.paused) {
-    updatePausePreview(); // v2.5 ⑥：暂停弹框实时刷新（预计离线时间/收入）
-    dirty.top = true; dirty.prestige = true;
-    render();
-    return;
-  }
-  // v2.9.0 优化②：模态暂停（确认/抉择弹框打开期间一切计时暂停；绝对时间戳恢复时顺延）
-  if (modalPauseAt) { lastTick = now; return; }
-
-  // v3.9.0：主循环只剩「四个资源流阶段 + 三个系统阶段」的调度骨架。
-  // 结算公式在 systems/resourceFlows.js，模块顺序 / 节流 / 脏标记 / 重绘在 systems/frameSystems.js。
-  // 执行点与 v3.8.0 逐字对应，新增玩法只需注册系统，不必改这里。
-  frameCtx.dt = dt; frameCtx.now = now;
-  const flowCtx = { S, dt, now, log, toast, tentacleTap: triggerTentacleTap };
-  runFlows(flowCtx, FLOW_PHASES.EP_PRODUCE);
-  runFlows(flowCtx, FLOW_PHASES.EP_AUX);
-  runSystems(frameCtx, FRAME_PHASES.AFTER_EP_AUX);
-  runFlows(flowCtx, FLOW_PHASES.PRODUCERS);
-  runSystems(frameCtx, FRAME_PHASES.AFTER_PRODUCERS);
-  runFlows(flowCtx, FLOW_PHASES.CONVERTERS);
-  runSystems(frameCtx, FRAME_PHASES.FRAME);
-}
+// v4.6.11：tick / 帧上下文 / 模态暂停时钟已下沉到 core/gameLoop.js
+const gameLoop = createGameLoop({
+  S, dirty, log, toast, render, updatePausePreview, triggerTentacleTap,
+  runFlows, FLOW_PHASES, runSystems, FRAME_PHASES,
+  shiftAbsoluteClocks,
+  isCollapseOpen: () => {
+    const cm = document.getElementById('collapse-modal');
+    return !!(cm && cm.style.display === 'flex');
+  },
+});
+const tick = gameLoop.tick;
+function pauseGameClock() { gameLoop.pause(); }
+function resumeGameClock() { gameLoop.resume(); }
 
 // ========== 初始化 ==========
 // v2.0.3：初始化入口加 DOM ready 保护——脚本以经典 <script defer> 加载时按规范在 DOM 解析完成后执行，
@@ -2966,7 +2921,7 @@ function startApp() {
   // 已过期的 _collapseAt 由首帧 tickCollapse 触发抉择，无需在此处理
   if (S.collapsed || S._collapseChoicePending) showCollapseChoice();
 
-  setInterval(() => tick(performance.now()), 100);
+  gameLoop.start(100);
 
   // v2.7.3：文案选中复制——拖选/选中文本时不触发任何点击购买（capture 拦截 click）
   // mousedown→mouseup 位移 >4px 视为拖选：停止该次 click 冒泡，选择文本保留可复制
