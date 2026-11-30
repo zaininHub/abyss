@@ -19,7 +19,7 @@ import { FRAME_PHASES, runSystems, systemErrors, systemStats } from '../core/sys
 import { ACHIEVEMENTS } from '../data/achievements.js';
 import { BALANCE } from '../data/balance.js';
 import { CHAPTERS } from '../data/chapters.js';
-import { ETERNALS, esCost } from '../data/eternals.js';
+import { ETERNALS } from '../data/eternals.js';
 import { PETS } from '../data/pets.js';
 import { POLICY_GROUPS, policyMult } from '../data/policies.js';
 import { faithCap } from '../data/religions.js';
@@ -29,7 +29,7 @@ import { AI_CREW_REQUIRED_IDS, actionAvailable, actionCounts, activateAutoBuild,
 import { bazaarTrades } from '../modules/bazaar.js';
 import { crewStateMeta } from '../modules/crew.js';
 import { anchorDone, petsModuleUnlocked, starChartUnlocked } from '../modules/disclosure.js';
-import { addEp, bulkCostCalc, clampRunResourceBalances, clickMult, computeCps, corruptionCap, cpsBreakdown, dmCap, epStorageCap, esGain, prestigeGain, prestigeNeed, probeFlowPerSec, ptCap, rpCap, rpEffScale, staffOutputPerSec, staffSalaryPerSec, totalDrainPerSec, unitCost, vehicleEpPerDm, vehicleRateMult } from '../modules/economy.js';
+import { addEp, bulkCostCalc, esCost, clampRunResourceBalances, clickMult, computeCps, corruptionCap, cpsBreakdown, dmCap, epStorageCap, esGain, prestigeGain, prestigeNeed, probeFlowPerSec, ptCap, rpCap, rpEffScale, staffOutputPerSec, staffSalaryPerSec, totalDrainPerSec, unitCost, vehicleEpPerDm, vehicleRateMult } from '../modules/economy.js';
 import { eventPool } from '../modules/events.js';
 import { GALAXIES, galaxyUnlocked } from '../modules/expedition.js';
 import { applyOffline } from '../modules/offline.js';

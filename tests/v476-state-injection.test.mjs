@@ -40,3 +40,11 @@ test('v4.6.13 已迁移模块不再在函数体内直写模块级 S', () => {
     assert.ok(!/\bS\./.test(src), `${file} 仍直接读写模块级 S`);
   }
 });
+
+test('v4.6.16 QA 面的 esCost 必须是 economy 单参包装（读 S.eternal），不能是 data 的双参版', () => {
+  const qa = read('src/core/qaSurface.js');
+  assert.match(qa, /import \{[^}]*\besCost\b[^}]*\} from '\.\.\/modules\/economy\.js'/,
+    'esCost 应从 economy 引入（单参包装）');
+  assert.ok(!/import \{[^}]*\besCost\b[^}]*\} from '\.\.\/data\/eternals\.js'/.test(qa),
+    'esCost 不能从 data/eternals 引入（双参版，推演调用会 undefined[e.id]）');
+});
