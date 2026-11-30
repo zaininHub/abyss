@@ -113,11 +113,11 @@ test('R6 三处原位置开关静默（蒸馏/探采/孵化）——v4.3.21 反�
 
 // ============ 反馈⑦ 深空探测章节门禁 ============
 
-test('R7 deep_space minChapter:3 + techChapterOk 章节判定（入口侧钳制）', () => {
+test('R7 deep_space minChapter:4 + techChapterOk 章节判定（入口侧钳制）', () => {
   const techs = stripComments(read('src/data/techs.js'));
-  // 注意：定义含内嵌 cost:{...} 花括号，[^}] 会截断——用 [^;]*（分号是语句边界）
-  const m = techs.match(/id:'deep_space'[^;]*minChapter:3/);
-  assert.ok(m, 'deep_space 应锁 minChapter:3');
+  // v4.6.22 反馈②：星图门是第 4 章，deep_space 是首次远征唯一钥匙 → 与门同章（原 3 章是「钥匙比门早」）。
+  const m = techs.match(/id:'deep_space'[^;]*minChapter:4/);
+  assert.ok(m, 'deep_space 应锁 minChapter:4');
   const tech = stripComments(read('src/modules/tech.js'));
   assert.ok(/function techChapterOk\(t, s\)/.test(tech), 'techChapterOk 定义缺失');
   assert.ok(/chapterAtLeast\(t\.minChapter/.test(tech), '章节判定应走 chapterAtLeast 真源');

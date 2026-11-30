@@ -101,11 +101,22 @@ export function renderPolicyPanel(container) {
   // 已选政策收起区（点击展开查看全部候选）
   const chosenList = groups.filter(g => groupPolicyId(g.id));
   if (chosenList.length > 0) {
-    html += `<div class="group-title" style="margin-top:8px">已选政策（点击展开查看）</div>`;
+    // v4.6.22 反馈③：已选政策原先只有一圈绿边，混在候选卡里几乎看不出来。
+    //   改为「顶部摘要条（几组已锁定 + 逐组名字）+ 已选卡整卡着色 + 左侧色条 + 锁定角标」三层提示。
+    const chips = chosenList.map(g => {
+      const id = groupPolicyId(g.id);
+      const nm = (g.policies.find(x => x.id === id) || {}).name || id;
+      return `<span class="policy-chip" data-policy-jump="${g.id}"><b>${g.name}</b>${nm}</span>`;
+    }).join('');
+    html += `<div class="policy-summary">
+      <div class="policy-summary-head">本周期已选定 <b>${chosenList.length}</b> 组 · 晋升后重选<span class="policy-locked-tag">已锁定</span></div>
+      <div class="policy-chips">${chips}</div>
+    </div>
+    <div class="group-title" style="margin-top:8px">已选政策（点击展开查看全部候选）</div>`;
     for (const g of chosenList) {
       const chosen = groupPolicyId(g.id);
       const chosenName = g.policies.find(x => x.id === chosen);
-      html += `<div class="item policy-on" data-policy-fold="${g.id}" style="cursor:pointer;border-color:var(--green,#2ea043);opacity:1">
+      html += `<div class="item policy-on policy-picked" data-policy-fold="${g.id}" style="cursor:pointer;opacity:1">
         <div class="name"><span>✓ ${g.name}：${chosenName ? chosenName.name : chosen}</span><span class="count">${stateBadge('on')}</span></div>
         <div class="desc">${chosenName ? chosenName.desc : ''}</div>
         <div class="cost mono policy-foot">点击展开查看全部候选</div></div>
@@ -135,6 +146,16 @@ export function bindPolicyPanel(container) {
   if (!container || container.dataset.policyBound) return;
   container.dataset.policyBound = '1';
   container.addEventListener('click', (e) => {
+    // v4.6.22 反馈③：摘要条上的 chip 直接展开对应组的候选列表
+    const jump = e.target.closest('[data-policy-jump]');
+    if (jump) {
+      const body = container.querySelector(`[data-fold-body="${jump.dataset.policyJump}"]`);
+      if (body) {
+        body.style.display = '';
+        body.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+      return;
+    }
     // v3.0.3 反馈⑤：折叠条点击展开/收起已选组
     const fold = e.target.closest('[data-policy-fold]');
     if (fold) {

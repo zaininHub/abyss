@@ -10,7 +10,7 @@ export default {
     techs: {
       append: [
         { id: 'new_protocol', col: 3, cost: 60, name: '新协议', desc: '全局 ×3；解锁线A 剧情第10章', req: []  /* v2.1：quantum2 已迁建筑，价格自成门槛 */ },
-        { id: 'auto_tech', col: 3, cost: 80, name: '自动研究', desc: 'AI 助手新增"自动科技"开关', req: ['ai_core'] },
+        // v4.6.22 反馈④：auto_tech 移入默认科技表（本线 append 会造成同 id 两张卡）
         { id: 'zero_entropy', col: 4, cost: 120, name: '零熵协议', desc: '腐化惩罚 -25%；潮汐负面效果减半', req: []  /* v2.1：singular 已迁建筑，价格自成门槛 */ },
         // v2.8.4：科技树扩充——秩序线长线研究
         { id: 'axiom_shift', col: 4, cost: 160, name: '公理偏移', desc: '全局产出 ×1.1', req: ['zero_entropy'] },

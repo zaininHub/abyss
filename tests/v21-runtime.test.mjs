@@ -122,10 +122,10 @@ t('computeCps 单线程数值 > 0（修复后集成断言）', () => {
 });
 
 console.log('[4] 钥匙数据完整性（科技=钥匙红线）');
-t('钥匙科技 6 项（v2.8.10 补齐 chaos_shield 第 6 把钥匙）', () => {
-  assert.equal(TECHS.length, 6);
+t('钥匙科技 7 项（v4.6.22：默认线补 auto_tech，修复「自动研究」在默认线不可达）', () => {
+  assert.equal(TECHS.length, 7);
   assert.deepEqual(TECHS.map(x => x.id).sort(),
-    ['ai_core', 'chaos_shield', 'deep_space', 'entropy_reduce', 'focus_opt', 'offline1']);
+    ['ai_core', 'auto_tech', 'chaos_shield', 'deep_space', 'entropy_reduce', 'focus_opt', 'offline1']);
 });
 t('unlocks.buildings 引用的建筑全部存在于 buildingsV21 注册表', () => {
   const ids = new Set(V21_BUILDINGS.map(b => b.id));

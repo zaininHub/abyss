@@ -10,9 +10,13 @@ export const TECHS = [
   // v4.3.2 反馈④：DM 1000→50——原口径基础 DM 上限恰 1000 且低 CPS 阶段封裂仅 ~6 DM/天（需 158 天），
   //   致 ch4「expeditionsDone>=8」星图链断（deep_space 是首次远征唯一钥匙）。50 DM ≈8 天可达，留余量跑远征。
   // v4.3.19 反馈⑦：minChapter:3——原 req:[] 且 techVisible 恒 true，第一章即整卡可见（用户反馈「不符合章节解锁」）。
-  //   取 3 与章节解锁注册表 ch3「星图接入」公告对齐；不可取 5（ch5 条件 expeditionsDone>=8，
-  //   而首次远征唯一钥匙 = 本科技 → 锁 5 即死锁）；ch3~4 校准玩家购买点（DM 50 约封裂 8 天）不受影响。
-  {id:'deep_space',col:4,cost:{rp:180,ep:8e5,dm:50},name:'深空探测',desc:'解锁第二路星际探索与深空殖民',req:[],minChapter:3,unlocks:{buildings:[],system:'expedition2'}},
+  // v4.6.22 反馈②：3 → 4。星图（远征）的章节门是 4，本科技又是首次远征的唯一钥匙；
+  //   摆在第 3 章等于「钥匙比门早一章」，玩家买完也没有入口可点。与门同章才有意义；
+  //   仍不可取 5（ch5 条件 expeditionsDone>=8，锁 5 即死锁）。
+  {id:'deep_space',col:4,cost:{rp:180,ep:8e5,dm:50},name:'深空探测',desc:'解锁第二路星际探索与深空殖民',req:[],minChapter:4,unlocks:{buildings:[],system:'expedition2'}},
+  // v4.6.22 反馈④：默认科技树补「自动研究」——AI 的两个进阶动作原先只有「自动购建」可达，
+  //   「自动研究」只存在于秩序重构者线（line_order）的私有科技里，默认线永远开不出来。
+  {id:'auto_tech',col:4,cost:{rp:80,ep:6e5},name:'自动研究',desc:'AI 助手新增「自动研究」开关：每决策周期自动买最便宜的已解锁科技',req:['ai_core'],minChapter:5,unlocks:{system:'ai'}},
   {id:'ai_core',col:4,cost:{rp:50,ep:3e5},name:'AI 管理核心',desc:'解锁 AI 助手',req:[],unlocks:{buildings:[],system:'ai'}},
   {id:'chaos_shield',col:2,cost:{rp:90,ep:4e5},name:'混沌护盾',desc:'解锁「护盾协议」：线程流失概率减半',req:[],unlocks:{system:'chaos_shield'}}, // v2.8.10：补齐第 6 把钥匙
 ];
