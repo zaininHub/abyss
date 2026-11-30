@@ -267,7 +267,7 @@ const EVENTS_MOD_SRC = read('modules/events.js');
 const OFFLINE_SRC = read('modules/offline.js');
 const ECONOMY_SRC = read('modules/economy.js');
 const SYS_FULL = read('systems/frameSystems.js');
-const MAIN = read('main.js');
+const MAIN = read('main.js') + read(join('core', 'qaSurface.js')); // v4.6.3：QA 面已外置
 
 test('D1 共鸣解锁是编排解锁的严格超集，默认关闭且旧档零漂移', () => {
   assert.deepEqual({ ...res.RESONANCE_UNLOCK }, { projectsDone: 12, prestige: 2 });

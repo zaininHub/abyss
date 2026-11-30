@@ -100,6 +100,7 @@ import { ACHIEVEMENT_IDS, evaluateAchievements, unlockAchievement, achievementPr
 import { RESOURCE_DISCOVERY, shiftAbsoluteClocks, RUN_RUNTIME_KEYS, clampCappedResources } from './core/stateSchema.js';
 import { PANEL_KEYS, PANEL_DIRTY_ON_START } from './core/panelKeys.js';
 import { FRAME_DEPS_KEYS } from './systems/frameSystems.js';
+import { buildQaSurface } from './core/qaSurface.js'; // v4.6.3：run 内 QA 钩子面
 // v3.10.0：新玩法「相位共鸣」
 import { RESONANCE_FOCI, RESONANCE_TUNING, RESONANCE_UNLOCK, DEFAULT_RESONANCE,
   resonanceUnlocked, resonanceState, resonanceSummary, resonanceMult,
@@ -3392,63 +3393,10 @@ if (typeof window !== 'undefined') {
     // 兼容旧用法：显式要求「落到第 N 章」（v4.3.36 行为）
     jumpChapter(n) { return window.__abyssCheat.fillChapter(n, true); },
   };
-  window.__qa = { applyOffline, doPrestige, canPrestige, prestigeTasksReady, chapterTasksReady, chapterTasks, taskProgress, computeCps, cpsBreakdown, epStorageCap, prestigeNeed, prestigeGain, totalDrainPerSec, staffSalaryPerSec, staffOutputPerSec,
-    rpCap, dmCap, ptCap, // v3.4.4 反馈①：三仓库上限（逐级扩容）测试钩子
-    faithCap, // v3.5.0 ②：FP 上限（已从圣所搬到誓约圣龛）测试钩子
-    crewStateMeta, // v4.0.0 ④：全局薪资状态真源转为只读 QA 钩子（面板不再展示状态行，但机制仍可查询）
-    rpEffScale, // v3.3.3 反馈③：RP 效率递增系数（测试钩子）
-    riftEtaSec, riftNextSec, // v3.3.5 反馈③：裂隙倒计时/下次间隔（测试钩子）
-    vehicleEpPerDm, vehicleRateMult, probeFlowPerSec, vehicleDmPerMin, // v3.3.6：探采汇率/乘区/结算口径（测试钩子）
-    bulkCostCalc, unitCost, // v3.6.4 ④：粮仓首购价（卡面/实付同口径）
-    riftLevelOf, riftLevelTech, buyRiftLevelTech, // v3.6.4 ①：裂隙等级只认科技
-    // v3.3.0 线程绑定系统 QA 钩子
-    petsModuleUnlocked, // v3.7.2 ①：异兽模块与顶栏 PT 同口径的唯一解锁判定
-    starChartUnlocked, // v3.12.9：星图解锁唯一判定源（宠物在前）
-    prestigePanelVisible, // v3.7.3 ⑤：晋升模块与 P3 阶段门控同源
-    threadBind: { bindThread, unbindThread, autoAssignThreads, releaseAllThreads, leaderCount, leaderGlobalMult, leaderLvOf, canBind, converterThreadBoost, threadLevelFromXp, rollProfession, aiSuggestedProfession, tickThreads,
-      converterUnlocked, unlockedConverterIds, threadBindOutputFactor, threadBindSalaryFactor, converterCapacity, converterLoad }, // v3.6.3 ②③ / v3.6.5 ①~③：岗位解锁/系数/容量 QA 钩子 // v4.3.23 反馈①：levelUpLeader/leaderSalaryPerSec 下线
-    // v3.7.0：核心抽象接线与 30 天浏览器推演所需的只读/纯函数钩子（不改变玩法）
-    lineRule, lineFlag, allLineRuleKeys, LINE_RULE_LABELS,
-    // v3.8.0：资源流引擎与效能编排（QA / 30 天推演数值守恒核对）
-    runFlows, flowStats, flowLedger, flowErrors, FLOW_PHASES,
-    // v3.9.0：控制流层（30 天推演核对「零异常 / 无漏帧 / 声明完整」）
-    runSystems, systemStats, systemErrors, FRAME_PHASES, allPanels, panelErrors,
-    orchestrationUnlocked, orchestrationState, effectiveModeId, effectiveMode,
-    orchestrationMult, orchestrationSummary, setOrchestrationMode,
-    chooseOrchestrationMode, chooseOrchestrationAutoTide,
-    setOrchestrationAutoTide, toggleOrchestrationAutoTide, ORCHESTRATION_MODES, TIDE_ORCHESTRATION,
-    // v3.9.0：潮汐预案（自定义排班表）QA / 30 天推演钩子
-    TIDE_PHASE_NAMES, SCHEDULE_UNLOCK, scheduleUnlocked, orchestrationSchedule,
-    scheduleCustomized, setOrchestrationPhaseMode, resetOrchestrationSchedule,
-    getStorylineEvents, getStorylinePets, validateEvent, eventPool,
-    loadStoryline, maxProjects, corruptionCap, policyMult, researchMult,
-    // v3.10.2：反馈清单 QA 钩子（净流预估 / 资源门控 / 上限重置）
-    fmtDepletionEta, epDepletionSec, clampRunResourceBalances, researchResourceUnlocked,
-    RESEARCH_RES_ANCHORS, RUN_RUNTIME_KEYS, clampCappedResources, anchorDone,
-    researchUpgCost, RP_GROUPS, UPGRADES, BALANCE, PETS, POLICY_GROUPS,
-    // v3.10.0：成就注册表 / 状态清单 / 相位共鸣 QA 钩子
-    ACHIEVEMENTS, ACHIEVEMENT_IDS, evaluateAchievements, achievementProgress,
-    RESOURCE_DISCOVERY, PANEL_KEYS, PANEL_DIRTY_ON_START, FRAME_DEPS_KEYS,
-    // v3.11.0：自动化动作声明层 / 助手占编（30 天浏览器推演核对「声明→占编」与长期续航）
-    AI_ACTIONS, AI_ACTION_IDS, AI_ACTION_SWITCH_KEYS, AI_CREW_REQUIRED_IDS,
-    ALL_OFF_SWITCH_KEYS, AI_ACTION_GROUPS, maxCycleCrewDemand, crewSizeOf, groupRankOf,
-    crewOf, crewBoundTotal, crewIdle, setCrew,
-    assistantCount, assistantCost, assistantBuyState, actionCounts, totalActionCount,
-    stalledActions, actionAvailable, autoBuildActivable, getTechs, buyTech,
-    ETERNALS, esCost, buyEternal, esGain, // v4.2.6：分章节推演自动玩家消费 ES 的产品真实入口（esCost 为 economy 单参包装，读 S.eternal 同产品读侧）；v4.2.8：esGain 供推演按晋升时点累计 ES 奖励（原来 QA 未导出，prestigeEsGain 恒 0，预算校验 esDelta 失真）
-    GALAXIES, galaxyUnlocked, ptHatchUpgCost, bazaarTrades, // v4.6.1：中期系统（星图/异兽/集市）只读 QA 钩子
-    CHAPTERS, // v4.2.6：分章节推演读「下一章 cond 已满足」判定憋晋升恢复点（产品真源，不复制条件）
-    RESONANCE_FOCI, RESONANCE_TUNING, RESONANCE_UNLOCK, DEFAULT_RESONANCE,
-    resonanceUnlocked, resonanceState, resonanceSummary, resonanceMult,
-    setResonanceEnabled, toggleResonanceEnabled, setResonanceFocus,
-    // v4.3.1 反馈⑥：浏览器保活开关状态 QA 钩子（只读，行为走按钮真实点击）
-    WAKE_LOCK_SUPPORTED, keepAwakeActive: () => !!wakeLockSentinel,
-    // v3.7.0 30 天 mock 推演：自动玩家只调用产品真实入口，禁止直接写 S 伪造进度
-    sim: { doClick, buyUpgrade, switchTab, render, clickMult, addEp, canPrestige, doPrestige,
-      claimProject,
-      // v3.11.0：AI 自动化的产品真实入口（推演不直接写 S 伪造进度）
-      buyAssistant, setAiSwitch, allOffActions, recordAction, activateAutoBuild }, // v3.8.0：30 天推演自动玩家经产品真实入口领取任务，验证任务链路可达
-  };
+  window.__qa = buildQaSurface({
+    WAKE_LOCK_SUPPORTED, doClick, prestigePanelVisible, render, switchTab,
+    getWakeLock: () => wakeLockSentinel,
+  });
 }
 
 

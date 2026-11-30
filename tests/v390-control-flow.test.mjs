@@ -26,7 +26,7 @@ const { ACHIEVEMENT_IDS } = await import('../src/core/achievementRegistry.js');
 
 const SRC_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const read = p => readFileSync(join(SRC_ROOT, p), 'utf8');
-const MAIN = read('main.js');
+const MAIN = read('main.js') + read(join('core', 'qaSurface.js')); // v4.6.3：QA 面已抽到 core/qaSurface.js
 const SYS = read(join('systems', 'frameSystems.js'));
 function allSource() {
   let out = '';

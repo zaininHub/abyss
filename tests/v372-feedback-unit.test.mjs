@@ -28,7 +28,8 @@ const {
 
 const CREW_SRC = readFileSync(new URL('../src/modules/crew.js', import.meta.url), 'utf8');
 const TB_SRC = readFileSync(new URL('../src/modules/threadBinding.js', import.meta.url), 'utf8');
-const MAIN_SRC = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+const MAIN_SRC = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
+  + readFileSync(new URL('../src/core/qaSurface.js', import.meta.url), 'utf8'); // v4.6.3：QA 面
 const WIKI_SRC = readFileSync(new URL('../src/data/wiki.js', import.meta.url), 'utf8');
 const DISC_SRC = readFileSync(new URL('../src/modules/disclosure.js', import.meta.url), 'utf8');
 

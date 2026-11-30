@@ -25,7 +25,8 @@ const { claimProject } = await import('../src/modules/projects.js');
 const orch = await import('../src/core/orchestration.js');
 const { CHAPTERS } = await import('../src/data/chapters.js');
 const { POLICY_GROUPS } = await import('../src/data/policies.js');
-const MAIN_SRC = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+const MAIN_SRC = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
+  + readFileSync(new URL('../src/core/qaSurface.js', import.meta.url), 'utf8'); // v4.6.3：QA 面
 const PROJECTS_SRC = readFileSync(new URL('../src/modules/projects.js', import.meta.url), 'utf8');
 // 守当前「活跃」的 30 天推演脚本（v380 版已归入 tests/legacy/ 不再承担回归）；
 // 三条守卫分别确保：自动玩家走真实领取入口、不伪造累计完成数、逐日快照记录累计完成数。
