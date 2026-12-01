@@ -40,7 +40,9 @@ test('P2 粮仓：买粮入仓受容量限制，满仓买不进；买异兽附�
   base();
   assert.equal(petSiloFoodCap(0), 200, '初始粮仓 200');
   S.petFood = 190;
-  assert.equal(P.buyFoodPack(), true);
+  const bought = P.buyFoodPack();
+  assert.ok(bought && bought.ok, '买入成功（v4.6.31 返回 {ok,food,cap,price}）');
+  assert.equal(bought.food, 200, '返回当前粮仓水位');
   assert.equal(S.petFood, 200, '超出部分被仓容截断');
   assert.equal(P.buyFoodPack(), false, '满仓买不进');
   S.pt = 10; const f0 = S.petFood;
@@ -118,7 +120,9 @@ test('P5 休战判定与面板文案（粮仓独立分区、零食双轨、仓�
   assert.ok(/粮食 \$\{food\}\/\$\{fCap\}（\$\{foodPct\}%）/.test(src), '粮仓进度条带存量与百分比');
   assert.ok(/data-pet-snack-feed/.test(src), '投喂全体按钮');
   assert.ok(/data-pet-snack-special/.test(src), '专用零食卡');
-  assert.ok(/\$\{p\.name\}粮</.test(src), '专用零食命名「XX粮」（不直白）');
+  assert.ok(/\$\{p\.name\}粮<|PET_TREATS\[id\]/.test(src), '风味零食命名（芝士块/毛线球…，经 PET_TREATS）');
+  assert.ok(/某位小家伙梦寐以求的美味/.test(src), '风味零食描述不点名适配对象');
+  assert.ok(!/适合|庭鼠粮|影猫粮/.test(src.match(/pet-snack-special[\s\S]{0,400}/)?.[0] || ''), '专用零食卡不指名道姓');
   assert.ok(!/专用零食·/.test(src) && !/专用配方：只喂这一只/.test(src), '不再出现「专用零食·XX」直白卡面');
   assert.ok(/data-pet-silo-food/.test(src) && /data-pet-silo-snack/.test(src), '两座仓库升级按钮');
   assert.ok(/通用零食/.test(src), '通用零食保留');
@@ -164,6 +168,22 @@ test('P7 饥饿纯函数与卡面展示', () => {
   assert.ok(/data-food-bar=/.test(src), '卡面粮食进度条');
   assert.ok(/>经验 \$\{xpPct\}%</.test(src), '经验百分比写进进度条');
   assert.ok(!/data-hunger=/.test(src), '卡面不再显示果腹度文字行');
+  assert.ok(!/pet-eta/.test(src), '「可升级/升级 Xs」文字行已删除');
   assert.ok(/维持 -\$\{upk\.toFixed\(2\)\} 粮食\/s/.test(src), '维持口径已改粮食');
   assert.ok(!/维持 -\$\{upk\.toFixed\(2\)\} PT\/s/.test(src), '不再显示 PT 维持');
+});
+
+test('P8 自动买粮（AI 基础动作）：注册表一行 + 执行器（半仓补粮、满仓停）', async () => {
+  const reg = await import('../src/core/aiActionRegistry.js');
+  const feed = reg.AI_ACTIONS.find(a => a.id === 'feed');
+  assert.ok(feed, '注册表有 feed 动作');
+  assert.equal(feed.switchKey, 'autoFeed');
+  assert.equal(feed.group, 'basic');
+  assert.ok(reg.AI_CREW_REQUIRED_IDS.includes('feed') && reg.ALL_OFF_SWITCH_KEYS.includes('autoFeed'), '占编/总闸派生清单收编');
+  const aisrc = readFileSync(new URL('../src/modules/ai.js', import.meta.url), 'utf8');
+  assert.ok(/feed\(ctx, workers\)/.test(aisrc), '执行器存在');
+  assert.ok(/petFoodCap\(\) \* 0\.5/.test(aisrc), '半仓线');
+  assert.ok(/feed: \(\) => Object\.keys\(S\.pets \|\| \{\}\)\.length > 0/.test(aisrc), '前置：养了异兽才可用');
+  const state = readFileSync(new URL('../src/state.js', import.meta.url), 'utf8');
+  assert.ok(/autoFeed: false/.test(state), '默认关闭');
 });

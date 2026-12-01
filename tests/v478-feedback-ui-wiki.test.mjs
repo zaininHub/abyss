@@ -30,15 +30,19 @@ test('② 深空探测与星图同章（第 4 章），不得早于门', () => {
   assert.ok(Number(m[1]) >= Number(sm[1]), 'deep_space 章节门不得早于星图门');
 });
 
-test('③ 已选政策：一条一行（组/政策/状态），多组不会糊成一串', () => {
+test('③ 已选政策：一条一行（组/政策/状态），多组不会糊成一串；v4.6.31 每组专属色、展开在行下', () => {
   const pol = read('modules/policies.js');
   assert.ok(pol.includes('policy-picked-row'), '缺逐行结构');
   assert.ok(pol.includes('pp-group') && pol.includes('pp-name') && pol.includes('pp-state'), '缺三列');
   assert.ok(!pol.includes('policy-chip'), '旧的拼接 chip 必须移除');
   assert.ok(pol.includes('policy-locked-tag'), '保留锁定角标');
+  // v4.6.31 反馈⑤：每组专属色（色板注入 --pg），展开体挪到行下（data-policy-item 包裹）
+  assert.ok(/POLICY_HUES/.test(pol) && /--pg:\$\{hue\}/.test(pol), '每行注入组专属色');
+  assert.ok(/data-policy-item="\$\{g\.id\}"[\s\S]{0,600}data-fold-body="\$\{g\.id\}"/.test(pol), '展开体在该行正下方');
   const css = read('style.css');
   assert.ok(/\.policy-picked-row\s*\{[^}]*grid-template-columns/.test(css), '逐行用三列网格');
-  assert.ok(/\.item\.policy-on\s*\{[^}]*border-left:\s*3px/.test(css), '已选卡要有左侧色条');
+  assert.ok(/\.policy-summary\s*\{[^}]*\}/.test(css) && !/\.policy-summary\s*\{[^}]*border:/.test(css), '最外层不再有框');
+  assert.ok(/\.item\.policy-on\s*\{/.test(css) && !/border-left:\s*3px solid var\(--green\) !important/.test(css), '生效卡不再统一绿条（颜色内联按组）');
 });
 
 test('④ 自动研究在默认线可达：techs 自带 auto_tech，故事线不再重复 append', () => {

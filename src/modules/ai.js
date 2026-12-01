@@ -32,6 +32,7 @@ import { accessCheck } from '../core/access.js'; // v2.3.0：AI 助手购买走�
 import { rollProfession, aiSuggestedProfession } from './threadBinding.js'; // v3.3.0 ⑤：AI 招募与线程职业联动
 import { getTechs } from '../core/provider.js'; // v2.8.4：自动研究（科技树 RP 购买）
 import { pushBoughtOrder } from './listkit.js'; // v2.8.4：自动研究（已购顺序登记）
+import { buyFoodPack, petFoodCap } from './pets.js'; // v4.6.31 反馈②：自动买粮
 // v3.11.0：自动化动作声明层——「哪些动作消耗助手 / 开关 / 分组 / 一键全关」的单一真源。
 import {
   AI_ACTIONS, AI_ACTION_GROUPS, AI_ACTION_IDS, AI_ACTION_SWITCH_KEYS,
@@ -238,6 +239,8 @@ function aiHireOne() {
 const ACTION_PREREQS = {
   build: () => !!(S.ai && S.ai.autoBuildUnlocked && policyMult('aiCap') > 0),
   tech: () => !!(S.tech && S.tech.auto_tech),
+  // v4.6.31 反馈②：自动买粮只在养了异兽后有意义
+  feed: () => Object.keys(S.pets || {}).length > 0,
 };
 export function actionAvailable(id) {
   const p = ACTION_PREREQS[id];
@@ -302,6 +305,18 @@ const EXECUTORS = {
       claimProject(p);
       count++;
       messages.push({ text: `自动领取：任务「${p.name}」奖励到账`, cls: 'good' });
+    }
+    return count > 0 ? { count, messages } : null;
+  },
+  // c2. 自动买粮（v4.6.31 反馈②）：粮仓低于半仓时每工人补一包；满仓 / PT 不足自然停
+  feed(ctx, workers) {
+    let count = 0; const messages = [];
+    for (let i = 0; i < workers; i++) {
+      if ((S.petFood || 0) >= petFoodCap() * 0.5) break; // 半仓以上不买
+      const r = buyFoodPack();
+      if (!r) break;
+      count++;
+      messages.push({ text: `自动买粮：粮仓 ${r.food}/${r.cap}（-${fmt(r.price)} PT）`, cls: 'good' });
     }
     return count > 0 ? { count, messages } : null;
   },

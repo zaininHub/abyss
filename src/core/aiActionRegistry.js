@@ -55,6 +55,12 @@ export const AI_ACTIONS = Object.freeze([
     crewSize: 1, crewMax: 1, cadence: 'decision', maxPerCycle: Infinity,
     desc: '任务完成进入待领取状态立即自动领取',
   }),
+  // v4.6.31 反馈②：异兽玩法（v4.6.28+）引入粮仓后，粮仓水位需要有人盯——补一个基础自动买粮。
+  Object.freeze({
+    id: 'feed', switchKey: 'autoFeed', name: '自动买粮', group: 'basic',
+    crewSize: 1, crewMax: 1, cadence: 'decision',
+    desc: '粮仓低于半仓时自动购买粮食包（PT 消耗，粮仓已满自动停）',
+  }),
   Object.freeze({
     id: 'build', switchKey: 'autoBuild', name: '自动购建', group: 'advanced',
     crewSize: 1, cadence: 'decision',

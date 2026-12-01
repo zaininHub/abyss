@@ -90,42 +90,54 @@ export function renderPolicyPanel(container) {
     const names = dead.map(k => POLICY_KEY_LABEL[k] || k).join('、');
     return `<span class="policy-dead" style="color:var(--text-3)">（${names}未解锁，暂不生效）</span>`;
   };
+  // v4.6.31 反馈⑤：每个政策组一个专属色（按 POLICY_GROUPS 声明顺序取色板），已选行 / 生效卡同色。
+  const hueRgba = (hex, a) => {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  };
+  const POLICY_HUES = ['#3fb950', '#d29922', '#58a6ff', '#bc8cff', '#f778ba', '#39c5cf', '#e3b341', '#7ee787'];
+  const groupHue = (gid) => {
+    const idx = Math.max(0, POLICY_GROUPS.findIndex(x => x.id === gid));
+    return POLICY_HUES[idx % POLICY_HUES.length];
+  };
   const card = (g, p, kind) => {
+    const hue = kind === 'on' ? groupHue(g.id) : null;
+    const hueStyle = hue
+      ? `border-color:${hueRgba(hue, 0.45)};background:linear-gradient(90deg,${hueRgba(hue, 0.13)},${hueRgba(hue, 0.03)});border-left:3px solid ${hue};`
+      : '';
     const foot = kind === 'on' ? '已选定 · 本周期不可改选'
       : kind === 'done' ? '本组已选定其它政策'
       : kind === 'lock' ? (p.lockText || '未满足前置')
       : '点击选定（本局锁定，晋升后重选）';
-    return `<div class="item ${kind === 'on' ? 'policy-on' : kind === 'lock' ? 'cant' : kind === 'done' ? 'policy-done' : ''}" data-policy-group="${g.id}" data-policy="${p.id}" data-tip="${p.name}：${p.desc}" style="cursor:pointer;${kind === 'on' ? 'border-color:var(--green,#2ea043);opacity:1' : ''}">
-      <div class="name"><span>${kind === 'on' ? '✓ ' : ''}${p.name}</span><span class="count">${stateBadge(kind)}</span></div>
+    return `<div class="item ${kind === 'on' ? 'policy-on' : kind === 'lock' ? 'cant' : kind === 'done' ? 'policy-done' : ''}" data-policy-group="${g.id}" data-policy="${p.id}" data-tip="${p.name}：${p.desc}" style="cursor:pointer;${hueStyle}">
+      <div class="name"><span${hue ? ` style="color:${hue}"` : ''}>${kind === 'on' ? '✓ ' : ''}${p.name}</span><span class="count">${stateBadge(kind)}</span></div>
       <div class="desc">${p.desc}${kind === 'lock' ? '' : deadNote(p)}</div>
-      <div class="cost mono policy-foot">${foot}</div>
+      <div class="cost mono policy-foot"${hue ? ` style="color:${hue}"` : ''}>${foot}</div>
     </div>`;
   };
-  // 已选政策收起区（点击展开查看全部候选）
+  // 已选政策（v4.6.31 反馈⑤）：无外框总表，每行吃本组专属色；点行在「该行正下方」展开全部候选
   const chosenList = groups.filter(g => groupPolicyId(g.id));
   if (chosenList.length > 0) {
-    // v4.6.24：一张「已选总表」取代「摘要行 + 每组的重复大卡」——
-    //   多组已选时读者只需扫一列；点行展开该组全部候选（原 data-policy-fold 行为保留）。
-    const rows = chosenList.map(g => {
+    const rows = chosenList.map((g) => {
       const id = groupPolicyId(g.id);
       const hit = g.policies.find(x => x.id === id) || {};
-      return `<div class="policy-picked-row" data-policy-fold="${g.id}" title="${escAttr(hit.desc || '')}">
-        <span class="pp-group">${escAttr(g.name)}</span>
-        <span class="pp-body"><span class="pp-name">✓ ${escAttr(hit.name || id)}</span><span class="pp-eff">${escAttr(hit.desc || '')}</span></span>
-        <span class="pp-state">已锁定</span>
+      const hue = groupHue(g.id);
+      const chosenNow = id;
+      const cands = g.policies.map(p => card(g, p, chosenNow === p.id ? 'on' : 'done')).join('');
+      return `<div class="policy-picked-item" data-policy-item="${g.id}">
+        <div class="policy-picked-row" data-policy-fold="${g.id}" title="${escAttr(hit.desc || '')}" style="--pg:${hue};border-color:${hueRgba(hue, 0.3)};background:${hueRgba(hue, 0.07)}">
+          <span class="pp-group">${escAttr(g.name)}</span>
+          <span class="pp-body"><span class="pp-name" style="color:${hue}">✓ ${escAttr(hit.name || id)}</span><span class="pp-eff">${escAttr(hit.desc || '')}</span></span>
+          <span class="pp-state">已锁定</span>
+        </div>
+        <div data-fold-body="${g.id}" style="display:none"><div class="shop-grid" style="margin:4px 0 8px">${cands}</div></div>
       </div>`;
     }).join('');
     html += `<div class="policy-summary">
       <div class="policy-summary-head">本周期已选定 <b>${chosenList.length}</b> 组 · 晋升后重选<span class="policy-locked-tag">已锁定</span></div>
       <div class="policy-picked-list">${rows}</div>
-      <div class="policy-picked-hint">点击任意一行展开该组全部候选</div>
+      <div class="policy-picked-hint">点击任意一行，在该政策下展开全部候选</div>
     </div>`;
-    for (const g of chosenList) {
-      html += `<div data-fold-body="${g.id}" style="display:none"><div class="shop-grid" style="margin:4px 0 8px">`;
-      const chosenNow = groupPolicyId(g.id);
-      for (const p of g.policies) html += card(g, p, chosenNow === p.id ? 'on' : 'done');
-      html += `</div></div>`;
-    }
   }
   // 当前组：第一个未选且开放的组
   const curGroup = groups.find(g => !groupPolicyId(g.id));

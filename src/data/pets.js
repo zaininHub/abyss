@@ -37,6 +37,17 @@ export const PET_SNACK = { price: 30, exp: 60 };       // 通用零食：入库�
 export const PET_SNACK_SPECIAL_EXP = 240;              // 专用零食：单只 +240 经验（买即投喂，不占库存）
 export function snackSpecialPrice(tier) { return 60 * Math.max(1, tier || 1); }
 
+// v4.6.31 反馈③：专用零食「风味化」——不点名适合谁（玩家自己发现），名字走经典联想：
+//   庭鼠→芝士块（猫和老鼠）、影猫→毛线球、机巧兵→备用电池、窥视者→水晶球、深渊龙→闪亮宝石、深潜者→星尘罐。
+export const PET_TREATS = {
+  hamster: { icon: '🧀', name: '芝士块' },
+  cat:     { icon: '🧶', name: '毛线球' },
+  robot:   { icon: '🔋', name: '备用电池' },
+  ghost:   { icon: '🔮', name: '水晶球' },
+  dragon:  { icon: '💎', name: '闪亮宝石' },
+  pixel:   { icon: '🌌', name: '星尘罐' },
+};
+
 // v4.6.29 仓库（库存系统）：解锁 PT（购买饵料仓库 pt_vault）同步解锁初始仓——粮食 200 / 零食 20，
 //   消耗 PT 升级扩容（每级容量 ×2）。
 export const PET_SILO = {

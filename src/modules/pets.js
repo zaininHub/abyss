@@ -1,6 +1,6 @@
 import { S, save } from '../state.js';
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块
-import { petBaseMult, petLevelMilestoneMult, petsStarving as _petsStarving, PET_FOOD_PACK, PET_SNACK, PET_SNACK_SPECIAL_EXP, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost, HUNGER_MAX, HUNGER_EAT_RATE, HUNGER_DECAY_RATE, HUNGER_SLOW_BELOW, HUNGER_SLOW_MULT, STARVE_DEATH_SEC } from '../data/pets.js';
+import { petBaseMult, petLevelMilestoneMult, petsStarving as _petsStarving, PET_FOOD_PACK, PET_SNACK, PET_SNACK_SPECIAL_EXP, PET_TREATS, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost, HUNGER_MAX, HUNGER_EAT_RATE, HUNGER_DECAY_RATE, HUNGER_SLOW_BELOW, HUNGER_SLOW_MULT, STARVE_DEATH_SEC } from '../data/pets.js';
 import { getStorylinePets } from '../core/storylineContent.js'; // v3.7.0：异兽表按当前故事线动态合并
 import { elv, fmt, ptCap, spendRes, buyRes } from './economy.js'; // v3.3.9 反馈⑦：PT 上限（满仓即停）
 import { BALANCE } from '../data/balance.js'; // v3.4.0 反馈③：孵化汇率与 tick 同源
@@ -165,7 +165,8 @@ export function buyFoodPack() {
   S.pt -= price;
   spendRes('pt', price); buyRes('pt');
   S.petFood = Math.min(petFoodCap(), (S.petFood || 0) + per);
-  return true;
+  // v4.6.31 反馈②：返回 {ok, food, cap, price} 供 AI 日志使用（truthy 兼容旧布尔调用）
+  return { ok: true, food: S.petFood, cap: petFoodCap(), price };
 }
 
 // v4.6.29 通用零食：买入「零食仓」（便宜效果差），点「投喂全体」才消耗 1 份 → 全体出战 +exp。
@@ -343,7 +344,7 @@ function petCardHtml(id, p, actives, starving) {
       ${upkLine}
       ${isActive ? `<div class="pet-bar ${foodCls}" data-food-bar="${id}" title="${foodTitle}"><div style="width:${foodPct}%"></div><span>粮食 ${foodPct}%</span></div>` : ''}
       <div class="pet-xp" title="${xpTitle}"><div style="width:${xpPct}%"></div><span>经验 ${xpPct}%</span></div>
-      <div class="pet-eta mono" title="${xpTitle}">${p.level >= 100 ? '已满级' : p.exp >= xpNeed ? '可升级' : `升级 ${fmtPetDur(petXpRemainSec(p))}`}</div>${upBtn}</div>`;
+      ${upBtn}</div>`;
 }
 
 // 结构未变时只做原地数值刷新（经验条/倒计时/按钮灰态）——原实现每帧因经验条宽度变化整面重建，
@@ -360,9 +361,11 @@ function refreshPetGridLive(container) {
     if (fill) fill.style.width = `${pct}%`;
     const xpSpan = el.querySelector('.pet-xp > span');
     if (xpSpan) xpSpan.textContent = `经验 ${pct}%`;
-    const eta = el.querySelector('.pet-eta');
-    if (eta) eta.textContent = p.level >= 100 ? '已满级' : p.exp >= xpNeed ? '可升级' : `升级 ${fmtPetDur(petXpRemainSec(p))}`;
-    // v4.6.30 反馈②：粮食条原地刷新（全局粮仓水位；<30% 转黄示警）
+    // v4.6.31 反馈①：升级按钮随 xpReady 显隐（「可升级/升级 Xs」文字行已删，进度满即出按钮）
+    const upBtn = el.querySelector('.pet-up-btn');
+    const wantBtn = actives.includes(id) && !starving && p.level < 100 && p.exp >= xpNeed;
+    if (upBtn && !wantBtn) upBtn.remove();
+    // v4.6.31 反馈①：宠物卡不再有「可升级 / 升级 Xs」文字行（信息并入进度条 title）
     if (actives.includes(id)) {
       const foodNow = Math.floor(S.petFood || 0);
       const foodCapNow = petFoodCap();
@@ -449,7 +452,7 @@ export function renderPetGrid(container) {
     }
   }
   // v4.6.28 乐园 → v4.6.29 双仓库存 → v4.6.30 反馈③：粮仓单开一类（粮食包 + 粮仓扩容），
-  //   乐园只管零食（通用入仓投喂 / 专用「XX粮」买即投喂）；零食仓扩容也在乐园。
+  //   乐园只管零食（通用入仓投喂 / 风味零食买即投喂）；零食仓扩容也在乐园。
   if (Object.keys(S.pets || {}).length > 0) {
     const food = Math.floor(S.petFood || 0);
     const fCap = petFoodCap();
@@ -490,11 +493,12 @@ export function renderPetGrid(container) {
       const price = snackSpecialPrice(petTierOf(id, p));
       const full = p.level >= 100;
       const ok = !full && (S.pt || 0) >= price;
-      // v4.6.30 反馈③：专用零食含蓄命名为「XX粮」（庭鼠粮/影猫粮/……），不直书机制
-      html += `<div class="pet-card${ok ? '' : ' cant'}" data-pet-snack-special="${id}" title="${p.name}最爱的口粮，喂给它效果远胜普通零食">
-        <div class="icon">${p.icon}</div><div class="n">${p.name}粮</div>
+      // v4.6.31 反馈③：风味零食——不点名适合谁（「芝士块」而不是「庭鼠零食」），icon 给联想线索
+      const tr = PET_TREATS[id] || { icon: p.icon, name: `${p.name}粮` };
+      html += `<div class="pet-card${ok ? '' : ' cant'}" data-pet-snack-special="${id}" title="某位小家伙梦寐以求的美味——效果远胜普通零食">
+        <div class="icon">${tr.icon}</div><div class="n">${tr.name}</div>
         <div class="lv">-${price} PT</div>
-        <div class="pet-fx">${full ? '它已心满意足' : `它最爱的小食，喂给它 +${PET_SNACK_SPECIAL_EXP} 经验`}</div></div>`;
+        <div class="pet-fx">${full ? '已有小家伙心满意足' : `风味小食，喂给它 +${PET_SNACK_SPECIAL_EXP} 经验`}</div></div>`;
     }
     html += `<div class="pet-card${(S.pt || 0) >= sCost ? '' : ' cant'}" data-pet-silo-snack="1" title="零食仓扩容：${sCap} → ${petSiloSnackCap(silo.snackLv + 1)}">
       <div class="icon">📦</div><div class="n">零食仓扩容 Lv.${silo.snackLv + 1}</div>

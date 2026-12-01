@@ -64,7 +64,7 @@ console.log('[A] 自动化动作注册表：声明 → 占编 双向审计');
 
 test('A1 注册表结构完整：id / 开关 / 分组唯一且互相对应', () => {
   const ids = REG.AI_ACTION_IDS;
-  assert.equal(ids.length, 5, '五项自动化动作');
+  assert.equal(ids.length, 6, '六项自动化动作（v4.6.31 新增自动买粮）');
   assert.equal(new Set(ids).size, ids.length, 'id 不重复');
   assert.equal(new Set(REG.AI_ACTION_SWITCH_KEYS).size, ids.length, 'switchKey 不重复');
   for (const a of REG.AI_ACTIONS) {
@@ -82,13 +82,13 @@ test('A1 注册表结构完整：id / 开关 / 分组唯一且互相对应', () 
 test('A2 AI_CREW_REQUIRED_IDS ↔ crewSize>0 严格对齐', () => {
   const derived = REG.AI_ACTIONS.filter(a => a.crewSize > 0).map(a => a.id);
   assert.deepEqual([...REG.AI_CREW_REQUIRED_IDS], derived);
-  assert.equal(REG.AI_CREW_REQUIRED_IDS.length, 5, '五项动作全部需占编');
+  assert.equal(REG.AI_CREW_REQUIRED_IDS.length, 6, '六项动作全部需占编');
 });
 
 test('A3 ALL_OFF_SWITCH_KEYS 覆盖全部开关（含 autoTech，修 v3.10.5 漏项）', () => {
   assert.deepEqual([...REG.ALL_OFF_SWITCH_KEYS], [...REG.AI_ACTION_SWITCH_KEYS]);
   assert.ok(REG.ALL_OFF_SWITCH_KEYS.includes('autoTech'), '一键全关必须包含自动研究');
-  for (const k of ['autoUpgrade', 'autoHire', 'autoClaim', 'autoBuild', 'autoTech']) {
+  for (const k of ['autoUpgrade', 'autoHire', 'autoClaim', 'autoBuild', 'autoTech', 'autoFeed']) {
     assert.ok(REG.ALL_OFF_SWITCH_KEYS.includes(k), `缺 ${k}`);
   }
 });
