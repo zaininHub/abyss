@@ -89,9 +89,9 @@ export function setCrew(id, n) {
   // v3.12.3 反馈⑦：基础三项不再提供 ON/OFF 开关——「占编 > 0」即开启，「占编 0」即关闭。
   // 开关 key 由占编派生同步（tickAI 的总闸 / 一键全关仍读注册表里的开关，语义不变）。
   const a = actionById(id);
-  // v4.6.37：implicitRun（tech/build/feed，购买解锁型）的开关不由占编派生——
-  //   解绑到 0 只撤加成，不关开关（否则面板没有开关可重新打开，激活一次就永久失效）。
-  if (a && a.switchKey && !a.implicitRun) S.ai[a.switchKey] = next > 0;
+  // v4.6.41 用户拍板：所有动作统一「绑定后才执行」——占编派生开关恢复全域生效
+  // （解绑到 0 即关闭；重新绑定即自动打开，面板无独立开关的动作也没有死档）。
+  if (a && a.switchKey) S.ai[a.switchKey] = next > 0;
   save(S);
   return true;
 }
@@ -412,13 +412,12 @@ export function tickAI(dt) {
   const ctx = { dt, line: reserveLine() };
 
   // v3.11.3：每个动作的执行次数 = 其绑定的助手数（手动占编，常驻不消耗）。
-  // v4.6.37 用户反馈：**购买/科技解锁型动作（tech/build/feed，implicitRun）开启即执行**——
-  //   占编 0 也按 1 名隐式助手跑（否则「自动买粮已开启却要点 ＋ 绑定后才执行」）；
-  //   绑定 ＋ 只是加大每周期执行次数，不加任何文案提示。
-  //   基础三项（upgrade/hire/claim，无独立开关 UI）维持「占编 0 = 关闭」的既有语义。
+  // v4.6.41 用户拍板（此前 v4.6.37 的 implicitRun「开启即执行」废弃）：
+  //   全部动作统一「绑定后才执行」——占编 0 = 该周期不跑，无任何提示文案；
+  //   绑定 N 名 → 每周期执行 N 次，解绑到 0 由 setCrew 派生关掉开关。
   for (const a of AI_ACTIONS) {
     if (!ai[a.switchKey] || !actionAvailable(a.id)) continue;
-    const workers = a.implicitRun ? Math.max(1, crewOf(a.id)) : crewOf(a.id);
+    const workers = crewOf(a.id);
     if (workers <= 0) continue;
     const result = EXECUTORS[a.id](ctx, workers);
     if (!result || result.count <= 0) continue;
@@ -543,17 +542,9 @@ export function refreshAssistantAffordability() {
   const idle = crewIdle();
   const bound = crewBoundTotal();
   const counts = actionCounts();
-  // v4.6.39 用户反馈：「自动买粮 已开启但未绑定助手，点击 ＋ 绑定后才会执行」仍出现——
-  //   v4.6.37 已让 implicitRun（tech/build/feed，购买解锁型）开启即执行（占编 0 也按 1 名隐式助手跑），
-  //   但这里的 unstaffed 是面板内联过滤，没同步排除 implicitRun → 给已生效的动作挂假提示。
-  //   修正：implicitRun 动作永不进「未绑定」清单（它们不占编也在跑）；基础三项（upgrade/hire/claim）
-  //   维持 0 占编 = 未执行的真实语义，提示文案保留。
-  const unstaffed = (assistantCount() > 0 ? enabledActions(S.ai) : []).filter(a => !a.implicitRun && actionAvailable(a.id) && crewOf(a.id) <= 0);
-  // v3.12.13 ⑥：移除「⚠ 已开启但未绑定助手…研究点扩编后自动补员」告警文案；保留 data-ai-stall 盒作为
-  //   未绑定态的中性提示（与 stalledActions() 读侧同源，供 30 天推演一致性校验）。
-  const unstaffedHtml = unstaffed.length
-    ? `<div class="ai-stall" data-ai-stall style="margin-top:4px;padding:5px 8px;border:1px solid var(--warn,#c8a24a);border-radius:6px;font-size:12px;line-height:1.7;color:var(--warn,#c8a24a)">${unstaffed.map(a => a.name).join('、')} 已开启但未绑定助手，点击 ＋ 绑定后才会执行</div>`
-    : '';
+  // v4.6.41 用户拍板：不再渲染「已开启但未绑定助手…」提示盒（m09707 要求不要此类文案；
+  // v4.6.39 曾保留给基础三项，v4.6.41 全域统一「绑定后才执行」后无中间态可提示）。
+  const unstaffedHtml = '';
   // v3.12.5 反馈④：台账数值改为悬浮在助手行上，需要时才看，不占版面。
   const ledgerTip = `空闲 ${idle} · 占编 ${bound} · 共 ${n} 名｜本局已执行 ${totalActionCount(counts)} 次 · ${AI_ACTIONS.map(a => `${a.name} ${counts[a.id] || 0}`).join(' / ')}｜助手来自研究点「助手扩编协议」（每级 +1 名）`;
   // v3.12.7 ⑤：助手信息收成一行——只留「空闲/总数」（4/7），落进面板标题 <h3>。

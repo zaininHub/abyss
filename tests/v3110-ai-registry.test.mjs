@@ -225,55 +225,51 @@ test('B7 自动购建与自动升级同节拍：首个决策周期即购建，�
 
 // v3.12.3 反馈⑦：面板取消 ON/OFF 开关后，「开启但没绑定」不再是正常中间态——
 // v4.6.37 开启即执行：占编 0 的已开启动作按 1 名隐式助手跑（旧「0 助手 = 全关」语义废止）。
-test('B6 开启即执行：自动买粮已激活、未绑定时也按 1 名隐式助手执行（用户反馈②）', () => {
-  reset({ assistants: 0 });
+test('B6 绑定后才执行：自动买粮未绑定（占编 0）不买粮，无「已开启未绑定」提示（v4.6.41 用户拍板）', () => {
+  reset({ assistants: 1 });
   S.pets = { hamster: { icon: '🐀', name: '庭鼠', level: 1, exp: 0, gen: 1, tier: 1 } };
   S.activePets = ['hamster'];
   S.ai.autoFeedUnlocked = true; // 购买激活（RP 商店）
-  S.ai.autoFeed = true;         // 开启
+  S.ai.autoFeed = true;         // 开关开但占编 0
   S.pt = 100000;
   S.petFood = 0;
   assert.equal(AI.crewOf('feed'), 0, '未绑定');
-  assert.equal(AI.tickAI(5), true, '未绑定也执行（隐式 1 名）');
-  assert.equal(AI.actionCounts().feed, 1, '补 1 包口粮');
+  AI.tickAI(5);
+  assert.equal(AI.actionCounts().feed, 0, '占编 0 → 该周期不执行');
+  assert.equal(S.petFood, 0, '粮仓不变');
+  // 绑定 1 名 → 立即执行
+  AI.setCrew('feed', 1);
+  AI.tickAI(5);
+  assert.equal(AI.actionCounts().feed, 1, '绑定 1 名 → 买 1 包');
   assert.equal(S.petFood, 50, '粮仓 0→50');
-  assert.equal(AI.assistantCount(), 0, '不消耗助手');
-  assert.equal(AI.stalledActions().length, 0, '「已开启未绑定」清单恒空（无中间态）');
   assert.ok(!logs.some(l => l.m.includes('绑定')), '不刷任何绑定提示文案');
-  // 解绑（crew 已是 0）不关开关：再跑一周期仍在执行
-  AI.setCrew('feed', 0);
-  S.petFood = 0;
-  assert.equal(AI.tickAI(5), true, '解绑到 0 后仍隐式执行');
-  assert.equal(AI.actionCounts().feed, 2);
-});
-
-test('B6b 面板「未绑定」清单不含 implicitRun 动作（v4.6.39：自动买粮不再挂「点击 ＋ 绑定后才会执行」假提示）', () => {
-  // renderAssistantSection 的 unstaffed 是面板内联过滤（不走 stalledActions()），
-  // v4.6.37 漏了同步排除 implicitRun → 已生效的 tech/build/feed 被挂上假提示。源码级守卫：
+  // 面板不再渲染「已开启但未绑定助手…」提示盒（源码级守卫，v4.6.41 删除该盒）
   const src = readFileSync(join(srcRoot, 'modules', 'ai.js'), 'utf8');
-  const line = src.split('\n').find(l => l.includes('const unstaffed ='));
-  assert.ok(line, '找到面板 unstaffed 过滤行');
-  assert.ok(/!\s*a\.implicitRun/.test(line), 'unstaffed 过滤必须排除 implicitRun（购买解锁型开启即执行，不占编也在跑）');
+  assert.ok(!/<div class="ai-stall"/.test(src), '面板「已开启但未绑定」提示盒已删除（不渲染任何此类文案）');
+  assert.ok(/const workers = crewOf\(a\.id\);/.test(src), '执行次数 = 占编数（implicitRun「开启即执行」已废弃）');
 });
 
-test('B7 绑定加量：占编决定每周期执行次数（feed 确定性计数），解绑不关开关', () => {
+test('B7 绑定加量：占编决定每周期执行次数（feed 确定性计数），解绑到 0 关开关', () => {
   reset({ assistants: 2 });
   S.pets = { hamster: { icon: '🐀', name: '庭鼠', level: 1, exp: 0, gen: 1, tier: 1 } };
   S.activePets = ['hamster'];
   S.ai.autoFeedUnlocked = true; // feed 前置：v4.6.33 购买解锁 + 有异兽
   S.pt = 100000;
   S.petFood = 0; // 粮仓 cap 200、半仓线 100：每包 50
-  AI.setAiSwitch('autoFeed', true);
+  AI.setAiSwitch('autoFeed', true); // 开关开启会自动占编默认 1 名
+  S.ai.crew.feed = 0; S.ai.autoFeed = true; // 强制「开关开、占编 0」的中间态（不经 setCrew，占编派生会关开关）
   AI.tickAI(5);
-  assert.equal(AI.actionCounts().feed, 1, '占编 0 → 隐式 1 包');
+  assert.equal(AI.actionCounts().feed, 0, '占编 0 → 不执行');
   AI.setCrew('feed', 2);
   AI.tickAI(5);
-  assert.equal(AI.actionCounts().feed, 2, '占编 2 → 从 50 补到半仓线 100 再买 1 包（50→100，>= 半仓线即停）');
-  AI.setCrew('feed', 0);
-  assert.equal(S.ai.autoFeed, true, '解绑到 0 不关开关（implicitRun：开关只能由购买/激活路径管理）');
-  S.petFood = 0; // 清仓再验证隐式执行
+  assert.equal(AI.actionCounts().feed, 1, '占编 2 → crewMax=1 钳制，本周期 1 包（0→50）');
   AI.tickAI(5);
-  assert.equal(AI.actionCounts().feed, 3, '解绑后仍以隐式 1 名执行（不停止）');
+  assert.equal(AI.actionCounts().feed, 2, '再跑一周期：50→100（>= 半仓线停）');
+  AI.setCrew('feed', 0);
+  assert.equal(S.ai.autoFeed, false, '解绑到 0 → 开关由占编派生关闭（占编 > 0 即开启语义）');
+  S.petFood = 0;
+  AI.tickAI(5);
+  assert.equal(AI.actionCounts().feed, 2, '解绑后不再执行（计数停在 2）');
 });
 
 test('B8 关闭开关释放占编：绑定后关闭 → 占编归零、空闲恢复', () => {
@@ -384,8 +380,8 @@ test('D2 SAVE_VERSION 保持 6（仅删字段，无存档结构变更）', () =>
   assert.equal(SAVE_VERSION, 6);
 });
 
-test('D3 面板源码：编制不足提示与台账 DOM 均由读侧派生，无 undefined 风险', () => {
-  assert.match(AI_SRC, /data-ai-stall/, '编制不足提示存在');
+test('D3 面板源码：编制不足提示已废除（v4.6.41），台账 DOM 由读侧派生，无 undefined 风险', () => {
+  assert.doesNotMatch(AI_SRC, /<div class="ai-stall"/, '「已开启但未绑定助手」提示盒已删除');
   // v4.3.2 反馈①：台账从 data-tip::after（窄锚点竖排）改 fixed DOM 气泡——
   //   head 保留 data-ai-head/aria-label，文案写进宿主 dataset.aiLedgerTip 供气泡读取；常驻班组说明仍只留 Wiki。
   assert.match(AI_SRC, /data-ai-head[^>]*aria-label=/, '台账数值挂在助手行 aria-label 上');
