@@ -45,18 +45,18 @@ test('③异兽出战位不再提示「自动孵化未解锁——到「商店 �
   assert.ok(!/自动孵化未解锁/.test(pets), '该提示文案应删除');
 });
 
-test('④孵化工坊：v4.6.26 首级 2e5（×10）、EP 消耗 3000/s、6000 EP/PT、卡面无「自动孵化」字样', () => {
+test('④孵化工坊：v4.6.26 首级 2e5（×10）、EP 消耗 1500/s（v4.6.35 3000→1500）、6000 EP/PT、卡面无「自动孵化」字样', () => {
   // v4.5.1：第 2 章异兽长期不可达（10 PT 需 120 万 EP），按「降低 EP 换 PT 价格」重标：
   //   首级 8e4→2e4、epPerSec 12000→3000（保留 0.5 PT/s 的转换比）、epPerPt 120000→6000。
   // v4.6.26 反馈③：工坊购买价 ×10（2e4→2e5）——重投资设施定位，运行 EP 单价不变。
   assert.equal(ptHatchUpgCost(1), 200000, '首级 2e5');
   assert.ok(ptHatchUpgCost(2) / ptHatchUpgCost(1) > 2.1 && ptHatchUpgCost(2) / ptHatchUpgCost(1) < 2.3, 'growth 仍为 2.2 量级（ceil 后比值略偏）');
-  assert.equal(BALANCE.hatch.epPerSec, 3000, 'EP 消耗 3000/s');
+  assert.equal(BALANCE.hatch.epPerSec, 1500, 'EP 消耗 1500/s（v4.6.35 减产：ch3 1~2 只够养、第三只略缺）');
   assert.equal(BALANCE.hatch.epPerPt, 6000, '单位 PT 的 EP 成本 6000');
   const shop = stripComments(read('src/modules/shop.js'));
   assert.ok(!/自动孵化：/.test(shop), '卡面不应再有「自动孵化：」前缀');
   const eco = stripComments(read('src/modules/economy.js'));
-  assert.ok(/BALANCE\.hatch\?\.epPerSec \|\| 3000/.test(eco), 'ptHatchEpPerSec 必须读 BALANCE，不再硬编码');
+  assert.ok(/BALANCE\.hatch\?\.epPerSec \|\| 1500/.test(eco), 'ptHatchEpPerSec 必须读 BALANCE，不再硬编码');
 });
 
 test('⑤数据中心 / 能量食堂 / 维修坞大幅涨价（×10）', () => {

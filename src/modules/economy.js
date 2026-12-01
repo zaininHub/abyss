@@ -1161,7 +1161,7 @@ export function totalDrainPerSec(st = S) {
 export function ptHatchEpPerSec(st = S) {
   if (st.ptAutoHatch !== true || st.ptDistillOn !== true) return 0;
   // v2.8.0 反馈④：单价改读 BALANCE.hatch（此前硬编码 15000，与 balance 两份漂移）
-  return (BALANCE.hatch?.epPerSec || 3000) * (st.ptHatchLv || 1) * converterThreadBoost('hatch');
+  return (BALANCE.hatch?.epPerSec || 1500) * (st.ptHatchLv || 1) * converterThreadBoost('hatch');
 }
 
 // ========== EP 存储上限 ==========
