@@ -195,7 +195,7 @@ export function buyFoodGoods(goodsId) {
   S._petActs = S._petActs || { feed: 0, food: 0, care: 0 };
   S._petActs.food += 1; // v4.6.32 反馈④：囤粮任务口径
   // v4.6.31 反馈②：返回 {ok, food, cap, price} 供 AI 日志使用（truthy 兼容旧布尔调用）
-  return { ok: true, food: S.petFood, cap: petFoodCap(), price: g.price, name: g.name };
+  return { ok: true, food: S.petFood, cap: petFoodCap(), price: g.price, name: g.name, per: g.per };
 }
 
 // v4.6.29 通用零食：买入「零食仓」（便宜效果差），在异兽卡上点「投喂」才消耗 1 份 → 该异兽 +exp。

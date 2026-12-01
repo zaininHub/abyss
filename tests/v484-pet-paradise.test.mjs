@@ -266,7 +266,11 @@ test('P8 自动买粮（AI 基础动作）：注册表一行 + 执行器（半�
   assert.ok(/feed: \(\) => !!\(S\.ai && S\.ai\.autoFeedUnlocked && Object\.keys\(S\.pets \|\| \{\}\)\.length > 0\)/.test(aisrc), '前置：已激活 ∧ 养了异兽才可用');
   assert.ok(/export function activateAutoFeed\(\)/.test(aisrc) && /aiAutoFeed/.test(aisrc), '激活函数与配置读取');
   const regsrc = readFileSync(new URL('../src/core/aiActionRegistry.js', import.meta.url), 'utf8');
-  assert.ok(/购买激活后：粮仓低于半仓时自动囤口粮/.test(regsrc), '注册表描述注明需购买激活');
+  assert.ok(/购买激活后：每游戏天检查一次/.test(regsrc), '注册表描述注明需购买激活 + 天级节流（v4.6.44）');
+  assert.ok(/crewMax: Infinity, cadence: 'decision'/.test(regsrc), 'v4.6.44：买粮不限制绑定人数');
+  assert.ok(/feedIntervalDays: 1,/.test(readFileSync(new URL('../src/data/balance.js', import.meta.url), 'utf8')), '节流常量 = 每游戏天一次');
+  assert.ok(/feedTimer == null\? |feedTimer == null\)/.test(aisrc) || /ai\.feedTimer == null/.test(aisrc), '首次检查立即执行（feedTimer 未初始化 = 到期）');
+  assert.ok(/自动买粮：\$\{lastName\}×\$\{added\}/.test(aisrc), '日志聚合单条「自动买粮：商品名×入仓量」（v4.6.44）');
   const shopsrc = readFileSync(new URL('../src/modules/shop.js', import.meta.url), 'utf8');
   assert.ok(/data-auto-feed-activate/.test(shopsrc) && /autoFeedActivable\(\)/.test(shopsrc), 'RP 商店有激活卡（二次确认走 activable）');
   const state = readFileSync(new URL('../src/state.js', import.meta.url), 'utf8');

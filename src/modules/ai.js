@@ -16,6 +16,7 @@
 //   - 所有动作走日志带 [AI] 前缀；面板底部「一键全关」由注册表派生，覆盖全部开关
 import { S, save } from '../state.js';
 import { BALANCE } from '../data/balance.js';
+import { SEC_PER_DAY } from '../core/time.js'; // v4.6.44：自动买粮按游戏天节流
 import { UPGRADES } from '../data/upgrades.js';
 import {
   hasTech, computeCps, globalMult, epStorageCap, staffCost, staffNetPerSec,
@@ -330,15 +331,16 @@ const EXECUTORS = {
   },
   // c2. 自动买粮（v4.6.31 反馈②）：粮仓低于半仓时每工人补一包；满仓 / PT 不足自然停
   feed(ctx, workers) {
-    let count = 0; const messages = [];
+    // v4.6.44 用户反馈：日志只留一条「[AI] 自动买粮：干粮袋×50」（商品名×入仓量），不再逐包刷屏
+    let count = 0; let added = 0; let lastName = '';
     for (let i = 0; i < workers; i++) {
       if ((S.petFood || 0) >= petFoodCap() * 0.5) break; // 半仓以上不买
       const r = buyFoodPack();
       if (!r) break;
-      count++;
-      messages.push({ text: `自动买粮：粮仓 ${r.food}/${r.cap}（-${fmt(r.price)} PT）`, cls: 'good' });
+      count++; added += (r.food != null ? (r.per || 0) : 0);
+      lastName = r.name || lastName;
     }
-    return count > 0 ? { count, messages } : null;
+    return count > 0 ? { count, messages: [{ text: `自动买粮：${lastName}×${added}`, cls: 'good' }] } : null;
   },
   // d. 自动购建：节拍与自动升级一致（每个 AI 决策周期结算一次），每名助手购建 1 栋（成本升序、不低于预留线）
   build(ctx, workers) {
@@ -419,6 +421,16 @@ export function tickAI(dt) {
     if (!ai[a.switchKey] || !actionAvailable(a.id)) continue;
     const workers = crewOf(a.id);
     if (workers <= 0) continue;
+    // v4.6.44 用户反馈「自动买粮频率过高」：买粮不再跟决策周期（5 游戏秒一次），改为
+    //   每游戏天（SEC_PER_DAY 游戏秒）检查一次；检查间隔按决策实际消耗的游戏时间累计，
+    //   决策间隔缩减（拟态矩阵/混沌触须/永恒拟我）不会让它变快。
+    if (a.id === 'feed') {
+      const feedEvery = Math.max(1, (BALANCE.ai.feedIntervalDays || 1)) * SEC_PER_DAY;
+      if (ai.feedTimer == null) ai.feedTimer = feedEvery; // 首次检查立即执行（激活/绑定后不用等一天）
+      ai.feedTimer += interval;
+      if (ai.feedTimer < feedEvery) continue;
+      ai.feedTimer = 0;
+    }
     const result = EXECUTORS[a.id](ctx, workers);
     if (!result || result.count <= 0) continue;
     recordAction(a.id, result.count);

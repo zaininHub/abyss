@@ -49,6 +49,7 @@ function reset(over = {}) {
   const firstBld = V21_BUILDINGS.find(b => b.via !== 'upgrade');
   if (firstBld) S.unlockedBuildings[firstBld.id] = true;
   Object.assign(S.ai, {
+    feedTimer: null, // v4.6.44：清掉跨用例的天级节流残留（null = 首次检查立即执行）
     autoUpgrade: false, autoHire: false, autoClaim: false,
     autoBuild: false, autoTech: false,
     autoBuildUnlocked: true,
@@ -237,11 +238,24 @@ test('B6 绑定后才执行：自动买粮未绑定（占编 0）不买粮，无
   AI.tickAI(5);
   assert.equal(AI.actionCounts().feed, 0, '占编 0 → 该周期不执行');
   assert.equal(S.petFood, 0, '粮仓不变');
-  // 绑定 1 名 → 立即执行
+  // 绑定 1 名 → 立即执行（首次检查不等待）
   AI.setCrew('feed', 1);
   AI.tickAI(5);
   assert.equal(AI.actionCounts().feed, 1, '绑定 1 名 → 买 1 包');
   assert.equal(S.petFood, 50, '粮仓 0→50');
+  // v4.6.44：天级节流——紧接着的决策周期不再买（每游戏天才检查一次）
+  S.petFood = 0;
+  AI.tickAI(5);
+  assert.equal(AI.actionCounts().feed, 1, '节流期内不重复检查');
+  assert.equal(S.petFood, 0, '粮仓未动');
+  // 把计时器推到到期 → 再检查
+  S.ai.feedTimer = 600;
+  AI.tickAI(5);
+  assert.equal(AI.actionCounts().feed, 2, '到期后再次补粮');
+  assert.equal(S.petFood, 50, '粮仓 0→50');
+  // 单条聚合日志「自动买粮：干粮袋×50」
+  assert.ok(logs.some(l => /自动买粮：干粮袋×50$/.test(l.m)), '日志格式 [AI] 自动买粮：干粮袋×50');
+  assert.equal(logs.filter(l => l.m.includes('自动买粮')).length >= 1, true);
   assert.ok(!logs.some(l => l.m.includes('绑定')), '不刷任何绑定提示文案');
   // 面板不再渲染「已开启但未绑定助手…」提示盒（源码级守卫，v4.6.41 删除该盒）
   const src = readFileSync(join(srcRoot, 'modules', 'ai.js'), 'utf8');
@@ -262,14 +276,21 @@ test('B7 绑定加量：占编决定每周期执行次数（feed 确定性计数
   assert.equal(AI.actionCounts().feed, 0, '占编 0 → 不执行');
   AI.setCrew('feed', 2);
   AI.tickAI(5);
-  assert.equal(AI.actionCounts().feed, 1, '占编 2 → crewMax=1 钳制，本周期 1 包（0→50）');
-  AI.tickAI(5);
-  assert.equal(AI.actionCounts().feed, 2, '再跑一周期：50→100（>= 半仓线停）');
-  AI.setCrew('feed', 0);
-  assert.equal(S.ai.autoFeed, false, '解绑到 0 → 开关由占编派生关闭（占编 > 0 即开启语义）');
+  assert.equal(AI.actionCounts().feed, 2, 'v4.6.44 不限绑定人数：占编 2 → 本周期 2 包（0→100）');
+  assert.equal(S.petFood, 100, '50→100（达半仓线停）');
+  // 天级节流：紧邻的决策周期不检查；推到到期且低于半仓才再买
   S.petFood = 0;
   AI.tickAI(5);
-  assert.equal(AI.actionCounts().feed, 2, '解绑后不再执行（计数停在 2）');
+  assert.equal(AI.actionCounts().feed, 2, '节流期内不重复检查');
+  S.ai.feedTimer = 600;
+  AI.tickAI(5);
+  assert.equal(AI.actionCounts().feed, 4, '到期后 2 名助手再囤 2 包（0→100）');
+  assert.equal(S.petFood, 100);
+  AI.setCrew('feed', 0);
+  assert.equal(S.ai.autoFeed, false, '解绑到 0 → 开关由占编派生关闭（占编 > 0 即开启语义）');
+  S.petFood = 0; S.ai.feedTimer = 600;
+  AI.tickAI(5);
+  assert.equal(AI.actionCounts().feed, 4, '解绑后不再执行（计数停在 4）');
 });
 
 test('B8 关闭开关释放占编：绑定后关闭 → 占编归零、空闲恢复', () => {
