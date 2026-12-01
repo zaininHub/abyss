@@ -316,10 +316,9 @@ t('P1-B：挂机产出走「流水 + 帧尾钳后入账」（源码断言，v4.6
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
     + readFileSync(new URL('../src/core/gameLoop.js', import.meta.url), 'utf8');
   assert.ok(src.includes("ledgerAdd('ep', gain)"), '产出流应记入流水（不再即时 S.ep +=）');
-  assert.ok(src.includes('const incomeToCredit = grossIn - paidFromIncome;'), '帧尾结算按未被同帧消费抵掉的产出入账');
-  assert.ok(src.includes('S.earnedFull = (S.earnedFull || 0) +'), 'earnedFull 挂机口径在结算处累加');
-  assert.ok(src.includes('const credited = addEp(incomeToCredit, S);'), '未抵消的收入统一走 addEp 钳后入账');
-  assert.ok(src.includes('S.earnedFull = (S.earnedFull || 0) - (incomeToCredit - credited)'), '被钳部分从挂机口径回撤');
+  assert.ok(src.includes('const settled = settleEpFlow(grossIn, grossOut, S);'), '帧尾结算将同帧产出与消费交给单一净结算入口');
+  assert.ok(src.includes('settleEpFlow'), 'EP 净结算入口已接入流水层');
+  assert.ok(!src.includes('S.ep -= paidFromBalance'), '资源流层不得先扣再加，避免余额帧内跳动');
   assert.ok(src.includes("id: 'ledger:settle'"), '帧尾结算流已注册');
   assert.ok(!src.includes('S.ep += gain;'), '产出流不得再即时落账');
   assert.ok(!main.includes('S.ep += gain;') && main.includes('runFlows(flowCtx, FLOW_PHASES.EP_PRODUCE)'),

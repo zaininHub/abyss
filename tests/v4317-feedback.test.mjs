@@ -24,3 +24,26 @@ test('R1 岗位下拉固定窄宽（width:78px，非弹性伸缩）+ 按钮 nowr
   const b = css.match(/\.crew-line-act \.btn\s*\{([^}]+)\}/);
   assert.ok(b && /white-space:\s*nowrap/.test(b[1]), '晋升按钮应 white-space:nowrap（防★换行撑高卡片）');
 });
+
+// v4.6.22 反馈②（用户截图）：领导卡「领导席占位+卸任★」与其他线程「岗位下拉」不在一条线——
+//   占位 17px / 下拉 16px / 按钮 22px 各自居中后顶点错开 1~3px。统一行高与三控件高度 24px，
+//   并禁止 crew.js 再输出内联几何样式（内联会绕过样式表的统一管理）。
+test('R2 操作行与三控件统一 24px（领导席占位/岗位下拉/晋升按钮同线）', () => {
+  const row = css.match(/\.crew-line-act\s*\{([^}]+)\}/);
+  assert.ok(row && /height:\s*24px/.test(row[1]), `操作行应为固定 height:24px（实际「${row && row[1].trim()}」）`);
+  const sel = css.match(/\.crew-line-act select\[data-bind]\s*\{([^}]+)\}/);
+  assert.ok(sel && /height:\s*24px/.test(sel[1]), '岗位下拉应 height:24px');
+  const ph = css.match(/\.crew-bind-placeholder\s*\{([^}]+)\}/);
+  assert.ok(ph && /height:\s*24px/.test(ph[1]), '领导席占位应 height:24px');
+  const btn = css.match(/\.crew-line-act \.btn\s*\{([^}]+)\}/);
+  assert.ok(btn && /height:\s*24px/.test(btn[1]), '晋升/卸任按钮应 height:24px');
+});
+
+test('R3 crew.js 不再输出内联几何样式（宽度/字号/内边距交给样式表统一管理）', () => {
+  const js = readFileSync(join(ROOT, 'src/modules/crew.js'), 'utf8');
+  const sel = js.match(/<select data-bind[^(]*?\$\{bindOpts\}<\/select>/);
+  assert.ok(sel, '岗位下拉模板存在');
+  assert.ok(!/style="/.test(sel[0]), `下拉不应带内联 style（实际「${sel[0].slice(0, 80)}」）`);
+  const btn = js.match(/<button class="btn" data-leader[^>]*>/);
+  assert.ok(btn && !/style="/.test(btn[0]), `晋升/卸任按钮不应带内联 style（实际「${btn && btn[0]}」）`);
+});

@@ -1091,25 +1091,24 @@ function resourceTipHtml(kind) {
   const cap = cfg.cap ? cfg.cap() : null;
   let html = `<b>${cfg.name}</b> <span class="w-good">${fmt(Math.floor(cfg.cur()))}${cap != null ? ` / ${fmt(cap)}` : ''}</span>`;
   const produce = [], consume = [];
+  // 每个顶栏资源只叙述它自身的持续流；资源之间的兑换成本属于 EP
+  // 消耗面板，不混进 RP/PT/DM/FP 的气泡，避免看起来像「该资源被扣 EP」。
   if (kind === 'rp') {
     const n = (S.upgrades && S.upgrades.atrium) || 0;
     if (n > 0 && S.atriumOn !== false && (S.rp || 0) < rpCap()) {
       const rate = n * (BALANCE.atrium.rate || 0.15) / Math.max(1, rpEffScale());
       produce.push(`灵感工坊 +${fmt(rate)}/s`);
-      consume.push(`灵感工坊 -${fmt((BALANCE.atrium.epRate || 150) * n * n)}/s EP`);
     }
   } else if (kind === 'pt') {
     if (S.ptAutoHatch === true && S.ptDistillOn === true && (S.pt || 0) < ptCap()) {
       const lv = S.ptHatchLv || 1;
       produce.push(`异兽孵化 +${fmt(BALANCE.hatch.epPerSec * lv / BALANCE.hatch.epPerPt)}/s`);
-      consume.push(`异兽孵化 -${fmt(BALANCE.hatch.epPerSec * lv)}/s EP`);
     }
   } else if (kind === 'dm') {
     const perMin = vehicleDmPerMin();
     if (perMin > 0 && S._probeEnabled !== false && (S.dm || 0) < dmCap()) {
       const probe = probeFlowPerSec();
       produce.push(`载具探采 +${fmt(probe.dmPerSec)}/s`);
-      consume.push(`载具探采 -${fmt(probe.epPerSec)}/s EP`);
     }
   } else if (kind === 'faith') {
     const fps = templeFaithPerSec();
@@ -1127,11 +1126,12 @@ function resourceTipHtml(kind) {
     for (const row of consume) html += `<div>· ${escHtml(row)}</div>`;
     html += `</div>`;
   }
-  if (!produce.length && !consume.length) html += `<div class="ft-group"><span class="ft-label">持续流</span><div>· 0/s</div></div>`;
+  if (!produce.length && !consume.length) html += `<div class="ft-group w-dim"><span class="ft-label">当前没有持续流</span></div>`;
   return html;
 }
 function flowTipHtml(kind) {
-  if (kind === 'rp' || kind === 'pt' || kind === 'dm') return resourceTipHtml(kind);
+  // 顶栏非 EP 资源只显示本资源的流；不能回退到 EP 的产出/消耗气泡。
+  if (['rp', 'pt', 'dm', 'faith', 'es', 'devotion', 'starcps', 'ember', 'vs'].includes(kind)) return resourceTipHtml(kind);
   const isOut = kind === 'output';
   const parts = isOut ? cpsBreakdown() : displayedDrainBreakdown();
   // v4.3.21 反馈③：消耗弹窗只显示「消耗减少」类乘区（drainMultBreakdown），不再复读产出侧全局加成
@@ -1219,7 +1219,7 @@ function bindFlowTipPop() {
   // v4.6.27 反馈①：全部顶栏资源 stat 接入同一弹层，光标统一 help（问号）。
   //   内容口径：只列「真实产出/消耗来源 + 速率」，不做静态科普。
   for (const [id, kind] of [['h-rp-stat', 'rp'], ['h-pt-stat', 'pt'], ['h-dm-stat', 'dm'],
-    ['h-rank-stat', 'rank'], ['h-es-stat', 'es'], ['h-faith-stat', 'faith'],
+    ['h-es-stat', 'es'], ['h-faith-stat', 'faith'],
     ['devotion-stat', 'devotion'], ['starcps-stat', 'starcps'],
     ['ember-stat', 'ember'], ['h-vs-stat', 'vs']]) {
     const zone = document.getElementById(id);
@@ -2344,27 +2344,7 @@ function bindEvents() {
 
   // v2.5 ⑦：主面板离线栏已移除，离线入口保留「离线」tab 按钮（离线玩法不删）
 
-  // 宠物浮动
-  // v2.7.3 ⑦：宠物交互动画——点击浮动宠物冒爱心 + 弹跳（不再切 tab，交互反馈即动画）
-  document.getElementById('pet-float')?.addEventListener('click', (e) => {
-    const item = e.target.closest('.pet-item');
-    if (!item) return;
-    const icon = item.textContent.trim() || '';
-    const heart = document.createElement('div');
-    heart.className = 'pet-heart';
-    // v2.8.17 ②③：点击反馈 = 该宠物自身图标上浮（差异化，不再统一爱心）；icon 缺失时退化为内联 SVG 爱心（系统缺字体时 ♥/emoji 会渲染成蓝色方块，SVG 无字体依赖）
-    heart.innerHTML = icon
-      ? `<span style="font-size:18px;line-height:1;display:block">${icon}</span>`
-      : '<svg viewBox="0 0 32 29" width="20" height="18" style="display:block"><path d="M16 29 C5 20 0 14 0 8 C0 3 4 0 8 0 C11 0 15 3 16 6 C17 3 21 0 24 0 C28 0 32 3 32 8 C32 14 27 20 16 29 Z" fill="#ff3b6b"/></svg>';
-    item.style.animation = 'none';
-    void item.offsetWidth;
-    item.style.animation = '';
-    const r = item.getBoundingClientRect();
-    heart.style.left = r.left + r.width / 2 - 10 + 'px';
-    heart.style.top = r.top - 6 + 'px';
-    (document.getElementById('pet-float') || document.body).appendChild(heart);
-    setTimeout(() => heart.remove(), 900);
-  });
+  // 宠物浮标只保留卡片自身的按压反馈；不再生成遮挡视野的上浮文字/图标。
 
   // v2.9.0 优化①：主动净化——消耗 EP（随净化量与存储上限计价），清除最多 50% 腐化，
   // 并按平方曲线析出 DM（腐化越严重 DM 越多）；吞噬倒计时中净化至满额以下 = 唯一自救路径

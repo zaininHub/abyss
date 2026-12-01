@@ -85,8 +85,8 @@ test('F4 购买价格需要累计：FP 升级首价至少攒 20 分钟，且上�
   assert.ok(oldCap(8) < oracleCost(), '旧曲线确实够不着，回归有对照');
 });
 
-test('F5 单位 FP 的 EP 成本不变：只放慢时间，不偷偷改购买代价', () => {
-  assert.equal(TEMPLE.faithEpPerUnit, 2000);
+test('F5 单位 FP 的 EP 成本为阶梯基价 7200：只放慢时间，不偷偷改购买代价', () => {
+  assert.equal(TEMPLE.faithEpPerUnit, 7200); // v4.6.24：EP 单价阶梯 FP>PT
   atLevel(3);
   const rate = templeFaithPerSec();
   assert.equal(rate, TEMPLE.faithPerSec * 3, '无额外乘区时产出 = 每级产出 × 级数');

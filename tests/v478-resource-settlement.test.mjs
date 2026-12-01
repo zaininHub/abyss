@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { ledgerAdd, ledgerTake, ledgerFlush } from '../src/core/flowEngine.js';
 import { settleResources } from '../src/systems/resourceFlows.js';
+import { settleEpFlow } from '../src/modules/economy.js';
 
 function state(ep) {
   return {
@@ -39,4 +40,14 @@ test('帧末结算：无收入时消费最多扣到当前余额', () => {
   settleResources(S);
   assert.equal(S.ep, 0);
   assert.equal(S.runEarned, 0);
+});
+
+test('帧末结算：EP 余额只由净结算入口写入一次', () => {
+  const S = state(100);
+  const result = settleEpFlow(50, 30, S);
+  assert.equal(S.ep, 120);
+  assert.equal(result.spent, 30);
+  assert.equal(result.credited, 50, '余额虽按净额单写，但完整收入仍进入容量/累计口径');
+  assert.equal(S.runEarned, 50, '用于抵消费的收入仍完整记为获得');
+  assert.equal(S._spentRes.ep, 30);
 });

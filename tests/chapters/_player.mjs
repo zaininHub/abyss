@@ -313,7 +313,10 @@ export function playerInit(cfg = {}) {
               if (S.tech.auto_tech) st.aiTechBought = (st.aiTechBought || 0) + 1;
             }
           }
-          if (q.assistantCount() < 24 && q.assistantBuyState().afford) {
+          // AI 购员也服从产品预留线（EP 上限比例），不能把自动化买到余额跌破保底。
+          const aiBuy = q.assistantBuyState();
+          const aiReserve = q.reserveLine ? q.reserveLine() : 0;
+          if (q.assistantCount() < 24 && aiBuy.afford && S.ep - aiBuy.cost >= aiReserve) {
             const r = sim.buyAssistant();
             if (r && r.ok) st.aiBuys++; else st.aiBuyFails++;
           }

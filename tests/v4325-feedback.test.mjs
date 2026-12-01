@@ -89,7 +89,7 @@ test('F3a 领导全局加成线性：Lv1=1.00%，每级 +0.01 个百分点，Lv1
   assert.ok(tb.leaderGlobalPercent() < 1.1, 'Lv10 不应再出现 1.72% 复利口径');
 });
 
-test('F3b 领导卡补回「-X EP/s」消耗行，文案去 EP 限定', () => {
+test('F3b 领导卡补回「-X EP/s」消耗行，且同级高于岗位线程', async () => {
   const crew = strip(read('src/modules/crew.js'));
   // 领导分支有消耗行（与普通线程同构，refreshCrewDyn 自动刷新）
   const leadBranch = crew.match(/crew-line-num[\s\S]{0,260}?isLead\s*\?\s*`([\s\S]*?)`/)?.[1] || '';
@@ -99,7 +99,18 @@ test('F3b 领导卡补回「-X EP/s」消耗行，文案去 EP 限定', () => {
   assert.ok(!/全局 EP 产出/.test(crew), '卡面/悬浮/日志不应再写「全局 EP 产出」');
   // refreshCrewDyn 照刷所有 c-sal（含领导）
   const refresh = crew.match(/for\s*\(let i = 0; i < salEls\.length[\s\S]*?\n\s*\}/)?.[0] || crew;
-  assert.match(refresh, /salEls\[i\]\.textContent\s*=\s*fmt\(salPer \* salaryFactorOf\(c\)\)/, '消耗行应统一动态刷新');
+  assert.match(refresh, /salEls\[i\]\.textContent\s*=\s*fmt\(staffSalaryFor\(c, st\)\)/, '消耗行应按个人权重动态刷新');
+
+  const { S, defaultState } = await import(pathToFileURL(join(ROOT, 'src/state.js')).href);
+  const eco = await import(pathToFileURL(join(ROOT, 'src/modules/economy.js')).href);
+  resetState(S);
+  const leader = mkLeader(4);
+  const worker = { ...mkLeader(4), id: 'worker', leader: false, profession: 'worker', boundTo: 'vehicles' };
+  S.cultists.push(leader, worker);
+  const leaderPay = eco.staffSalaryFor(leader, S);
+  const workerPay = eco.staffSalaryFor(worker, S);
+  assert.ok(leaderPay > workerPay, `同级领导应高于岗位线程：${leaderPay} > ${workerPay}`);
+  assert.ok(leaderPay / workerPay > 2.5, '领导等级税更高，同级领导应至少为岗位线程的 2.5 倍');
 });
 
 // ============ 反馈④ 全局化 + 去括号 ============

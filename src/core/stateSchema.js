@@ -45,7 +45,7 @@ export const COMPAT_KEYS = Object.freeze([
   'resonance',
   'tasks', 'chapterPrestigeAt', '_taskChapter', '_echoBonus', 'chPrestigeCount', 'chPpAwarded', 'chEsAwarded', // v4.5.0：章节职守（跨晋升保留，换章重算）
   // v3.10.2 ④：本局运行时快照旧档缺省补齐（见 RUN_RUNTIME_KEYS）
-  '_rpOverflowSeen', '_epCapBasisCps', '_epCapBasisSig', '_atriumTrickle', '_ptTrickle',
+  '_rpOverflowSeen', '_epCapBasisCps', '_epCapBasisSig', '_atriumTrickle', '_ptTrickle', '_hatchEma',
   '_purifierSeen',
   // v3.12.13：资源增减 / 升级购买统计（与 RUN_RUNTIME_KEYS 同源，旧档兜底补齐）
   '_gainRes', '_spentRes', '_buyRes', '_projOnce',
@@ -95,7 +95,7 @@ export const RUN_RESET_KEYS = Object.freeze([
 //    必须与 upgrades 一起清零，让 rpCap() 回到新档 3,000 再随扩容缓慢增长。
 //    默认值由 defaultState() 提供（与 RUN_RESET_KEYS 同一赋值路径），不在此复制数值。
 export const RUN_RUNTIME_KEYS = Object.freeze([
-  '_rpOverflowSeen', '_epCapBasisCps', '_epCapBasisSig', '_atriumTrickle', '_ptTrickle',
+  '_rpOverflowSeen', '_epCapBasisCps', '_epCapBasisSig', '_atriumTrickle', '_ptTrickle', '_hatchEma',
   '_purifierSeen',
   // v3.12.13：资源增减 / 升级购买统计（任务进度口径）；晋升 / 轮回清零，避免跨局累计偏差
   '_gainRes', '_spentRes', '_buyRes', '_projOnce',

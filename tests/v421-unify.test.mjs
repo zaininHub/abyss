@@ -22,7 +22,7 @@ test('U1 时间常数单一真源：四相位一日（10 分钟），三处消�
   //   改容差断言：结果应等于 1 天的毫秒差换算（±1ms 容忍时钟前跳）。
   const ts = Date.now() - MS_PER_DAY;
   const d = daysSince(ts);
-  assert.ok(Math.abs(d - (Date.now() - ts) / MS_PER_DAY) < 1e-9, `daysSince 与毫秒差换算一致（d=${d}）`);
+  assert.ok(Math.abs(d - (Date.now() - ts) / MS_PER_DAY) < 2 / MS_PER_DAY, `daysSince 与毫秒差换算一致（d=${d}）`);
   assert.ok(Math.abs(d - 1) < 2 / MS_PER_DAY, `差值 ≈1 天（±1ms 容差；d=${d}）`);
   for (const p of ['src/core/progressive.js', 'src/data/chapters.js', 'src/modules/prestige.js']) {
     const s = src(p);

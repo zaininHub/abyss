@@ -16,7 +16,7 @@ import { registerFlow, flowMultiplier, registerModifier, bookFlow, FLOW_PHASES a
 import { BALANCE } from '../data/balance.js';
 import { UPGRADES } from '../data/upgrades.js';
 import {
-  computeCps, epStorageCap, addEp, addRp, addPt, clickMult, isLazy,
+  computeCps, epStorageCap, addEp, addRp, addPt, settleEpFlow, clickMult, isLazy,
   hasTech, rpCap, rpEffScale, ptCap, researchMult, gainRes, spendRes,
 } from '../modules/economy.js';
 import { converterEnabled, converterThreadBoost, leaderGlobalMult } from '../modules/threadBinding.js';
@@ -41,29 +41,9 @@ export { ledgerAdd, ledgerTake, ledgerPeek, settleLedger, ledgerFlush };
 export function settleResources(S, dt) {
   for (const { key, grossIn, grossOut } of settleLedger()) {
     if (key === 'ep') {
-      // ① 消费可使用帧初余额和同帧产出，但不可以透支未来帧。
-      const opening = S.ep || 0;
-      const spent = Math.min(grossOut, opening + grossIn);
-      const paidFromBalance = Math.min(opening, spent);
-      const paidFromIncome = spent - paidFromBalance;
-      if (paidFromBalance > 0) S.ep -= paidFromBalance;
-      if (spent > 0) {
-        spendRes('ep', spent); // 消费类任务只按真实扣走的量记账一次
-        bookFlow('ep', 'out', spent);
-      }
-      // ② 同帧收入可以直接支付消费，但仍是实际产出，必须进入累计获得/任务口径。
-      //    其余收入再经 addEp 入余额，以获得上限和溢出处理。
-      if (paidFromIncome > 0) {
-        S.runEarned = (S.runEarned || 0) + paidFromIncome;
-        S.allTimeEp = (S.allTimeEp || 0) + paidFromIncome;
-        gainRes('ep', paidFromIncome, S);
-      }
-      const incomeToCredit = grossIn - paidFromIncome;
-      if (incomeToCredit > 0) {
-        S.earnedFull = (S.earnedFull || 0) + incomeToCredit;
-        const credited = addEp(incomeToCredit, S);
-        if (credited < incomeToCredit) S.earnedFull = (S.earnedFull || 0) - (incomeToCredit - credited);
-      }
+      // 收入与消费均已在账本聚合；唯一的余额落点在 settleEpFlow，杜绝帧内先加后扣。
+      const settled = settleEpFlow(grossIn, grossOut, S);
+      if (settled.spent > 0) bookFlow('ep', 'out', settled.spent);
     } else if (key === 'rp') {
       const net = grossIn - grossOut;
       if (net >= 0) addRp(net, S);
@@ -234,39 +214,49 @@ registerFlow({
 
 // ========== ⑥ PT 孵化（EP → PT）与满仓涓流 ==========
 // modKey 'pt'：编排倍率作用于孵化汇率（EP 消耗随之按剩余容量折算，不白烧 EP）。
+// v4.6.23 反馈（用户存档实测）：旧「满仓涓流（每 5s -5万 EP）+ 连续孵化」双态在满仓边界
+//   反复横跳——出战异兽维持持续抽走 PT，ptRoom 高频穿越 0↔1，顶栏消耗 886↔20215 每秒跳变，
+//   且涓流在 addPt 上限截断后变成「-5万 EP 换 0 PT」的纯浪费。改为：
+//   ① room≤1 时按「维持节奏」补量（恰好补出战异兽本帧维持消耗折算的 EP，连续不断流）；
+//     room>1（刚腾出大块空间，如关蒸馏/异兽升级）才全速补量；
+//   ② 顶栏显示用 EMA 平滑的实际扣款均值（S._hatchEma，~0.5s 收敛），与真实扣款一致。
+//   效果：PT 顶在满仓附近时孵化呈「匀速维持」（≈异兽维持 EP 折算率），不再脉冲+停摆交替。
 registerFlow({
   id: 'pt:hatch', phase: CONVERTERS, order: 10, modKey: 'pt', resource: 'pt',
   run({ S, dt }) {
-    if (S.ptAutoHatch !== true || S.ptDistillOn !== true) return;
+    if (S.ptAutoHatch !== true || S.ptDistillOn !== true) {
+      S._hatchEma = (S._hatchEma || 0) * Math.max(0, 1 - 2 * dt); // 关闭后平滑归零
+      return;
+    }
     const hatchLv = S.ptHatchLv || 1;
     const hatchCfg = BALANCE.hatch || { epPerSec: 15000, epPerPt: 150000 };
     const ptRoom = Math.max(0, ptCap() - (S.pt || 0));
+
+    if (ptRoom < 0.02) { // 已贴满仓：无空间可填，暂停（等异兽维持腾位），EMA 平滑回落
+      S._hatchEma = (S._hatchEma || 0) * Math.max(0, 1 - 2 * dt);
+      return;
+    }
     const ptMult = flowMultiplier('pt', { S, dt });
-
-    if (ptRoom >= 1) {
-      const boost = converterThreadBoost('hatch');
-      const need = hatchCfg.epPerSec * hatchLv * boost * dt;
-      const rate = (1 / Math.max(hatchCfg.epPerPt, 1)) * ptMult;
-      const needClamped = Math.min(need, ptRoom / Math.max(rate, 1e-12));
-      const take = Math.min(needClamped, S.ep + Math.max(0, ledgerPeek('ep')));
-      ledgerTake('ep', take);
-      const before = S.pt || 0;
-      addPt(take * rate); // v3.10.2 ④：与 RP 同口径，统一走带上限钳制的入口
-      bookFlow('ep', 'out', take); // spendRes 帧尾统一记账
-      return { resource: 'pt', produced: (S.pt || 0) - before, epCost: take };
-    }
-
-    S._ptTrickle = (S._ptTrickle || 0) + dt;
-    if (S._ptTrickle >= 5) {
-      S._ptTrickle = 0;
-      if ((S.ep || 0) + Math.max(0, ledgerPeek('ep')) >= 50000) {
-        ledgerTake('ep', 50000);
-        const before = S.pt || 0;
-        addPt(0.01 * ptMult); // v3.10.2 ④：满仓涓流改走统一入口，不再直写 S.pt 越过 ptCap
-        bookFlow('ep', 'out', 50000);
-        return { resource: 'pt', produced: (S.pt || 0) - before, epCost: 50000 };
-      }
-    }
+    const boost = converterThreadBoost('hatch');
+    const need = hatchCfg.epPerSec * hatchLv * boost * dt;
+    const rate = (1 / Math.max(hatchCfg.epPerPt, 1)) * ptMult;
+    // 比例节奏：出战异兽维持每秒抽走 upkeep PT/s → 折算 EP 维持率 upkeepPaceEp。孵化补量速度
+    // = 维持率 × max(1, 余量)：贴着满仓时匀速「补多少维持抽多少」（稳态余量≈1 PT，不脉冲）；
+    //   空间越大补得越快（关蒸馏/大额消耗后仍全速回填）。旧实现的「room≥1 全速脉冲 + <1 停摆」
+    //   正是顶栏 886↔20215 反复横跳的根源。
+    const upkeepPaceEp = petUpkeepTotalPerSec() * dt * Math.max(hatchCfg.epPerPt, 1) / Math.max(ptMult, 1e-9);
+    const paceEp = upkeepPaceEp > 0
+      ? Math.min(need, upkeepPaceEp * Math.max(1, ptRoom))
+      : Math.min(need, ptRoom / Math.max(rate, 1e-12));
+    const take = Math.min(paceEp, S.ep + Math.max(0, ledgerPeek('ep')));
+    ledgerTake('ep', take);
+    const before = S.pt || 0;
+    addPt(take * rate); // v3.10.2 ④：与 RP 同口径，统一走带上限钳制的入口
+    bookFlow('ep', 'out', take); // spendRes 帧尾统一记账
+    // EMA 平滑实际扣款（10Hz 帧率下 α≈0.23）：既反映真实扣款，又不随单帧折量抖动。
+    const inst = take / Math.max(dt, 1e-6);
+    S._hatchEma = (S._hatchEma || 0) + (inst - (S._hatchEma || 0)) * Math.min(1, 3 * dt);
+    return { resource: 'pt', produced: (S.pt || 0) - before, epCost: take };
   },
 });
 

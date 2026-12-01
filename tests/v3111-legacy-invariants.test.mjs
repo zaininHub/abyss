@@ -35,7 +35,7 @@ globalThis.performance = globalThis.performance || { now: () => Date.now() };
 
 const { S, defaultState } = await import('../src/state.js');
 const { tickVehicleCollect, setVehicleLogFn } = await import('../src/modules/vehicles.js');
-const { ledgerPeek } = await import('../src/core/flowEngine.js');
+const { ledgerPeek, settleLedger } = await import('../src/core/flowEngine.js');
 const { tickReligion, setReligionToastFn, setReligionLogFn } = await import('../src/modules/religions.js');
 const { faithCap } = await import('../src/data/religions.js');
 const { chromePath, CHROME_CANDIDATES } = await import('./_chrome.mjs');
@@ -198,5 +198,9 @@ test('D3 圣所 EP 不足 → 不产出、不消耗、不自动关闭；EP 恢�
   S.ep = 1e8;
   tickReligion(1);
   assert.ok(S.faith > 0, 'EP 恢复后自动继续产出（无需手动重启）');
-  assert.ok(S.ep < 1e8, '恢复产出后正常扣 EP');
+  const due = -ledgerPeek('ep');
+  assert.ok(due > 0, '恢复产出后应登记本帧圣所消费');
+  const entry = settleLedger().find((e) => e.key === 'ep');
+  S.ep += entry.net;
+  assert.equal(S.ep, 1e8 - due, '帧末统一结算后正常扣 EP');
 });

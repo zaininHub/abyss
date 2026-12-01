@@ -24,8 +24,8 @@ test('R1 crew：领导卡「+1%」直出 + refreshCrewDyn 跳产出行、消耗�
   const loop = crew.match(/for\s*\(let i = 0; i < outEls\.length[\s\S]*?\n {2}\}/);
   assert.ok(loop, 'refreshCrewDyn 循环缺失');
   assert.ok(!/c\.leader === true\)\s*continue;/.test(loop[0]), '循环内不应整体 continue（消耗行会停 0）');
-  // v4.3.23 反转：消耗行统一平均摊派（津贴下线，显示=实扣同口径）
-  assert.ok(/salEls\[i\]\.textContent = fmt\(salPer \* salaryFactorOf\(c\)\);/.test(loop[0]), '消耗行应统一平均摊派口径（v4.3.23）');
+  // 领导与岗位线程按同一权重真源显示，领导权重为岗位同级的 2.5 倍。
+  assert.ok(/salEls\[i\]\.textContent = fmt\(staffSalaryFor\(c, st\)\);/.test(loop[0]), '消耗行应按个人权重真源显示');
   assert.ok(!/leaderSalaryPerSec/.test(crew), 'crew.js 不应再引用津贴真源（v4.3.23）');
 });
 

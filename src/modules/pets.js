@@ -382,10 +382,16 @@ export function renderPetFloat(container) {
     for (const id of ids) {
       const def = petTable().find(x => x.id === id);
       const p = S.pets[id];
-      const mile = p.level >= 100 ? '神临' : p.level >= 80 ? '异化' : p.level >= 50 ? '觉醒' : p.level >= 25 ? '成长' : '';
+      const mile = p.level >= 100 ? '神临' : p.level >= 80 ? '异化' : p.level >= 50 ? '觉醒' : p.level >= 25 ? '成长' : '幼体';
       const anim = def && def.anim ? def.anim : 'a';
-      const tip = `${p.name} Lv.${p.level}${mile ? ` · ${mile}` : ''}${starving ? ' · 💤 休战中（PT 不足）' : ''}`;
-      html += `<div class="pet-item pet-anim-${anim}${starving ? ' starving' : ''}" data-pet-anim="${anim}" title="${tip}">${def ? def.icon : p.icon}</div>`; // v2.8.17 ③：idle 动画差异化（a/b/c/d）；去「里程碑×」研发性悬浮
+      const icon = def ? def.icon : p.icon;
+      const state = starving ? '休战中' : '同行中';
+      const tip = `${p.name} Lv.${p.level} · ${mile}${starving ? ' · PT 不足，正在休战' : ''}`;
+      // 浮标不是缩小版卡片：头像、同行状态和等级各自成层，像陪伴在侧的生物，而不是跳动的 emoji 圆点。
+      html += `<button class="pet-item pet-anim-${anim}${starving ? ' starving' : ''}" data-pet-anim="${anim}" data-pet-float="${id}" aria-label="${tip}" title="${tip}">
+        <span class="pet-aura"></span><span class="pet-orbit"></span><span class="pet-icon">${icon}</span>
+        <span class="pet-meta"><b>${p.name}</b><small>${state} · Lv.${p.level}</small></span>
+      </button>`;
     }
   }
   // v2.5.7 检查修复：相同内容不重建——否则每帧重设 innerHTML 会不断重启浮动动画

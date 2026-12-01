@@ -31,7 +31,7 @@ test('R1a economy.staffOutputParts：领导产出 0、薪资同口径计入（v4
   assert.ok(/salaryBase\s*\+=\s*oneSal\s*\*\s*\(c\.boundTo\s*===\s*HYPER_CONVERTER_ID\s*\?\s*1\s*:\s*factor\);/.test(eco), '薪资基数应计入领导份额');
 });
 
-test('R1b crew 卡面：产出行「+X%」直出 + 消耗平均摊派（v4.3.23 津贴下线）', () => {
+test('R1b crew 卡面：产出行「+X%」直出 + 消耗按个人权重显示', () => {
   const crew = stripComments(read('src/modules/crew.js'));
   // v4.3.23 反转：卡面统一 Lv 显示（领导等级 = 普通等级 c.level）
   assert.ok(/const\s+lvHtml\s*=\s*` <span class="crew-lv">Lv\.\$\{lvl\}<\/span>`;/.test(crew), '卡面应统一 Lv 显示（不分领导/普通）');
@@ -40,7 +40,7 @@ test('R1b crew 卡面：产出行「+X%」直出 + 消耗平均摊派（v4.3.23 
   assert.ok(!/津贴 -</.test(crew), '领导津贴消耗行应已下线（v4.3.23）');
   assert.ok(/if\s*\(c\.leader !== true\)\s*\{/.test(crew), '动态刷新应只跳领导产出行');
   assert.ok(!/leaderSalaryPerSec/.test(crew), 'crew.js 不应再引用 leaderSalaryPerSec（v4.3.23）');
-  assert.ok(/if \(salEls\[i\]\) salEls\[i\]\.textContent = fmt\(salPer \* salaryFactorOf\(c\)\);/.test(crew), '消耗行应统一走平均摊派口径');
+  assert.ok(/if \(salEls\[i\]\) salEls\[i\]\.textContent = fmt\(staffSalaryFor\(c, st\)\);/.test(crew), '消耗行应按个人权重显示真实薪资');
 });
 
 // ============ v4.3.18 反馈② 卡面产出口径补齐 outMult ============

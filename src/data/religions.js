@@ -51,7 +51,7 @@ export function sealUpgradeCost(level) {
 // v3.12.10 ③：每级 FP 产出 0.05 → 0.01（降低获取速度）；单位 FP 的 EP 消耗保持 2000 不变，
 //   于是「攒到某价格要多少 EP」没变，只是时间拉长——这正是「购买价格需要累计一段时间」的落点。
 export const TEMPLE = { id: 'faith_temple', name: '信仰圣所', base: 5e5, growth: 1.70, cap: Infinity,
-  faithPerSec: FP_BALANCE.ratePerTempleLv, faithEpPerUnit: 2000, epPerUnitGrowth: 0.35 };
+  faithPerSec: FP_BALANCE.ratePerTempleLv, faithEpPerUnit: 7200, epPerUnitGrowth: 0.35 }; // v4.6.24：EP 单价阶梯——FP 高于 PT（6000），信仰是比异兽更高级的 EP 消耗
 export function templeCost() {
   const lv = (S.religion && S.religion.temple) || 0;
   return Math.round(TEMPLE.base * Math.pow(TEMPLE.growth, lv));

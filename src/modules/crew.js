@@ -5,14 +5,14 @@
 // 流水 st.crewFeed 持久化（cap 40，随存档落盘），跨刷新保留——流失的线程不会被遗忘。
 import { S } from '../state.js';
 import { fmtMultDelta } from '../core/format.js'; // v3.12.0 反馈⑮：倍率 → 带符号百分比
-import { fmt, isLazy, staffSalaryPerSec, threadOutMult } from './economy.js'; // v4.2.7：个人消耗显示复用薪资真源（函数提升使 crew↔economy 循环 import 安全）；v4.3.18 反馈②：产线乘数补齐卡面产出口径；v4.3.23 反馈①：领导津贴下线
+import { fmt, isLazy, staffSalaryFor, threadOutMult } from './economy.js'; // v4.2.7：个人消耗显示复用薪资真源（函数提升使 crew↔economy 循环 import 安全）；v4.3.18 反馈②：产线乘数补齐卡面产出口径；v4.3.23 反馈①：领导津贴下线
 import { MOOD_MULT, CONVERTERS, HYPER_CONVERTER_ID } from '../data/threads.js';
 import { BALANCE } from '../data/balance.js';
 import {
   threadProfession, isLeader, isLazyProfession, threadLevel,
   autoAssignThreads, bindThread, unbindThread, releaseAllThreads, threadLevelMult, threadBindOutputFactor,
   unlockedConverterIds, converterLoad, converterCapacity, converterEnabled,
-  leaderLvOf, leaderGlobalMult, leaderGlobalPercent,
+  leaderGlobalMult, leaderGlobalPercent,
 } from './threadBinding.js'; // v3.3.0 线程绑定系统 // v3.3.2 反馈②：班组不再展示转化器开关（统一在快捷开关/研究点/异兽页） // v4.3.20 反馈②：未开启岗位灰显 // v4.3.23 反馈①：领导等级走普通 XP 路径（levelUpLeader/canLevelUpLeader 下线）
 // v3.7.3 反馈①：班组下拉与筛选按钮只列岗位名，不再附「在岗/容量」数字。
 
@@ -128,16 +128,19 @@ export function renderCrewPanel(container, st = S) {
         const off = t !== HYPER_CONVERTER_ID && t !== c.boundTo && !converterEnabled(t);
         return `<option value="${t}" ${c.boundTo === t ? 'selected' : ''}${off ? ' disabled' : ''}>${CONVERTERS[t] ? CONVERTERS[t].name : t}${visibleTypes.includes(t) ? '' : '（未解锁）'}${off ? '（未开启）' : ''}</option>`;
       })).join('');
-    // v3.7.1 反馈①：领导者是全局加成位，不给岗位下拉；v3.7.3 反馈③：卡面不再写领导岗位说明文字
+    // 领导不能同时在岗位工作，但保留与岗位下拉同宽的占位，避免任命/卸任按钮横向跳位。
+    // v4.6.22 反馈②：几何（宽/高/字号/内边距）全部交给 .crew-line-act 系列 CSS 统一管理
+    //   （此前内联 font-size/padding 与样式表各说各话，领导占位 17px / 下拉 16px / 按钮 22px
+    //   各自居中后顶点错开 1~3px，玩家看到「领导和其他线程的岗位 UI 不在一条线」）。
     const bindCtrl = isLead
-      ? ''
-      : `<select data-bind="${c.id}" style="font-size:11px;max-width:110px">${bindOpts}</select>`;
+      ? '<span class="crew-bind-placeholder" aria-hidden="true">领导席</span>'
+      : `<select data-bind="${c.id}">${bindOpts}</select>`;
     // v4.3.15 反馈③：已有领导时其他线程不显示晋升按钮（领导唯一），卸任后恢复——
     //   「换领导」入口统一收敛到现任领导的「卸任★」，避免玩家误点直接顶替。
     // v4.3.23 反馈①：手动「升级★」按钮下线——领导等级走普通 XP 自动升级。
     const hasLeader = (st.cultists || []).some(x => isLeader(x) && x !== c);
     const leaderBtn = isLazyProfession(c) || (!isLead && hasLeader) ? '' :
-      `<button class="btn" data-leader="${c.id}" style="font-size:11px;padding:2px 6px;margin-left:6px">${isLead ? '卸任★' : '晋升★'}</button>`; // v4.3.13 反馈⑥：去「领导」字样防错位
+      `<button class="btn" data-leader="${c.id}">${isLead ? '卸任★' : '晋升★'}</button>`; // v4.3.13 反馈⑥：去「领导」字样防错位
     // v4.2.8 反馈①②③：卡片三行紧凑栅格——
     //   ① 身份行：⚡心情图标（悬浮显示 岗位/超线程/心情/领导 完整状态）+ 线程名 + Lv + 擅长岗位图标（去文字，悬浮读名）；
     //   ② 数值行：+X EP/s -Y EP/s（带符号同式）；
@@ -389,11 +392,8 @@ function refreshCrewDyn(container, start = 0, pageCultists = null, st = S) {
   // v4.2.7 反馈③：班组产出/薪资行已删除（顶栏同口径），此处不再刷新 .crew-sum
   const outEls = container.querySelectorAll('.c-out');
   const salEls = container.querySelectorAll('.c-sal');
-  const n = st.cultists.length || 1;
-  const salPer = staffSalaryPerSec() / n; // 全局平均薪资 ÷ 人数 = 单人消耗基数
-  // v4.3.18 反馈②：产线放大（专注/建筑/研究/CPU/GPU）真源——消耗侧 salPer 已含该放大
-  //（salaryBase 按 outMult 后口径计薪），产出行不吃就会在产线成型后倒挂（10 级超线程
-  // 「+8.9/-14」观感根因）。补齐后产出/消耗同口径可比；纯显示层，EP 生产速度不变。
+  // 卡面逐人显示真实薪资权重，避免领导（5×）与同级在岗线程（2×）看起来相同。
+  // 产出行仍按完整产线倍率显示，确保与实际生产口径一致。
   const outLine = threadOutMult();
   for (let i = 0; i < outEls.length && i < page.length; i++) {
     const c = page[i];
@@ -404,15 +404,8 @@ function refreshCrewDyn(container, start = 0, pageCultists = null, st = S) {
       const out = (c.output || 3) * 0.8 * (MOOD_MULT[c.mood] || 1) * outLine * threadLevelMult(threadLevel(c)) * threadBindOutputFactor(c);
       outEls[i].textContent = fmt(out);
     }
-    // v4.2.7 反馈①：个人消耗 = 平均薪资 × 岗位系数（与 staffSalaryPerSec 的 bindAvg 口径同源）
-    // v4.3.23 反馈①：领导津贴下线——领导消耗回归普通平均摊派口径（卡面显示与实扣一致）
-    if (salEls[i]) salEls[i].textContent = fmt(salPer * salaryFactorOf(c));
+    // 个人消耗与 economy.staffSalaryPerSec 的同一权重算法对齐（空闲1 / 上岗2 / 领导5）。
+    if (salEls[i]) salEls[i].textContent = fmt(staffSalaryFor(c, st));
   }
 }
 
-// v4.2.7 反馈①：单人薪资系数（与 economy.staffSalaryPerSec 的 bindAvg 同口径）
-function salaryFactorOf(c, st = S) {
-  if (!c.boundTo) return 1;
-  if (c.boundTo === HYPER_CONVERTER_ID) return 1.1;
-  return 1; // 其它岗位的差异已由 economy 的 bindAvg 全局摊平，卡内展示取平均口径
-}

@@ -34,7 +34,7 @@ test('v4.6.7 深渊交互：5 秒内 5 次触手点击扣 1% EP 并解锁成就'
   };
   globalThis.window = { setTimeout: () => 0, clearTimeout: () => {} };
   const S = { ep: 100000, achievements: {} };
-  const unlocked = [], logs = [], toasts = [];
+  const logs = [], toasts = [];
   const dirty = {};
   bindAbyssInteract({
     S, dirty, save: () => {}, fmt: n => String(Math.round(n)),
@@ -51,6 +51,22 @@ test('v4.6.7 深渊交互：5 秒内 5 次触手点击扣 1% EP 并解锁成就'
   assert.deepEqual(logs[0][1], 'bad');
   assert.match(toasts[0], /深渊连击/);
   assert.equal(dirty.achievements, true);
+});
+
+test('v4.6.27 触手 SVG 子节点可通过 composedPath 命中', async () => {
+  const { bindAbyssInteract } = await import('../src/ui/abyssInteract.js');
+  const arm = { classList: { contains: name => name === 'td-arm' }, offsetParent: {}, getClientRects: () => [{}] };
+  const nodes = {
+    'tentacle-tap-zone': { addEventListener: (_t, fn) => (nodes['tentacle-tap-zone'].fn = fn) },
+    'tentacle-deco': { classList: { add: () => {}, remove: () => {} }, offsetWidth: 1 },
+  };
+  globalThis.document = { getElementById: id => nodes[id] || null, addEventListener: (_t, fn) => { nodes.doc = fn; } };
+  globalThis.setTimeout = () => 0; globalThis.clearTimeout = () => {};
+  const S = { ep: 100000, achievements: {} };
+  bindAbyssInteract({ S, dirty: {}, save: () => {}, fmt: n => String(n), log: () => {}, toast: () => {}, setGazeInteract: () => {} });
+  const svgPart = { closest: undefined };
+  for (let i = 0; i < 5; i++) nodes.doc({ target: svgPart, composedPath: () => [svgPart, arm] });
+  assert.equal(S.ep, 99000, 'SVG 内部子节点同样应触发触手连击');
 });
 
 test('v4.6.26 触手交互只在触手本体上：目标不在 .td-arm 内不计数', async () => {

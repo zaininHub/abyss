@@ -123,12 +123,12 @@ t('addEp 部分入账回归：ep=cap-100 注入 1000 → 入账 100、溢出 900
 console.log('[3] 源码级断言（公共记账单点）');
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const econSrc = readFileSync(join(SRC_DIR, 'modules', 'economy.js'), 'utf8');
-t('accountEpOverflow 恰 1 处定义 + 恰 3 处调用（addEp 正常路 / addEp 满仓闸 / tickCorruption）', () => {
+t('accountEpOverflow 恰 1 处定义 + 恰 4 处调用（含帧末净结算溢出）', () => {
   const defs = (econSrc.match(/function accountEpOverflow\(/g) || []).length;
   const calls = (econSrc.match(/accountEpOverflow\(/g) || []).length;
   assert.strictEqual(defs, 1, `定义应恰 1 处，实际 ${defs}`);
-  // v4.6.2：addEp 增加「EP 已高于上限」的早退闸，满仓时同样必须记溢出（不能静默吞掉）。
-  assert.strictEqual(calls, 4, `出现总数应=1定义+3调用=4，实际 ${calls}`);
+  // addEp 两路 + tickCorruption + 帧末净结算均需通过公共溢出池，避免满仓吞资源。
+  assert.strictEqual(calls, 5, `出现总数应=1定义+4调用=5，实际 ${calls}`);
 });
 t('旧截断行已移除：tick 路径不再直接丢弃溢出 EP', () => {
   assert.ok(!econSrc.includes('if (S.ep > cap) S.ep = cap'), '旧截断行仍存在');

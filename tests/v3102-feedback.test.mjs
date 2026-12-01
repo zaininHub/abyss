@@ -299,7 +299,10 @@ test('D4 行为：满仓涓流走统一入口，不再把 RP/PT 顶出上限', a
   assert.ok(S.rp <= eco.rpCap(), 'RP 涓流不得越界');
   assert.equal(FLOWS.includes('S.rp = before +'), false, '不得残留 RP 直写');
   assert.equal(FLOWS.includes('S.pt = before +'), false, '不得残留 PT 直写');
-  assert.ok(FLOWS.includes('addRp(0.01 * mult)') && FLOWS.includes('addPt(0.01 * ptMult)'));
+  // v4.6.23：rp:atrium 保留满仓涓流（addRp 钳制入口）；pt:hatch 已改为「满仓暂停 + EMA」，
+  //   其涓流分支（addPt(0.01 * ptMult)）随之移除，不再出现在流源码里。
+  assert.ok(FLOWS.includes('addRp(0.01 * mult)'));
+  assert.equal(FLOWS.includes('addPt(0.01 * ptMult)'), false, 'pt:hatch 满仓涓流已移除（暂停补量语义）');
 });
 
 test('D5 接线：晋升注入 clamp，startApp 有旧档兜底', () => {

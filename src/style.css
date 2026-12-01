@@ -867,49 +867,48 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
   letter-spacing: .2px;
 }
 
-/* ========== 浮动异兽 ========== */
+/* ========== 浮动异兽：紧凑同行徽记，不占底栏信息空间 ========== */
 .pet-float {
   position: fixed;
-  /* v3.4.1 反馈①：落进底部 56px 条带（#app padding-bottom），与第一列内容留出距离 */
-  bottom: 12px;
-  left: 16px;
-  display: flex;
-  gap: 8px;
-  /* v3.4.6 反馈⑨：压到最底层（原 50 会盖住弹层/面板下沿），缩小到 30px 不占上方 UI */
-  z-index: 1;
-  cursor: pointer;
-}
-
-/* v2.7.5 ③：宠物浮标像素克苏鲁化——紫黑深渊底 + 青霓虹环 + 像素描边，hover 光晕蠕动 */
-.pet-float .pet-item {
-  width: 30px;
-  height: 30px;
-  background: radial-gradient(circle at 35% 30%, #3a1f5c 0%, #241238 55%, #170c26 100%);
-  border: 2px solid #7b1fa2;
-  box-shadow: 0 0 0 1px #170c26, 0 0 10px rgba(0, 229, 255, .25), inset 0 0 8px rgba(0, 229, 255, .18);
-  border-radius: 50%;
+  bottom: 11px;
+  left: 14px;
   display: flex;
   align-items: center;
-  justify-content: center;
-  font-size: 15px;
-  filter: drop-shadow(0 0 4px rgba(123, 31, 162, .6));
-  /* v4.6.26 反馈②：悬浮动画重做——废弃「框内 2.2s 离散步进」的呆板平移，
-     改用 petFloatA~D 复合轨迹（±9px 水平游动 / ±7px 起伏 / 倾侧 / 呼吸缩放），
-     位移溢出 30px 圆框，观感是「游」而非「框内抖」；保留 steps(3) 像素手感只作用于 hover 蠕动。 */
-  animation: petFloatA 4.6s cubic-bezier(.45,0,.55,1) infinite;
-  transition: transform .15s;
+  gap: 6px;
+  z-index: 4;
+  pointer-events: none;
 }
-
-.pet-float .pet-item:hover {
-  animation: petWrithe .5s steps(3, end) infinite;
-  transform: scale(1.18);
-  box-shadow: 0 0 0 1px #170c26, 0 0 18px rgba(0, 229, 255, .55), inset 0 0 12px rgba(0, 229, 255, .35);
+.pet-float .pet-item {
+  --pet-hue: 272;
+  position: relative;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid hsla(var(--pet-hue), 78%, 75%, .58);
+  border-radius: 50%;
+  background: radial-gradient(circle at 33% 27%, hsla(var(--pet-hue), 84%, 76%, .24), rgba(26, 14, 45, .96) 58%, rgba(12, 7, 24, .98));
+  box-shadow: 0 2px 9px rgba(0,0,0,.48), 0 0 9px hsla(var(--pet-hue), 84%, 65%, .24), inset 0 1px rgba(255,255,255,.11);
+  color: var(--text-1);
+  display: grid;
+  place-items: center;
+  overflow: visible;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  animation: petFloatA 5.2s ease-in-out infinite;
+  transition: border-color .16s, filter .16s, box-shadow .16s;
 }
-
-.pet-float .pet-item:active { animation: none; transform: scale(.9); transition: transform .1s; }
-
-.pet-float .pet-item:nth-child(2) { animation-delay: .3s; }
-.pet-float .pet-item:nth-child(3) { animation-delay: .6s; }
+.pet-float .pet-item:nth-child(2) { --pet-hue: 191; animation-delay:-1.8s; }
+.pet-float .pet-item:nth-child(3) { --pet-hue: 34; animation-delay:-3.4s; }
+.pet-aura { position:absolute; inset:-4px; border-radius:50%; background:radial-gradient(circle, hsla(var(--pet-hue), 92%, 74%, .28), transparent 68%); filter:blur(2px); animation:petAura 2.8s ease-in-out infinite; pointer-events:none; }
+.pet-orbit { position:absolute; inset:2px; border:1px solid hsla(var(--pet-hue), 91%, 85%, .45); border-left-color:transparent; border-radius:50%; animation:petOrbit 7s linear infinite; pointer-events:none; }
+.pet-icon { position:relative; z-index:1; display:grid; place-items:center; font-size:19px; line-height:1; filter:drop-shadow(0 1px 2px rgba(0,0,0,.55)); }
+.pet-meta { display:none; }
+.pet-float .pet-item:hover { border-color:hsla(var(--pet-hue), 97%, 86%, .96); box-shadow:0 3px 13px rgba(0,0,0,.55), 0 0 15px hsla(var(--pet-hue), 89%, 67%, .42); filter:brightness(1.15); }
+.pet-float .pet-item:active { transform:scale(.92); }
+.pet-float .pet-item.starving { filter:grayscale(.86) brightness(.68); opacity:.68; animation-play-state:paused; }
+@keyframes petAura { 0%,100% { transform:scale(.9); opacity:.45; } 50% { transform:scale(1.08); opacity:.88; } }
+@keyframes petOrbit { to { transform:rotate(360deg); } }
 
 /* v2.7.5 ③：hover 蠕动帧（像素克苏鲁触感：左右扭动 + 上下抽） */
 @keyframes petWrithe {
@@ -1522,8 +1521,8 @@ body.paused .pet-grid .pet-card {
 .tentacle-deco {
   position: fixed; left: 0; right: 0; bottom: 0;
   width: 100%; height: var(--bottom-deco-h, 32px);
-  z-index: 1;
-  pointer-events: none;
+  z-index: 3;
+  pointer-events: auto;
   overflow: hidden;
   background: linear-gradient(180deg, rgba(18,7,36,0) 0%, rgba(24,9,48,.30) 55%, rgba(15,6,32,.82) 100%);
   transition: filter .2s ease-out;
@@ -1562,7 +1561,7 @@ body.paused .pet-grid .pet-card {
 .tentacle-tap-zone {
   position: fixed; left: 0; right: 0; bottom: 0;
   width: 100%; height: var(--bottom-deco-h, 32px);
-  z-index: 2; pointer-events: auto; cursor: pointer;
+  z-index: 2; pointer-events: none;
 }
 /* v4.6.26 反馈②：触手臂自身参与命中（SVG 子元素命中即算摸到触手） */
 .tentacle-deco .td-arm { pointer-events: auto; }
@@ -1636,12 +1635,14 @@ body.paused .pet-grid .pet-card {
 
 /* v3.12.10 ②：点击反馈——整组轻抬一次、边缘冷光转青、尖端一点闪光，0.5s 内收敛。
    只动 transform / opacity / filter，符合「克制动效」口径；.tap 由 main.js 在 600ms 后摘除。 */
-.tentacle-deco.tap { filter: brightness(1.38) drop-shadow(0 0 8px rgba(139, 224, 232, .38)); }
-.tentacle-deco.tap .td-arm { animation: td-tap .5s cubic-bezier(.16,1,.3,1) 1 !important; }
+.tentacle-deco.tap { filter: brightness(1.38) drop-shadow(0 0 8px rgba(139, 224, 232, .38)); outline: 1px solid rgba(200,251,255,.82); outline-offset: -1px; }
+.tentacle-deco.tap { animation: td-flash .6s ease-out 1; }
+.tentacle-deco.tap .td-arm { animation: td-tap .6s cubic-bezier(.16,1,.3,1) 1 !important; }
 .tentacle-deco.tap .td-arm.tentacle-b { animation-delay: .04s !important; }
 .tentacle-deco.tap .td-arm.tentacle-c { animation-delay: .08s !important; }
-.tentacle-deco.tap .td-rim { stroke: #8be0e8; opacity: .82; }
-.tentacle-deco.tap .td-glint { animation: td-glint .5s ease-out 1; }
+.tentacle-deco.tap .td-rim { stroke: #c8fbff; opacity: 1; }
+.tentacle-deco.tap .td-glint { animation: td-glint .6s ease-out 1; }
+@keyframes td-flash { 0% { filter:brightness(1); } 30% { filter:brightness(1.9) drop-shadow(0 0 14px rgba(139,224,232,.8)); } 100% { filter:brightness(1); } }
 @keyframes td-tap {
   0%   { transform: translateY(0) rotate(0deg); }
   35%  { transform: translateY(-7px) rotate(-1.1deg) scaleY(1.04); }
@@ -2008,10 +2009,7 @@ h3.foldable-h3 .rp-fold-arrow { display: inline-block; width: 14px; text-align: 
 @keyframes petIconBreathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }
 @keyframes petOnHalo { 0%,100% { opacity: .35; } 50% { opacity: .75; } }
 
-/* 浮动宠物：出战态光环旋转（青霓虹）+ idle 呼吸 */
-.pet-float .pet-item { position: relative; }
-.pet-float .pet-item::before { content:''; position:absolute; inset:-4px; border-radius:50%; border:1px solid rgba(0,229,255,.3); animation: petRing 6s linear infinite; pointer-events:none; }
-@keyframes petRing { to { transform: rotate(360deg); } }
+/* 浮动异兽的光环/轨道已由 .pet-aura/.pet-orbit 承担；勿在此覆写挂件外形。 */
 
 /* 许愿池：井水高光闪动（水面反光）+ 中奖残留光环 */
 .wish-water { animation: wishWater 2.6s ease-in-out infinite, wishShimmer 4s ease-in-out infinite; }
@@ -2054,7 +2052,6 @@ h3.foldable-h3 .rp-fold-arrow { display: inline-block; width: 14px; text-align: 
 /* v2.9.1 统一降级：所有装饰动画在 reduced-motion 下停止/收敛 */
 @media (prefers-reduced-motion: reduce) {
   .tentacle-deco .td-arm, .tentacle-deco .td-glint,
-  .tentacle-deco.tap .td-arm, .tentacle-deco.tap .td-glint,
   .pet-grid .pet-card .icon, .pet-grid .pet-card.on::after,
   .pet-float .pet-item::before,
   .wish-water, .wish-well.win::after, .wish-well, .pet-float .pet-item, .farewell-gift {
@@ -2149,7 +2146,7 @@ h3.foldable-h3 .rp-fold-arrow { display: inline-block; width: 14px; text-align: 
 .crew-card { display: flex; flex-direction: column; gap: 3px; border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; background: var(--panel); border-left: 2px solid var(--border); min-width: 0; }
 .crew-card.more { justify-content: center; align-items: center; color: var(--text-3); font-size: 11px; }
 .crew-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.crew-line-id { line-height: 1.3; }
+.crew-line-id { line-height: 1.3; min-height: 17px; } /* v4.6.22：定高——领导★徽标（13px/16.9px 行盒）比普通卡高 1px，会让操作行跨卡错开 1~2px */
 .crew-line-num { border-top: 1px dashed var(--border); padding-top: 4px; margin-top: 2px; flex-wrap: wrap; row-gap: 4px; }
 .crew-avatar { font-size: 14px; line-height: 1; flex: none; cursor: help; }
 .crew-name { font-size: 12px; font-weight: bold; color: var(--text); white-space: nowrap; }
@@ -2162,15 +2159,20 @@ h3.foldable-h3 .rp-fold-arrow { display: inline-block; width: 14px; text-align: 
 .crew-num b.c-out { color: var(--cyan, var(--accent)); }
 .crew-num b.c-sal { color: var(--bad); }
 .crew-line-num { flex-wrap: nowrap; } /* v4.2.8 反馈②：+X/-Y 同式单行不换行 */
-.crew-line-act { gap: 6px; margin-top: 4px; } /* 岗位选择与上一行产出/消耗留出呼吸空间 */
+/* v4.6.22 反馈②（用户截图）：领导卡「领导席占位 + 卸任★」与其他线程「岗位下拉（+晋升★）」
+   不在一条线——三者固有高度不同（占位 17 / 下拉 16 / 按钮 22），min-height 行内各自居中后
+   顶点相差 1~3px，跨卡比较就像「错位」。统一行高与控件高度（24px、box-sizing 已各自声明），
+   align-items:center 后所有卡的操作行完全同高同线。 */
+.crew-line-act { gap: 6px; margin-top: 4px; height: 24px; align-items: center; } /* 岗位选择与上一行产出/消耗留出呼吸空间 */
 /* v4.3.17 反馈：岗位下拉固定窄宽——原 flex:1 1 auto 让它吃掉操作行剩余宽度，
    晋升按钮出现/消失时两态跳变（无按钮弹到 max-width 110px、有按钮被挤到 ~78px），
    且卡内过宽。固定 78px 后所有卡一致；超长选中项（已满/未解锁标注）由下拉弹层承载。
    78 = 有按钮卡基线的实际分配宽：78 + gap6 + 晋升按钮 50.9 ≈ 卡内可用 135.6，放得下；
    若取 88 会把按钮压到 41.6 触发「晋升★」换行（★ 掉第二行），按钮撑高 32px → 卡高 +13px，
    连锁首屏自动填充组数变少（v4314 回归实测 18/2 失败）。 */
-.crew-line-act select[data-bind] { font-size: 10.5px; width: 78px; flex: 0 0 auto; min-width: 0; }
-.crew-line-act .btn { font-size: 10.5px; padding: 2px 6px; margin-left: auto !important; white-space: nowrap; }
+.crew-line-act select[data-bind] { font-size: 10.5px; width: 78px; height: 24px; flex: 0 0 auto; min-width: 0; box-sizing: border-box; padding: 0 4px; }
+.crew-bind-placeholder { display: inline-flex; align-items: center; justify-content: center; color: var(--text-3); font-size: 10px; width: 78px; height: 24px; flex: 0 0 auto; min-width: 0; box-sizing: border-box; padding-left: 0; border: 1px dashed var(--border); border-radius: 4px; }
+.crew-line-act .btn { font-size: 10.5px; height: 24px; padding: 0 8px; margin-left: 0 !important; white-space: nowrap; }
 /* v4.2.7 反馈③：班组折叠标题（与 .orch-block-title 同构，复用 rp-fold-arrow 箭头） */
 .crew-block-title { cursor: pointer; user-select: none; }
 .crew-block-title:hover { color: var(--cyan-2); }

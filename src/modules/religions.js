@@ -13,6 +13,7 @@ import {
 } from '../data/religions.js';
 import { policyMult } from '../data/policies.js';
 import { dirty } from '../core/runtime.js'; // v3.5.0：FP 越界钳回后需要立刻重渲染面板
+import { ledgerTake, ledgerPeek } from '../core/flowEngine.js'; // 帧末统一结算连续 EP 消耗，避免与同帧产出错序
 import { gateOpen, CHAPTER_GATES } from '../core/chapterGates.js'; // v4.2.0：宗教绑章节门禁（v4.3.36 起第 3 章）
 import { accessCheck, accessReason } from '../core/access.js'; // v2.3.0：宗教唤醒权限走访问层（章节 + 粮仓 + RP）
 
@@ -230,6 +231,23 @@ export function faithDrainPerSec() {
   if (S.storyline === 'line_faith') mult *= 2; // v2.8.30 ③：神权协议——信仰 ×2（消耗同步）
   return r * mult * templeEpPerUnit();
 }
+// v4.6.23 反馈：圣所头部「下一级 +0.010 FP/s · -2.70K EP」写的是名义值 + 「单位 FP 的 EP 系数」，
+//   与总计行的乘区后实际值（+0.020 FP/s · -70 EP/s）对不上——用户看不出两者关系。
+//   这里导出「下一级的真实边际」：临时置 Lv+1 直接读 templeFaithPerSec/faithDrainPerSec 的
+//   前后差值（纯读函数、同步还原、无副作用）。注意 EP 消耗的单位 FP 系数随级递增，买一级
+//   连既有产出的单位消耗都会上涨，所以「消耗将 +X」必须取前后总消耗之差，不能拿增量近似。
+export function templeMarginalNext() {
+  const rel = S.religion;
+  if (!rel || rel.templeOff) return { fp: 0, ep: 0 };
+  const savedLv = rel.temple || 0;
+  const fpNow = templeFaithPerSec();
+  const dNow = savedLv > 0 ? faithDrainPerSec() : 0;
+  rel.temple = savedLv + 1;
+  const fpAfter = templeFaithPerSec();
+  const dAfter = faithDrainPerSec();
+  rel.temple = savedLv;
+  return { fp: fpAfter - fpNow, ep: dAfter - dNow };
+}
 // v3.0.2：自动暂停统一口径（与探采同）——EP 不足持续 AUTO_PAUSE_GRACE 秒才暂停；暂停后不自动恢复（需手动重启）
 const AUTO_PAUSE_GRACE = 5; // 秒
 export function tickReligion(dt) {
@@ -259,11 +277,10 @@ export function tickReligion(dt) {
     if ((S.faith || 0) >= faithCap() - 1e-9) { S._templeEpShortSec = 0; return; }
     // v2.8.30 ②：信仰生产消耗 EP（参考 DM 采集）// v3.3.3 反馈⑥：单位 EP 随圣所等级递增
     const epUse = r * dt * mult * templeEpPerUnit();
-    // v3.4.9 反馈⑧：回退 v3.4.8 的「按可用 EP 折算产出」——改为原口径「EP 不足即暂停产出（不消耗也不产出）」。
-    //   用户实际的问题不在折算：FP 有上限却没有能明确提升上限的入口、顶栏也不显示上限，
-    //   导致「看起来永远卡在同一个数」。上限已改为顶栏「当前 / 上限」展示，上限扩容入口是升级商店「誓约圣龛」（首级 +180 FP 上限）。
-    if ((S.ep || 0) >= epUse) {
-      S.ep -= epUse;
+    // 与工资/探采相同，消费走帧内流水并允许同帧产出抵扣，避免先扣余额导致假性归零。
+    const epNow = (S.ep || 0) + ledgerPeek('ep');
+    if (epNow >= epUse) {
+      ledgerTake('ep', epUse);
       const _bf = S.faith || 0;
       S.faith = Math.min(faithCap(), (S.faith || 0) + r * dt * mult * boost);
       gainRes('fp', Math.max(0, S.faith - _bf));
@@ -397,7 +414,7 @@ export function renderReligionPanel(container) {
         title="消耗 FP 升级；等级上限随资源点解锁提升">${cost === null ? `已达上限（解锁更多资源点）` : `升级（${fmt(cost)} FP）`}</button>
     </div>
     <div class="religion-sec-head">
-      <span>信仰圣所（下一级 +${TEMPLE.faithPerSec.toFixed(3)} FP/s · -${fmt(templeEpPerUnit())} EP）${(S.religion && S.religion.templeOff) ? `<span class="religion-sec-off"> · 已关闭（停止产出/不消耗 EP）</span>` : ''}</span>
+      <span>信仰圣所（下一级 +${templeMarginalNext().fp.toFixed(3)} FP/s · 消耗将 +${fmt(templeMarginalNext().ep)} EP/s · 价格 ${fmt(tCost)} EP）${(S.religion && S.religion.templeOff) ? `<span class="religion-sec-off"> · 已关闭（停止产出/不消耗 EP）</span>` : ''}</span>
       <span class="religion-sec-total" data-religion-total>总计 +${templeFaithPerSec().toFixed(3)} FP/s -${fmt(faithDrainPerSec())} EP/s</span>
     </div>
     <div class="religion-seal-row">

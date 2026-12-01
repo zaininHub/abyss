@@ -12,10 +12,19 @@ export function bindAbyssInteract({ S, dirty, save, log, toast, fmt, setGazeInte
   const onTentacleClick = (e) => {
     const deco = document.getElementById('tentacle-deco');
     if (!deco) return;
-    // 只认触手臂本体：事件目标必须在 .td-arm 内（SVG 各部件可命中）
-    if (!e.target || !e.target.closest || !e.target.closest('.td-arm')) return;
+    // SVG path/ellipse 在浏览器里有时没有 Element.closest：从 composedPath 反查 .td-arm。
+    // 同时只接受可见触手，不让隐藏层的残留节点吃到点击。
+    const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+    const arm = e.target && e.target.closest ? e.target.closest('.td-arm') : null;
+    const hitArm = arm || path.find(node => node && node.classList && node.classList.contains('td-arm'));
+    if (!hitArm || (hitArm.offsetParent === null && !hitArm.getClientRects?.().length)) return;
     deco.classList.remove('tap');
-    void deco.offsetWidth; // 重排以重启动画
+    // 用递增 token 强制每次点击产生一个新的动画名；只切 class 在某些 SVG/合成层上不会重启动画。
+    const tapId = (S._tentacleTapId || 0) + 1;
+    S._tentacleTapId = tapId;
+    if (deco.style && deco.style.setProperty) deco.style.setProperty('--tentacle-tap-id', tapId);
+    if (deco.getBoundingClientRect) void deco.getBoundingClientRect();
+    else void deco.offsetWidth; // 同步 layout，确保 CSS keyframe 确实从 0% 开始
     deco.classList.add('tap');
     clearTimeout(S._tentacleTapTimer);
     S._tentacleTapTimer = setTimeout(() => deco.classList.remove('tap'), 600);
@@ -36,8 +45,8 @@ export function bindAbyssInteract({ S, dirty, save, log, toast, fmt, setGazeInte
   if (tentacle) {
     tentacle.addEventListener('click', onTentacleClick); // 兼容旧热区直点
   }
-  // v4.6.26：触手本体命中（arm 不冒泡到 zone）——document 委托；夹具环境无 document.addEventListener 时跳过
-  if (document.addEventListener) document.addEventListener('click', onTentacleClick);
+  // 捕获阶段优先命中 SVG 内部节点，避免页面上的 stopPropagation 吃掉触手点击。
+  if (document.addEventListener) document.addEventListener('click', onTentacleClick, true);
 
   // v3.12.2：凝视深渊点击交互（视觉在 abyssGaze.js）。v3.12.7 ②：与触手同口径——5 秒 5 次，
   // 收走 20% EP 并点亮成就；已点亮后只回应「它记得你」，不再重复扣款。

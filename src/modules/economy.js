@@ -671,15 +671,24 @@ export function staffSalaryPerSec(st = S) {
   const crew = st.cultists || [];
   if (!crew.length) return 0;
   const baseline = salaryBase * ratio * m * lazyCostMult(st);
-  let weighted = 0;
-  for (const c of crew) {
-    const lv = Math.max(1, leaderLvOf(c, st));
-    const levelTax = c.leader ? 1 + (lv - 1) * 0.10 : 1 + (lv - 1) * 0.02;
-    if (c.leader) weighted += 5 * levelTax;
-    else if (c.boundTo) weighted += 2 * levelTax;
-    else weighted += levelTax;
-  }
+  const weighted = crew.reduce((sum, c) => sum + staffSalaryWeight(c, st), 0);
   return baseline * weighted / crew.length; // v2.7.1：懒惰态消耗 ×1.8（消耗 > 产出）
+}
+
+// 单人薪资权重：同等级空闲 / 上岗 / 领导 = 1 / 2 / 5。
+// 导出给班组卡片，确保显示值与真实总扣款严格同源。
+export function staffSalaryWeight(c, st = S) {
+  const lv = Math.max(1, leaderLvOf(c, st));
+  const levelTax = c.leader ? 1 + (lv - 1) * 0.10 : 1 + (lv - 1) * 0.02;
+  if (c.leader) return 5 * levelTax;
+  if (c.boundTo) return 2 * levelTax;
+  return levelTax;
+}
+
+export function staffSalaryFor(c, st = S) {
+  const crew = st.cultists || [];
+  const totalWeight = crew.reduce((sum, member) => sum + staffSalaryWeight(member, st), 0);
+  return totalWeight > 0 ? staffSalaryPerSec(st) * staffSalaryWeight(c, st) / totalWeight : 0;
 }
 
 // v2.8.30：专注每级加成曲线——低等级加成少、逐段递增至上限 20%/级（达到上限后固定不变）
@@ -1045,6 +1054,11 @@ export function displayedDrainBreakdown(st = S) {
     && st.atriumOn !== false && !(st.converterOn && st.converterOn.atrium === false)) {
     parts.push('灵感工坊·RP满仓涓流（每 5s -5万 EP，非连续）');
   }
+  // v4.6.23：孵化被暂停（贴满仓且当前 EMA 已衰减到 0）时单独说明，避免「孵化开着怎么没消耗」。
+  //   注意满仓附近孵化会按「异兽维持节奏」匀速补量（hatchDrainPerSec 即真实扣款），此时不加此行。
+  if (hatchDrainPerSec(st) <= 0.005 && ptHatchEpPerSec(st) > 0 && Math.max(0, ptCap(st) - (st.pt || 0)) < 1) {
+    parts.push('异兽孵化·PT 已满（暂停补量，等异兽维持腾出空间）');
+  }
   return parts;
 }
 // 兼容既有消费方：drainBreakdown 是实际扣款明细；顶栏/浮窗显式使用 displayedDrainBreakdown。
@@ -1063,6 +1077,9 @@ export function drainBreakdown(st = S) {
   if ((st.upgrades && st.upgrades.atrium) > 0 && (st.rp || 0) >= rpCap(st)
     && st.atriumOn !== false && !(st.converterOn && st.converterOn.atrium === false)) {
     parts.push('灵感工坊·RP满仓涓流（每 5s -5万 EP，非连续）');
+  }
+  if (hatchDrainPerSec(st) <= 0.005 && ptHatchEpPerSec(st) > 0 && Math.max(0, ptCap(st) - (st.pt || 0)) < 1) {
+    parts.push('异兽孵化·PT 已满（暂停补量，等异兽维持腾出空间）');
   }
   return parts;
 }
@@ -1111,8 +1128,11 @@ export function faithDrainNow(st = S) {
   return faithDrainPerSec();
 }
 export function hatchDrainPerSec(st = S) {
-  const h = ptHatchEpPerSec(st);
-  return (st.ep || 0) > 0 ? h : 0; // EP 为 0 时孵化取不到 EP，不产生消耗
+  if (st.ptAutoHatch !== true || st.ptDistillOn !== true) return 0; // 关闭即无孵化消耗
+  // v4.6.23：返回 EMA 平滑后的实际扣款均值（S._hatchEma，由 pt:hatch 流每帧写入/衰减）。
+  //   旧实现按「room≥1 报名义速率 / room<1 报 0」二值切换，在满仓边界（出战异兽维持不断
+  //   腾位）每秒在 886↔20215 之间反复横跳（用户实测）。EMA 与真实扣款一致且平滑。
+  return st._hatchEma || 0;
 }
 // v3.3.2 反馈③：灵感工坊 EP 消耗计入总消耗——原 totalDrainPerSec/drainBreakdown 遗漏工坊
 // （150×级数 EP/s），升级后顶栏「消耗」不变多的观感根因。口径与 main.js tick 一致：
@@ -1293,6 +1313,38 @@ function accountEpOverflow(overflow, st = S) {
       addRp(gained, st); // v2.8.27 ②：RP 存储上限（矩阵存储库扩容）
     }
   }
+}
+
+// ========== 帧末 EP 净结算（连续流唯一落账入口） ==========
+// 同一帧的收入与消耗已在账本中汇总；这里一次写入余额，避免「先加、再扣」造成 UI 闪跳。
+// 收入仍完整计入累计产出，余额与溢出仍沿用 addEp 的存储上限/任务口径。
+export function settleEpFlow(grossIn, grossOut, st = S) {
+  const income = Math.max(0, Number(grossIn) || 0);
+  const requested = Math.max(0, Number(grossOut) || 0);
+  const opening = Math.max(0, st.ep || 0);
+  const spent = Math.min(requested, opening + income);
+  const paidFromBalance = Math.min(opening, spent);
+  const paidFromIncome = spent - paidFromBalance;
+  const balanceAfterSpend = opening - paidFromBalance;
+  const incomeToCredit = income - paidFromIncome;
+  const cap = epStorageCap(st);
+  const credited = Math.min(incomeToCredit, Math.max(0, cap - balanceAfterSpend));
+  const overflow = incomeToCredit - credited;
+
+  // 一帧只在这里写一次 EP 余额。
+  st.ep = balanceAfterSpend + credited;
+  if (spent > 0) spendRes('ep', spent, st);
+  if (income > 0) {
+    const actualIncome = paidFromIncome + credited;
+    if (actualIncome > 0) {
+      st.runEarned = (st.runEarned || 0) + actualIncome;
+      st.allTimeEp = (st.allTimeEp || 0) + actualIncome;
+      gainRes('ep', actualIncome, st);
+    }
+    if (credited > 0) st.earnedFull = (st.earnedFull || 0) + credited;
+    if (overflow > 0) accountEpOverflow(overflow, st);
+  }
+  return { ep: st.ep, spent, credited, overflow, grossIn: income, grossOut: requested };
 }
 
 // ========== v2.1 D1：EP 唯一加成入口（受上限约束 + 统一记账） ==========

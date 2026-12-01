@@ -106,8 +106,9 @@ test('C1 班组面板不含「不占岗位」字样', () => {
 });
 
 test('C2 领导卡仍不给岗位下拉（v3.7.1 不变量不回退）', () => {
-  // v4.3.21 反馈⑥：bindCtrl 变量改名 isLead（领导等级制重构），语义不变
-  assert.match(CREW, /const bindCtrl = isLead\s*\? ''/, '领导分支为空字符串');
+  // 领导没有岗位下拉，但使用非交互的等宽占位，保证操作行对齐。
+  assert.match(CREW, /const bindCtrl = isLead\s*\? '<span class="crew-bind-placeholder"/, '领导分支应使用对齐占位');
+  assert.ok(!/isLead\s*\?[^\n]*<select data-bind/.test(CREW), '领导不得出现岗位下拉');
   assert.match(CREW, /<select data-bind="\$\{c\.id\}"/, '普通线程仍有下拉');
 });
 
