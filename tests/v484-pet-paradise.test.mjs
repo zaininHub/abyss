@@ -144,6 +144,13 @@ test('P5 休战判定与面板文案（粮仓独立分区、零食双轨、仓�
 
 test('P9 自动买粮购买激活（与自动购建同款）', () => {
   base();
+  // v4.6.34：激活后必须置 dirty.ai（AI 面板免刷新即时出现动作卡；同 tech.js auto_tech 先例）
+  const shopSrc = readFileSync(new URL('../src/modules/shop.js', import.meta.url), 'utf8');
+  for (const m of ['activateAutoBuild()', 'activateAutoFeed()']) {
+    const at = shopSrc.indexOf(m);
+    assert.ok(at > 0, `shop.js 调用 ${m}`);
+    assert.ok(/dirty\.ai\s*=\s*true/.test(shopSrc.slice(at, at + 260)), `${m} 成功分支 260 字符内置 dirty.ai`);
+  }
   S.rp = 10000;
   S.ai = { ...S.ai, autoFeedUnlocked: false, autoFeed: false };
   // 未激活：动作前置为假（feed 不进 AI 池）
@@ -157,13 +164,13 @@ test('P9 自动买粮购买激活（与自动购建同款）', () => {
   S.rp = 10;
   assert.equal(ai.autoFeedActivable(), false, 'RP 不足不可激活');
   S.rp = 10000;
-  // 激活：扣 400 RP、解锁并默认开启
+  // 激活：扣 1000 RP（v4.6.34 与自动购建同档）、解锁并默认开启
   const r = ai.activateAutoFeed();
   assert.equal(r.ok, true, '激活成功');
-  assert.equal(r.cost, 400, '激活价 400 RP');
+  assert.equal(r.cost, 1000, '激活价 1000 RP（v4.6.34 涨价，与自动购建同档）');
   assert.equal(S.ai.autoFeedUnlocked, true);
   assert.equal(S.ai.autoFeed, true, '激活即默认开启');
-  assert.equal(S.rp, 10000 - 400);
+  assert.equal(S.rp, 10000 - 1000);
   assert.equal(ai.actionAvailable('feed'), true, '激活后 feed 前置通过');
   // 重复激活拒绝
   assert.equal(ai.activateAutoFeed().ok, false);

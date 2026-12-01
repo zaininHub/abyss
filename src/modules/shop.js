@@ -1980,6 +1980,7 @@ export function renderResearchUpgrades(container) {
         if (actEl.dataset.confirm === '1') {
           const r = activateAutoBuild();
           if (r.ok) log(`自动购建已激活（-${fmt(r.cost)} 研究点）——AI 将按决策周期自动购建建筑`, 'good');
+          dirty.ai = true; // v4.6.34：激活后 AI 面板即时重渲染（同 tech.js auto_tech 先例，否则需刷新页面才出现动作卡）
           renderResearchUpgrades(container);
         } else {
           actEl.dataset.confirm = '1';
@@ -1995,6 +1996,7 @@ export function renderResearchUpgrades(container) {
         if (feedActEl.dataset.confirm === '1') {
           const r = activateAutoFeed();
           if (r.ok) log(`自动买粮已激活（-${fmt(r.cost)} 研究点）——AI 将按决策周期自动囤口粮`, 'good');
+          dirty.ai = true; // v4.6.34：同自动购建——激活后 AI 面板即时重渲染，免刷新
           renderResearchUpgrades(container);
         } else {
           feedActEl.dataset.confirm = '1';
