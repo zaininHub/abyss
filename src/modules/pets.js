@@ -403,6 +403,24 @@ function petCardHtml(id, p, actives, starving) {
 function refreshPetGridLive(container) {
   const actives = activePetIds();
   const starving = petStarving();
+  // v4.6.43 用户反馈「计数不生效」：粮仓/乐园标题计数要跟随存量实时刷新
+  //   （否则自动买粮/AI 补粮后标题停在旧值，直到切页才更新）。
+  const foodNow = Math.floor(S.petFood || 0);
+  const foodCapNow = petFoodCap();
+  const snackNow = Math.floor(S.petSnack || 0);
+  const snackCapNow = petSnackCap();
+  const specTotalNow = Object.values(S.petSnackSpecial || {}).reduce((a, b) => a + (b || 0), 0);
+  const foodHead = container.querySelector('[data-pets-food-head]');
+  if (foodHead) {
+    foodHead.textContent = `粮仓（口粮：${foodNow}/${foodCapNow}）`;
+    foodHead.style.color = starving ? 'var(--red,#f85149)' : 'var(--green)';
+    const bar = container.querySelector('[data-pets-food-bar] > div');
+    if (bar) bar.style.width = `${Math.min(100, Math.floor(foodNow / Math.max(1, foodCapNow) * 100))}%`;
+    const barWrap = container.querySelector('[data-pets-food-bar]');
+    if (barWrap) barWrap.classList.toggle('low', foodNow / Math.max(1, foodCapNow) < 0.3);
+  }
+  const snackHead = container.querySelector('[data-pets-snack-head]');
+  if (snackHead) snackHead.textContent = `乐园（零食：${snackNow}/${snackCapNow}${specTotalNow > 0 ? ` · 专用 ${specTotalNow}` : ''}）`;
   for (const [id, el] of _petEls) {
     const p = S.pets[id];
     if (!p || !el.isConnected) continue;
@@ -525,9 +543,10 @@ export function renderPetGrid(container) {
     const fCost = siloFoodCost(silo.foodLv);
     const sCost = siloSnackCost(silo.snackLv);
     // —— 粮仓（独立分类：粮食水位 + 三档口粮 + 扩容）—— v4.6.32 反馈②
+    // v4.6.43 用户反馈：标题只保留「粮仓（口粮：X/Y）」——水位条保留为纯图形（去掉条内文字），耗尽警示并入颜色（红）
     const foodPct = Math.min(100, Math.floor(food / Math.max(1, fCap) * 100));
-    html += `<div style="grid-column:1/-1;font-size:12px;font-weight:700;color:${starving ? 'var(--red,#f85149)' : 'var(--green)'};letter-spacing:1px;margin:10px 0 4px;border-top:1px solid var(--border);padding-top:8px">粮仓 ${starving ? '<span style="font-weight:400;font-size:11px;color:var(--red,#f85149)">· 粮食耗尽，异兽已回家休战（加成失效、不获经验、停扣维持）——补粮后自动重新出战</span>' : ''}</div>`;
-    html += `<div class="pet-bar food${foodPct < 30 ? ' low' : ''}" style="grid-column:1/-1" title="全体出战异兽共享粮仓；耗尽会掉饥饿，濒死倒计时归零即饿死"><div style="width:${foodPct}%"></div><span>口粮 ${food}/${fCap}（${foodPct}%）</span></div>`;
+    html += `<div style="grid-column:1/-1;font-size:12px;font-weight:700;color:${starving ? 'var(--red,#f85149)' : 'var(--green)'};letter-spacing:1px;margin:10px 0 4px;border-top:1px solid var(--border);padding-top:8px" data-pets-food-head>粮仓（口粮：${food}/${fCap}）</div>`;
+    html += `<div class="pet-bar food${foodPct < 30 ? ' low' : ''}" data-pets-food-bar style="grid-column:1/-1" title="全体出战异兽共享粮仓；耗尽会掉饥饿，濒死倒计时归零即饿死"><div style="width:${foodPct}%"></div></div>`;
     for (const g of PET_FOOD_GOODS) {
       // v4.6.33 反馈②：库存已满（买了会溢出）或 PT 不足都灰显，点击不生效
       const afford = (S.pt || 0) >= g.price && !foodFull;
@@ -538,7 +557,10 @@ export function renderPetGrid(container) {
       <div class="pet-fx">${sfx}</div></div>`;
     }
     // —— 乐园（零食）—— v4.6.38（m09922）：所有零食购买后入仓，投喂只在异兽卡上进行
-    html += `<div style="grid-column:1/-1;font-size:12px;font-weight:700;color:var(--purple);letter-spacing:1px;margin:10px 0 4px;border-top:1px solid var(--border);padding-top:8px">乐园（零食：${snackStock}/${sCap}）<span style="font-weight:400;font-size:11px;color:var(--text-2);letter-spacing:0">· 买了入仓，到异兽卡上点「投喂」消耗</span></div>`;
+    // v4.6.43 用户反馈：标题只保留「乐园（零食：X/Y）」，去掉入仓提示语；
+    //   计数覆盖通用+专用（专用 >0 时才追加「· 专用 N」，避免「买了专用零食计数不动」的错觉）
+    const specTotal = Object.values(S.petSnackSpecial || {}).reduce((a, b) => a + (b || 0), 0);
+    html += `<div style="grid-column:1/-1;font-size:12px;font-weight:700;color:var(--purple);letter-spacing:1px;margin:10px 0 4px;border-top:1px solid var(--border);padding-top:8px" data-pets-snack-head>乐园（零食：${snackStock}/${sCap}${specTotal > 0 ? ` · 专用 ${specTotal}` : ''}）</div>`;
     html += `<div class="pet-card${snackAfford ? '' : ' cant'}" data-pet-snack-buy="1" title="${snackFull ? '零食仓已满——升级仓库后再囤' : '买入零食仓，到异兽卡上点「投喂」消耗'}">
       <div class="icon">🍪</div><div class="n">通用零食</div>
       <div class="lv">-${PET_SNACK.price} PT</div>

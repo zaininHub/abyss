@@ -126,9 +126,10 @@ test('P5 休战判定与面板文案（粮仓独立分区、零食双轨、仓�
   S.petFood = 20;
   assert.equal(P.petStarving(), false);
   const src = readFileSync(new URL('../src/modules/pets.js', import.meta.url), 'utf8');
-  assert.ok(/>粮仓 \$/.test(src), '粮仓独立分区标题（不再挂在乐园旁）');
-  assert.ok(/>乐园（零食：\$\{snackStock\}\/\$\{sCap\}）</.test(src), '乐园标题只带零食读数');
-  assert.ok(/口粮 \$\{food\}\/\$\{fCap\}（\$\{foodPct\}%）/.test(src), '粮仓进度条带存量与百分比（v4.6.32 改「口粮」措辞）');
+  assert.ok(/>粮仓（口粮：\$\{food\}\/\$\{fCap\}）</.test(src), 'v4.6.43 粮仓标题 =「粮仓（口粮：X/Y）」（纯读数，无提示语）');
+  assert.ok(/>乐园（零食：\$\{snackStock\}\/\$\{sCap\}/.test(src), '乐园标题只带零食读数（专用 >0 时追加「· 专用 N」）');
+  assert.ok(!/买了入仓/.test(src), 'v4.6.43：去掉「买了入仓…」提示语');
+  assert.ok(/data-pets-food-head/.test(src) && /data-pets-snack-head/.test(src), '标题计数走 refreshPetGridLive 实时刷新');
   // v4.6.32 反馈①：卡面粮食条改显示「果腹度」
   assert.ok(/果腹 \$\{hgPct\}%/.test(src) && !/粮食 \$\{foodPct\}%/.test(src), '卡面条显示果腹度而非粮仓水位');
   // v4.6.32 反馈②：三档口粮（干粮袋/鲜肉箱/秘酿桶）
