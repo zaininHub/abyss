@@ -104,7 +104,7 @@ test('P4 仓库升级：PT 扩容 ×2/级，两仓独立', () => {
   assert.equal(P.petFoodCap(), 400);
 });
 
-test('P5 休战判定与面板文案（双仓读数、专用零食、仓库升级按钮齐全）', () => {
+test('P5 休战判定与面板文案（粮仓独立分区、零食双轨、仓库升级按钮齐全）', () => {
   base();
   assert.equal(petsStarving(0, 1), true);
   assert.equal(petsStarving(5, 1), false);
@@ -113,12 +113,15 @@ test('P5 休战判定与面板文案（双仓读数、专用零食、仓库升�
   S.petFood = 20;
   assert.equal(P.petStarving(), false);
   const src = readFileSync(new URL('../src/modules/pets.js', import.meta.url), 'utf8');
-  assert.ok(/乐园（粮食：\$\{food\}\/\$\{fCap\}/.test(src), '乐园标题带粮食仓读数 x/cap');
-  assert.ok(/零食：\$\{snackStock\}\/\$\{sCap\}/.test(src), '乐园标题带零食仓读数 x/cap');
+  assert.ok(/>粮仓 \$/.test(src), '粮仓独立分区标题（不再挂在乐园旁）');
+  assert.ok(/>乐园（零食：\$\{snackStock\}\/\$\{sCap\}）</.test(src), '乐园标题只带零食读数');
+  assert.ok(/粮食 \$\{food\}\/\$\{fCap\}（\$\{foodPct\}%）/.test(src), '粮仓进度条带存量与百分比');
   assert.ok(/data-pet-snack-feed/.test(src), '投喂全体按钮');
   assert.ok(/data-pet-snack-special/.test(src), '专用零食卡');
+  assert.ok(/\$\{p\.name\}粮</.test(src), '专用零食命名「XX粮」（不直白）');
+  assert.ok(!/专用零食·/.test(src) && !/专用配方：只喂这一只/.test(src), '不再出现「专用零食·XX」直白卡面');
   assert.ok(/data-pet-silo-food/.test(src) && /data-pet-silo-snack/.test(src), '两座仓库升级按钮');
-  assert.ok(/通用零食/.test(src) && /专用零食·/.test(src), '零食双轨文案');
+  assert.ok(/通用零食/.test(src), '通用零食保留');
   assert.ok(!/异兽商店（PT：/.test(src), '商店标题保持无括号');
 });
 
@@ -158,8 +161,9 @@ test('P7 饥饿纯函数与卡面展示', () => {
   assert.equal(hungerState(59), 'hungry');
   assert.equal(hungerState(0), 'dying');
   const src = readFileSync(new URL('../src/modules/pets.js', import.meta.url), 'utf8');
-  assert.ok(/data-hunger=/.test(src), '卡面饥饿行');
-  assert.ok(/濒死.*后饿死/.test(src), '濒死倒计时文案');
+  assert.ok(/data-food-bar=/.test(src), '卡面粮食进度条');
+  assert.ok(/>经验 \$\{xpPct\}%</.test(src), '经验百分比写进进度条');
+  assert.ok(!/data-hunger=/.test(src), '卡面不再显示果腹度文字行');
   assert.ok(/维持 -\$\{upk\.toFixed\(2\)\} 粮食\/s/.test(src), '维持口径已改粮食');
   assert.ok(!/维持 -\$\{upk\.toFixed\(2\)\} PT\/s/.test(src), '不再显示 PT 维持');
 });

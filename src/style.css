@@ -851,6 +851,55 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
   border-radius: 2px;
 }
 
+/* v4.6.30 反馈②：卡面双进度条（经验 + 粮食），百分比写在条内；
+   卡面不再显示「果腹度」文字行 */
+.pet-grid .pet-card .pet-bar {
+  position: relative;
+  height: 11px;
+  background: var(--border);
+  border-radius: 3px;
+  margin-top: 4px;
+  overflow: hidden;
+}
+.pet-grid .pet-card .pet-bar > div {
+  height: 100%;
+  border-radius: 3px;
+  transition: width .25s;
+}
+.pet-grid .pet-card .pet-bar > span {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: .3px;
+  color: var(--text-1);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .85);
+  pointer-events: none;
+}
+.pet-grid .pet-card .pet-bar.food > div { background: linear-gradient(90deg, #2ea043, var(--green)); }
+.pet-grid .pet-card .pet-bar.food.low > div { background: linear-gradient(90deg, #9e6a03, var(--warn)); }
+.pet-grid .pet-card .pet-xp {
+  position: relative;
+  height: 11px;
+  border-radius: 3px;
+}
+.pet-grid .pet-card .pet-xp > span {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: .3px;
+  color: var(--text-1);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .85);
+  pointer-events: none;
+}
+
 /* v3.3.9 反馈⑥：卡面显示异兽实际加成 + 升级倒计时 */
 .pet-grid .pet-card .pet-fx {
   font-size: 10px;

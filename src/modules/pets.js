@@ -1,6 +1,6 @@
 import { S, save } from '../state.js';
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块
-import { petBaseMult, petLevelMilestoneMult, petsStarving as _petsStarving, PET_FOOD_PACK, PET_SNACK, PET_SNACK_SPECIAL_EXP, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost, HUNGER_MAX, HUNGER_EAT_RATE, HUNGER_DECAY_RATE, HUNGER_SLOW_BELOW, HUNGER_SLOW_MULT, STARVE_DEATH_SEC, hungerState } from '../data/pets.js';
+import { petBaseMult, petLevelMilestoneMult, petsStarving as _petsStarving, PET_FOOD_PACK, PET_SNACK, PET_SNACK_SPECIAL_EXP, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost, HUNGER_MAX, HUNGER_EAT_RATE, HUNGER_DECAY_RATE, HUNGER_SLOW_BELOW, HUNGER_SLOW_MULT, STARVE_DEATH_SEC } from '../data/pets.js';
 import { getStorylinePets } from '../core/storylineContent.js'; // v3.7.0：异兽表按当前故事线动态合并
 import { elv, fmt, ptCap, spendRes, buyRes } from './economy.js'; // v3.3.9 反馈⑦：PT 上限（满仓即停）
 import { BALANCE } from '../data/balance.js'; // v3.4.0 反馈③：孵化汇率与 tick 同源
@@ -317,13 +317,9 @@ function petCardHtml(id, p, actives, starving) {
   const upkLine = isActive
     ? `<div class="lv" style="color:${starving ? 'var(--text-3)' : 'var(--warn)'};font-size:10px">${starving ? '已回家 · 停扣' : `维持 -${upk.toFixed(2)} 粮食/s`}</div>`
     : `<div class="lv" style="color:var(--text-3);font-size:10px">未出战 · 不消耗</div>`;
-  // v4.6.30 饥饿度：果腹（正常经验）/ 饿肚子（经验 ×0.35）/ 濒死（倒计时归零饿死）
+  // v4.6.30 反馈②：卡面双进度条——经验条（粉）+ 粮食条（绿，全局粮仓水位），百分比写进条内；
+  //   不再显示「果腹度」文字行（饥饿状态由粮食条颜色表达：<30% 黄=饿肚子风险，0% 红=濒死）
   const hunger = p.hunger == null ? HUNGER_MAX : p.hunger;
-  const hState = hungerState(hunger);
-  const hColor = hState === 'full' ? 'var(--green,#3fb950)' : hState === 'hungry' ? 'var(--warn)' : 'var(--red,#f85149)';
-  const hText = hState === 'full' ? `🍖 果腹 ${Math.round(hunger)}`
-    : hState === 'hungry' ? `🪹 饿肚子 ${Math.round(hunger)}（经验 ×${HUNGER_SLOW_MULT}）`
-    : `💀 濒死 ${fmtPetDur(Math.max(0, STARVE_DEATH_SEC - (p.starveSec || 0)))}后饿死`;
   const xpNeed = petExpNeed(p.level);
   const xpReady = isActive && !starving && p.level < 100 && p.exp >= xpNeed;
   const xpTitle = p.level >= 100 ? '已满级'
@@ -331,14 +327,22 @@ function petCardHtml(id, p, actives, starving) {
   const upBtn = xpReady
     ? `<button class="btn pet-up-btn${(S.pt || 0) >= petPtNeed(p.level, petTierOf(id, p)) ? '' : ' disabled'}" data-pet-up="${id}" style="margin-top:4px;padding:3px 10px;font-size:11px;width:100%">升级 -${fmt(petPtNeed(p.level, petTierOf(id, p)))} PT</button>`
     : '';
+  const xpPct = Math.min(100, Math.floor(p.exp / xpNeed * 100));
+  const foodNow = Math.floor(S.petFood || 0);
+  const foodCapNow = petFoodCap();
+  const foodPct = Math.min(100, Math.floor(foodNow / Math.max(1, foodCapNow) * 100));
+  const foodCls = isActive ? (foodPct <= 0 ? 'food low' : foodPct < 30 ? 'food low' : 'food') : 'food';
+  const foodTitle = isActive
+    ? `粮仓 ${foodNow}/${foodCapNow}（全体出战共享）——耗尽会掉饥饿：果腹以上正常经验，饿肚子经验 ×${HUNGER_SLOW_MULT}，濒死倒计时归零即饿死`
+    : `粮仓 ${foodNow}/${foodCapNow}（未出战不消耗）`;
   return `<div class="pet-card${isActive ? ' on' : ''}${isActive && starving ? ' starving' : ''}" data-pet-card="${id}">${genTag}
       <div class="icon">${def ? def.icon : p.icon}</div>
       <div class="n">${p.name}</div>
       <div class="lv">Lv.${p.level}${isActive ? (starving ? ' · <span style="color:var(--warn)">💤 休战中</span>' : ' · 出战') : ''}</div>
       <div class="pet-fx" title="当前实际加成（含等级/世代/里程碑乘区）">${petEffectText(id, p)}</div>
-      ${isActive ? `<div class="pet-hunger mono" data-hunger="${id}" style="font-size:10px;color:${hColor}" title="断粮会掉饥饿：果腹以上正常经验，饿肚子经验 ×${HUNGER_SLOW_MULT}，濒死倒计时归零即饿死（须重新购买）">${hText}</div>` : ''}
       ${upkLine}
-      <div class="pet-xp" title="${xpTitle}"><div style="width:${Math.min(100, p.exp / xpNeed * 100)}%"></div></div>
+      ${isActive ? `<div class="pet-bar ${foodCls}" data-food-bar="${id}" title="${foodTitle}"><div style="width:${foodPct}%"></div><span>粮食 ${foodPct}%</span></div>` : ''}
+      <div class="pet-xp" title="${xpTitle}"><div style="width:${xpPct}%"></div><span>经验 ${xpPct}%</span></div>
       <div class="pet-eta mono" title="${xpTitle}">${p.level >= 100 ? '已满级' : p.exp >= xpNeed ? '可升级' : `升级 ${fmtPetDur(petXpRemainSec(p))}`}</div>${upBtn}</div>`;
 }
 
@@ -352,19 +356,24 @@ function refreshPetGridLive(container) {
     if (!p || !el.isConnected) continue;
     const xpNeed = petExpNeed(p.level);
     const fill = el.querySelector('.pet-xp > div');
-    if (fill) fill.style.width = `${Math.min(100, p.exp / xpNeed * 100)}%`;
+    const pct = Math.min(100, Math.floor(p.exp / xpNeed * 100));
+    if (fill) fill.style.width = `${pct}%`;
+    const xpSpan = el.querySelector('.pet-xp > span');
+    if (xpSpan) xpSpan.textContent = `经验 ${pct}%`;
     const eta = el.querySelector('.pet-eta');
     if (eta) eta.textContent = p.level >= 100 ? '已满级' : p.exp >= xpNeed ? '可升级' : `升级 ${fmtPetDur(petXpRemainSec(p))}`;
-    // v4.6.30：饥饿度行原地刷新（果腹/饿肚子/濒死倒计时）
+    // v4.6.30 反馈②：粮食条原地刷新（全局粮仓水位；<30% 转黄示警）
     if (actives.includes(id)) {
-      const hunger = p.hunger == null ? HUNGER_MAX : p.hunger;
-      const hState = hungerState(hunger);
-      const hEl = el.querySelector(`[data-hunger="${id}"]`);
-      if (hEl) {
-        hEl.style.color = hState === 'full' ? 'var(--green,#3fb950)' : hState === 'hungry' ? 'var(--warn)' : 'var(--red,#f85149)';
-        hEl.textContent = hState === 'full' ? `🍖 果腹 ${Math.round(hunger)}`
-          : hState === 'hungry' ? `🪹 饿肚子 ${Math.round(hunger)}（经验 ×${HUNGER_SLOW_MULT}）`
-          : `💀 濒死 ${fmtPetDur(Math.max(0, STARVE_DEATH_SEC - (p.starveSec || 0)))}后饿死`;
+      const foodNow = Math.floor(S.petFood || 0);
+      const foodCapNow = petFoodCap();
+      const foodPct = Math.min(100, Math.floor(foodNow / Math.max(1, foodCapNow) * 100));
+      const fBar = el.querySelector(`[data-food-bar="${id}"]`);
+      if (fBar) {
+        const fFill = fBar.querySelector('div');
+        const fSpan = fBar.querySelector('span');
+        if (fFill) fFill.style.width = `${foodPct}%`;
+        fBar.classList.toggle('low', foodPct < 30);
+        if (fSpan) fSpan.textContent = `粮食 ${foodPct}%`;
       }
     }
     const btn = el.querySelector('[data-pet-up]');
@@ -439,8 +448,8 @@ export function renderPetGrid(container) {
         <div class="pet-fx">${p.desc}</div></div>`;
     }
   }
-  // v4.6.28 乐园 → v4.6.29 双仓库存：粮食/零食各一座仓（解锁 PT 同步送初始仓，PT 升级扩容）；
-  //   通用零食入仓、手动「投喂全体」；专用零食按宠物类型买即投喂（效果好且贵）。
+  // v4.6.28 乐园 → v4.6.29 双仓库存 → v4.6.30 反馈③：粮仓单开一类（粮食包 + 粮仓扩容），
+  //   乐园只管零食（通用入仓投喂 / 专用「XX粮」买即投喂）；零食仓扩容也在乐园。
   if (Object.keys(S.pets || {}).length > 0) {
     const food = Math.floor(S.petFood || 0);
     const fCap = petFoodCap();
@@ -453,11 +462,20 @@ export function renderPetGrid(container) {
     const silo = petSilo();
     const fCost = siloFoodCost(silo.foodLv);
     const sCost = siloSnackCost(silo.snackLv);
-    html += `<div style="grid-column:1/-1;font-size:12px;font-weight:700;color:${starving ? 'var(--red,#f85149)' : 'var(--green)'};letter-spacing:1px;margin:10px 0 4px;border-top:1px solid var(--border);padding-top:8px">乐园（粮食：${food}/${fCap} · 零食：${snackStock}/${sCap}）${starving ? '<span style="font-weight:400;font-size:11px;color:var(--red,#f85149)"> · 粮食耗尽，异兽已回家休战（加成失效、不获经验、停扣维持）——补粮后自动重新出战</span>' : ''}</div>`;
+    // —— 粮仓（独立分类：粮食水位 + 买粮 + 扩容）——
+    const foodPct = Math.min(100, Math.floor(food / Math.max(1, fCap) * 100));
+    html += `<div style="grid-column:1/-1;font-size:12px;font-weight:700;color:${starving ? 'var(--red,#f85149)' : 'var(--green)'};letter-spacing:1px;margin:10px 0 4px;border-top:1px solid var(--border);padding-top:8px">粮仓 ${starving ? '<span style="font-weight:400;font-size:11px;color:var(--red,#f85149)">· 粮食耗尽，异兽已回家休战（加成失效、不获经验、停扣维持）——补粮后自动重新出战</span>' : ''}</div>`;
+    html += `<div class="pet-bar food${foodPct < 30 ? ' low' : ''}" style="grid-column:1/-1" title="全体出战异兽共享粮仓；耗尽会掉饥饿，濒死倒计时归零即饿死"><div style="width:${foodPct}%"></div><span>粮食 ${food}/${fCap}（${foodPct}%）</span></div>`;
     html += `<div class="pet-card${foodAfford ? '' : ' cant'}" data-pet-food-buy="1" title="${foodFull ? '粮仓已满——升级仓库后再囤' : '出战异兽按维持速率消耗粮食；粮食耗尽会回家休战'}">
       <div class="icon">🌾</div><div class="n">异兽粮食 ×${PET_FOOD_PACK.per}</div>
       <div class="lv">-${PET_FOOD_PACK.price} PT</div>
       <div class="pet-fx">${foodFull ? '粮仓已满' : `口粮补给，一次囤 ${PET_FOOD_PACK.per} 份`}</div></div>`;
+    html += `<div class="pet-card${(S.pt || 0) >= fCost ? '' : ' cant'}" data-pet-silo-food="1" title="粮仓扩容：${fCap} → ${petSiloFoodCap(silo.foodLv + 1)}">
+      <div class="icon">🚀</div><div class="n">粮仓扩容 Lv.${silo.foodLv + 1}</div>
+      <div class="lv">-${fCost} PT</div>
+      <div class="pet-fx">容量 ${fCap} → ${petSiloFoodCap(silo.foodLv + 1)}</div></div>`;
+    // —— 乐园（零食）——
+    html += `<div style="grid-column:1/-1;font-size:12px;font-weight:700;color:var(--purple);letter-spacing:1px;margin:10px 0 4px;border-top:1px solid var(--border);padding-top:8px">乐园（零食：${snackStock}/${sCap}）</div>`;
     html += `<div class="pet-card${snackAfford ? '' : ' cant'}" data-pet-snack-buy="1" title="${snackFull ? '零食仓已满——升级仓库后再囤' : '买入零食仓，点「投喂全体」消耗'}">
       <div class="icon">🍪</div><div class="n">通用零食</div>
       <div class="lv">-${PET_SNACK.price} PT</div>
@@ -472,15 +490,12 @@ export function renderPetGrid(container) {
       const price = snackSpecialPrice(petTierOf(id, p));
       const full = p.level >= 100;
       const ok = !full && (S.pt || 0) >= price;
-      html += `<div class="pet-card${ok ? '' : ' cant'}" data-pet-snack-special="${id}" title="专用配方：只喂这一只，经验是通用零食的 ${Math.round(PET_SNACK_SPECIAL_EXP / PET_SNACK.exp)} 倍">
-        <div class="icon">${p.icon}</div><div class="n">专用零食·${p.name}</div>
+      // v4.6.30 反馈③：专用零食含蓄命名为「XX粮」（庭鼠粮/影猫粮/……），不直书机制
+      html += `<div class="pet-card${ok ? '' : ' cant'}" data-pet-snack-special="${id}" title="${p.name}最爱的口粮，喂给它效果远胜普通零食">
+        <div class="icon">${p.icon}</div><div class="n">${p.name}粮</div>
         <div class="lv">-${price} PT</div>
-        <div class="pet-fx">${full ? '已满级' : `单只 +${PET_SNACK_SPECIAL_EXP} 经验（买即投喂）`}</div></div>`;
+        <div class="pet-fx">${full ? '它已心满意足' : `它最爱的小食，喂给它 +${PET_SNACK_SPECIAL_EXP} 经验`}</div></div>`;
     }
-    html += `<div class="pet-card${(S.pt || 0) >= fCost ? '' : ' cant'}" data-pet-silo-food="1" title="粮食仓扩容：${fCap} → ${petSiloFoodCap(silo.foodLv + 1)}">
-      <div class="icon">🚀</div><div class="n">粮仓扩容 Lv.${silo.foodLv + 1}</div>
-      <div class="lv">-${fCost} PT</div>
-      <div class="pet-fx">容量 ${fCap} → ${petSiloFoodCap(silo.foodLv + 1)}</div></div>`;
     html += `<div class="pet-card${(S.pt || 0) >= sCost ? '' : ' cant'}" data-pet-silo-snack="1" title="零食仓扩容：${sCap} → ${petSiloSnackCap(silo.snackLv + 1)}">
       <div class="icon">📦</div><div class="n">零食仓扩容 Lv.${silo.snackLv + 1}</div>
       <div class="lv">-${sCost} PT</div>
