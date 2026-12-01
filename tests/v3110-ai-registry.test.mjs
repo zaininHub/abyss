@@ -247,6 +247,15 @@ test('B6 开启即执行：自动买粮已激活、未绑定时也按 1 名隐�
   assert.equal(AI.actionCounts().feed, 2);
 });
 
+test('B6b 面板「未绑定」清单不含 implicitRun 动作（v4.6.39：自动买粮不再挂「点击 ＋ 绑定后才会执行」假提示）', () => {
+  // renderAssistantSection 的 unstaffed 是面板内联过滤（不走 stalledActions()），
+  // v4.6.37 漏了同步排除 implicitRun → 已生效的 tech/build/feed 被挂上假提示。源码级守卫：
+  const src = readFileSync(join(srcRoot, 'modules', 'ai.js'), 'utf8');
+  const line = src.split('\n').find(l => l.includes('const unstaffed ='));
+  assert.ok(line, '找到面板 unstaffed 过滤行');
+  assert.ok(/!\s*a\.implicitRun/.test(line), 'unstaffed 过滤必须排除 implicitRun（购买解锁型开启即执行，不占编也在跑）');
+});
+
 test('B7 绑定加量：占编决定每周期执行次数（feed 确定性计数），解绑不关开关', () => {
   reset({ assistants: 2 });
   S.pets = { hamster: { icon: '🐀', name: '庭鼠', level: 1, exp: 0, gen: 1, tier: 1 } };

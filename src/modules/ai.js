@@ -543,7 +543,12 @@ export function refreshAssistantAffordability() {
   const idle = crewIdle();
   const bound = crewBoundTotal();
   const counts = actionCounts();
-  const unstaffed = (assistantCount() > 0 ? enabledActions(S.ai) : []).filter(a => actionAvailable(a.id) && crewOf(a.id) <= 0);
+  // v4.6.39 用户反馈：「自动买粮 已开启但未绑定助手，点击 ＋ 绑定后才会执行」仍出现——
+  //   v4.6.37 已让 implicitRun（tech/build/feed，购买解锁型）开启即执行（占编 0 也按 1 名隐式助手跑），
+  //   但这里的 unstaffed 是面板内联过滤，没同步排除 implicitRun → 给已生效的动作挂假提示。
+  //   修正：implicitRun 动作永不进「未绑定」清单（它们不占编也在跑）；基础三项（upgrade/hire/claim）
+  //   维持 0 占编 = 未执行的真实语义，提示文案保留。
+  const unstaffed = (assistantCount() > 0 ? enabledActions(S.ai) : []).filter(a => !a.implicitRun && actionAvailable(a.id) && crewOf(a.id) <= 0);
   // v3.12.13 ⑥：移除「⚠ 已开启但未绑定助手…研究点扩编后自动补员」告警文案；保留 data-ai-stall 盒作为
   //   未绑定态的中性提示（与 stalledActions() 读侧同源，供 30 天推演一致性校验）。
   const unstaffedHtml = unstaffed.length
