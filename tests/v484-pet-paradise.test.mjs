@@ -184,17 +184,20 @@ test('P9 自动买粮购买激活（与自动购建同款）', () => {
   assert.equal(ai.activateAutoFeed().ok, false);
 });
 
-test('P6 饥饿度：进食回升/断粮下降/饿肚子减速/濒死饿死（须重新购买）', async () => {
+test('P6 饥饿度（v4.6.42「饿了才吃」）：果腹线上不进食不耗粮、跌破果腹线才进食、断粮下降/濒死饿死（须重新购买）', async () => {
   base();
-  // 进食：+10/s，上限 100
+  // 果腹线以上（hunger 70 ≥ 60）+ 有粮：不进食，果腹度缓慢回落（-0.4/s）
   S.petFood = 500;
-  S.pets.hamster.hunger = 40; S.pets.hamster.exp = 0;
+  S.pets.hamster.hunger = 70; S.pets.hamster.exp = 0;
   P.gainPetExp(5);
-  assert.equal(S.pets.hamster.hunger, 90, '饥饿 40 + 5s×10 = 90');
-  // 果腹以上正常经验
-  const xp1 = S.pets.hamster.exp;
-  P.gainPetExp(1);
-  assert.ok(Math.abs((S.pets.hamster.exp - xp1) - P.petXpPerSec(1) * 1) < 1e-9, '果腹经验 ×1');
+  assert.equal(S.pets.hamster.hunger, 68, '果腹线上不进食：70 − 5s×0.4 = 68');
+  assert.ok(Math.abs(S.pets.hamster.exp - P.petXpPerSec(1) * 5) < 1e-9, '果腹以上正常经验 ×1');
+  // 跌破果腹线（<60）才进食：+10/s 吃到满
+  // 进食判定按帧首果腹度取模——真实游戏 0.1s 帧，测试用 1s 步进模拟：
+  // 跌破 60 → 咬一口 +10 → 回到果腹线上方 → 待食缓降 → 再次跌破再咬一口（稳态在果腹线附近震荡）
+  S.pets.hamster.hunger = 50; // 已在果腹线下
+  for (let i = 0; i < 30; i++) P.gainPetExp(1);
+  assert.ok(S.pets.hamster.hunger >= 60 && S.pets.hamster.hunger < 100, `跌破果腹线后自动进食回升到果腹线上（实际 ${S.pets.hamster.hunger.toFixed(1)}）`);
   // 断粮：-0.4/s；低于果腹线饿肚子（此时加成失效、经验停摆是既有休战语义）
   S.petFood = 0;
   S.pets.hamster.hunger = 70; S.pets.hamster.exp = 0;
@@ -214,6 +217,25 @@ test('P6 饥饿度：进食回升/断粮下降/饿肚子减速/濒死饿死（�
   assert.equal(S.pets.hamster.hunger, HUNGER_MAX, '新伙计吃饱上线');
 });
 
+test('P10 v4.6.42「饿了才吃」：petEatingUpkeepPerSec 只统计果腹线以下；pt:upkeep 流只按进食窗口扣粮', async () => {
+  base();
+  S.petFood = 500;
+  S.pets.hamster.hunger = 80; // 果腹线上
+  assert.equal(P.petEatingUpkeepPerSec(), 0, '果腹线上：进食维持为 0（不耗粮）');
+  S.pets.hamster.hunger = 40; // 跌破果腹线
+  const eat = P.petEatingUpkeepPerSec();
+  assert.ok(eat > 0, '果腹线下：按该异兽维持费率进食');
+  // 流接线源码守卫：pt:upkeep 用 petEatingUpkeepPerSec，不再是全量 petUpkeepTotalPerSec
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const flow = fs.readFileSync(path.join(process.cwd(), 'src', 'systems', 'resourceFlows.js'), 'utf8');
+  assert.ok(/petEatingUpkeepPerSec\(\)/.test(flow), 'pt:upkeep 流改用进食窗口口径');
+  assert.ok(!/petUpkeepTotalPerSec\(\)/.test(flow), '不再按全量维持扣粮');
+  // 卡面：待食/进食中文案
+  const petsSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'modules', 'pets.js'), 'utf8');
+  assert.ok(/进食中 -/.test(petsSrc) && /待食 · 饿了才进食/.test(petsSrc), '卡面区分「进食中/待食」');
+});
+
 test('P7 饥饿纯函数与卡面展示', () => {
   assert.equal(hungerState(100), 'full');
   assert.equal(hungerState(60), 'full', '果腹线含边界');
@@ -224,7 +246,8 @@ test('P7 饥饿纯函数与卡面展示', () => {
   assert.ok(/>经验 \$\{xpPct\}%</.test(src), '经验百分比写进进度条');
   assert.ok(!/data-hunger=/.test(src), '卡面不再显示果腹度文字行');
   assert.ok(!/pet-eta/.test(src), '「可升级/升级 Xs」文字行已删除');
-  assert.ok(/维持 -\$\{upk\.toFixed\(2\)\} 粮食\/s/.test(src), '维持口径已改粮食');
+  assert.ok(/进食中 -\$\{upk\.toFixed\(2\)\} 粮食\/s/.test(src), '维持口径已改粮食（进食中）');
+  assert.ok(/待食 · 饿了才进食/.test(src), 'v4.6.42：果腹线上显示待食（不耗粮）');
   assert.ok(!/维持 -\$\{upk\.toFixed\(2\)\} PT\/s/.test(src), '不再显示 PT 维持');
 });
 

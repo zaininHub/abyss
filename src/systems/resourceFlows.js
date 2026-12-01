@@ -20,7 +20,7 @@ import {
   hasTech, rpCap, rpEffScale, ptCap, researchMult, gainRes, spendRes,
 } from '../modules/economy.js';
 import { converterEnabled, converterThreadBoost, leaderGlobalMult } from '../modules/threadBinding.js';
-import { petUpkeepTotalPerSec, petStarving } from '../modules/pets.js';
+import { petEatingUpkeepPerSec, petStarving } from '../modules/pets.js';
 
 const { EP_PRODUCE, EP_AUX, PRODUCERS, CONVERTERS } = P;
 
@@ -270,7 +270,9 @@ registerFlow({
   run({ S, dt, log }) {
     // v4.6.28：维持改耗「粮食」（S.petFood，乐园整包购买）——不再直接扣 PT，
     //   「孵化→PT→维持」的连续 EP 涓流从机制上消失；粮食耗尽才休战。
-    const petUpkeep = petUpkeepTotalPerSec();
+    // v4.6.42 用户反馈「饿了才吃」：只在进食窗口（果腹度 < 果腹线）扣粮食，
+    //   果腹线以上零消耗（petEatingUpkeepPerSec 对高果腹异兽记 0）。
+    const petUpkeep = petEatingUpkeepPerSec();
     if (petUpkeep > 0 && (S.petFood || 0) > 0) {
       const used = Math.min(S.petFood, petUpkeep * dt);
       S.petFood = Math.max(0, (S.petFood || 0) - petUpkeep * dt);

@@ -42,15 +42,18 @@ export function petPtNeed(level, tier = 1) {
 export function gainPetExp(dt) {
   const ids = activePetIds();
   const hasFood = (S.petFood || 0) > 0;
-  // v4.6.30 饥饿度推进（出战异兽）：进食回升、断粮下降；濒死倒计时走完 → 死亡（须重新购买解锁）
+  // v4.6.42 用户反馈：宠物「饿了才吃」——果腹度跌破果腹线（HUNGER_SLOW_BELOW）且仓里有粮才进食，
+  //   吃到满即停；果腹线以上不进食、粮食不消耗，但果腹度仍按 HUNGER_DECAY_RATE 缓慢回落。
+  //   断粮（仓空）时持续下降，归零后濒死倒计时走完 → 饿死（须重新购买解锁）。
   for (const id of [...ids]) {
     const p = S.pets[id];
     if (!p) continue;
-    if (hasFood) {
-      p.hunger = Math.min(HUNGER_MAX, (p.hunger == null ? HUNGER_MAX : p.hunger) + HUNGER_EAT_RATE * dt);
+    const h0 = p.hunger == null ? HUNGER_MAX : p.hunger;
+    if (hasFood && h0 < HUNGER_SLOW_BELOW) {
+      p.hunger = Math.min(HUNGER_MAX, h0 + HUNGER_EAT_RATE * dt);
       p.starveSec = 0;
     } else {
-      p.hunger = Math.max(0, (p.hunger == null ? HUNGER_MAX : p.hunger) - HUNGER_DECAY_RATE * dt);
+      p.hunger = Math.max(0, h0 - HUNGER_DECAY_RATE * dt);
       if (p.hunger <= 0) {
         p.starveSec = (p.starveSec || 0) + dt;
         if (p.starveSec >= STARVE_DEATH_SEC) { killPet(id, '饿死'); continue; }
@@ -126,6 +129,20 @@ export function petUpkeepPerSec(p, id) {
 export function petUpkeepTotalPerSec() {
   let sum = 0;
   for (const id of activePetIds()) { const p = S.pets[id]; if (p) sum += petUpkeepPerSec(p, id); }
+  return sum;
+}
+
+// v4.6.42 用户反馈「饿了才吃」：粮食只在进食窗口消耗——只统计果腹度低于果腹线的出战异兽。
+// pt:upkeep 流改用本函数结算；果腹线以上不消耗粮食（卡面显示「待食」）。
+export function petEatingUpkeepPerSec() {
+  if ((S.petFood || 0) <= 0) return 0;
+  let sum = 0;
+  for (const id of activePetIds()) {
+    const p = S.pets[id];
+    if (!p) continue;
+    const h = p.hunger == null ? HUNGER_MAX : p.hunger;
+    if (h < HUNGER_SLOW_BELOW) sum += petUpkeepPerSec(p, id);
+  }
   return sum;
 }
 export function petStarving() {
@@ -340,8 +357,10 @@ function petCardHtml(id, p, actives, starving) {
   const def = petTable().find(x => x.id === id);
   const genTag = p.gen > 1 ? `<div class="gen">G${p.gen}</div>` : '';
   const upk = petUpkeepPerSec(p, id);
+  // v4.6.42 用户反馈「饿了才吃」：卡面区分进食中 / 待食（果腹线以上不消耗粮食）
+  const eating = !starving && (S.petFood || 0) > 0 && (p.hunger == null ? HUNGER_MAX : p.hunger) < HUNGER_SLOW_BELOW;
   const upkLine = isActive
-    ? `<div class="lv" style="color:${starving ? 'var(--text-3)' : 'var(--warn)'};font-size:10px">${starving ? '已回家 · 停扣' : `维持 -${upk.toFixed(2)} 粮食/s`}</div>`
+    ? `<div class="lv" style="color:${starving ? 'var(--text-3)' : (eating ? 'var(--warn)' : 'var(--text-3)')};font-size:10px">${starving ? '已回家 · 停扣' : (eating ? `进食中 -${upk.toFixed(2)} 粮食/s` : `待食 · 饿了才进食（${upk.toFixed(2)}/s）`)}</div>`
     : `<div class="lv" style="color:var(--text-3);font-size:10px">未出战 · 不消耗</div>`;
   // v4.6.30 反馈②：卡面双进度条——经验条（粉）+ 粮食条（绿，全局粮仓水位），百分比写进条内；
   //   不再显示「果腹度」文字行（饥饿状态由粮食条颜色表达：<30% 黄=饿肚子风险，0% 红=濒死）
