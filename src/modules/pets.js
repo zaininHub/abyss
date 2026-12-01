@@ -486,9 +486,10 @@ export function renderPetGrid(container) {
     html += `<div style="grid-column:1/-1;font-size:12px;font-weight:700;color:${starving ? 'var(--red,#f85149)' : 'var(--green)'};letter-spacing:1px;margin:10px 0 4px;border-top:1px solid var(--border);padding-top:8px">粮仓 ${starving ? '<span style="font-weight:400;font-size:11px;color:var(--red,#f85149)">· 粮食耗尽，异兽已回家休战（加成失效、不获经验、停扣维持）——补粮后自动重新出战</span>' : ''}</div>`;
     html += `<div class="pet-bar food${foodPct < 30 ? ' low' : ''}" style="grid-column:1/-1" title="全体出战异兽共享粮仓；耗尽会掉饥饿，濒死倒计时归零即饿死"><div style="width:${foodPct}%"></div><span>口粮 ${food}/${fCap}（${foodPct}%）</span></div>`;
     for (const g of PET_FOOD_GOODS) {
-      const afford = (S.pt || 0) >= g.price;
+      // v4.6.33 反馈②：库存已满（买了会溢出）或 PT 不足都灰显，点击不生效
+      const afford = (S.pt || 0) >= g.price && !foodFull;
       const sfx = foodFull ? '粮仓已满' : `一次囤 ${g.per} 份${g.id === 'dry' ? '' : `（比干粮袋多 ${Math.floor(g.per / 50)} 倍起）`}`;
-      html += `<div class="pet-card${afford ? '' : ' cant'}" data-pet-food-buy="${g.id}" title="${foodFull ? '粮仓已满——升级仓库后再囤' : `口粮补给：- ${g.price} PT，粮仓 +${g.per}`}">
+      html += `<div class="pet-card${afford ? '' : ' cant'}" data-pet-food-buy="${g.id}" title="${foodFull ? '粮仓已满——升级仓库后再囤（买了会溢出，已灰显）' : `口粮补给：- ${g.price} PT，粮仓 +${g.per}`}">
       <div class="icon">${g.icon}</div><div class="n">${g.name} ×${g.per}</div>
       <div class="lv">-${g.price} PT</div>
       <div class="pet-fx">${sfx}</div></div>`;
@@ -532,6 +533,8 @@ export function renderPetGrid(container) {
   if (!container._ptDelegated) {
     container._ptDelegated = true;
     container.addEventListener('click', (ev) => {
+      // v4.6.33 反馈②：灰显卡（.cant）一律不准购买——PT 不足 / 仓满会溢出 / 等级封顶等
+      if (ev.target.closest && ev.target.closest('.pet-card.cant')) return;
       const up = ev.target.closest ? ev.target.closest('[data-pet-up]') : null;
       if (up) {
         ev.stopPropagation();

@@ -76,12 +76,15 @@ test('P3 通用零食：入零食仓 → 投喂全体消耗 1 份；专用零食
   assert.equal(S.petSnack, 0);
   assert.equal(P.feedSnacks(), false, '库存为空不能投喂');
   // 专用：价格按档位、买即投喂、不占零食仓
-  assert.equal(snackSpecialPrice(1), 60);
-  assert.equal(snackSpecialPrice(4), 240);
+  // v4.6.33 反馈①：零食价格须贵于口粮（口粮 0.6~1 PT/份；通用 80、专用 150×tier）
+  assert.equal(PET_SNACK.price, 80, '通用零食 80 PT（贵于干粮袋 50）');
+  assert.ok(PET_SNACK.price > PET_FOOD_PACK.price, '通用零食贵于口粮卡');
+  assert.equal(snackSpecialPrice(1), 150);
+  assert.equal(snackSpecialPrice(4), 600);
   S.pets.hamster.exp = 0;
   const pt1 = S.pt;
   assert.equal(P.buySnackSpecial('hamster'), true);
-  assert.equal(S.pt, pt1 - 60);
+  assert.equal(S.pt, pt1 - 150);
   assert.equal(S.pets.hamster.exp, PET_SNACK_SPECIAL_EXP);
   assert.equal(S.petSnack, 0, '专用零食不占零食仓');
   // 专用零食不越经验上限
@@ -133,6 +136,10 @@ test('P5 休战判定与面板文案（粮仓独立分区、零食双轨、仓�
   assert.ok(/data-pet-silo-food/.test(src) && /data-pet-silo-snack/.test(src), '两座仓库升级按钮');
   assert.ok(/通用零食/.test(src), '通用零食保留');
   assert.ok(!/异兽商店（PT：/.test(src), '商店标题保持无括号');
+  // v4.6.33 反馈②：仓满（会溢出）时商品卡灰显 + 灰显卡点击一律不生效
+  assert.ok(/const afford = \(S\.pt \|\| 0\) >= g\.price && !foodFull;/.test(src), '口粮卡仓满灰显');
+  assert.ok(/snackAfford = \(S\.pt \|\| 0\) >= PET_SNACK\.price && !snackFull/.test(src), '零食卡仓满灰显');
+  assert.ok(/\.pet-card\.cant'\)\) return;/.test(src), '灰显卡点击一律拦截');
 });
 
 test('P9 自动买粮购买激活（与自动购建同款）', () => {
