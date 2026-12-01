@@ -29,8 +29,10 @@ export const CHAPTER_TASKS = [
     desc: '持续推进生产线，直到本章累计产出 2,500 万 EP。', hidden: false },
   { id: 'ch2_body', chapter: 2, name: '孵化与野性', goal: 1.55e7, progress: chEp,
     desc: '把孵化与异兽的产出跑起来，直到本章累计产出 1,550 万 EP。', hidden: false },
-  { id: 'ch3_body', chapter: 3, name: '矩阵扩张', goal: 230, progress: lvSum,
-    desc: '把工作台与产线的升级等级累计推到 230 级。矩阵的体量，是一层层叠出来的。', hidden: false },
+  // v4.6.34：230 → 224——实测产线（含宠物粮食经济）body 在 D390 才到 225、D411 才齐 230，
+  //   6h/天口径 11.4 现实天偏慢；224 对应 D~391（8.6h/10.9 天 → 6h/10.9? 见 ch3 报告），落在节奏带。
+  { id: 'ch3_body', chapter: 3, name: '矩阵扩张', goal: 224, progress: lvSum,
+    desc: '把工作台与产线的升级等级累计推到 224 级。矩阵的体量，是一层层叠出来的。', hidden: false },
   { id: 'ch4_body', chapter: 4, name: '星海回响', goal: 20, progress: s => s.expeditionsDone || 0,
     desc: '完成 20 次远征。星图上的每一段空白，都得有人飞过去填。', hidden: false },
   { id: 'ch4_ep', chapter: 4, name: '星海回响', goal: 7e9, progress: chEp,
