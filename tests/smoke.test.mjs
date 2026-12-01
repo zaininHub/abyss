@@ -310,16 +310,16 @@ t('P1-B：一次性入口仍截断不产腐化（addEp 口径不变）', () => {
 });
 t('P1-B：挂机产出走「流水 + 帧尾钳后入账」（源码断言，v4.6.25 批处理结算口径）', () => {
   // v4.6.25：产出不再即时落账——ep:main 只记流水，ledger:settle 帧尾统一结算：
-  //   先满足本帧消费（不透支未来帧），再把净增量走 addEp（内部钳上限 + runEarned/allTimeEp/_gainRes）。
-  //   earnedFull（挂机任务口径）在结算处按「名义净产出 - 被钳部分」累加，与 credited 语义一致。
+  //   同帧收入可直接支付消费（不透支未来帧），剩余才走 addEp；收入仍完整计入累计获得。
+  //   earnedFull（挂机任务口径）在结算处按实际入账部分累加，与存储上限钳制语义一致。
   const src = readFileSync(new URL('../src/systems/resourceFlows.js', import.meta.url), 'utf8');
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
     + readFileSync(new URL('../src/core/gameLoop.js', import.meta.url), 'utf8');
   assert.ok(src.includes("ledgerAdd('ep', gain)"), '产出流应记入流水（不再即时 S.ep +=）');
-  assert.ok(src.includes("if (net > 0) {"), '帧尾结算存在净产出分支');
+  assert.ok(src.includes('const incomeToCredit = grossIn - paidFromIncome;'), '帧尾结算按未被同帧消费抵掉的产出入账');
   assert.ok(src.includes('S.earnedFull = (S.earnedFull || 0) +'), 'earnedFull 挂机口径在结算处累加');
-  assert.ok(src.includes('const credited = addEp(net, S);'), '净产出统一走 addEp 钳后入账');
-  assert.ok(src.includes('S.earnedFull = (S.earnedFull || 0) - (net - credited)'), '被钳部分从挂机口径回撤');
+  assert.ok(src.includes('const credited = addEp(incomeToCredit, S);'), '未抵消的收入统一走 addEp 钳后入账');
+  assert.ok(src.includes('S.earnedFull = (S.earnedFull || 0) - (incomeToCredit - credited)'), '被钳部分从挂机口径回撤');
   assert.ok(src.includes("id: 'ledger:settle'"), '帧尾结算流已注册');
   assert.ok(!src.includes('S.ep += gain;'), '产出流不得再即时落账');
   assert.ok(!main.includes('S.ep += gain;') && main.includes('runFlows(flowCtx, FLOW_PHASES.EP_PRODUCE)'),

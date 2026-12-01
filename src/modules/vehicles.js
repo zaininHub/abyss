@@ -18,14 +18,14 @@ export { vehicleDmPerMin };
 // DM 按剩余容量钳制（装不下就不买），永不为溢出量付费。
 export function tickVehicleCollect(dt, st = S) {
   if (!converterEnabled('vehicles')) { st.vehCollectTimer = 0; return false; } // v3.3.4 反馈①：统一口径
-  const perMin = vehicleDmPerMin();
+  const perMin = vehicleDmPerMin(st);
   if (perMin <= 0) { st.vehCollectTimer = 0; return false; } // 无载具不采集
   if (st._probeAutoPaused) st._probeAutoPaused = false; // v3.2.2：旧档自动暂停标记清理（机制已废除）
   st.vehCollectTimer = (st.vehCollectTimer || 0) + dt; // 兼容旧档字段（仅计时展示用）
-  const room = Math.max(0, dmCap() - (st.dm || 0));
+  const room = Math.max(0, dmCap(st) - (st.dm || 0));
   if (room <= 1e-9) { st._dmFull = true; return false; } // DM 满仓：停止采集也不扣 EP
   st._dmFull = false;
-  const epPerDm = vehicleEpPerDm();
+  const epPerDm = vehicleEpPerDm(st);
   // v4.6.25 反馈③：可动用额度 = 余额 + 帧内流水净水位——与产出同帧互抵，不再把帧中余额瞬扣到 0
   //   （此前探采在 FRAME 段直扣余额，批处理下产出要等帧尾 settle 落账 → ch4 前期 ep 恒 ≈0、
   //   scribble 永远差一步买不起，经济冻结在 cps≈7.5）。
@@ -34,6 +34,6 @@ export function tickVehicleCollect(dt, st = S) {
   const dm = Math.min((perMin / 60) * dt, room, budgetDm);
   if (dm <= 1e-12) return false;
   ledgerTake('ep', dm * epPerDm);
-  addDm(dm); // v2.8.27 ②：DM 存储上限（星尘金库扩容）
+  addDm(dm, st); // v2.8.27 ②：DM 存储上限（星尘金库扩容）
   return true;
 }

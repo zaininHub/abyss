@@ -33,7 +33,7 @@ export function tickWages(dt, st = S) {
     return;
   }
 
-  const salary = staffSalaryPerSec();            // 每秒薪资
+  const salary = staffSalaryPerSec(st);          // 每秒薪资
   const warnLine = salary * W.warnSec;           // 黄线：10s 薪资
   const recoverLine = salary * W.recoverSec;     // 恢复线：60s 薪资
 

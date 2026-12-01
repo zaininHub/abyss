@@ -35,32 +35,43 @@ const { EP_PRODUCE, EP_AUX, PRODUCERS, CONVERTERS } = P;
 // 流水账内核在 core/flowEngine.js（v4.6.25 反馈③）；这里 re-export 供旧调用点兼容。
 import { ledgerAdd, ledgerTake, ledgerPeek, settleLedger, ledgerFlush } from '../core/flowEngine.js';
 export { ledgerAdd, ledgerTake, ledgerPeek, settleLedger, ledgerFlush };
-// 把一帧的流水净额真正落到状态上（余额 / 统计 / 任务累加器，一次完成）。
-// ep 走「先扣后加」：先满足本帧消费（不超过当前余额 + 本帧产出），再把剩余入账。
+// 把一帧的流水真正落到状态上（余额 / 统计 / 任务累加器，一次完成）。
+// EP 先结算真实消费，再把这一帧的总产出入账；不得先扣 grossOut 又加 net，
+// 否则消费会被扣两次（grossOut + (grossIn - grossOut)）。
 export function settleResources(S, dt) {
-  for (const { key, net, grossOut } of settleLedger()) {
+  for (const { key, grossIn, grossOut } of settleLedger()) {
     if (key === 'ep') {
-      // ① 先扣本帧消费：可动用额度 = 当前余额 + 本帧将入账的产出（不透支到未来帧）
-      const spendBudget = (S.ep || 0) + Math.max(0, net);
-      const spent = Math.min(grossOut, spendBudget);
+      // ① 消费可使用帧初余额和同帧产出，但不可以透支未来帧。
+      const opening = S.ep || 0;
+      const spent = Math.min(grossOut, opening + grossIn);
+      const paidFromBalance = Math.min(opening, spent);
+      const paidFromIncome = spent - paidFromBalance;
+      if (paidFromBalance > 0) S.ep -= paidFromBalance;
       if (spent > 0) {
-        S.ep -= spent;
-        spendRes('ep', spent); // 消费类任务只按「真实扣走的量」记账一次
+        spendRes('ep', spent); // 消费类任务只按真实扣走的量记账一次
         bookFlow('ep', 'out', spent);
       }
-      // ② 再落净产出（>0 时走 addEp：带上限钳制 + runEarned/allTimeEp/_gainRes 全套统计）。
-      //    earnedFull（挂机任务口径，v2.8.13）由挂机流单独累加——一次性入账（点击/奖励/离线）不计。
-      if (net > 0) {
-        S.earnedFull = (S.earnedFull || 0) + Math.min(net, Math.max(0, net)); // 先按名义净产出记挂机口径
-        const credited = addEp(net, S);
-        if (credited < net) S.earnedFull = (S.earnedFull || 0) - (net - credited); // 溢出被钳的部分回撤
+      // ② 同帧收入可以直接支付消费，但仍是实际产出，必须进入累计获得/任务口径。
+      //    其余收入再经 addEp 入余额，以获得上限和溢出处理。
+      if (paidFromIncome > 0) {
+        S.runEarned = (S.runEarned || 0) + paidFromIncome;
+        S.allTimeEp = (S.allTimeEp || 0) + paidFromIncome;
+        gainRes('ep', paidFromIncome, S);
+      }
+      const incomeToCredit = grossIn - paidFromIncome;
+      if (incomeToCredit > 0) {
+        S.earnedFull = (S.earnedFull || 0) + incomeToCredit;
+        const credited = addEp(incomeToCredit, S);
+        if (credited < incomeToCredit) S.earnedFull = (S.earnedFull || 0) - (incomeToCredit - credited);
       }
     } else if (key === 'rp') {
-      if (net >= 0) addRp(net);
-      else { const take = Math.min(-net, S.rp || 0); S.rp -= take; if (take > 0) spendRes('rp', take); }
+      const net = grossIn - grossOut;
+      if (net >= 0) addRp(net, S);
+      else { const take = Math.min(-net, S.rp || 0); S.rp -= take; if (take > 0) spendRes('rp', take, S); }
     } else if (key === 'pt') {
-      if (net >= 0) addPt(net);
-      else { const take = Math.min(-net, S.pt || 0); S.pt -= take; if (take > 0) spendRes('pt', take); }
+      const net = grossIn - grossOut;
+      if (net >= 0) addPt(net, S);
+      else { const take = Math.min(-net, S.pt || 0); S.pt -= take; if (take > 0) spendRes('pt', take, S); }
     }
   }
 }

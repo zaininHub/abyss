@@ -75,6 +75,8 @@ body {
 /* v4.3.3 反馈⑦：所有「带悬浮说明」的触发元素统一 help 光标（问号），非特殊说明一律适用。
    例外：本身是操作按钮/可点击项的保留 pointer（特异性 0,2,0 > 下方 [data-tip] 的 0,1,0）。 */
 [data-tip], [data-ai-head], .wage-help-zone, .tide-stat, #h-output-stat, #h-drain-stat, .drain-warn { cursor: help; }
+/* v4.6.27 反馈①：顶栏资源 stat（RP/ES/FP/PT/DM 等）改接 DOM 气泡后补 help 光标（原 title 已移除） */
+.stat[data-res-stat], #h-rank, #h-es, #h-faith, #h-devotion, #h-starcps, #h-ember, #h-vs { cursor: help; }
 .btn[data-tip], button[data-tip], .item[data-tip], .qs-opt[data-tip] { cursor: pointer; }
 .stat[data-tip]:hover::after,
 .item[data-tip]:hover::after,

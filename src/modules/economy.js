@@ -666,19 +666,20 @@ export function staffSalaryPerSec(st = S) {
   //   再乘一遍超线程消耗系数就会变成 +21%，与「产出/消耗各 +10%」不符。
   const { salaryBase } = staffOutputParts(st);
   const ratio = BALANCE.thread.salaryOutputRatio != null ? BALANCE.thread.salaryOutputRatio : 1 / 1.5;
-  let bindAvg = 1;
-  const n = st.cultists.length;
-  if (n > 0) {
-    let sum = 0;
-    for (const c of st.cultists) sum += threadBindSalaryFactor(c);
-    bindAvg = sum / n;
+  // v4.6.27 反馈②：按个体而非「全员均值 × 全局领导税」计薪。
+  // 同级基准：空闲=1，上岗=2，领导=5；领导不会把其他成员的薪水一起抬高。
+  const crew = st.cultists || [];
+  if (!crew.length) return 0;
+  const baseline = salaryBase * ratio * m * lazyCostMult(st);
+  let weighted = 0;
+  for (const c of crew) {
+    const lv = Math.max(1, leaderLvOf(c, st));
+    const levelTax = c.leader ? 1 + (lv - 1) * 0.10 : 1 + (lv - 1) * 0.02;
+    if (c.leader) weighted += 5 * levelTax;
+    else if (c.boundTo) weighted += 2 * levelTax;
+    else weighted += levelTax;
   }
-  // v4.6.26 反馈⑤：领导 EP 消耗每级 +10%——领导不占岗位（bindAvg 不含其等级税），
-  //   单独乘区叠加在总薪水上（唯一领导，Lv1 基准，每级 +0.10）。
-  let leaderTax = 1;
-  const lead = (st.cultists || []).find(c => c && c.leader);
-  if (lead) leaderTax = 1 + (Math.max(1, leaderLvOf(lead)) - 1) * 0.10;
-  return salaryBase * ratio * m * bindAvg * lazyCostMult(st) * leaderTax; // v2.7.1：懒惰态消耗 ×1.8（消耗 > 产出）
+  return baseline * weighted / crew.length; // v2.7.1：懒惰态消耗 ×1.8（消耗 > 产出）
 }
 
 // v2.8.30：专注每级加成曲线——低等级加成少、逐段递增至上限 20%/级（达到上限后固定不变）

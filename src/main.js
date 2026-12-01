@@ -30,7 +30,7 @@ import { renderPolicyPanel, bindPolicyPanel, setPolicyLogFn, setPolicyToastFn } 
 import { policyOpenGroups, hasPendingPolicy, policyMult, POLICY_GROUPS } from './data/policies.js';
 import { tickDelve, renderDelvePanel, bindDelvePanel, canUnlockDelve, delveUnlocked, setDelveLogFn, setDelveToastFn } from './modules/delve.js';
 import { tickBazaar, renderBazaarPanel, bindBazaarPanel, canUnlockBazaar, bazaarUnlocked, setBazaarLogFn, setBazaarToastFn, bazaarTrades } from './modules/bazaar.js'; // v4.6.1：集市进度 QA 钩子 // v3.0.0：深渊集市（大模块）
-import { religionUnlocked, faithCap } from './data/religions.js'; // v3.4.9 反馈⑧：FP 上限进顶栏
+import { religionUnlocked, faithCap, templeFaithPerSec } from './data/religions.js'; // v3.4.9 反馈⑧：FP 上限进顶栏
 import { renderShop, renderThreadShop, renderVehicles, renderDmShop, renderBuildings, renderV21Buildings, renderCrossroadBuildings, renderFamilyUpgrades, renderOfflineUpgrades, refreshShopAffordability, refreshShopItem, refreshV21Item, refreshShopChain, renderRpFamily, renderResearchUpgrades, renderAtriumDistill, renderAtriumSwitch, renderHatchUpgrade, setToastFn, researchUpgCost, RP_GROUPS, buyUpgrade, researchResourceUnlocked, RESEARCH_RES_ANCHORS, bindFoldToggle } from './modules/shop.js'; // v3.7.0 QA：研究分组 + 自动玩家走真实购买入口 // v2.3.1 ⑥：setBulk/getBulk 移除；v2.8.2 ④：renderRpFamily（RP 加成组） // v4.2.5 ①：bindFoldToggle 导出（研究点/科技树/遗物纯类目 h3 统一折叠）
 import { EXPAND_KEY, anchorShown, anchorDone, riftShown, petsModuleUnlocked, starChartUnlocked } from './modules/disclosure.js'; // v2.3.1 缺陷④清档回收 + ①锚点判定（rev18 9.1/9.2）；v3.7.2 ①：异兽模块唯一解锁判定源
 import { rollProfession, aiSuggestedProfession, tickThreads, autoAssignThreads, leaderCount, leaderGlobalMult, leaderLvOf, canBind, bindThread, unbindThread, releaseAllThreads, converterThreadBoost, threadLevelFromXp, converterEnabled, converterUnlocked, unlockedConverterIds, threadBindOutputFactor, threadBindSalaryFactor, setConverterEnabled, converterCapacity, converterLoad } from './modules/threadBinding.js'; // v3.6.5 ①~③：岗位容量 QA 钩子 // v3.3.0 线程绑定系统 // v3.3.1：转化器开关统一口径 // v3.6.3 ③：岗位解锁唯一判定源 // v4.3.23 反馈①：levelUpLeader/leaderSalaryPerSec 下线
@@ -1073,29 +1073,61 @@ function bindAiTipPop() {
 // 旧实现用 attr(data-tip) + ::after{white-space:nowrap}，长串「产出来源：A · B｜加成：C · D」挤成一团，
 // 且 absolute 定位被顶栏 overflow 裁剪。这里改 fixed + JS rect 定位 + 每条来源/加成独占一行。
 let _flowTipKind = null;
-// v4.6.26 反馈⑦：RP/PT/DM 资源气泡——来源/去向/当前容量三段式。
-//   数据口径：行内统计走 status（S 对象），速率类（孵化 PT/s、圣所 FP）复用既有 breakdown。
+// v4.6.27 反馈①：资源气泡只列真实的持续产出 / 消耗及速率；不再塞用途、解锁、扩容等科普。
 function resourceTipHtml(kind) {
-  const cap = kind === 'rp' ? rpCap() : kind === 'pt' ? ptCap() : dmCap();
-  const cur = S[kind] || 0;
-  const name = kind === 'rp' ? 'RP（研究点）' : kind === 'pt' ? 'PT（异兽饼干）' : 'DM（深渊物质）';
-  let html = `<b>${name} <span class="w-good">${fmt(Math.floor(cur))} / ${fmt(cap)}</span></b>`;
-  const src = kind === 'rp'
-    ? ['任务与里程碑奖励', '灵感工坊蒸馏（EP 满仓涓流，需矩阵存储库）']
-    : kind === 'pt'
-      ? ['异兽孵化工坊（EP 转化，ptDistill 开启时持续产出）', '任务奖励 / 深渊集市 / 宇宙探索']
-      : ['封印深渊裂隙（#seal-rift）', '载具探采（外勤摩托队等，持续采集）'];
-  const use = kind === 'rp'
-    ? ['科技树研究', '镜像科技', '自动购建激活（1,000 RP）', ' RP 上限扩容（矩阵存储库）']
-    : kind === 'pt'
-      ? ['异兽购买 / 升级 / 出战维持（-X PT/s）', '孵化工坊升级', '星图远征派出']
-      : ['深渊商店特殊升级', '深潜注入', '封印裂隙消耗'];
-  html += `<div class="ft-group"><span class="ft-label">来源</span>`;
-  for (const s of src) html += `<div>· ${escHtml(s)}</div>`;
-  html += `</div><div class="ft-group"><span class="ft-label">去向</span>`;
-  for (const s of use) html += `<div>· ${escHtml(s)}</div>`;
-  html += `</div>`;
-  html += `<div class="ft-note w-dim">注：${kind === 'rp' ? 'RP' : kind === 'pt' ? 'PT' : 'DM'} 上限可用${kind === 'rp' ? '矩阵存储库' : kind === 'pt' ? '星尘兽栏' : '星尘金库'}扩容；跨晋升保留当前余额。</div>`;
+  const cfg = {
+    rp: { name: 'RP（研究点）', cur: () => S.rp || 0, cap: rpCap },
+    pt: { name: 'PT（异兽饼干）', cur: () => S.pt || 0, cap: ptCap },
+    dm: { name: 'DM（深渊物质）', cur: () => S.dm || 0, cap: dmCap },
+    faith: { name: 'FP（信仰）', cur: () => S.faith || 0 },
+    es: { name: 'ES（永恒碎片）', cur: () => S.es || 0 },
+    rank: { name: '职级（晋升点数）', cur: () => S.prestigePoints || 0 },
+    devotion: { name: '虔诚', cur: () => S.devotion || 0 },
+    starcps: { name: 'CPS（星际燃料）', cur: () => S.starCps || 0 },
+    ember: { name: '裂隙余烬', cur: () => S.riftEmber || 0 },
+    vs: { name: 'VS（虚空碎片）', cur: () => S.vs || 0 },
+  }[kind];
+  if (!cfg) return '';
+  const cap = cfg.cap ? cfg.cap() : null;
+  let html = `<b>${cfg.name}</b> <span class="w-good">${fmt(Math.floor(cfg.cur()))}${cap != null ? ` / ${fmt(cap)}` : ''}</span>`;
+  const produce = [], consume = [];
+  if (kind === 'rp') {
+    const n = (S.upgrades && S.upgrades.atrium) || 0;
+    if (n > 0 && S.atriumOn !== false && (S.rp || 0) < rpCap()) {
+      const rate = n * (BALANCE.atrium.rate || 0.15) / Math.max(1, rpEffScale());
+      produce.push(`灵感工坊 +${fmt(rate)}/s`);
+      consume.push(`灵感工坊 -${fmt((BALANCE.atrium.epRate || 150) * n * n)}/s EP`);
+    }
+  } else if (kind === 'pt') {
+    if (S.ptAutoHatch === true && S.ptDistillOn === true && (S.pt || 0) < ptCap()) {
+      const lv = S.ptHatchLv || 1;
+      produce.push(`异兽孵化 +${fmt(BALANCE.hatch.epPerSec * lv / BALANCE.hatch.epPerPt)}/s`);
+      consume.push(`异兽孵化 -${fmt(BALANCE.hatch.epPerSec * lv)}/s EP`);
+    }
+  } else if (kind === 'dm') {
+    const perMin = vehicleDmPerMin();
+    if (perMin > 0 && S._probeEnabled !== false && (S.dm || 0) < dmCap()) {
+      const probe = probeFlowPerSec();
+      produce.push(`载具探采 +${fmt(probe.dmPerSec)}/s`);
+      consume.push(`载具探采 -${fmt(probe.epPerSec)}/s EP`);
+    }
+  } else if (kind === 'faith') {
+    const fps = templeFaithPerSec();
+    if (fps > 0) produce.push(`圣所 +${fmt(fps)}/s`);
+  } else if (kind === 'starcps' && S.fuelMode) {
+    consume.push('燃料模式 -2/s');
+  }
+  if (produce.length) {
+    html += `<div class="ft-group"><span class="ft-label">产出</span>`;
+    for (const row of produce) html += `<div>· ${escHtml(row)}</div>`;
+    html += `</div>`;
+  }
+  if (consume.length) {
+    html += `<div class="ft-group"><span class="ft-label">消耗</span>`;
+    for (const row of consume) html += `<div>· ${escHtml(row)}</div>`;
+    html += `</div>`;
+  }
+  if (!produce.length && !consume.length) html += `<div class="ft-group"><span class="ft-label">持续流</span><div>· 0/s</div></div>`;
   return html;
 }
 function flowTipHtml(kind) {
@@ -1184,9 +1216,12 @@ function bindFlowTipPop() {
     zone.addEventListener('mouseleave', hide);
     zone.addEventListener('focusout', hide);
   }
-  // v4.6.26 反馈⑦：RP/PT/DM 三个资源气泡复用同一弹层（hover 顶栏 stat 即出）——
-  //   原先只有原生 title，移动端无效且样式割裂。
-  for (const [id, kind] of [['h-rp', 'rp'], ['h-pt', 'pt'], ['h-dm', 'dm']]) {
+  // v4.6.27 反馈①：全部顶栏资源 stat 接入同一弹层，光标统一 help（问号）。
+  //   内容口径：只列「真实产出/消耗来源 + 速率」，不做静态科普。
+  for (const [id, kind] of [['h-rp-stat', 'rp'], ['h-pt-stat', 'pt'], ['h-dm-stat', 'dm'],
+    ['h-rank-stat', 'rank'], ['h-es-stat', 'es'], ['h-faith-stat', 'faith'],
+    ['devotion-stat', 'devotion'], ['starcps-stat', 'starcps'],
+    ['ember-stat', 'ember'], ['h-vs-stat', 'vs']]) {
     const zone = document.getElementById(id);
     if (!zone || zone._flowTipBound) continue;
     zone._flowTipBound = true;
