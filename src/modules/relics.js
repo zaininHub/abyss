@@ -1,7 +1,7 @@
 // v2.7.0：深渊遗物模块——科技树旁新长线栏目（DM 消费；跨转生保留；裂隙触发 + DM 发现后解锁）
 import { S, save } from '../state.js';
 import { fmtMultDelta } from '../core/format.js'; // v3.12.0 反馈⑮：倍率 → 带符号百分比
-import { fmt } from './economy.js';
+import { fmt, spendRes, buyRes } from './economy.js'; // v4.6.37：购买必须记账（任务口径 _spentRes/_buyRes）
 import { RELICS, PURIFIER_DEFS, relicLevel, relicCost, relicMult, relicsUnlocked } from '../data/relics.js'; // v2.8.0：净化节点定义下沉 data 层（AI 也要读价）
 import { accessCheck } from '../core/access.js';
 import { relicsTabOpen } from '../core/unlocks.js'; // v2.4.0：tab 可见性（章节 ∧ 裂隙）与购买权限分离
@@ -25,6 +25,7 @@ export function buyRelic(id) {
   const cost = relicCost(id);
   if ((S.dm || 0) < cost) return { ok: false, reason: `深渊物质不足（需 ${fmt(cost)} DM，当前 ${fmt(S.dm || 0)}）` };
   S.dm -= cost;
+  spendRes('dm', cost); buyRes('dm'); // v4.6.37：遗物也是 DM 消费口——不记账会让「遗物锻造/遗物收藏」任务进度永远不动
   S.relics = S.relics || {};
   S.relics[id] = lv + 1;
   save(S);
@@ -45,6 +46,7 @@ export function buyPurifier(id) {
   const cost = Math.ceil(base * Math.pow(1.8, lv));
   if ((S.dm || 0) < cost) return { ok: false, reason: `DM 不足（需 ${fmt(cost)}）` };
   S.dm -= cost;
+  spendRes('dm', cost); buyRes('dm'); // v4.6.37：净化节点与遗物同账（用户实测「购买后任务不增加个数」）
   S.upgrades[id] = lv + 1;
   save(S);
   rlog(`${nm} 升至 Lv.${lv + 1}/3（-${fmt(cost)} DM）· 每秒清除 ${rate}% 腐化`, 'good');

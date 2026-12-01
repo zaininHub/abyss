@@ -163,13 +163,13 @@ function seedAiBase() {
     starCps: 0, ep: 1e9, allTimeEp: 1e9, upgrades: {}, totalBuys: 0, colonies: {},
   });
 }
-test('v3.11.2 ④ AI：无助手时自动升级/招募/领取不执行（常驻班组，无编制则挂起）', () => {
+test('v3.11.2 ④ AI：无助手时自动升级/招募/领取不执行（基础三项占编 0 = 关闭；implicitRun 仅限购买解锁型）', () => {
   seedAiBase();
   S.ai.autoUpgrade = true;
   const before = S.totalBuys || 0;
   const acted = tickAI(10);
-  assert.equal(acted, false, '无助手（无编制）时自动升级不应动作');
-  assert.equal(S.totalBuys || 0, before, '无编制时不应购入任何升级');
+  assert.equal(acted, false, '基础动作（upgrade）占编 0 不执行');
+  assert.equal(S.totalBuys || 0, before, '无占编时不应购入任何升级');
 });
 test('v3.11.2 ④ AI：有助手时自动升级买入且不消耗助手', () => {
   seedAiBase();

@@ -207,8 +207,12 @@ export function spawnProject() {
   //   gain 类仍按产出速率估（连续蒸馏产出稳定）。其它资源 spend 语义不变。
   const rate = resRatePerSec(pick.key, pick.metric);
   let goal;
-  if (pick.metric === 'buy' || pick.metric === 'petlv') {
-    goal = 1 + Math.floor(Math.random() * 2); // 相关升级：1-2 次购买 / 1-2 级升级
+  if (pick.metric === 'buy') {
+    // v4.6.37 用户反馈：遗物收藏（dm.buy）目标恒 1——单件遗物 150 DM 起、净化节点同页 DM 计价，
+    //   限时窗口内买 2 件不现实；其余 buy 类（基建扩张/理论推演/异兽扩充）维持 1-2 次购买。
+    goal = pick.key === 'dm' ? 1 : 1 + Math.floor(Math.random() * 2);
+  } else if (pick.metric === 'petlv') {
+    goal = 1 + Math.floor(Math.random() * 2); // 相关升级：1-2 级升级
   } else if (pick.metric === 'petfeed') {
     goal = 1 + Math.floor(Math.random() * 2); // v4.6.32 反馈④：投喂 1-2 次
   } else if (pick.metric === 'petfood') {

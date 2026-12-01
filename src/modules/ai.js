@@ -89,7 +89,9 @@ export function setCrew(id, n) {
   // v3.12.3 反馈⑦：基础三项不再提供 ON/OFF 开关——「占编 > 0」即开启，「占编 0」即关闭。
   // 开关 key 由占编派生同步（tickAI 的总闸 / 一键全关仍读注册表里的开关，语义不变）。
   const a = actionById(id);
-  if (a && a.switchKey) S.ai[a.switchKey] = next > 0;
+  // v4.6.37：implicitRun（tech/build/feed，购买解锁型）的开关不由占编派生——
+  //   解绑到 0 只撤加成，不关开关（否则面板没有开关可重新打开，激活一次就永久失效）。
+  if (a && a.switchKey && !a.implicitRun) S.ai[a.switchKey] = next > 0;
   save(S);
   return true;
 }
@@ -118,12 +120,11 @@ export { totalActionCount, maxCycleCrewDemand, AI_CREW_REQUIRED_IDS, crewSizeOf,
 // 已开启但未绑定助手的动作（占编 0 = 未生效，等待绑定 / 购买补员）。
 // v3.12.13 ⑥：移除「⚠ 已开启但未绑定助手」日志告警——未绑定态由面板 stall 盒（data-ai-stall）直接呈现，
 //   不再向 [AI] 日志刷屏告警。
+// 「已开启但未绑定」清单——v4.6.37 起恒为空：开启即执行（占编 0 也按 1 名隐式助手跑），
+// 不再有「点击 ＋ 绑定后才会执行」的中间态，面板 data-ai-stall 盒因此不再渲染。
+// 保留导出与面板读侧（v3110 一致性校验仍成立：DOM 无盒 ∧ 清单为空）。
 export function stalledActions() {
-  if (!aiUnlocked()) return [];
-  // v3.12.3 反馈⑦：0 助手 = 全关（不再有「已开启但没绑定」的中间态可提示）
-  if (assistantCount() <= 0) return [];
-  if (!isAnyActionEnabled(S.ai)) return [];
-  return enabledActions(S.ai).filter(a => actionAvailable(a.id) && crewOf(a.id) <= 0);
+  return [];
 }
 
 // v2.5.5：全部资源点解锁判定（resDiscovered 十个锚点全 true）
@@ -411,10 +412,13 @@ export function tickAI(dt) {
   const ctx = { dt, line: reserveLine() };
 
   // v3.11.3：每个动作的执行次数 = 其绑定的助手数（手动占编，常驻不消耗）。
-  // 绑定为 0 的已开启动作不执行（待绑定 / 待补员）；未绑定态由面板 stall 盒呈现，不再日志告警。
+  // v4.6.37 用户反馈：**购买/科技解锁型动作（tech/build/feed，implicitRun）开启即执行**——
+  //   占编 0 也按 1 名隐式助手跑（否则「自动买粮已开启却要点 ＋ 绑定后才执行」）；
+  //   绑定 ＋ 只是加大每周期执行次数，不加任何文案提示。
+  //   基础三项（upgrade/hire/claim，无独立开关 UI）维持「占编 0 = 关闭」的既有语义。
   for (const a of AI_ACTIONS) {
     if (!ai[a.switchKey] || !actionAvailable(a.id)) continue;
-    const workers = crewOf(a.id);
+    const workers = a.implicitRun ? Math.max(1, crewOf(a.id)) : crewOf(a.id);
     if (workers <= 0) continue;
     const result = EXECUTORS[a.id](ctx, workers);
     if (!result || result.count <= 0) continue;

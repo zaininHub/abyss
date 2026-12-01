@@ -59,17 +59,17 @@ export const AI_ACTIONS = Object.freeze([
   // v4.6.33 反馈：与自动购建同款——需在 RP 商店购买激活后才出现/生效。
   Object.freeze({
     id: 'feed', switchKey: 'autoFeed', name: '自动买粮', group: 'basic',
-    crewSize: 1, crewMax: 1, cadence: 'decision',
+    crewSize: 1, crewMax: 1, cadence: 'decision', implicitRun: true, // v4.6.37：购买解锁型——开启即执行（占编只加量），解绑不关开关
     desc: '购买激活后：粮仓低于半仓时自动囤口粮（PT 消耗，粮仓已满自动停）',
   }),
   Object.freeze({
     id: 'build', switchKey: 'autoBuild', name: '自动购建', group: 'advanced',
-    crewSize: 1, cadence: 'decision',
+    crewSize: 1, cadence: 'decision', implicitRun: true, // v4.6.37：购买解锁型——开启即执行（占编只加量），解绑不关开关
     desc: '每决策周期购买已解锁建筑（EP 成本最低优先，不低于预留线）；每名助手 1 栋',
   }),
   Object.freeze({
     id: 'tech', switchKey: 'autoTech', name: '自动研究', group: 'advanced',
-    crewSize: 1, cadence: 'decision',
+    crewSize: 1, cadence: 'decision', implicitRun: true, // v4.6.37：科技解锁型——同上
     desc: '每决策周期自动购买最便宜的已解锁科技（RP 消耗，至多 1 个/周期）',
   }),
 ]);

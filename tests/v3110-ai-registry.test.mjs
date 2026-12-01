@@ -224,26 +224,47 @@ test('B7 自动购建与自动升级同节拍：首个决策周期即购建，�
 });
 
 // v3.12.3 反馈⑦：面板取消 ON/OFF 开关后，「开启但没绑定」不再是正常中间态——
-// 0 助手 = 全关。旧档残留开关为 true 时也必须静默（不执行、不告警、不刷屏）。
-test('B6 0 助手：即使旧档开关为 true 也不执行、不告警', () => {
+// v4.6.37 开启即执行：占编 0 的已开启动作按 1 名隐式助手跑（旧「0 助手 = 全关」语义废止）。
+test('B6 开启即执行：自动买粮已激活、未绑定时也按 1 名隐式助手执行（用户反馈②）', () => {
   reset({ assistants: 0 });
-  AI.setAiSwitch('autoUpgrade', true);
-  AI.setAiSwitch('autoClaim', true);
-  assert.equal(AI.crewOf('upgrade'), 0, '0 助手时占编恒为 0');
-  assert.equal(AI.tickAI(5), false, '无占编则不产生动作');
-  assert.equal(AI.assistantCount(), 0);
-  assert.equal(AI.totalActionCount(AI.actionCounts()), 0);
-  assert.equal(AI.stalledActions().length, 0, '0 助手不进入「未绑定」清单');
-  assert.ok(!logs.some(l => l.m.includes('未绑定助手')), '0 助手不刷补员告警');
+  S.pets = { hamster: { icon: '🐀', name: '庭鼠', level: 1, exp: 0, gen: 1, tier: 1 } };
+  S.activePets = ['hamster'];
+  S.ai.autoFeedUnlocked = true; // 购买激活（RP 商店）
+  S.ai.autoFeed = true;         // 开启
+  S.pt = 100000;
+  S.petFood = 0;
+  assert.equal(AI.crewOf('feed'), 0, '未绑定');
+  assert.equal(AI.tickAI(5), true, '未绑定也执行（隐式 1 名）');
+  assert.equal(AI.actionCounts().feed, 1, '补 1 包口粮');
+  assert.equal(S.petFood, 50, '粮仓 0→50');
+  assert.equal(AI.assistantCount(), 0, '不消耗助手');
+  assert.equal(AI.stalledActions().length, 0, '「已开启未绑定」清单恒空（无中间态）');
+  assert.ok(!logs.some(l => l.m.includes('绑定')), '不刷任何绑定提示文案');
+  // 解绑（crew 已是 0）不关开关：再跑一周期仍在执行
+  AI.setCrew('feed', 0);
+  S.petFood = 0;
+  assert.equal(AI.tickAI(5), true, '解绑到 0 后仍隐式执行');
+  assert.equal(AI.actionCounts().feed, 2);
 });
 
-test('B7 占编驱动开关：绑定 > 0 即开启，解绑即关闭', () => {
+test('B7 绑定加量：占编决定每周期执行次数（feed 确定性计数），解绑不关开关', () => {
   reset({ assistants: 2 });
-  AI.setCrew('upgrade', 1);
-  assert.equal(AI.crewOf('upgrade'), 1);
-  assert.equal(AI.tickAI(5), true, '绑定 1 名即执行');
-  AI.setCrew('upgrade', 0);
-  assert.equal(AI.tickAI(5), false, '解绑后不再执行');
+  S.pets = { hamster: { icon: '🐀', name: '庭鼠', level: 1, exp: 0, gen: 1, tier: 1 } };
+  S.activePets = ['hamster'];
+  S.ai.autoFeedUnlocked = true; // feed 前置：v4.6.33 购买解锁 + 有异兽
+  S.pt = 100000;
+  S.petFood = 0; // 粮仓 cap 200、半仓线 100：每包 50
+  AI.setAiSwitch('autoFeed', true);
+  AI.tickAI(5);
+  assert.equal(AI.actionCounts().feed, 1, '占编 0 → 隐式 1 包');
+  AI.setCrew('feed', 2);
+  AI.tickAI(5);
+  assert.equal(AI.actionCounts().feed, 2, '占编 2 → 从 50 补到半仓线 100 再买 1 包（50→100，>= 半仓线即停）');
+  AI.setCrew('feed', 0);
+  assert.equal(S.ai.autoFeed, true, '解绑到 0 不关开关（implicitRun：开关只能由购买/激活路径管理）');
+  S.petFood = 0; // 清仓再验证隐式执行
+  AI.tickAI(5);
+  assert.equal(AI.actionCounts().feed, 3, '解绑后仍以隐式 1 名执行（不停止）');
 });
 
 test('B8 关闭开关释放占编：绑定后关闭 → 占编归零、空闲恢复', () => {
