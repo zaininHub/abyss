@@ -32,20 +32,28 @@ export function hungerState(h) {
 // v4.6.28 乐园商品（异兽商店新增分类）：粮食按 1:1 兑 PT（经济中性，替代旧的持续扣 PT 维持）。
 // v4.6.29 反馈：零食拆「通用 / 专用」双轨——通用便宜效果差（入零食库存、投喂全体出战），
 //   专用效果好且贵（买即投喂单只，价格按档位翻倍涨）；粮食/零食都有仓库（解锁 PT 同步送初始仓）。
-export const PET_FOOD_PACK = { per: 50, price: 50 };   // 异兽粮食 ×50，售价 50 PT
+export const PET_FOOD_PACK = { per: 50, price: 50 };   // 兼容旧调用（= 干粮袋）
+// v4.6.32 反馈②：口粮分三档（同一种粮，不同包装与性价比）——大宗囤货更划算，
+//   给「攒一笔 PT 一次囤够」的节奏；AI 自动买粮仍买最便宜的干粮袋。
+export const PET_FOOD_GOODS = [
+  { id: 'dry',  icon: '🌾', name: '干粮袋', price: 50,   per: 50 },
+  { id: 'meat', icon: '🍖', name: '鲜肉箱', price: 240,  per: 300 },
+  { id: 'brew', icon: '🍯', name: '秘酿桶', price: 1200, per: 2000 },
+];
 export const PET_SNACK = { price: 30, exp: 60 };       // 通用零食：入库存，投喂时全体出战 +60 经验
 export const PET_SNACK_SPECIAL_EXP = 240;              // 专用零食：单只 +240 经验（买即投喂，不占库存）
 export function snackSpecialPrice(tier) { return 60 * Math.max(1, tier || 1); }
 
 // v4.6.31 反馈③：专用零食「风味化」——不点名适合谁（玩家自己发现），名字走经典联想：
 //   庭鼠→芝士块（猫和老鼠）、影猫→毛线球、机巧兵→备用电池、窥视者→水晶球、深渊龙→闪亮宝石、深潜者→星尘罐。
+// v4.6.32 反馈③：每味零食配一句拟人短句——不提是谁，但一看就知道是谁的心头好。
 export const PET_TREATS = {
-  hamster: { icon: '🧀', name: '芝士块' },
-  cat:     { icon: '🧶', name: '毛线球' },
-  robot:   { icon: '🔋', name: '备用电池' },
-  ghost:   { icon: '🔮', name: '水晶球' },
-  dragon:  { icon: '💎', name: '闪亮宝石' },
-  pixel:   { icon: '🌌', name: '星尘罐' },
+  hamster: { icon: '🧀', name: '芝士块', flavor: '放在谁的洞口，谁就会整夜睡不着。' },
+  cat:     { icon: '🧶', name: '毛线球', flavor: '滚动的瞬间，总有一双眼睛在暗处跟着。' },
+  robot:   { icon: '🔋', name: '备用电池', flavor: '有个家伙为了守着它，一夜没合眼。' },
+  ghost:   { icon: '🔮', name: '水晶球', flavor: '凝视它太久的东西，也会回望你。' },
+  dragon:  { icon: '💎', name: '闪亮宝石', flavor: '睡在宝物上的家伙，连梦都是亮的。' },
+  pixel:   { icon: '🌌', name: '星尘罐', flavor: '来自很深的地方——深到光都记得回声。' },
 };
 
 // v4.6.29 仓库（库存系统）：解锁 PT（购买饵料仓库 pt_vault）同步解锁初始仓——粮食 200 / 零食 20，

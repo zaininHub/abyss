@@ -48,7 +48,7 @@ export const COMPAT_KEYS = Object.freeze([
   '_rpOverflowSeen', '_epCapBasisCps', '_epCapBasisSig', '_hatchEma',
   '_purifierSeen',
   // v3.12.13：资源增减 / 升级购买统计（与 RUN_RUNTIME_KEYS 同源，旧档兜底补齐）
-  '_gainRes', '_spentRes', '_buyRes', '_projOnce',
+  '_gainRes', '_spentRes', '_buyRes', '_projOnce', '_petActs',
   'galaxyDone', // v3.12.7 ⑦：按星系的探索回数（与 colonies 同寿命，跨本局保留）
   'mirrorRun', // v2.5.0：镜像本局层（契约 / 议席 / 战功基准），旧档兜底补齐
 ]);
@@ -98,7 +98,7 @@ export const RUN_RUNTIME_KEYS = Object.freeze([
   '_rpOverflowSeen', '_epCapBasisCps', '_epCapBasisSig', '_hatchEma',
   '_purifierSeen',
   // v3.12.13：资源增减 / 升级购买统计（任务进度口径）；晋升 / 轮回清零，避免跨局累计偏差
-  '_gainRes', '_spentRes', '_buyRes', '_projOnce',
+  '_gainRes', '_spentRes', '_buyRes', '_projOnce', '_petActs',
 ]);
 
 // ⑥ 资源发现：顶栏统计条 id ↔ 锚点 key ↔ toast 文案，三处此前各自手写一份。

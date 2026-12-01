@@ -12,6 +12,10 @@ import { gateOpen } from '../core/chapterGates.js'; // v4.6.25：ES spend 任务
 import { accessCheck } from '../core/access.js';    // v4.6.25：eternal.buy 的完整权限口径
 import { fxValue } from '../core/effectEngine.js'; // v2.1 建筑驱动：项目平行台
 import { BALANCE } from '../data/balance.js';
+import { SEC_PER_DAY } from '../core/time.js'; // v4.6.32 反馈④：陪伴任务目标按游戏秒折算
+
+// v4.6.32 反馈④：1 现实秒 = 86400/SEC_PER_DAY 游戏秒（1 游戏天 = SEC_PER_DAY 现实秒）
+const GAME_SEC_PER_REAL = 86400 / SEC_PER_DAY;
 
 // v3.12.13：资源驱动任务系统。
 // 任务只针对「已解锁资源」生成（spawnProject 按 RES_PROJECTS + anchorDone 门控），
@@ -74,6 +78,8 @@ export function availableResKinds() { // v2.8.0：导出供反馈测试断言「
         if (!gateOpen('eternals', S)) return false;
         return accessCheck('eternal.buy', S).ok;
       }
+      // v4.6.32 反馈④：异兽任务只对「已拥有异兽」的玩家出现
+      if (kind.gate === 'petsOwned') return Object.keys(S.pets || {}).length > 0;
       return true;
     };
     for (const kind of Object.values(def.kinds)) {
@@ -143,12 +149,23 @@ function petLevelSum() {
   for (const p of Object.values(S.pets || {})) sum += (p && p.level) || 0;
   return sum;
 }
-// 进度累加器：gain/spend/buy 三张全局面板；petlv 走等级快照（无累加器）
+// v4.6.32 反馈④：异兽任务进度快照——petfeed/petfood 走乐园行为计数，petcare 走陪伴时长（游戏秒）
+function petActBase(metric) {
+  const a = S._petActs || {};
+  if (metric === 'petfeed') return a.feed || 0;
+  if (metric === 'petfood') return a.food || 0;
+  return a.care || 0;
+}
+// 进度累加器：gain/spend/buy 三张全局面板；petlv 走等级快照、pet* 走乐园计数快照（均无累加器）
 function resAcc(p) {
   if (p.metric === 'gain') return S._gainRes;
   if (p.metric === 'spend') return S._spentRes;
-  if (p.metric === 'petlv') return null;
+  if (p.metric === 'petlv' || p.metric === 'petfeed' || p.metric === 'petfood' || p.metric === 'petcare') return null;
   return S._buyRes;
+}
+// v4.6.32 反馈④：异兽任务当前值（与 petActBase 同口径）
+function petActCur(metric) {
+  return petActBase(metric);
 }
 
 export function spawnProject() {
@@ -192,6 +209,13 @@ export function spawnProject() {
   let goal;
   if (pick.metric === 'buy' || pick.metric === 'petlv') {
     goal = 1 + Math.floor(Math.random() * 2); // 相关升级：1-2 次购买 / 1-2 级升级
+  } else if (pick.metric === 'petfeed') {
+    goal = 1 + Math.floor(Math.random() * 2); // v4.6.32 反馈④：投喂 1-2 次
+  } else if (pick.metric === 'petfood') {
+    goal = 1 + Math.floor(Math.random() * 3); // v4.6.32 反馈④：囤粮 1-3 次
+  } else if (pick.metric === 'petcare') {
+    // v4.6.32 反馈④：陪伴目标按窗口的 30%~60% 折成游戏秒（出战且粮仓有粮即自然累计）
+    goal = Math.max(600, Math.round(windowSec * GAME_SEC_PER_REAL * (0.3 + Math.random() * 0.3)));
   } else if (pick.key === 'rp' && pick.metric === 'spend') {
     goal = Math.max(MIN_GOAL.rp, Math.round(rpCap() * (0.35 + Math.random() * 0.2)));
   } else if (pick.key === 'dm' && pick.metric === 'spend') {
@@ -207,7 +231,9 @@ export function spawnProject() {
 
   // 记录进度基准快照：窗口内「增量」= 当前累加器 − 基准
   const acc = resAcc(pick);
-  const base = pick.metric === 'petlv' ? petLevelSum() : ((acc && acc[pick.key]) || 0);
+  // v4.6.32 反馈④：pet* 任务与 petlv 同走快照口径（无累加器）
+  const isPetMetric = pick.metric === 'petlv' || pick.metric === 'petfeed' || pick.metric === 'petfood' || pick.metric === 'petcare';
+  const base = isPetMetric ? (pick.metric === 'petlv' ? petLevelSum() : petActBase(pick.metric)) : ((acc && acc[pick.key]) || 0);
   // v2.8.0 反馈⑥：一次性 kind 刷出即记账，避免过期后再次出现
   if (pick.once) {
     if (!S._projOnce) S._projOnce = {};
@@ -254,7 +280,10 @@ export function tickProjects() {
     } else if (p.type === 'res') {
       // v3.12.13：进度 = 窗口内累加器增量（获取/消耗/购买）
       const acc = resAcc(p);
-      const cur = p.metric === 'petlv' ? petLevelSum() : ((acc && acc[p.resKey]) || 0);
+      // v4.6.32 反馈④：pet* 任务走乐园行为快照（投喂/囤粮/陪伴）
+      const cur = p.metric === 'petlv' ? petLevelSum()
+        : (p.metric === 'petfeed' || p.metric === 'petfood' || p.metric === 'petcare') ? petActCur(p.metric)
+        : ((acc && acc[p.resKey]) || 0);
       p.progress = Math.max(0, cur - (p.base || 0));
     } else if (p.type === 'earn_ep') {
       // v3.12.13：旧档/测试兼容——earn_ep 进度按 earnedFull 口径（达上限后冻结）

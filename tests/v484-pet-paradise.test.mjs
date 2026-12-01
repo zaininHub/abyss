@@ -117,11 +117,16 @@ test('P5 休战判定与面板文案（粮仓独立分区、零食双轨、仓�
   const src = readFileSync(new URL('../src/modules/pets.js', import.meta.url), 'utf8');
   assert.ok(/>粮仓 \$/.test(src), '粮仓独立分区标题（不再挂在乐园旁）');
   assert.ok(/>乐园（零食：\$\{snackStock\}\/\$\{sCap\}）</.test(src), '乐园标题只带零食读数');
-  assert.ok(/粮食 \$\{food\}\/\$\{fCap\}（\$\{foodPct\}%）/.test(src), '粮仓进度条带存量与百分比');
+  assert.ok(/口粮 \$\{food\}\/\$\{fCap\}（\$\{foodPct\}%）/.test(src), '粮仓进度条带存量与百分比（v4.6.32 改「口粮」措辞）');
+  // v4.6.32 反馈①：卡面粮食条改显示「果腹度」
+  assert.ok(/果腹 \$\{hgPct\}%/.test(src) && !/粮食 \$\{foodPct\}%/.test(src), '卡面条显示果腹度而非粮仓水位');
+  // v4.6.32 反馈②：三档口粮（干粮袋/鲜肉箱/秘酿桶）
+  assert.ok(/PET_FOOD_GOODS\.find/.test(src) && /干粮袋|鲜肉箱|秘酿桶/.test(src), '三档口粮商品');
   assert.ok(/data-pet-snack-feed/.test(src), '投喂全体按钮');
   assert.ok(/data-pet-snack-special/.test(src), '专用零食卡');
   assert.ok(/\$\{p\.name\}粮<|PET_TREATS\[id\]/.test(src), '风味零食命名（芝士块/毛线球…，经 PET_TREATS）');
-  assert.ok(/某位小家伙梦寐以求的美味/.test(src), '风味零食描述不点名适配对象');
+  // v4.6.32 反馈③：描述走拟人短句（不提是谁，但一看就知道是谁的心头好）
+  assert.ok(/\$\{tr\.flavor\}/.test(src), '专用零食卡面走 flavor 短句');
   assert.ok(!/适合|庭鼠粮|影猫粮/.test(src.match(/pet-snack-special[\s\S]{0,400}/)?.[0] || ''), '专用零食卡不指名道姓');
   assert.ok(!/专用零食·/.test(src) && !/专用配方：只喂这一只/.test(src), '不再出现「专用零食·XX」直白卡面');
   assert.ok(/data-pet-silo-food/.test(src) && /data-pet-silo-snack/.test(src), '两座仓库升级按钮');
