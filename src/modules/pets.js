@@ -357,10 +357,11 @@ function petCardHtml(id, p, actives, starving) {
     ? `<button class="btn pet-up-btn${(S.pt || 0) >= petPtNeed(p.level, petTierOf(id, p)) ? '' : ' disabled'}" data-pet-up="${id}" style="margin-top:4px;padding:3px 10px;font-size:11px;width:100%">升级 -${fmt(petPtNeed(p.level, petTierOf(id, p)))} PT</button>`
     : '';
   // v4.6.38 反馈（m09922）：零食消费唯一入口——卡面「投喂」按钮（先吃专用后通用）
+  // v4.6.39 反馈（m10193）：按钮不显示存量细节——优先级（专用→通用）与库存细节进悬浮说明即可
   const specN = (S.petSnackSpecial && S.petSnackSpecial[id]) || 0;
   const genN = S.petSnack || 0;
   const feedStock = specN + genN;
-  const feedBtn = p.level >= 100 ? '' : `<button class="btn pet-feed-btn${feedStock > 0 ? '' : ' disabled'}" data-pet-feed="${id}"${feedStock > 0 ? '' : ' disabled'} style="margin-top:4px;padding:3px 10px;font-size:11px;width:100%" title="投喂该异兽：消耗 1 份零食——专用零食（它的心头好）+${PET_SNACK_SPECIAL_EXP} 经验优先，通用零食 +${PET_SNACK.exp} 经验。库存：专用×${specN} · 通用×${genN}（在乐园购买）">🍽️ 投喂${feedStock > 0 ? `（存量 ${feedStock}${specN > 0 ? ` · 专用${specN}` : ''}）` : '（无零食）'}</button>`;
+  const feedBtn = p.level >= 100 ? '' : `<button class="btn pet-feed-btn${feedStock > 0 ? '' : ' disabled'}" data-pet-feed="${id}"${feedStock > 0 ? '' : ' disabled'} style="margin-top:4px;padding:3px 10px;font-size:11px;width:100%" title="投喂该异兽：消耗 1 份零食——先吃它的心头好（专用 +${PET_SNACK_SPECIAL_EXP} 经验），再吃通用零食（+${PET_SNACK.exp} 经验）${feedStock > 0 ? '' : '。库存已空，先去乐园购买'}">🍽️ 投喂</button>`;
   const xpPct = Math.min(100, Math.floor(p.exp / xpNeed * 100));
   const foodNow = Math.floor(S.petFood || 0);
   const foodCapNow = petFoodCap();
@@ -416,7 +417,7 @@ function refreshPetGridLive(container) {
       btn.classList.toggle('disabled', !can);
       btn.disabled = !can;
     }
-    // v4.6.38：投喂按钮原地刷新存量/灰态（零食是手动消耗，数量只在购买/投喂时变）
+    // v4.6.38：投喂按钮原地刷新灰态（零食是手动消耗，数量只在购买/投喂时变）
     const fBtn = el.querySelector('[data-pet-feed]');
     if (fBtn && p.level < 100) {
       const specN = (S.petSnackSpecial && S.petSnackSpecial[id]) || 0;
@@ -424,7 +425,6 @@ function refreshPetGridLive(container) {
       const stock = specN + genN;
       fBtn.classList.toggle('disabled', stock <= 0);
       fBtn.disabled = stock <= 0;
-      fBtn.textContent = stock > 0 ? `🍽️ 投喂（存量 ${stock}${specN > 0 ? ` · 专用${specN}` : ''}）` : '🍽️ 投喂（无零食）';
     }
   }
 }
@@ -518,10 +518,6 @@ export function renderPetGrid(container) {
       <div class="lv">-${g.price} PT</div>
       <div class="pet-fx">${sfx}</div></div>`;
     }
-    html += `<div class="pet-card${(S.pt || 0) >= fCost ? '' : ' cant'}" data-pet-silo-food="1" title="粮仓扩容：${fCap} → ${petSiloFoodCap(silo.foodLv + 1)}">
-      <div class="icon">🚀</div><div class="n">粮仓扩容 Lv.${silo.foodLv + 1}</div>
-      <div class="lv">-${fCost} PT</div>
-      <div class="pet-fx">容量 ${fCap} → ${petSiloFoodCap(silo.foodLv + 1)}</div></div>`;
     // —— 乐园（零食）—— v4.6.38（m09922）：所有零食购买后入仓，投喂只在异兽卡上进行
     html += `<div style="grid-column:1/-1;font-size:12px;font-weight:700;color:var(--purple);letter-spacing:1px;margin:10px 0 4px;border-top:1px solid var(--border);padding-top:8px">乐园（零食：${snackStock}/${sCap}）<span style="font-weight:400;font-size:11px;color:var(--text-2);letter-spacing:0">· 买了入仓，到异兽卡上点「投喂」消耗</span></div>`;
     html += `<div class="pet-card${snackAfford ? '' : ' cant'}" data-pet-snack-buy="1" title="${snackFull ? '零食仓已满——升级仓库后再囤' : '买入零食仓，到异兽卡上点「投喂」消耗'}">
@@ -541,6 +537,12 @@ export function renderPetGrid(container) {
         <div class="lv">-${price} PT${ownN > 0 ? ` · 存 ${ownN}` : ''}</div>
         <div class="pet-fx">${tr.flavor}</div></div>`;
     }
+    // —— 仓库（扩容）—— v4.6.39 反馈②（m10193）：粮仓/零食仓的库存升级单独分一类
+    html += `<div style="grid-column:1/-1;font-size:12px;font-weight:700;color:var(--warn,#c8a24a);letter-spacing:1px;margin:10px 0 4px;border-top:1px solid var(--border);padding-top:8px">仓库<span style="font-weight:400;font-size:11px;color:var(--text-2);letter-spacing:0">（粮仓 ${fCap} · 零食仓 ${sCap}，每级容量 ×2）</span></div>`;
+    html += `<div class="pet-card${(S.pt || 0) >= fCost ? '' : ' cant'}" data-pet-silo-food="1" title="粮仓扩容：${fCap} → ${petSiloFoodCap(silo.foodLv + 1)}">
+      <div class="icon">🚀</div><div class="n">粮仓扩容 Lv.${silo.foodLv + 1}</div>
+      <div class="lv">-${fCost} PT</div>
+      <div class="pet-fx">容量 ${fCap} → ${petSiloFoodCap(silo.foodLv + 1)}</div></div>`;
     html += `<div class="pet-card${(S.pt || 0) >= sCost ? '' : ' cant'}" data-pet-silo-snack="1" title="零食仓扩容：${sCap} → ${petSiloSnackCap(silo.snackLv + 1)}">
       <div class="icon">📦</div><div class="n">零食仓扩容 Lv.${silo.snackLv + 1}</div>
       <div class="lv">-${sCost} PT</div>
