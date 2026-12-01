@@ -50,7 +50,13 @@ export function gainPetExp(dt) {
     if (!p) continue;
     const h0 = p.hunger == null ? HUNGER_MAX : p.hunger;
     if (hasFood && h0 < HUNGER_SLOW_BELOW) {
-      p.hunger = Math.min(HUNGER_MAX, h0 + HUNGER_EAT_RATE * dt);
+      // v4.6.45 用户反馈：饿了就「一口吃饱」——需要多少粮食一次扣清，果腹度直接回满（HUNGER_MAX）；
+      //   仓粮不足则有多少吃多少（部分回填，下一帧继续尝试）。粮食扣减在此处一次完成，
+      //   pt:upkeep 流（petEatingUpkeepPerSec → 0）不再连续扣，避免双重计费。
+      const need = (HUNGER_MAX - h0) / HUNGER_EAT_RATE;
+      const take = Math.min(need, S.petFood || 0);
+      S.petFood = (S.petFood || 0) - take;
+      p.hunger = Math.min(HUNGER_MAX, h0 + take * HUNGER_EAT_RATE);
       p.starveSec = 0;
     } else {
       p.hunger = Math.max(0, h0 - HUNGER_DECAY_RATE * dt);
@@ -135,15 +141,9 @@ export function petUpkeepTotalPerSec() {
 // v4.6.42 用户反馈「饿了才吃」：粮食只在进食窗口消耗——只统计果腹度低于果腹线的出战异兽。
 // pt:upkeep 流改用本函数结算；果腹线以上不消耗粮食（卡面显示「待食」）。
 export function petEatingUpkeepPerSec() {
-  if ((S.petFood || 0) <= 0) return 0;
-  let sum = 0;
-  for (const id of activePetIds()) {
-    const p = S.pets[id];
-    if (!p) continue;
-    const h = p.hunger == null ? HUNGER_MAX : p.hunger;
-    if (h < HUNGER_SLOW_BELOW) sum += petUpkeepPerSec(p, id);
-  }
-  return sum;
+  // v4.6.45「一口吃饱」：进食改为离散事件（gainPetExp 内一次扣清粮食），不再有连续进食维持——
+  //   恒 0；pt:upkeep 流保持接线（扣 0 = 不动账），卡面不再展示按秒进食费率。
+  return 0;
 }
 export function petStarving() {
   return _petsStarving(S.petFood, activePetIds().length); // v4.6.28：维持改耗粮食（乐园购买）；与 economy.js 真实乘数共用同一判定
@@ -360,7 +360,7 @@ function petCardHtml(id, p, actives, starving) {
   // v4.6.42 用户反馈「饿了才吃」：卡面区分进食中 / 待食（果腹线以上不消耗粮食）
   const eating = !starving && (S.petFood || 0) > 0 && (p.hunger == null ? HUNGER_MAX : p.hunger) < HUNGER_SLOW_BELOW;
   const upkLine = isActive
-    ? `<div class="lv" style="color:${starving ? 'var(--text-3)' : (eating ? 'var(--warn)' : 'var(--text-3)')};font-size:10px">${starving ? '已回家 · 停扣' : (eating ? `进食中 -${upk.toFixed(2)} 粮食/s` : `待食 · 饿了才进食（${upk.toFixed(2)}/s）`)}</div>`
+    ? `<div class="lv" style="color:${starving ? 'var(--text-3)' : (eating ? 'var(--warn)' : 'var(--text-3)')};font-size:10px">${starving ? '已回家 · 停扣' : (eating ? '进食中…（一口吃饱）' : '待食 · 饿了才进食，一口吃饱')}</div>`
     : `<div class="lv" style="color:var(--text-3);font-size:10px">未出战 · 不消耗</div>`;
   // v4.6.30 反馈②：卡面双进度条——经验条（粉）+ 粮食条（绿，全局粮仓水位），百分比写进条内；
   //   不再显示「果腹度」文字行（饥饿状态由粮食条颜色表达：<30% 黄=饿肚子风险，0% 红=濒死）
