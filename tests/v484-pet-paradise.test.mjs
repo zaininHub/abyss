@@ -13,6 +13,7 @@ globalThis.requestAnimationFrame = () => 0;
 const { S, defaultState } = await import('../src/state.js');
 const { PET_FOOD_PACK, PET_SNACK, PET_SNACK_SPECIAL_EXP, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost, petsStarving, HUNGER_MAX, HUNGER_SLOW_BELOW, HUNGER_SLOW_MULT, STARVE_DEATH_SEC, hungerState } = await import('../src/data/pets.js');
 const P = await import('../src/modules/pets.js');
+const ai = await import('../src/modules/ai.js');
 const { readFileSync } = await import('fs');
 
 function base() {
@@ -134,6 +135,33 @@ test('P5 休战判定与面板文案（粮仓独立分区、零食双轨、仓�
   assert.ok(!/异兽商店（PT：/.test(src), '商店标题保持无括号');
 });
 
+test('P9 自动买粮购买激活（与自动购建同款）', () => {
+  base();
+  S.rp = 10000;
+  S.ai = { ...S.ai, autoFeedUnlocked: false, autoFeed: false };
+  // 未激活：动作前置为假（feed 不进 AI 池）
+  assert.equal(ai.actionAvailable('feed'), false, '未激活时 feed 前置不通过');
+  // 无异兽不可激活
+  S.pets = {};
+  const r0 = ai.activateAutoFeed();
+  assert.equal(r0.ok, false, '无异兽拒绝激活');
+  S.pets = { hamster: { icon: '🐀', name: '庭鼠', level: 1, exp: 0, gen: 1, tier: 1 } };
+  // 研究点不足不可激活
+  S.rp = 10;
+  assert.equal(ai.autoFeedActivable(), false, 'RP 不足不可激活');
+  S.rp = 10000;
+  // 激活：扣 400 RP、解锁并默认开启
+  const r = ai.activateAutoFeed();
+  assert.equal(r.ok, true, '激活成功');
+  assert.equal(r.cost, 400, '激活价 400 RP');
+  assert.equal(S.ai.autoFeedUnlocked, true);
+  assert.equal(S.ai.autoFeed, true, '激活即默认开启');
+  assert.equal(S.rp, 10000 - 400);
+  assert.equal(ai.actionAvailable('feed'), true, '激活后 feed 前置通过');
+  // 重复激活拒绝
+  assert.equal(ai.activateAutoFeed().ok, false);
+});
+
 test('P6 饥饿度：进食回升/断粮下降/饿肚子减速/濒死饿死（须重新购买）', async () => {
   base();
   // 进食：+10/s，上限 100
@@ -188,7 +216,13 @@ test('P8 自动买粮（AI 基础动作）：注册表一行 + 执行器（半�
   const aisrc = readFileSync(new URL('../src/modules/ai.js', import.meta.url), 'utf8');
   assert.ok(/feed\(ctx, workers\)/.test(aisrc), '执行器存在');
   assert.ok(/petFoodCap\(\) \* 0\.5/.test(aisrc), '半仓线');
-  assert.ok(/feed: \(\) => Object\.keys\(S\.pets \|\| \{\}\)\.length > 0/.test(aisrc), '前置：养了异兽才可用');
+  // v4.6.33 反馈：自动买粮需购买激活（与自动购建同款）——前置含 autoFeedUnlocked
+  assert.ok(/feed: \(\) => !!\(S\.ai && S\.ai\.autoFeedUnlocked && Object\.keys\(S\.pets \|\| \{\}\)\.length > 0\)/.test(aisrc), '前置：已激活 ∧ 养了异兽才可用');
+  assert.ok(/export function activateAutoFeed\(\)/.test(aisrc) && /aiAutoFeed/.test(aisrc), '激活函数与配置读取');
+  const regsrc = readFileSync(new URL('../src/core/aiActionRegistry.js', import.meta.url), 'utf8');
+  assert.ok(/购买激活后：粮仓低于半仓时自动囤口粮/.test(regsrc), '注册表描述注明需购买激活');
+  const shopsrc = readFileSync(new URL('../src/modules/shop.js', import.meta.url), 'utf8');
+  assert.ok(/data-auto-feed-activate/.test(shopsrc) && /autoFeedActivable\(\)/.test(shopsrc), 'RP 商店有激活卡（二次确认走 activable）');
   const state = readFileSync(new URL('../src/state.js', import.meta.url), 'utf8');
-  assert.ok(/autoFeed: false/.test(state), '默认关闭');
+  assert.ok(/autoFeed: false, autoFeedUnlocked: false/.test(state), '默认关闭且未激活');
 });

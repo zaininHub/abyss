@@ -25,7 +25,7 @@ import { POLICY_GROUPS, policyMult } from '../data/policies.js';
 import { faithCap } from '../data/religions.js';
 import { chapterTasks } from '../data/tasks.js';
 import { UPGRADES } from '../data/upgrades.js';
-import { AI_CREW_REQUIRED_IDS, actionAvailable, actionCounts, activateAutoBuild, allOffActions, assistantBuyState, assistantCost, assistantCount, autoBuildActivable, buyAssistant, crewBoundTotal, crewIdle, crewOf, crewSizeOf, groupRankOf, maxCycleCrewDemand, recordAction, setAiSwitch, setCrew, stalledActions, totalActionCount } from '../modules/ai.js';
+import { AI_CREW_REQUIRED_IDS, actionAvailable, actionCounts, activateAutoBuild, activateAutoFeed, autoFeedActivable, allOffActions, assistantBuyState, assistantCost, assistantCount, autoBuildActivable, buyAssistant, crewBoundTotal, crewIdle, crewOf, crewSizeOf, groupRankOf, maxCycleCrewDemand, recordAction, setAiSwitch, setCrew, stalledActions, totalActionCount } from '../modules/ai.js';
 import { bazaarTrades } from '../modules/bazaar.js';
 import { crewStateMeta } from '../modules/crew.js';
 import { anchorDone, petsModuleUnlocked, starChartUnlocked } from '../modules/disclosure.js';
@@ -103,7 +103,7 @@ export function buildQaSurface(local) {
     sim: { doClick, buyUpgrade, switchTab, render, clickMult, addEp, canPrestige, doPrestige,
       claimProject,
       // v3.11.0：AI 自动化的产品真实入口（推演不直接写 S 伪造进度）
-      buyAssistant, setAiSwitch, allOffActions, recordAction, activateAutoBuild }, // v3.8.0：30 天推演自动玩家经产品真实入口领取任务，验证任务链路可达
+      buyAssistant, setAiSwitch, allOffActions, recordAction, activateAutoBuild, activateAutoFeed, autoFeedActivable }, // v3.8.0：30 天推演自动玩家经产品真实入口领取任务，验证任务链路可达
   
   };
 }

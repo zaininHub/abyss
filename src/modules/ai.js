@@ -154,6 +154,25 @@ export function reserveLine() {
   return epStorageCap() * (S.ai?.reserve ?? BALANCE.ai.defaultReserve);
 }
 
+// v4.6.33 反馈：自动买粮与自动购建同款——研究点一次性购买激活（RP 商店「AI 助手」类目），
+//   未激活前动作卡不渲染、AI 不执行补粮。
+export function autoFeedUnlocked() { return !!(S.ai && S.ai.autoFeedUnlocked); }
+export function autoFeedActivateCost() { return BALANCE.ai.aiAutoFeed.activateCost; }
+export function autoFeedActivable() {
+  return aiUnlocked() && !autoFeedUnlocked() && Object.keys(S.pets || {}).length > 0 && (S.rp || 0) >= autoFeedActivateCost();
+}
+export function activateAutoFeed() {
+  if (autoFeedUnlocked()) return { ok: false, reason: '已激活' };
+  if (Object.keys(S.pets || {}).length === 0) return { ok: false, reason: '尚未拥有异兽' };
+  const cost = autoFeedActivateCost();
+  if ((S.rp || 0) < cost) return { ok: false, reason: `研究点不足（需 ${fmt(cost)}）` };
+  S.rp -= cost;
+  S.ai.autoFeedUnlocked = true;
+  S.ai.autoFeed = true;
+  save(S);
+  return { ok: true, cost };
+}
+
 // v4.3.10：解锁门与主商店 shopUnlocked 同源——allTimeEp 跨局保留会让跨局玩家新局
 //   AI 自动升级跳过门槛（买本局还远未企及的贵项）；换 runEarned（本局累计）对齐。
 function aiShopUnlocked(u) {
@@ -239,8 +258,8 @@ function aiHireOne() {
 const ACTION_PREREQS = {
   build: () => !!(S.ai && S.ai.autoBuildUnlocked && policyMult('aiCap') > 0),
   tech: () => !!(S.tech && S.tech.auto_tech),
-  // v4.6.31 反馈②：自动买粮只在养了异兽后有意义
-  feed: () => Object.keys(S.pets || {}).length > 0,
+  // v4.6.33 反馈：自动买粮需先在 RP 商店购买激活（与自动购建同款）；养了异兽才可用
+  feed: () => !!(S.ai && S.ai.autoFeedUnlocked && Object.keys(S.pets || {}).length > 0),
 };
 export function actionAvailable(id) {
   const p = ACTION_PREREQS[id];
@@ -595,7 +614,8 @@ export function renderAiPanel(container) {
   const buildAction = actionById('build');
   const techHtml = actionAvailable('tech') ? actionCard(techAction) : '';
   const buildHtml = autoBuildUnlocked() ? actionCard(buildAction) : '';
-  const basicHtml = actionsByGroup('basic').map(a => actionCard(a)).join('');
+  // v4.6.33 反馈：自动买粮卡片只在购买激活后出现（与自动购建同款；激活入口在 RP 商店「AI 助手」类目）
+  const basicHtml = actionsByGroup('basic').filter(a => a.id !== 'feed' || autoFeedUnlocked()).map(a => actionCard(a)).join('');
   const advancedHtml = (techHtml || buildHtml) ? `<div class="ai-action-grid">${techHtml}${buildHtml}</div>` : '';
   const section = renderAssistantSection();
   // v3.12.7 ⑤：助手行（4/7 + 购买）落进面板标题行，卡片区只留动作卡与未绑定提示

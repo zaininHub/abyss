@@ -56,10 +56,11 @@ export const AI_ACTIONS = Object.freeze([
     desc: '任务完成进入待领取状态立即自动领取',
   }),
   // v4.6.31 反馈②：异兽玩法（v4.6.28+）引入粮仓后，粮仓水位需要有人盯——补一个基础自动买粮。
+  // v4.6.33 反馈：与自动购建同款——需在 RP 商店购买激活后才出现/生效。
   Object.freeze({
     id: 'feed', switchKey: 'autoFeed', name: '自动买粮', group: 'basic',
     crewSize: 1, crewMax: 1, cadence: 'decision',
-    desc: '粮仓低于半仓时自动购买粮食包（PT 消耗，粮仓已满自动停）',
+    desc: '购买激活后：粮仓低于半仓时自动囤口粮（PT 消耗，粮仓已满自动停）',
   }),
   Object.freeze({
     id: 'build', switchKey: 'autoBuild', name: '自动购建', group: 'advanced',

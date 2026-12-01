@@ -20,7 +20,7 @@ import { dirty, log } from '../core/runtime.js'; // v3.0.0 测试性解耦：侧
 import { ptHatchUpgCost } from './pets.js'; // v3.3.1 反馈②：孵化升级卡移入设施区（成本口径与异兽页一致）
 import { converterEnabled, setConverterEnabled, converterThreadBoost, converterUnlocked } from './threadBinding.js';
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块 // v3.3.1：蒸馏开关与班组/快捷开关同口径 // v4.3.7 反馈③：探采页头开关加载具解锁门
-import { autoBuildUnlocked, autoBuildActivateCost, autoBuildActivable, activateAutoBuild, allResDiscovered } from './ai.js'; // v4.0.9 反馈⑧：自动购建激活入口迁入研究点「AI 助手」类目
+import { autoBuildUnlocked, autoBuildActivateCost, autoBuildActivable, activateAutoBuild, allResDiscovered, autoFeedUnlocked, autoFeedActivateCost, autoFeedActivable, activateAutoFeed } from './ai.js'; // v4.0.9 反馈⑧：自动购建激活入口迁入研究点「AI 助手」类目；v4.6.33：自动买粮同款激活卡
 // v2.3.2 反馈②：命名彩蛋移除后 checkEasterEggs 在本模块零调用，import 一并清理
 import { loadStoryline, lockStorylineSwitch } from '../core/storylineManager.js';
 import { getStorylinePackage } from '../core/storylineManager.js';
@@ -1887,7 +1887,8 @@ export function renderResearchUpgrades(container) {
     try { return u ? `${id}:${RESEARCH_MODULE_GATES[id](S) ? 1 : 0}` : ''; } catch { return ''; }
   }).filter(Boolean).join(',');
   // v4.0.9 反馈⑧：自动购建激活卡显隐状态纳入签名（全资源点解锁 / 激活完成当帧刷新）
-  const abSig = `${allResDiscovered(S) ? 1 : 0}:${autoBuildUnlocked() ? 1 : 0}`;
+  // v4.6.33：自动买粮激活卡状态亦纳入（养异兽/激活完成/RP 变化经 Math.floor(S.rp) 已触发重建）
+  const abSig = `${allResDiscovered(S) ? 1 : 0}:${autoBuildUnlocked() ? 1 : 0}:${autoFeedUnlocked() ? 1 : 0}:${Object.keys(S.pets || {}).length > 0 ? 1 : 0}`;
   const sig = RP_GROUPS.map(g =>
     `${g.key}:${rpGroupShown(g) ? 1 : 0}:${rpFold[g.key] ? 1 : 0}:${g.ids.map(id => (S.rpTheories?.[id] || 0)).join('.')}`
   ).join('|') + `:${Math.floor(S.rp || 0)}:${gateSig}:${modSig}:${abSig}`; // v2.8.13：RP 变化即重建；v3.10.2 ③ / v4.0.9 ⑥⑧：门控与激活卡状态变化亦重建
@@ -1944,6 +1945,22 @@ export function renderResearchUpgrades(container) {
         <div class="cost mono">${fmt(cost)} RP</div>`;
       grid.appendChild(div);
     }
+    // v4.6.33 反馈：自动买粮激活卡——与自动购建同款（需 AI 已解锁 ∧ 已养异兽 ∧ 未激活），
+    //   激活成功后卡消失，动作卡才出现在 AI 助手面板。
+    if (g.key === 'ai' && !autoFeedUnlocked() && Object.keys(S.pets || {}).length > 0) {
+      const cost = autoFeedActivateCost();
+      const rpOk = (S.rp || 0) >= cost;
+      const div = document.createElement('div');
+      div.className = 'item' + (rpOk ? '' : ' cant');
+      div.dataset.autoFeedActivate = '1';
+      div.title = rpOk
+        ? `消耗 ${fmt(cost)} 研究点一次性激活「自动买粮」——AI 将在决策周期自动囤口粮（消耗 PT，粮仓半仓以上不买）`
+        : `研究点不足（需 ${fmt(cost)} RP）；还需先解锁 AI 助手并拥有异兽`;
+      div.innerHTML = `<div class="name"><span>🌾 自动买粮</span><span class="count mono">未激活</span></div>
+        <div class="desc">一次性激活：AI 决策周期自动囤口粮（消耗 PT，粮仓半仓以下才补）；需已拥有异兽</div>
+        <div class="cost mono">${fmt(cost)} RP</div>`;
+      grid.appendChild(div);
+    }
     frag.appendChild(grid);
   }
   container.appendChild(frag);
@@ -1968,6 +1985,21 @@ export function renderResearchUpgrades(container) {
           actEl.dataset.confirm = '1';
           actEl.querySelector('.cost').textContent = '再次点击确认';
           setTimeout(() => { if (actEl.isConnected && actEl.dataset.confirm === '1') { actEl.dataset.confirm = ''; const c = actEl.querySelector('.cost'); if (c) c.textContent = fmt(autoBuildActivateCost()) + ' RP'; } }, 4000);
+        }
+        return;
+      }
+      // v4.6.33 反馈：自动买粮激活（与自动购建同款二次确认）
+      const feedActEl = ev.target.closest('[data-auto-feed-activate]');
+      if (feedActEl && container.contains(feedActEl)) {
+        if (!autoFeedActivable()) return; // 条件不满足走卡面灰态
+        if (feedActEl.dataset.confirm === '1') {
+          const r = activateAutoFeed();
+          if (r.ok) log(`自动买粮已激活（-${fmt(r.cost)} 研究点）——AI 将按决策周期自动囤口粮`, 'good');
+          renderResearchUpgrades(container);
+        } else {
+          feedActEl.dataset.confirm = '1';
+          feedActEl.querySelector('.cost').textContent = '再次点击确认';
+          setTimeout(() => { if (feedActEl.isConnected && feedActEl.dataset.confirm === '1') { feedActEl.dataset.confirm = ''; const c = feedActEl.querySelector('.cost'); if (c) c.textContent = fmt(autoFeedActivateCost()) + ' RP'; } }, 4000);
         }
         return;
       }
