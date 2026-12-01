@@ -72,7 +72,7 @@ export const PROJECT_CLOCK_FIELDS = Object.freeze(['deadline', 'pendingAt', 'sta
 //    由 resetRunState(S, defs, opts) 的 opts 显式表达，不再靠两份复制代码漂移。
 export const RUN_RESET_KEYS = Object.freeze([
   'ep', 'runEarned', 'earnedFull', 'upgrades', 'tech', 'focusLevel', 'projects', 'cultists',
-  'wageState', 'corruption', 'vehCollectTimer', 'pets', 'petFood', 'activePets',
+  'wageState', 'corruption', 'vehCollectTimer', 'pets', 'petFood', 'petSnack', 'petSilo', 'activePets',
   'buffMult', 'buffUntil', 'clickBuffMult', 'clickBuffUntil', 'petXpMult', 'petXpUntil',
   'fuseLuckUntil', 'staffUnhappy', '_farewellBought', 'activeRift',
   'crossroad', 'crossroadLockedBy', 'policies', 'policyRerolls', 'vowPolicyBoost',

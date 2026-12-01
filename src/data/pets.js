@@ -16,10 +16,24 @@ export function petsStarving(food, activeCount) {
   return (food || 0) <= 0 && activeCount > 0;
 }
 
-// v4.6.28 乐园商品（异兽商店新增分类）：粮食按 1:1 兑 PT（经济中性，替代旧的持续扣 PT 维持），
-//   零食是一次性经验道具（不升级，只加经验进度；升级仍由玩家手动点「升级」扣饼干）。
+// v4.6.28 乐园商品（异兽商店新增分类）：粮食按 1:1 兑 PT（经济中性，替代旧的持续扣 PT 维持）。
+// v4.6.29 反馈：零食拆「通用 / 专用」双轨——通用便宜效果差（入零食库存、投喂全体出战），
+//   专用效果好且贵（买即投喂单只，价格按档位翻倍涨）；粮食/零食都有仓库（解锁 PT 同步送初始仓）。
 export const PET_FOOD_PACK = { per: 50, price: 50 };   // 异兽粮食 ×50，售价 50 PT
-export const PET_SNACK = { price: 30, exp: 120 };      // 训练零食：出战异兽全体 +120 经验
+export const PET_SNACK = { price: 30, exp: 60 };       // 通用零食：入库存，投喂时全体出战 +60 经验
+export const PET_SNACK_SPECIAL_EXP = 240;              // 专用零食：单只 +240 经验（买即投喂，不占库存）
+export function snackSpecialPrice(tier) { return 60 * Math.max(1, tier || 1); }
+
+// v4.6.29 仓库（库存系统）：解锁 PT（购买饵料仓库 pt_vault）同步解锁初始仓——粮食 200 / 零食 20，
+//   消耗 PT 升级扩容（每级容量 ×2）。
+export const PET_SILO = {
+  foodBase: 200, foodGrowth: 2, foodCostBase: 100, foodCostGrowth: 1.8,
+  snackBase: 20, snackGrowth: 2, snackCostBase: 60, snackCostGrowth: 1.9,
+};
+export function petSiloFoodCap(lv) { return Math.round(PET_SILO.foodBase * Math.pow(PET_SILO.foodGrowth, lv || 0)); }
+export function petSiloSnackCap(lv) { return Math.round(PET_SILO.snackBase * Math.pow(PET_SILO.snackGrowth, lv || 0)); }
+export function siloFoodCost(lv) { return Math.round(PET_SILO.foodCostBase * Math.pow(PET_SILO.foodCostGrowth, lv || 0)); }
+export function siloSnackCost(lv) { return Math.round(PET_SILO.snackCostBase * Math.pow(PET_SILO.snackCostGrowth, lv || 0)); }
 
 // 异兽 6 种
 // v3.4.5 反馈④：高级异兽（窥视者/深渊龙/深潜者）购入价与维持消耗大幅上调——

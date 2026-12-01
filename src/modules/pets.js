@@ -1,6 +1,6 @@
 import { S, save } from '../state.js';
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块
-import { petBaseMult, petLevelMilestoneMult, petsStarving as _petsStarving, PET_FOOD_PACK, PET_SNACK } from '../data/pets.js';
+import { petBaseMult, petLevelMilestoneMult, petsStarving as _petsStarving, PET_FOOD_PACK, PET_SNACK, PET_SNACK_SPECIAL_EXP, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost } from '../data/pets.js';
 import { getStorylinePets } from '../core/storylineContent.js'; // v3.7.0：异兽表按当前故事线动态合并
 import { elv, fmt, ptCap, spendRes, buyRes } from './economy.js'; // v3.3.9 反馈⑦：PT 上限（满仓即停）
 import { BALANCE } from '../data/balance.js'; // v3.4.0 反馈③：孵化汇率与 tick 同源
@@ -110,27 +110,46 @@ export function buyPet(petDef) {
   spendRes('pt', petDef.price); buyRes('pt');
   S.pets[petDef.id] = { icon: petDef.icon, name: petDef.name, level: 1, exp: 0, gen: 1, tier: petDef.tier || 1 };
   if (S.activePets.length < 3) S.activePets.push(petDef.id);
-  S.petFood = (S.petFood || 0) + 100; // v4.6.28：新伙计附赠口粮，避免买完立刻饿肚子休战
+  S.petFood = Math.min(petFoodCap(), (S.petFood || 0) + 100); // v4.6.28：新伙计附赠口粮（v4.6.29 起受粮仓容量限制）
   return true;
 }
 
-// v4.6.28 乐园：粮食整包购买（1 粮食 = 1 PT，经济中性替代旧的持续扣 PT 维持）
+// v4.6.28 乐园：粮食整包购买（1 粮食 = 1 PT，经济中性替代旧的持续扣 PT 维持）。
+// v4.6.29：入库受「粮食仓」容量限制，满仓买不进（先升级仓库）。
+export function petSilo() {
+  if (!S.petSilo || typeof S.petSilo !== 'object') S.petSilo = { foodLv: 0, snackLv: 0 }; // 旧档兜底
+  if (S.petSilo.foodLv == null) S.petSilo.foodLv = 0;
+  if (S.petSilo.snackLv == null) S.petSilo.snackLv = 0;
+  return S.petSilo;
+}
+export function petFoodCap() { return petSiloFoodCap(petSilo().foodLv); }
+export function petSnackCap() { return petSiloSnackCap(petSilo().snackLv); }
+
 export function buyFoodPack() {
   const { price, per } = PET_FOOD_PACK;
   if ((S.pt || 0) < price) return false;
+  if ((S.petFood || 0) >= petFoodCap()) return false; // 粮仓已满
   S.pt -= price;
   spendRes('pt', price); buyRes('pt');
-  S.petFood = (S.petFood || 0) + per;
+  S.petFood = Math.min(petFoodCap(), (S.petFood || 0) + per);
   return true;
 }
 
-// v4.6.28 乐园：训练零食——一次性经验道具（全体出战 +exp，不自动升级）
+// v4.6.29 通用零食：买入「零食仓」（便宜效果差），点「投喂全体」才消耗 1 份 → 全体出战 +exp。
 export function buySnack() {
   if ((S.pt || 0) < PET_SNACK.price) return false;
-  const ids = activePetIds();
-  if (ids.length === 0) return false;
+  if ((S.petSnack || 0) >= petSnackCap()) return false; // 零食仓已满
   S.pt -= PET_SNACK.price;
   spendRes('pt', PET_SNACK.price); buyRes('pt');
+  S.petSnack = Math.min(petSnackCap(), (S.petSnack || 0) + 1);
+  return true;
+}
+
+export function feedSnacks() {
+  if ((S.petSnack || 0) < 1) return false;
+  const ids = activePetIds();
+  if (ids.length === 0) return false;
+  S.petSnack--;
   let fed = 0;
   for (const id of ids) {
     const p = S.pets[id];
@@ -139,6 +158,30 @@ export function buySnack() {
     fed++;
   }
   return fed > 0;
+}
+
+// v4.6.29 专用零食：效果好且贵——买即投喂单只（不占零食仓），价格按档位 60×tier。
+export function buySnackSpecial(id) {
+  const p = S.pets[id];
+  if (!p || p.level >= 100) return false;
+  const price = snackSpecialPrice(petTierOf(id, p));
+  if ((S.pt || 0) < price) return false;
+  S.pt -= price;
+  spendRes('pt', price); buyRes('pt');
+  p.exp = Math.min(petExpNeed(p.level), (p.exp || 0) + PET_SNACK_SPECIAL_EXP);
+  return true;
+}
+
+// v4.6.29 仓库升级：消耗 PT 扩容（粮食/零食仓各自独立，每级容量 ×2）。
+export function upgradeSilo(kind) {
+  const silo = petSilo();
+  const lvKey = kind === 'food' ? 'foodLv' : 'snackLv';
+  const cost = kind === 'food' ? siloFoodCost(silo.foodLv) : siloSnackCost(silo.snackLv);
+  if ((S.pt || 0) < cost) return false;
+  S.pt -= cost;
+  spendRes('pt', cost); buyRes('pt');
+  silo[lvKey]++;
+  return true;
 }
 
 export function togglePetActive(id) {
@@ -346,20 +389,52 @@ export function renderPetGrid(container) {
         <div class="pet-fx">${p.desc}</div></div>`;
     }
   }
-  // v4.6.28 乐园：粮食补给 + 一次性经验零食（维持改耗粮食后，补粮是玩家的主动决策）
+  // v4.6.28 乐园 → v4.6.29 双仓库存：粮食/零食各一座仓（解锁 PT 同步送初始仓，PT 升级扩容）；
+  //   通用零食入仓、手动「投喂全体」；专用零食按宠物类型买即投喂（效果好且贵）。
   if (Object.keys(S.pets || {}).length > 0) {
     const food = Math.floor(S.petFood || 0);
-    const foodAfford = (S.pt || 0) >= PET_FOOD_PACK.price;
-    const snackAfford = (S.pt || 0) >= PET_SNACK.price && activePetIds().length > 0;
-    html += `<div style="grid-column:1/-1;font-size:11px;color:var(--text-2);margin:8px 0 2px">乐园（粮食：${food}${upkeep > 0 ? ` · 维持 -${fmt(upkeep)}/s` : ''}）</div>`;
-    html += `<div class="pet-card${foodAfford ? '' : ' cant'}" data-pet-food-buy="1" title="出战异兽按维持速率消耗粮食；粮食耗尽会回家休战">
+    const fCap = petFoodCap();
+    const snackStock = Math.floor(S.petSnack || 0);
+    const sCap = petSnackCap();
+    const foodFull = food >= fCap;
+    const snackFull = snackStock >= sCap;
+    const foodAfford = (S.pt || 0) >= PET_FOOD_PACK.price && !foodFull;
+    const snackAfford = (S.pt || 0) >= PET_SNACK.price && !snackFull;
+    const silo = petSilo();
+    const fCost = siloFoodCost(silo.foodLv);
+    const sCost = siloSnackCost(silo.snackLv);
+    html += `<div style="grid-column:1/-1;font-size:11px;color:var(--text-2);margin:8px 0 2px">乐园（粮食：${food}/${fCap}${upkeep > 0 ? ` · 维持 -${fmt(upkeep)}/s` : ''} · 零食：${snackStock}/${sCap}）</div>`;
+    html += `<div class="pet-card${foodAfford ? '' : ' cant'}" data-pet-food-buy="1" title="${foodFull ? '粮仓已满——升级仓库后再囤' : '出战异兽按维持速率消耗粮食；粮食耗尽会回家休战'}">
       <div class="icon">🌾</div><div class="n">异兽粮食 ×${PET_FOOD_PACK.per}</div>
       <div class="lv">-${PET_FOOD_PACK.price} PT</div>
-      <div class="pet-fx">口粮补给，一次囤 ${PET_FOOD_PACK.per} 份</div></div>`;
-    html += `<div class="pet-card${snackAfford ? '' : ' cant'}" data-pet-snack-buy="1" title="只加经验进度，升级仍需在卡面点「升级」扣异兽饼干">
-      <div class="icon">🍪</div><div class="n">训练零食</div>
+      <div class="pet-fx">${foodFull ? '粮仓已满' : `口粮补给，一次囤 ${PET_FOOD_PACK.per} 份`}</div></div>`;
+    html += `<div class="pet-card${snackAfford ? '' : ' cant'}" data-pet-snack-buy="1" title="${snackFull ? '零食仓已满——升级仓库后再囤' : '买入零食仓，点「投喂全体」消耗'}">
+      <div class="icon">🍪</div><div class="n">通用零食</div>
       <div class="lv">-${PET_SNACK.price} PT</div>
-      <div class="pet-fx">全体出战异兽 +${PET_SNACK.exp} 经验（不升级）</div></div>`;
+      <div class="pet-fx">${snackFull ? '零食仓已满' : `入仓：全体出战 +${PET_SNACK.exp} 经验/份（效果平平）`}</div></div>`;
+    const feedOk = snackStock >= 1 && activePetIds().length > 0;
+    html += `<div class="pet-card${feedOk ? '' : ' cant'}" data-pet-snack-feed="1" title="消耗 1 份库存零食，全体出战异兽 +${PET_SNACK.exp} 经验（升级仍需在卡面点「升级」扣异兽饼干）">
+      <div class="icon">🍽️</div><div class="n">投喂全体</div>
+      <div class="lv">零食 ×1</div>
+      <div class="pet-fx">${activePetIds().length > 0 ? `全体出战异兽 +${PET_SNACK.exp} 经验` : '没有出战异兽'}</div></div>`;
+    for (const id of Object.keys(S.pets || {})) {
+      const p = S.pets[id];
+      const price = snackSpecialPrice(petTierOf(id, p));
+      const full = p.level >= 100;
+      const ok = !full && (S.pt || 0) >= price;
+      html += `<div class="pet-card${ok ? '' : ' cant'}" data-pet-snack-special="${id}" title="专用配方：只喂这一只，经验是通用零食的 ${Math.round(PET_SNACK_SPECIAL_EXP / PET_SNACK.exp)} 倍">
+        <div class="icon">${p.icon}</div><div class="n">专用零食·${p.name}</div>
+        <div class="lv">-${price} PT</div>
+        <div class="pet-fx">${full ? '已满级' : `单只 +${PET_SNACK_SPECIAL_EXP} 经验（买即投喂）`}</div></div>`;
+    }
+    html += `<div class="pet-card${(S.pt || 0) >= fCost ? '' : ' cant'}" data-pet-silo-food="1" title="粮食仓扩容：${fCap} → ${petSiloFoodCap(silo.foodLv + 1)}">
+      <div class="icon">🚀</div><div class="n">粮仓扩容 Lv.${silo.foodLv + 1}</div>
+      <div class="lv">-${fCost} PT</div>
+      <div class="pet-fx">容量 ${fCap} → ${petSiloFoodCap(silo.foodLv + 1)}</div></div>`;
+    html += `<div class="pet-card${(S.pt || 0) >= sCost ? '' : ' cant'}" data-pet-silo-snack="1" title="零食仓扩容：${sCap} → ${petSiloSnackCap(silo.snackLv + 1)}">
+      <div class="icon">📦</div><div class="n">零食仓扩容 Lv.${silo.snackLv + 1}</div>
+      <div class="lv">-${sCost} PT</div>
+      <div class="pet-fx">容量 ${sCap} → ${petSiloSnackCap(silo.snackLv + 1)}</div></div>`;
   }
   container.innerHTML = html;
   _petEls.clear();
@@ -409,6 +484,34 @@ export function renderPetGrid(container) {
       const snackBtn = ev.target.closest ? ev.target.closest('[data-pet-snack-buy]') : null;
       if (snackBtn) {
         buySnack();
+        _gridSig = '';
+        renderPetGrid(container);
+        return;
+      }
+      const feedBtn = ev.target.closest ? ev.target.closest('[data-pet-snack-feed]') : null;
+      if (feedBtn) {
+        feedSnacks();
+        _gridSig = '';
+        renderPetGrid(container);
+        return;
+      }
+      const specBtn = ev.target.closest ? ev.target.closest('[data-pet-snack-special]') : null;
+      if (specBtn) {
+        buySnackSpecial(specBtn.dataset.petSnackSpecial);
+        _gridSig = '';
+        renderPetGrid(container);
+        return;
+      }
+      const siloFoodBtn = ev.target.closest ? ev.target.closest('[data-pet-silo-food]') : null;
+      if (siloFoodBtn) {
+        upgradeSilo('food');
+        _gridSig = '';
+        renderPetGrid(container);
+        return;
+      }
+      const siloSnackBtn = ev.target.closest ? ev.target.closest('[data-pet-silo-snack]') : null;
+      if (siloSnackBtn) {
+        upgradeSilo('snack');
         _gridSig = '';
         renderPetGrid(container);
         return;
