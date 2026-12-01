@@ -37,8 +37,10 @@ export const CHAPTER_TASKS = [
     desc: '让星图真正接进生产线，本章累计产出 90 亿 EP。', hidden: false },
   { id: 'ch5_body', chapter: 5, name: '星链常明', goal: 20, progress: s => s.expeditionsDone || 0,
     desc: '完成 20 次远征，让星链真正连成一条线。', hidden: false },
-  { id: 'ch5_ep', chapter: 5, name: '深空余温', goal: 3.3e11, progress: chEp,
-    desc: '把远征带回的东西铺开，本章累计产出 3,300 亿 EP。', hidden: false },
+  // v4.6.33：按「无永恒乘区」的 ch5 产线重标——永恒矩阵门禁在第 6 章（一章最多两个内容，
+  //   v2.4.0 用户定稿），ch5 的 ES 存量按设计留到 ch6 才能花。实测 D400 chEp 2.38e11。
+  { id: 'ch5_ep', chapter: 5, name: '深空余温', goal: 2e11, progress: chEp,
+    desc: '把远征带回的东西铺开，本章累计产出 2,000 亿 EP。', hidden: false },
   // ── 第一章 · 入职 ────────────────────────────────────────────────
   { id: 'ch1_work', chapter: 1, name: '今日工单', goal: 2000, progress: s => chEp(s),
     desc: '工作台累计产出 2,000 EP。数字动起来，今天才算开始。' },

@@ -26,6 +26,7 @@ export const CHAPTER_UNLOCKS = Object.freeze([
   { chapter: 5,  id: 'resonance', name: '相位共鸣',            announce: '相位共鸣接入编排卡——另一个你开始共振' },
   { chapter: 6,  id: 'transcend', name: '超验 / 隐密圣学',     announce: '赞颂与超验开启，神格之路铺开' },
   // v2.5.0：永恒矩阵提前到第 6 章与超验同章——「飞升」不再是一个空章，ES 有了当期的去处
+  //   （v4.6.33 维持 6：「一章最多两个内容」为 v2.4.0 用户定稿）
   { chapter: 6,  id: 'eternals',  name: '永恒矩阵',            announce: '永恒矩阵浮现，ES 可换成永久强化' },
   // 第 7 章：集市从「首发晋升」挪到中局——职级点已攒够，5 PP 买断不再卡死
   { chapter: 7,  id: 'bazaar',    name: '深渊集市',            announce: '深渊集市开张——富余资源可以换稀缺资源' },

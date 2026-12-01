@@ -80,6 +80,7 @@ export function playerInit(cfg = {}) {
       c.policyPicks = Object.keys((S2 && S2.policies) || {}).length;
       c.expeditionsDone = (S2 && S2.expeditionsDone) || 0;
       c.eternals = Object.keys((S2 && S2.eternal) || {}).length;
+      c.eternalBuys = window.__stats.eternalBuys || 0; // v4.6.33：报告读真实购买计数（此前恒 0）
       c.relics = Object.keys((S2 && S2.relics) || {}).length;
       const up = (S2 && S2.upgrades) || {};
       c.vehicles = (up.scooter || 0) + (up.convoy || 0) + (up.orbital || 0) + (up.submersible || 0);
@@ -837,8 +838,10 @@ export function playerInit(cfg = {}) {
     // ④ 永恒矩阵：ES 闲着就是浪费——链式推演的 carry ES 必须被真实消费才能复利到 CPS
     //    （ch2/ch3 校准实测：es=93/262 全程闲置；v4.2.8 后 techCount>=16 需 CPS>=1e6
     //    过 m5 解锁建筑，永恒「eff」等级是爬坡主力）。优先买最便宜的永久增益项，跳过皮肤（一次性，不入战力）。
+    // v4.6.33：buyEternal 被 access 门禁拒绝时返回 {ok:false}（不再静默）——标记本局封停，
+    //    不再每周期空转重试、也不再虚增计数（ch5 实锤：门禁 6 章时 400 天白点 4000 次）。
     try {
-      if ((S.es || 0) > 0 && q.ETERNALS && q.buyEternal) {
+      if (!st.eternalBlocked && (S.es || 0) > 0 && q.ETERNALS && q.buyEternal) {
         const eternal = S.eternal = S.eternal || {}; // 手造种子缺键兜底（load 语义等价）
         // 留 10% ES 底仓：下一章起点仍带跨局资产；每周期只买 1 级（决策节拍 6 tick，足够频）
         const keep = S.es * 0.1;
@@ -849,7 +852,11 @@ export function playerInit(cfg = {}) {
           const c = q.esCost(e);
           if (c <= S.es - keep && c < best) { best = c; pick = e; }
         }
-        if (pick) { q.buyEternal(pick); st.chapBuys++; st.eternalBuys = (st.eternalBuys || 0) + 1; }
+        if (pick) {
+          const r = q.buyEternal(pick);
+          if (r && r.ok === false) { st.eternalBlocked = true; }
+          else { st.chapBuys++; st.eternalBuys = (st.eternalBuys || 0) + 1; }
+        }
       }
     } catch (e) { if (st.errors.length < 12) st.errors.push('chapEternal:' + e.message); }
     const chapZ = parseInt(String(S.chapter || '1'), 10) || 1;
