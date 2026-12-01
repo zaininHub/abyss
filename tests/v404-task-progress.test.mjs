@@ -41,7 +41,6 @@ function withEcoFixture(fn) {
     buffUntil: S.buffUntil, restBonusUntil: S.restBonusUntil, lazySince: S.lazySince,
     lazyLowSince: S.lazyLowSince, _gainRes: S._gainRes, _spentRes: S._spentRes,
     projects: S.projects, faith: S.faith, rp: S.rp, pt: S.pt,
-    _atriumTrickle: S._atriumTrickle, _ptTrickle: S._ptTrickle,
     ptAutoHatch: S.ptAutoHatch, ptDistillOn: S.ptDistillOn, ptHatchLv: S.ptHatchLv,
     _petStarving: S._petStarving, offUpgrades: S.offUpgrades, eternal: S.eternal,
     tech: S.tech, runTalent: S.runTalent, lastSeen: S.lastSeen, gotOffline: S.gotOffline, offHistory: S.offHistory,

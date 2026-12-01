@@ -5,9 +5,9 @@
 //
 // 阶段与 main.js tick() 的四个执行点一一对应，顺序与 v3.7.5 原实现逐字保持一致：
 //   EP_PRODUCE  EP 主产出（必须先跑，后续流都读这一帧的余额）
-//   EP_AUX      触手自动点击 → 懒惰态 → 灵感工坊蒸馏 / 满仓涓流
+//   EP_AUX      触手自动点击 → 懒惰态 → 灵感工坊蒸馏（RP 满仓即停）
 //   PRODUCERS   升级卡被动产出 RP / PT / FP
-//   CONVERTERS  PT 孵化 / 满仓涓流 → 星际燃料 → 出战异兽 PT 维持
+//   CONVERTERS  PT 孵化（满仓即停/维持回填）→ 星际燃料 → 出战异兽 PT 维持
 // 中间夹着的薪资 / 线程 / 宗教 / 深潜 / 集市等模块 tick 仍留在主循环原位，
 // 这样「先产出、再扣费、后结算」的顺序完全不变，重构不引入任何数值漂移。
 //
@@ -129,7 +129,7 @@ registerFlow({
   },
 });
 
-// ========== ④ 灵感工坊蒸馏（EP → RP）与满仓涓流 ==========
+// ========== ④ 灵感工坊蒸馏（EP → RP，满仓即停） ==========
 // modKey 'rp'：编排策略的「研究优先」等倍率在此统一生效。
 registerFlow({
   id: 'rp:atrium', phase: EP_AUX, order: 30, modKey: 'rp', resource: 'rp',
@@ -162,18 +162,10 @@ registerFlow({
       return { resource: 'rp', produced: (S.rp || 0) - before, epCost: used };
     }
 
-    // 满仓涓流：每 5s 一次 -50K EP → +0.01 RP（不写日志，避免刷屏）
-    S._atriumTrickle = (S._atriumTrickle || 0) + dt;
-    if (S._atriumTrickle >= 5) {
-      S._atriumTrickle = 0;
-      if ((S.ep || 0) + Math.max(0, ledgerPeek('ep')) >= 50000) {
-        ledgerTake('ep', 50000);
-        const before = S.rp || 0;
-        addRp(0.01 * mult); // v3.10.2 ④：满仓涓流改走统一入口，不再直写 S.rp 越过 rpCap
-        bookFlow('ep', 'out', 50000);
-        return { resource: 'rp', produced: (S.rp || 0) - before, epCost: 50000 };
-      }
-    }
+    // v4.6.27：满仓即停——RP 已满时不再有任何 EP 消耗（旧「满仓涓流：每 5s -5万 EP → +0.01 RP」
+    //   在 addRp 上限钳制后产出的 RP 全部被吞，是纯浪费；用户反馈「高级资源满了不该继续消耗 EP」）。
+    //   玩家花掉 RP 腾出空间后自动恢复连续蒸馏，无需任何操作。
+    return;
   },
 });
 
@@ -212,7 +204,7 @@ registerFlow({
   },
 });
 
-// ========== ⑥ PT 孵化（EP → PT）与满仓涓流 ==========
+// ========== ⑥ PT 孵化（EP → PT，满仓即停/维持回填） ==========
 // modKey 'pt'：编排倍率作用于孵化汇率（EP 消耗随之按剩余容量折算，不白烧 EP）。
 // v4.6.23 反馈（用户存档实测）：旧「满仓涓流（每 5s -5万 EP）+ 连续孵化」双态在满仓边界
 //   反复横跳——出战异兽维持持续抽走 PT，ptRoom 高频穿越 0↔1，顶栏消耗 886↔20215 每秒跳变，

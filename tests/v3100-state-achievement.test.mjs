@@ -48,8 +48,8 @@ test('A1 清单内无孤儿键，defaultState 字段全集稳定', () => {
   // v4.2.X：v2.2 即废弃的 _forkTriggered 已删除（141→140）；v4.3.1 keepAwake（→141）；v4.3.2 achievementTimes（→142）；
   // v4.3.32 馆藏认证「馆长来信」节奏两键 `_museumInvited` / `_museumHintAt`（→144）。
   // v4.5.0：章节职守 4 键（tasks / chapterPrestigeAt / _taskChapter / _echoBonus）→153；v4.6.0 晋升计奖次数 +1、章节奖励配额 2 键 →156
-  // v4.6.23：孵化消耗 EMA `_hatchEma`（顶栏平滑显示实际扣款）→157
-  assert.equal(keys.length, 157, 'v4.5.0 章节职守 4 键（149→153）；v2.8.0 反馈⑥ 一次性任务记账 _projOnce（→149）；v3.10.2 的 129 + v3.12.0 ⑬ moduleUnlocks + v3.12.6 ⑤ _purifierSeen + v3.12.13 _gainRes/_spentRes/_buyRes + v4.0.9 ⑫ 自动转化开关七键 + v4.3.1 keepAwake + v4.3.2 achievementTimes + v4.3.32 馆藏认证节奏两键 + v2.0.0 囤囤鼠认证节奏两键（删 _forkTriggered 后净 146）；v2.5.0 镜像两键 mirror / mirrorRun（→148）');
+  // v4.6.23：孵化消耗 EMA `_hatchEma`（顶栏平滑显示实际扣款）→157；v4.6.27：满仓即停删除涓流计时器 _atriumTrickle/_ptTrickle →155
+  assert.equal(keys.length, 155, 'v4.5.0 章节职守 4 键（149→153）；v2.8.0 反馈⑥ 一次性任务记账 _projOnce（→149）；v3.10.2 的 129 + v3.12.0 ⑬ moduleUnlocks + v3.12.6 ⑤ _purifierSeen + v3.12.13 _gainRes/_spentRes/_buyRes + v4.0.9 ⑫ 自动转化开关七键 + v4.3.1 keepAwake + v4.3.2 achievementTimes + v4.3.32 馆藏认证节奏两键 + v2.0.0 囤囤鼠认证节奏两键（删 _forkTriggered 后净 146）；v2.5.0 镜像两键 mirror / mirrorRun（→148）');
   // v4.2.X：轮回移除，大模块买断只剩集市一项。
   assert.deepEqual(d.moduleUnlocks, { bazaar: false }, '新档集市未开启（轮回已移除）');
 });

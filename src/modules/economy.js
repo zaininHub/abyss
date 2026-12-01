@@ -3,6 +3,7 @@ import { clampCappedResources } from '../core/stateSchema.js';
 import { UPGRADES } from '../data/upgrades.js';
 import { ETERNALS, esCost as _esCost } from '../data/eternals.js';
 import { PETS, petBaseMult, petLevelMilestoneMult, petsStarving } from '../data/pets.js';
+import { petUpkeepTotalPerSec } from './pets.js';
 import { MOOD_MULT, HYPER_CONVERTER_ID } from '../data/threads.js';
 import { crewPush } from './crew.js';
 import { BALANCE } from '../data/balance.js';
@@ -1045,14 +1046,17 @@ export function displayedDrainBreakdown(st = S) {
   const faith = faithDrainNow(st); // v2.8.30 ③：信仰生产消耗（圣所产出时）
   if (faith > 0.005) parts.push(`信仰生产 -${fmt(faith)}/s`);
   const hatch = hatchDrainPerSec(st); // v3.2.1 反馈⑥：异兽孵化 EP 扣减计入消耗值
-  if (hatch > 0.005) parts.push(`异兽孵化 -${fmt(hatch)}/s`);
+  if (hatch > 0.005) {
+    // v4.6.27：PT 贴满仓 + 出战异兽维持时，孵化是在「回填维持抽走的 PT」，按维持语义展示
+    const upkeepBackfill = petUpkeepTotalPerSec() > 0 && Math.max(0, ptCap(st) - (st.pt || 0)) < 1;
+    parts.push(upkeepBackfill ? `异兽维持回填 -${fmt(hatch)}/s（出战维持经孵化补给）` : `异兽孵化 -${fmt(hatch)}/s`);
+  }
   const atrium = atriumDrainPerSec(st); // v3.3.2 反馈③：灵感工坊蒸馏 EP 扣减计入消耗值
   if (atrium > 0.005) parts.push(`灵感工坊 -${fmt(atrium)}/s`);
-  // v4.1.2：RP 满仓时工坊转满仓涓流（每 5s -5万 EP，非连续速率），不进连续消耗数值，
-  //   但在明细里单独说明，避免玩家疑惑「工坊开着怎么消耗没变」。
+  // v4.6.27：RP 满仓即停（旧涓流已删）——工坊开着但不消耗，明细单独说明。
   if ((st.upgrades && st.upgrades.atrium) > 0 && (st.rp || 0) >= rpCap(st)
     && st.atriumOn !== false && !(st.converterOn && st.converterOn.atrium === false)) {
-    parts.push('灵感工坊·RP满仓涓流（每 5s -5万 EP，非连续）');
+    parts.push('灵感工坊·RP 已满（暂停蒸馏，不消耗 EP）');
   }
   // v4.6.23：孵化被暂停（贴满仓且当前 EMA 已衰减到 0）时单独说明，避免「孵化开着怎么没消耗」。
   //   注意满仓附近孵化会按「异兽维持节奏」匀速补量（hatchDrainPerSec 即真实扣款），此时不加此行。
@@ -1071,7 +1075,11 @@ export function drainBreakdown(st = S) {
   const faith = faithDrainNow(st);
   if (faith > 0.005) parts.push(`信仰生产 -${fmt(faith)}/s`);
   const hatch = hatchDrainPerSec(st);
-  if (hatch > 0.005) parts.push(`异兽孵化 -${fmt(hatch)}/s`);
+  if (hatch > 0.005) {
+    // v4.6.27：PT 贴满仓 + 出战异兽维持时，孵化是在「回填维持抽走的 PT」，按维持语义展示
+    const upkeepBackfill = petUpkeepTotalPerSec() > 0 && Math.max(0, ptCap(st) - (st.pt || 0)) < 1;
+    parts.push(upkeepBackfill ? `异兽维持回填 -${fmt(hatch)}/s（出战维持经孵化补给）` : `异兽孵化 -${fmt(hatch)}/s`);
+  }
   const atrium = atriumDrainPerSec(st);
   if (atrium > 0.005) parts.push(`灵感工坊 -${fmt(atrium)}/s`);
   if ((st.upgrades && st.upgrades.atrium) > 0 && (st.rp || 0) >= rpCap(st)

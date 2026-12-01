@@ -45,7 +45,7 @@ export const COMPAT_KEYS = Object.freeze([
   'resonance',
   'tasks', 'chapterPrestigeAt', '_taskChapter', '_echoBonus', 'chPrestigeCount', 'chPpAwarded', 'chEsAwarded', // v4.5.0：章节职守（跨晋升保留，换章重算）
   // v3.10.2 ④：本局运行时快照旧档缺省补齐（见 RUN_RUNTIME_KEYS）
-  '_rpOverflowSeen', '_epCapBasisCps', '_epCapBasisSig', '_atriumTrickle', '_ptTrickle', '_hatchEma',
+  '_rpOverflowSeen', '_epCapBasisCps', '_epCapBasisSig', '_hatchEma',
   '_purifierSeen',
   // v3.12.13：资源增减 / 升级购买统计（与 RUN_RUNTIME_KEYS 同源，旧档兜底补齐）
   '_gainRes', '_spentRes', '_buyRes', '_projOnce',
@@ -89,13 +89,13 @@ export const RUN_RESET_KEYS = Object.freeze([
   'mirrorRun',
 ]);
 
-// ⑤-b 本局运行时快照：EP 上限「时间基座」与满仓涓流计时器。
+// ⑤-b 本局运行时快照：EP 上限「时间基座」与孵化消耗 EMA。
 //    v3.10.2 反馈④：这些字段此前既不在跨局保留清单、也不在本局重置清单，导致「重置本局后
 //    仍带着上一局的过高 EP / RP 上限」。它们描述的是本局的结构性投入与计时进度，
 //    必须与 upgrades 一起清零，让 rpCap() 回到新档 3,000 再随扩容缓慢增长。
 //    默认值由 defaultState() 提供（与 RUN_RESET_KEYS 同一赋值路径），不在此复制数值。
 export const RUN_RUNTIME_KEYS = Object.freeze([
-  '_rpOverflowSeen', '_epCapBasisCps', '_epCapBasisSig', '_atriumTrickle', '_ptTrickle', '_hatchEma',
+  '_rpOverflowSeen', '_epCapBasisCps', '_epCapBasisSig', '_hatchEma',
   '_purifierSeen',
   // v3.12.13：资源增减 / 升级购买统计（任务进度口径）；晋升 / 轮回清零，避免跨局累计偏差
   '_gainRes', '_spentRes', '_buyRes', '_projOnce',
@@ -199,7 +199,7 @@ export function resetRunState(S, defs, opts = {}) {
   const prevDiscovered = S.resDiscovered;
   const prevFocus = S.focusLevel;
   for (const k of RUN_RESET_KEYS) S[k] = clone(defs[k]);
-  // v3.10.2 ④：本局运行时快照（EP 上限时间基座 / 涓流计时器）与 upgrades 一起归零。
+  // v3.10.2 ④：本局运行时快照（EP 上限时间基座 / 孵化 EMA）与 upgrades 一起归零。
   // 不清会让「转生/轮回后 RP 上限仍停在上一局的千万级」，与「新局从 3,000 缓慢扩容」的预期相反。
   for (const k of RUN_RUNTIME_KEYS) S[k] = clone(defs[k]);
   // 资源发现：只保留跨周期锚点，其余重新发现（与 v3.9.0 两份实现的逐字口径一致）

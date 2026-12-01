@@ -1162,7 +1162,7 @@ function flowTipHtml(kind) {
   } else {
     html += `<div class="ft-note w-good">当前理论净流入 +${fmt(net)}/s。</div>`;
   }
-  html += `<div class="ft-note w-dim">注：显示值为连续速率；实际入账受 EP 上限、余额不足钳制，以及满仓涓流等周期机制影响，瞬时余额变化可能与之略有出入。</div>`;
+  html += `<div class="ft-note w-dim">注：显示值为连续速率；实际入账受 EP 上限、余额不足钳制影响，瞬时余额变化可能与之略有出入。</div>`;
   return html;
 }
 function escHtml(s) { return String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }

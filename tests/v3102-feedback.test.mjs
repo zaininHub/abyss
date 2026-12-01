@@ -287,21 +287,22 @@ test('D3 行为：启动兜底钳制旧档超限余额，且纯函数边界稳�
   assert.equal(schema.clampCappedResources({}, { a: Number.NaN }), 0);
 });
 
-test('D4 行为：满仓涓流走统一入口，不再把 RP/PT 顶出上限', async () => {
+test('D4 行为：RP/PT 满仓即停——高级资源满仓不消耗 EP（v4.6.27 删除涓流）', async () => {
   fresh();
   await import('../src/systems/resourceFlows.js');
   const eng = await import('../src/core/flowEngine.js');
   const flow = Object.values(eng.FLOW_PHASES)
     .flatMap(p => eng.flowsOfPhase(p)).find(f => f.id === 'rp:atrium');
-  S.rp = eco.rpCap(); S.ep = 1e9; S._atriumTrickle = 4.9;
+  S.rp = eco.rpCap(); S.ep = 1e9;
   S.atriumOn = true; S.converterOn = { vehicles: true, atrium: true, hatch: true };
+  const ep0 = S.ep;
   flow.run({ S, dt: 10 });
-  assert.ok(S.rp <= eco.rpCap(), 'RP 涓流不得越界');
+  assert.equal(S.ep, ep0, 'RP 满仓：灵感工坊不得消耗任何 EP（旧涓流已删）');
+  assert.ok(S.rp <= eco.rpCap(), 'RP 不得越界');
   assert.equal(FLOWS.includes('S.rp = before +'), false, '不得残留 RP 直写');
   assert.equal(FLOWS.includes('S.pt = before +'), false, '不得残留 PT 直写');
-  // v4.6.23：rp:atrium 保留满仓涓流（addRp 钳制入口）；pt:hatch 已改为「满仓暂停 + EMA」，
-  //   其涓流分支（addPt(0.01 * ptMult)）随之移除，不再出现在流源码里。
-  assert.ok(FLOWS.includes('addRp(0.01 * mult)'));
+  // v4.6.27：rp:atrium 满仓涓流（addRp(0.01 * mult)）与 pt:hatch 涓流（addPt(0.01 * ptMult)）都已移除
+  assert.equal(FLOWS.includes('addRp(0.01 * mult)'), false, 'rp:atrium 满仓涓流已移除（满仓即停语义）');
   assert.equal(FLOWS.includes('addPt(0.01 * ptMult)'), false, 'pt:hatch 满仓涓流已移除（暂停补量语义）');
 });
 
