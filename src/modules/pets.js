@@ -420,12 +420,9 @@ export function renderPetGrid(container) {
       ${switchHtml({ on: ptOn, attrs: 'data-pt-distill-toggle="1" style="margin-left:auto"', label: ptOn ? '孵化开' : '孵化关', aria: '孵化开关' })}`
     : '';
   if (hatchCtl) html += `<div style="grid-column:1/-1;display:flex;align-items:center;gap:10px;margin:4px 0;padding:8px 10px;border:1px solid var(--border);border-radius:6px;background:var(--bg-2,#141821)">${hatchCtl}</div>`;
-  const upkeep = petUpkeepTotalPerSec();
-  if (upkeep > 0) {
-    html += `<div style="grid-column:1/-1;font-size:11px;color:${starving ? 'var(--bad)' : 'var(--text-3)'};margin:-2px 0 4px">出战维持：-${fmt(upkeep)} 粮食/s（随等级/世代增长）${starving ? ' · <b>粮食耗尽，异兽已回家休战（加成失效、不获经验、停扣维持）——到下方乐园补粮后自动重新出战</b>' : ''}</div>`;
-  }
+  // v4.6.30：维持行文案删除（用户反馈）——饥饿警示并入乐园标题
   if (buyable.length > 0) {
-    html += `<div style="grid-column:1/-1;font-size:11px;color:var(--text-2);margin:8px 0 2px">异兽商店</div>`;
+    html += `<div style="grid-column:1/-1;font-size:12px;font-weight:700;color:var(--pink);letter-spacing:1px;margin:10px 0 4px;border-top:1px solid var(--border);padding-top:8px">异兽</div>`;
     for (const p of buyable) {
       if (!isUnlocked(p)) {
         // v3.12.13 #168：未解锁——名称与图标均显示为「???」，不可购买
@@ -456,7 +453,7 @@ export function renderPetGrid(container) {
     const silo = petSilo();
     const fCost = siloFoodCost(silo.foodLv);
     const sCost = siloSnackCost(silo.snackLv);
-    html += `<div style="grid-column:1/-1;font-size:11px;color:var(--text-2);margin:8px 0 2px">乐园（粮食：${food}/${fCap}${upkeep > 0 ? ` · 维持 -${fmt(upkeep)}/s` : ''} · 零食：${snackStock}/${sCap}）</div>`;
+    html += `<div style="grid-column:1/-1;font-size:12px;font-weight:700;color:${starving ? 'var(--red,#f85149)' : 'var(--green)'};letter-spacing:1px;margin:10px 0 4px;border-top:1px solid var(--border);padding-top:8px">乐园（粮食：${food}/${fCap} · 零食：${snackStock}/${sCap}）${starving ? '<span style="font-weight:400;font-size:11px;color:var(--red,#f85149)"> · 粮食耗尽，异兽已回家休战（加成失效、不获经验、停扣维持）——补粮后自动重新出战</span>' : ''}</div>`;
     html += `<div class="pet-card${foodAfford ? '' : ' cant'}" data-pet-food-buy="1" title="${foodFull ? '粮仓已满——升级仓库后再囤' : '出战异兽按维持速率消耗粮食；粮食耗尽会回家休战'}">
       <div class="icon">🌾</div><div class="n">异兽粮食 ×${PET_FOOD_PACK.per}</div>
       <div class="lv">-${PET_FOOD_PACK.price} PT</div>
