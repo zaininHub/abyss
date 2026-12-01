@@ -34,6 +34,7 @@ export function defaultState() {
     pets: {}, activePets: [], fusesDone: 0,
     petFood: 200, // v4.6.28：乐园口粮库存（维持改耗粮食；买异兽附赠 100；v4.6.29 起受粮仓容量限制）
     petSnack: 0, petSilo: { foodLv: 0, snackLv: 0 }, // v4.6.29：零食库存 + 双仓等级（解锁 PT 同步送初始仓 200 粮/20 零食）
+    petSnackSpecial: {}, // v4.6.38（m09922）：专用零食入仓（按宠物类型分格），在异兽卡上投喂才消耗
     // v3.0.3 后续反馈①：up 显式初始化（原缺省致首次 VS 升级 TypeError）
     // v3.12.6 ④：xp = 本级已注入 VS，cycleT = 当前结算周期已走过的秒数
     delve: { up: {}, xp: 0, cycleT: 0 }, vs: 0, _purifierSeen: false,

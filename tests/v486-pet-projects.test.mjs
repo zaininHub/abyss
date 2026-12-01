@@ -111,7 +111,7 @@ test('D. 推进：真实行为驱动进度并可达成', () => {
     if (pf.goal === 1) assert.equal(pf.status, 'pending', '目标 1 次时买一箱即达成');
   });
   withPetFixture(() => {
-    // 投喂：通用零食投喂全体 → petfeed +1
+    // 投喂：卡面「投喂」（feedPet）→ petfeed +1（v4.6.38 m09922 消费唯一入口）
     S.projects = []; S._petActs = { feed: 0, food: 0, care: 0 };
     const keys = projects.availableResKinds().map(k => `${k.key}.${k.metric}`);
     const idx = keys.indexOf('pt.petfeed');
@@ -120,7 +120,7 @@ test('D. 推进：真实行为驱动进度并可达成', () => {
     try { projects.spawnProject(); } finally { Math.random = realRandom; }
     const task = S.projects.find(p => p.metric === 'petfeed');
     S.petSnack = 5;
-    assert.equal(pets.feedSnacks(), true, '投喂成功');
+    assert.ok(pets.feedPet('hamster'), '投喂成功');
     projects.tickProjects();
     assert.ok(task.progress >= 1, `投喂计数入进度（progress=${task.progress}）`);
   });

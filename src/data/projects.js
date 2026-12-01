@@ -34,7 +34,7 @@ export const RES_PROJECTS = {
       petup: { name: '异兽升级', desc: '限时内提升异兽等级',         metric: 'petlv' },
       // v4.6.32 反馈④：乐园任务面——投喂零食 / 囤口粮 / 陪伴（出战且有粮自然累计）。
       //   只有已拥有异兽的玩家才刷出（gate: 'petsOwned'，projects.js 的 kindGate 判定）。
-      petfeed: { name: '加餐时光', desc: '限时内投喂零食（全体投喂或风味小食）', metric: 'petfeed', gate: 'petsOwned' },
+      petfeed: { name: '加餐时光', desc: '限时内在异兽卡上投喂零食（通用或它的心头好）', metric: 'petfeed', gate: 'petsOwned' },
       petfood: { name: '囤粮计划', desc: '限时内购买口粮（干粮袋/鲜肉箱/秘酿桶）', metric: 'petfood', gate: 'petsOwned' },
       petcare: { name: '陪伴散步', desc: '限时内让异兽吃饱果腹（出战且粮仓有粮）', metric: 'petcare', gate: 'petsOwned' },
     },

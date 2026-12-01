@@ -1,5 +1,5 @@
 // v4.6.29 乐园双轨零食 + 双仓库存：宠物维持吃粮食（v4.6.28），PT 只在玩家主动购买时离散扣减。
-//   ① 通用零食便宜效果差：入零食仓，手动「投喂全体」消耗 1 份 → 全体出战 +60 经验；
+//   ① 通用零食便宜效果差：入零食仓，在异兽卡上点「投喂」消耗 1 份 → 该异兽 +60 经验（v4.6.38 改卡面投喂）；
 //   ② 专用零食效果好且贵：按宠物类型买即投喂单只 +240 经验，价格 60×tier；
 //   ③ 粮食/零食各有仓库（解锁 PT 同步送初始仓 200/20），PT 升级扩容 ×2/级。
 import test from 'node:test';
@@ -55,7 +55,7 @@ test('P2 粮仓：买粮入仓受容量限制，满仓买不进；买异兽附�
   assert.equal(S.petFood, 200, '附赠 100 被截到仓容上限');
 });
 
-test('P3 通用零食：入零食仓 → 投喂全体消耗 1 份；专用零食买即投喂单只（贵 4 倍效果）', () => {
+test('P3 通用零食：入零食仓；专用零食入仓专用货架；投喂只在异兽卡上进行（v4.6.38 m09922）', () => {
   base();
   assert.equal(petSiloSnackCap(0), 20, '初始零食仓 20');
   // 通用：买入仓（不需要出战）
@@ -66,16 +66,16 @@ test('P3 通用零食：入零食仓 → 投喂全体消耗 1 份；专用零食
   assert.equal(S.pt, pt0 - PET_SNACK.price);
   S.petSnack = petSiloSnackCap(0);
   assert.equal(P.buySnack(), false, '零食仓满买不进');
-  // 投喂全体
+  // 投喂：唯一入口是异兽卡上的「投喂」按钮（feedPet）——先吃专用，再吃通用
   S.petSnack = 2; S.activePets = ['hamster'];
   S.pets.hamster.exp = 0;
-  assert.equal(P.feedSnacks(), true);
+  assert.ok(P.feedPet('hamster'), '通用零食可投喂');
   assert.equal(S.petSnack, 1);
   assert.equal(S.pets.hamster.exp, PET_SNACK.exp);
-  assert.equal(P.feedSnacks(), true);
+  assert.ok(P.feedPet('hamster'));
   assert.equal(S.petSnack, 0);
-  assert.equal(P.feedSnacks(), false, '库存为空不能投喂');
-  // 专用：价格按档位、买即投喂、不占零食仓
+  assert.equal(P.feedPet('hamster'), false, '零食仓（专用/通用）都没有存货不能投喂');
+  // 专用：价格按档位、买入专用货架（不即时加经验、不占通用零食仓）
   // v4.6.33 反馈①：零食价格须贵于口粮（口粮 0.6~1 PT/份；通用 80、专用 150×tier）
   assert.equal(PET_SNACK.price, 80, '通用零食 80 PT（贵于干粮袋 50）');
   assert.ok(PET_SNACK.price > PET_FOOD_PACK.price, '通用零食贵于口粮卡');
@@ -85,11 +85,18 @@ test('P3 通用零食：入零食仓 → 投喂全体消耗 1 份；专用零食
   const pt1 = S.pt;
   assert.equal(P.buySnackSpecial('hamster'), true);
   assert.equal(S.pt, pt1 - 150);
+  assert.equal(S.pets.hamster.exp, 0, '专用零食购买后入仓，不即时投喂');
+  assert.equal(S.petSnack, 0, '专用零食不占通用零食仓');
+  assert.equal(S.petSnackSpecial.hamster, 1, '入专用货架');
+  // 投喂时优先吃专用（+240）
+  const r = P.feedPet('hamster');
+  assert.equal(r && r.kind, 'special', '先吃专用');
   assert.equal(S.pets.hamster.exp, PET_SNACK_SPECIAL_EXP);
-  assert.equal(S.petSnack, 0, '专用零食不占零食仓');
-  // 专用零食不越经验上限
+  assert.equal(S.petSnackSpecial.hamster, 0);
+  // 专用零食也不越经验上限
+  S.petSnackSpecial.hamster = 1;
   S.pets.hamster.exp = P.petExpNeed(1) - 10;
-  P.buySnackSpecial('hamster');
+  P.feedPet('hamster');
   assert.ok(S.pets.hamster.exp <= P.petExpNeed(1), '专用零食也不顶破升级线');
 });
 
@@ -126,7 +133,8 @@ test('P5 休战判定与面板文案（粮仓独立分区、零食双轨、仓�
   assert.ok(/果腹 \$\{hgPct\}%/.test(src) && !/粮食 \$\{foodPct\}%/.test(src), '卡面条显示果腹度而非粮仓水位');
   // v4.6.32 反馈②：三档口粮（干粮袋/鲜肉箱/秘酿桶）
   assert.ok(/PET_FOOD_GOODS\.find/.test(src) && /干粮袋|鲜肉箱|秘酿桶/.test(src), '三档口粮商品');
-  assert.ok(/data-pet-snack-feed/.test(src), '投喂全体按钮');
+  assert.ok(/data-pet-feed/.test(src) && /pet-feed-btn/.test(src), '卡面「投喂」按钮（v4.6.38 零食消费唯一入口）');
+  assert.ok(!/data-pet-snack-feed/.test(src) && !/feedSnacks/.test(src), '「投喂全体」已移除（m09922）');
   assert.ok(/data-pet-snack-special/.test(src), '专用零食卡');
   assert.ok(/\$\{p\.name\}粮<|PET_TREATS\[id\]/.test(src), '风味零食命名（芝士块/毛线球…，经 PET_TREATS）');
   // v4.6.32 反馈③：描述走拟人短句（不提是谁，但一看就知道是谁的心头好）
