@@ -653,6 +653,17 @@ export function playerInit(cfg = {}) {
           q.sim.switchTab('shop');
         }
       } catch (e) { if (st.errors.length < 12) st.errors.push('pet:' + e.message); }
+      // v4.6.28：乐园补粮——出战宠物粮食 <30 时买一包（50 PT），保住异兽加成不因断粮休战
+      try {
+        const needFood = Object.keys(S.pets || {}).length > 0 && (S.activePets || []).length > 0
+          && (S.petFood || 0) < 30 && (S.pt || 0) >= 60 && !(needLaunch && (S.pt || 0) < RES_PT + 60);
+        if (needFood) {
+          q.sim.switchTab('pets'); q.sim.render();
+          const fb = document.querySelector('#pet-grid [data-pet-food-buy]:not(.cant)');
+          if (fb) { fb.click(); st.chapBuys++; }
+          q.sim.switchTab('shop');
+        }
+      } catch (e) { if (st.errors.length < 12) st.errors.push('petfood:' + e.message); }
       // v4.4.0 CH3 内容覆盖：政策组第 3 章开放（chapterGates.policy=3），每组只能选一次。
       //   只点「该组还没有 .policy-on」的第一张可用卡；route 组 DOM 首张即 order_route（EP+20%/线程+10%）。
       try {

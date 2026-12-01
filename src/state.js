@@ -32,6 +32,7 @@ export function defaultState() {
     tech: {},
     // 异兽
     pets: {}, activePets: [], fusesDone: 0,
+    petFood: 200, // v4.6.28：乐园口粮库存（维持改耗粮食；买异兽附赠 100）
     // v3.0.3 后续反馈①：up 显式初始化（原缺省致首次 VS 升级 TypeError）
     // v3.12.6 ④：xp = 本级已注入 VS，cycleT = 当前结算周期已走过的秒数
     delve: { up: {}, xp: 0, cycleT: 0 }, vs: 0, _purifierSeen: false,

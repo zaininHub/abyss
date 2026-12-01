@@ -128,9 +128,10 @@ test('B2 PT 孵化扣掉的 EP 记入「限时内消耗 EP」', () => withEcoFix
   assert.ok(spent > 0, '孵化消耗 EP 必须计入任务累加器');
 }));
 
-test('B3 异兽维持消耗 PT 记入「限时内消耗 PT」（源码级：维持量依赖宠物状态，接线即口径）', () => {
+test('B3 异兽维持改耗粮食：不再计入「限时内消耗 PT」（v4.6.28，吃的是乐园买的口粮）', () => {
   const body = FLOWS_SRC.split("id: 'pt:upkeep'")[1].split('});')[0];
-  assert.ok(body.includes("spendRes('pt'"), 'pt:upkeep 必须记 spendRes(pt)');
+  assert.ok(!body.includes("spendRes('pt'"), 'pt:upkeep 不再直接扣 PT，也就不该记 spendRes(pt)');
+  assert.ok(body.includes('S.petFood'), 'pt:upkeep 应消耗 S.petFood');
 });
 
 test('B4 所有 natural 消耗分支都带 spendRes：蒸馏 / 孵化 / 涓流', () => {

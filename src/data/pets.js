@@ -9,9 +9,17 @@ export function petLevelMilestoneMult(level) {
   return m;
 }
 
-export function petsStarving(pt, activeCount) {
-  return (pt || 0) <= 0 && activeCount > 0;
+export function petsStarving(food, activeCount) {
+  // v4.6.28：维持消耗从「直接扣 PT」改为「扣粮食（乐园购买）」——参数语义 pt→food，
+  //   判定逻辑不变（存量 ≤0 且有出战 → 休战）。这根治了「孵化回填维持」的连续 EP 涓流：
+  //   PT 只在玩家主动买粮/买零食时离散扣减，孵化不再被维持牵着连续跑。
+  return (food || 0) <= 0 && activeCount > 0;
 }
+
+// v4.6.28 乐园商品（异兽商店新增分类）：粮食按 1:1 兑 PT（经济中性，替代旧的持续扣 PT 维持），
+//   零食是一次性经验道具（不升级，只加经验进度；升级仍由玩家手动点「升级」扣饼干）。
+export const PET_FOOD_PACK = { per: 50, price: 50 };   // 异兽粮食 ×50，售价 50 PT
+export const PET_SNACK = { price: 30, exp: 120 };      // 训练零食：出战异兽全体 +120 经验
 
 // 异兽 6 种
 // v3.4.5 反馈④：高级异兽（窥视者/深渊龙/深潜者）购入价与维持消耗大幅上调——

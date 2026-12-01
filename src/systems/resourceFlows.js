@@ -7,7 +7,7 @@
 //   EP_PRODUCE  EP 主产出（必须先跑，后续流都读这一帧的余额）
 //   EP_AUX      触手自动点击 → 懒惰态 → 灵感工坊蒸馏（RP 满仓即停）
 //   PRODUCERS   升级卡被动产出 RP / PT / FP
-//   CONVERTERS  PT 孵化（满仓即停/维持回填）→ 星际燃料 → 出战异兽 PT 维持
+//   CONVERTERS  PT 孵化（满仓即停）→ 星际燃料 → 出战异兽维持（耗粮食）
 // 中间夹着的薪资 / 线程 / 宗教 / 深潜 / 集市等模块 tick 仍留在主循环原位，
 // 这样「先产出、再扣费、后结算」的顺序完全不变，重构不引入任何数值漂移。
 //
@@ -204,7 +204,7 @@ registerFlow({
   },
 });
 
-// ========== ⑥ PT 孵化（EP → PT，满仓即停/维持回填） ==========
+// ========== ⑥ PT 孵化（EP → PT，满仓即停；维持已改耗粮食） ==========
 // modKey 'pt'：编排倍率作用于孵化汇率（EP 消耗随之按剩余容量折算，不白烧 EP）。
 // v4.6.23 反馈（用户存档实测）：旧「满仓涓流（每 5s -5万 EP）+ 连续孵化」双态在满仓边界
 //   反复横跳——出战异兽维持持续抽走 PT，ptRoom 高频穿越 0↔1，顶栏消耗 886↔20215 每秒跳变，
@@ -232,14 +232,10 @@ registerFlow({
     const boost = converterThreadBoost('hatch');
     const need = hatchCfg.epPerSec * hatchLv * boost * dt;
     const rate = (1 / Math.max(hatchCfg.epPerPt, 1)) * ptMult;
-    // 比例节奏：出战异兽维持每秒抽走 upkeep PT/s → 折算 EP 维持率 upkeepPaceEp。孵化补量速度
-    // = 维持率 × max(1, 余量)：贴着满仓时匀速「补多少维持抽多少」（稳态余量≈1 PT，不脉冲）；
-    //   空间越大补得越快（关蒸馏/大额消耗后仍全速回填）。旧实现的「room≥1 全速脉冲 + <1 停摆」
-    //   正是顶栏 886↔20215 反复横跳的根源。
-    const upkeepPaceEp = petUpkeepTotalPerSec() * dt * Math.max(hatchCfg.epPerPt, 1) / Math.max(ptMult, 1e-9);
-    const paceEp = upkeepPaceEp > 0
-      ? Math.min(need, upkeepPaceEp * Math.max(1, ptRoom))
-      : Math.min(need, ptRoom / Math.max(rate, 1e-12));
+    // v4.6.28：维持改耗「粮食」（乐园购买）后，PT 只在玩家主动买粮/零食时离散扣减，
+    //   孵化不再被维持牵着连续跑——回填节奏退化为 min(need, 余量折算)，无涓流无横跳。
+    //   （更早的「room≥1 全速脉冲 + <1 停摆」与 v4.6.23 的维持比例节奏均已退役。）
+    const paceEp = Math.min(need, ptRoom / Math.max(rate, 1e-12));
     const take = Math.min(paceEp, S.ep + Math.max(0, ledgerPeek('ep')));
     ledgerTake('ep', take);
     const before = S.pt || 0;
@@ -272,17 +268,18 @@ registerFlow({
 registerFlow({
   id: 'pt:upkeep', phase: CONVERTERS, order: 30, resource: 'pt',
   run({ S, dt, log }) {
+    // v4.6.28：维持改耗「粮食」（S.petFood，乐园整包购买）——不再直接扣 PT，
+    //   「孵化→PT→维持」的连续 EP 涓流从机制上消失；粮食耗尽才休战。
     const petUpkeep = petUpkeepTotalPerSec();
-    if (petUpkeep > 0 && (S.pt || 0) > 0) {
-      const used = Math.min(S.pt || 0, petUpkeep * dt);
-      S.pt = Math.max(0, (S.pt || 0) - petUpkeep * dt);
-      spendRes('pt', used); // v4.0.4：异兽维持消耗计入「限时内消耗 PT」任务进度（按实际扣量）
+    if (petUpkeep > 0 && (S.petFood || 0) > 0) {
+      const used = Math.min(S.petFood, petUpkeep * dt);
+      S.petFood = Math.max(0, (S.petFood || 0) - petUpkeep * dt);
     }
     const starvingNow = petStarving();
-    if (starvingNow && !S._petStarving && log) log('PT 耗尽：出战异兽已回家休战（加成失效，不再消耗维持）', 'warn');
-    else if (!starvingNow && S._petStarving && log) log('PT 回升：异兽重新出战', 'good');
+    if (starvingNow && !S._petStarving && log) log('粮食耗尽：出战异兽已回家休战（加成失效，不再消耗维持）——到异兽面板「乐园」补粮', 'warn');
+    else if (!starvingNow && S._petStarving && log) log('粮食充足：异兽重新出战', 'good');
     S._petStarving = starvingNow;
-    return petUpkeep > 0 ? { resource: 'pt', consumed: petUpkeep * dt } : undefined;
+    return petUpkeep > 0 ? { resource: 'food', consumed: petUpkeep * dt } : undefined;
   },
 });
 

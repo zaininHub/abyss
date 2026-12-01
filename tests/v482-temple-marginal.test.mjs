@@ -74,9 +74,10 @@ test('T5 头部文案包含真实边际与价格，不再出现「单位 FP 系�
   const src = readFileSync(new URL('../src/modules/religions.js', import.meta.url), 'utf8');
   assert.ok(/templeMarginalNext\(\)\.fp\.toFixed\(3\)/.test(src), '头部应展示边际 FP');
   assert.ok(/templeMarginalNext\(\)\.ep/.test(src), '头部应展示边际 EP 消耗');
-  assert.ok(/价格 \$\{fmt\(tCost\)\} EP/.test(src), '头部应展示下一级价格（templeCost）');
+  assert.ok(!/价格 \$\{fmt\(tCost\)\} EP/.test(src), '头部不再展示价格（v4.6.28 用户要求精简）');
+  assert.ok(/-\$\{fmt\(templeMarginalNext\(\)\.ep\)\} EP\/s/.test(src), '边际消耗按「-X EP/s」并入头部');
   assert.ok(!/下一级 \$\{\s*TEMPLE\.faithPerSec\.toFixed/.test(src), '不再写名义值');
-  assert.ok(!/-\$\{fmt\(templeEpPerUnit\(\)\)\} EP）/.test(src), '不再把单位 FP 系数当价格展示');
+  assert.ok(!/templeEpPerUnit\(\)\)\} EP）/.test(src), '不再把单位 FP 系数当价格展示');
   assert.equal(typeof templeCost, 'function');
   assert.ok(TEMPLE.faithEpPerUnit === 7200 && TEMPLE.epPerUnitGrowth === 0.35);
 });

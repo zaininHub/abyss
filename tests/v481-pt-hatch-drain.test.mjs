@@ -42,7 +42,9 @@ test('H2 满仓涓流已移除：pt:hatch 不再有「每 5s -5万 EP」的浪�
   assert.ok(!/ledgerTake\('ep', 50000\)/.test(body), '不应再出现 -5万 EP 涓流扣款');
   assert.ok(/_hatchEma/.test(body), '应写入 EMA 平滑值');
   assert.ok(/ptRoom < 0\.02/.test(body), '贴满仓（余量<0.02）应暂停补量');
-  assert.ok(/upkeepPaceEp \* Math\.max\(1, ptRoom\)/.test(body), '满仓附近应按异兽维持节奏匀速补量（比例控制）');
+  // v4.6.28：维持改耗粮食（乐园），PT 只被玩家离散购买扣减 → 维持回填比例节奏退役
+  assert.ok(!/upkeepPaceEp/.test(body), '维持回填节奏应随粮食制移除');
+  assert.ok(!/petUpkeepTotalPerSec/.test(body), 'pt:hatch 不再感知异兽维持');
 });
 
 test('H3 PT 满仓时明细有「暂停补量」说明（玩家不困惑「孵化开着怎么没消耗」）', () => {

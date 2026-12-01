@@ -414,7 +414,7 @@ export function renderReligionPanel(container) {
         title="消耗 FP 升级；等级上限随资源点解锁提升">${cost === null ? `已达上限（解锁更多资源点）` : `升级（${fmt(cost)} FP）`}</button>
     </div>
     <div class="religion-sec-head">
-      <span>信仰圣所（下一级 +${templeMarginalNext().fp.toFixed(3)} FP/s · 消耗将 +${fmt(templeMarginalNext().ep)} EP/s · 价格 ${fmt(tCost)} EP）${(S.religion && S.religion.templeOff) ? `<span class="religion-sec-off"> · 已关闭（停止产出/不消耗 EP）</span>` : ''}</span>
+      <span>信仰圣所（下一级 +${templeMarginalNext().fp.toFixed(3)} FP/s -${fmt(templeMarginalNext().ep)} EP/s）${(S.religion && S.religion.templeOff) ? `<span class="religion-sec-off"> · 已关闭（停止产出/不消耗 EP）</span>` : ''}</span>
       <span class="religion-sec-total" data-religion-total>总计 +${templeFaithPerSec().toFixed(3)} FP/s -${fmt(faithDrainPerSec())} EP/s</span>
     </div>
     <div class="religion-seal-row">

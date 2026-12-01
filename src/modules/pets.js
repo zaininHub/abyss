@@ -1,6 +1,6 @@
 import { S, save } from '../state.js';
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块
-import { petBaseMult, petLevelMilestoneMult, petsStarving as _petsStarving } from '../data/pets.js';
+import { petBaseMult, petLevelMilestoneMult, petsStarving as _petsStarving, PET_FOOD_PACK, PET_SNACK } from '../data/pets.js';
 import { getStorylinePets } from '../core/storylineContent.js'; // v3.7.0：异兽表按当前故事线动态合并
 import { elv, fmt, ptCap, spendRes, buyRes } from './economy.js'; // v3.3.9 反馈⑦：PT 上限（满仓即停）
 import { BALANCE } from '../data/balance.js'; // v3.4.0 反馈③：孵化汇率与 tick 同源
@@ -71,7 +71,7 @@ export function levelUpPet(id) {
   return { ok: true, level: p.level };
 }
 
-// v3.2.1 反馈⑨：异兽存活维持——出战异兽每秒消耗 PT（随等级增长），PT 不足自动休战，恢复缓冲 PT ≥ 1 后重新出战
+// v3.2.1 反馈⑨ → v4.6.28：异兽存活维持——出战异兽每秒消耗「粮食」（乐园整包购买，随等级增长），粮食耗尽自动休战，补粮后重新出战
 // v3.4.5 反馈④：维持消耗大幅上调——基数 0.02→0.04、等级指数 1→1.10、按档位再乘（tier 1/1.2/1.5/2/2.6/3.2）、
 //   世代加成 25%→30%/代。
 // v3.4.6 反馈⑪：继续增长——基数 0.04→0.05、等级指数 1.10→1.15：高级异兽（tier ≥3）10 级起维持 ≥1 PT/s
@@ -91,7 +91,7 @@ export function petUpkeepTotalPerSec() {
   return sum;
 }
 export function petStarving() {
-  return _petsStarving(S.pt, activePetIds().length); // v3.7.0：与 economy.js 真实乘数共用同一判定
+  return _petsStarving(S.petFood, activePetIds().length); // v4.6.28：维持改耗粮食（乐园购买）；与 economy.js 真实乘数共用同一判定
 }
 
 // v3.12.13 反馈#168：异兽链式解锁——深渊龙需前置全部购买，深潜者需深渊龙已购。
@@ -110,7 +110,35 @@ export function buyPet(petDef) {
   spendRes('pt', petDef.price); buyRes('pt');
   S.pets[petDef.id] = { icon: petDef.icon, name: petDef.name, level: 1, exp: 0, gen: 1, tier: petDef.tier || 1 };
   if (S.activePets.length < 3) S.activePets.push(petDef.id);
+  S.petFood = (S.petFood || 0) + 100; // v4.6.28：新伙计附赠口粮，避免买完立刻饿肚子休战
   return true;
+}
+
+// v4.6.28 乐园：粮食整包购买（1 粮食 = 1 PT，经济中性替代旧的持续扣 PT 维持）
+export function buyFoodPack() {
+  const { price, per } = PET_FOOD_PACK;
+  if ((S.pt || 0) < price) return false;
+  S.pt -= price;
+  spendRes('pt', price); buyRes('pt');
+  S.petFood = (S.petFood || 0) + per;
+  return true;
+}
+
+// v4.6.28 乐园：训练零食——一次性经验道具（全体出战 +exp，不自动升级）
+export function buySnack() {
+  if ((S.pt || 0) < PET_SNACK.price) return false;
+  const ids = activePetIds();
+  if (ids.length === 0) return false;
+  S.pt -= PET_SNACK.price;
+  spendRes('pt', PET_SNACK.price); buyRes('pt');
+  let fed = 0;
+  for (const id of ids) {
+    const p = S.pets[id];
+    if (!p || p.level >= 100) continue;
+    p.exp = Math.min(petExpNeed(p.level), (p.exp || 0) + PET_SNACK.exp);
+    fed++;
+  }
+  return fed > 0;
 }
 
 export function togglePetActive(id) {
@@ -298,10 +326,10 @@ export function renderPetGrid(container) {
   if (hatchCtl) html += `<div style="grid-column:1/-1;display:flex;align-items:center;gap:10px;margin:4px 0;padding:8px 10px;border:1px solid var(--border);border-radius:6px;background:var(--bg-2,#141821)">${hatchCtl}</div>`;
   const upkeep = petUpkeepTotalPerSec();
   if (upkeep > 0) {
-    html += `<div style="grid-column:1/-1;font-size:11px;color:${starving ? 'var(--bad)' : 'var(--text-3)'};margin:-2px 0 4px">出战维持：-${fmt(upkeep)} PT/s（随等级/世代增长）${starving ? ' · <b>PT 不足，异兽已回家休战（加成失效、不获经验、停扣维持）——PT 回升后自动重新出战</b>' : ''}</div>`;
+    html += `<div style="grid-column:1/-1;font-size:11px;color:${starving ? 'var(--bad)' : 'var(--text-3)'};margin:-2px 0 4px">出战维持：-${fmt(upkeep)} 粮食/s（随等级/世代增长）${starving ? ' · <b>粮食耗尽，异兽已回家休战（加成失效、不获经验、停扣维持）——到下方乐园补粮后自动重新出战</b>' : ''}</div>`;
   }
   if (buyable.length > 0) {
-    html += `<div style="grid-column:1/-1;font-size:11px;color:var(--text-2);margin:8px 0 2px">异兽商店（PT：${Math.floor(S.pt || 0)} / ${fmt(ptCap())}）</div>`;
+    html += `<div style="grid-column:1/-1;font-size:11px;color:var(--text-2);margin:8px 0 2px">异兽商店</div>`;
     for (const p of buyable) {
       if (!isUnlocked(p)) {
         // v3.12.13 #168：未解锁——名称与图标均显示为「???」，不可购买
@@ -317,6 +345,21 @@ export function renderPetGrid(container) {
         <div class="lv" style="color:var(--pink)">${p.price} PT</div>
         <div class="pet-fx">${p.desc}</div></div>`;
     }
+  }
+  // v4.6.28 乐园：粮食补给 + 一次性经验零食（维持改耗粮食后，补粮是玩家的主动决策）
+  if (Object.keys(S.pets || {}).length > 0) {
+    const food = Math.floor(S.petFood || 0);
+    const foodAfford = (S.pt || 0) >= PET_FOOD_PACK.price;
+    const snackAfford = (S.pt || 0) >= PET_SNACK.price && activePetIds().length > 0;
+    html += `<div style="grid-column:1/-1;font-size:11px;color:var(--text-2);margin:8px 0 2px">乐园（粮食：${food}${upkeep > 0 ? ` · 维持 -${fmt(upkeep)}/s` : ''}）</div>`;
+    html += `<div class="pet-card${foodAfford ? '' : ' cant'}" data-pet-food-buy="1" title="出战异兽按维持速率消耗粮食；粮食耗尽会回家休战">
+      <div class="icon">🌾</div><div class="n">异兽粮食 ×${PET_FOOD_PACK.per}</div>
+      <div class="lv">-${PET_FOOD_PACK.price} PT</div>
+      <div class="pet-fx">口粮补给，一次囤 ${PET_FOOD_PACK.per} 份</div></div>`;
+    html += `<div class="pet-card${snackAfford ? '' : ' cant'}" data-pet-snack-buy="1" title="只加经验进度，升级仍需在卡面点「升级」扣异兽饼干">
+      <div class="icon">🍪</div><div class="n">训练零食</div>
+      <div class="lv">-${PET_SNACK.price} PT</div>
+      <div class="pet-fx">全体出战异兽 +${PET_SNACK.exp} 经验（不升级）</div></div>`;
   }
   container.innerHTML = html;
   _petEls.clear();
@@ -354,6 +397,20 @@ export function renderPetGrid(container) {
           const fel = document.getElementById('pet-float');
           if (fel) renderPetFloat(fel);
         }
+        return;
+      }
+      const foodBtn = ev.target.closest ? ev.target.closest('[data-pet-food-buy]') : null;
+      if (foodBtn) {
+        buyFoodPack();
+        _gridSig = '';
+        renderPetGrid(container);
+        return;
+      }
+      const snackBtn = ev.target.closest ? ev.target.closest('[data-pet-snack-buy]') : null;
+      if (snackBtn) {
+        buySnack();
+        _gridSig = '';
+        renderPetGrid(container);
         return;
       }
       const card = ev.target.closest ? ev.target.closest('[data-pet-card]') : null;

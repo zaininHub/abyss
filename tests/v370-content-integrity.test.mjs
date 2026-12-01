@@ -222,8 +222,8 @@ test('E6 异兽乘区单一真源：休战生效 + 等级里程碑真正进入�
     const mile = petLevelMilestoneMult(100);
     assert.ok(Math.abs(mile - 1.25 * 1.5 * 1.8 * 2.2) < 1e-9, '100 级应累积 4 档里程碑');
     assert.ok(withPet > 1.05 * mile * 0.99, `里程碑必须进入真实乘区，实际 ${withPet}`);
-    S.pt = 0;
-    assert.equal(eco.petMult('global'), 1, 'PT 耗尽休战时出战加成必须失效');
+    S.petFood = 0;
+    assert.equal(eco.petMult('global'), 1, '粮食耗尽休战时出战加成必须失效（v4.6.28 维持改吃粮食）');
     assert.equal(petsMod.petStarving(), true, 'UI 休战判定应与真实乘数同口径');
     assert.equal(petsMod.petMult, undefined, 'pets.js 不应再存在第二个 petMult（同名双实现）');
   } finally {
