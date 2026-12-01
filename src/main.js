@@ -1,6 +1,6 @@
 import { S, save, reset, SAVE_KEY, SAVE_VERSION } from './state.js'; // v2.5 ⑤：SAVE_KEY/SAVE_VERSION 供存档导出/导入
 import { fxBest } from './core/effectEngine.js'; // v2.1 建筑驱动：点击暴击掷骰参数
-import { fmtDepletionEta, epDepletionSec, fmtMultDelta } from './core/format.js'; // v3.12.0 反馈⑮：倍率 → 带符号百分比 // v3.10.2 ②：顶栏 EP 耗尽预估（纯函数）
+import { fmtDepletionEta, epDepletionSec, fmtMultDelta, fmtRate } from './core/format.js'; // v3.12.0 反馈⑮：倍率 → 带符号百分比 // v3.10.2 ②：顶栏 EP 耗尽预估（纯函数） // v4.6.48 反馈①：极小数速率口径（DM 气泡 +0/s 修复）
 import { daysSince } from './core/time.js';
 import { fillChapterResources, fillChapterPromotion } from './core/devCheat.js'; // v4.3.31 隐藏测试命令（控制台一键补齐章节资源）// v4.3.37：fillChapterPromotion 只备「晋升出去」的条件，不代写章节
 import { switchHtml } from './core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块（独立可点版）
@@ -1108,7 +1108,10 @@ function resourceTipHtml(kind) {
     const perMin = vehicleDmPerMin();
     if (perMin > 0 && S._probeEnabled !== false && (S.dm || 0) < dmCap()) {
       const probe = probeFlowPerSec();
-      produce.push(`载具探采 +${fmt(probe.dmPerSec)}/s`);
+      // v4.6.48 反馈①：DM/s 走 fmtRate——原 fmt 对 <10 的数只留 1 位小数，单辆摩托 0.000833 DM/s
+      //   被舍成「+0/s」，明明在产却看不到数字；停采原因与页头同口径标注，避免「开着却 +0/s」被误读。
+      const reason = probe.dmFull ? '（DM 已满，暂停采集）' : (probe.epEmpty ? '（EP 已耗尽，停止采集）' : '');
+      produce.push(`载具探采 +${fmtRate(probe.dmPerSec)}/s${reason}`);
     }
   } else if (kind === 'faith') {
     const fps = templeFaithPerSec();

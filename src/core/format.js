@@ -17,6 +17,16 @@ export function fmtRes(n) {
   return fmt(v);
 }
 
+// 每秒速率格式化——极小数保留足够精度（0.0008 而非 0）。
+// 原型是 shop.js 的 fmtDmPerSec（v2.8.15）：fmt 对 <10 的数只留 1 位小数，
+// 会把 0.0008 量级的 DM/s 舍成「+0/s」，产出明明在走却显示 0（v4.6.48 反馈①）。
+export function fmtRate(v) {
+  const n = Number(v) || 0;
+  if (n <= 0) return '0';
+  if (n < 0.01) return n.toFixed(4).replace(/\.?0+$/, '');
+  return Number(n.toFixed(3)).toString();
+}
+
 export function fmtTime(sec) {
   sec = Math.floor(sec);
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;

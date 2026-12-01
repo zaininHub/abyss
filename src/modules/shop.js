@@ -1,6 +1,7 @@
 // v1.3 模块 E：全列表「可购买置前（成本升序，??? 最后）+ 已升级折叠」分区规范
 // 交互约束：容器级事件委托 + 购后原地更新（×N/成本/灰态），严禁整列表 DOM 重建
 import { S, save } from '../state.js';
+import { fmtRate } from '../core/format.js'; // v4.6.48 反馈①：DM/s 极小数速率口径唯一真源（原 fmtDmPerSec 本地实现下沉）
 import { geomCostBase } from '../core/pricing.js'; // v4.6.2：价格公式收口到纯函数层
 import { levelCountText, lockedItemHtml, itemHtml, maxedItemHtml } from '../ui/shopItemView.js'; // v4.6.2：单卡 HTML 片段
 import { createShopDesc, stripPct } from '../ui/shopDesc.js'; // v4.6.2：卡面描述（依赖注入）
@@ -851,11 +852,8 @@ function makeVehicleGateCard(reason) {
 }
 
 // v2.8.15：DM/s 格式化——极小数保留足够精度（0.0008 而非 0）
-function fmtDmPerSec(v) {
-  if (v <= 0) return '0';
-  if (v < 0.01) return v.toFixed(4).replace(/\.?0+$/, '');
-  return Number(v.toFixed(3)).toString();
-}
+// v4.6.48 反馈①：口径下沉至公共内核 core/format.js fmtRate（顶栏 DM 气泡同口径），此处保留局部名兼容旧调用点。
+const fmtDmPerSec = fmtRate;
 function makeVehicleItem(u) {
   const owned = S.upgrades[u.id] || 0;
   const cost = bulkCostCalc(u, 1); // v3.12.0 反馈⑨：单一售价真源
