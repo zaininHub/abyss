@@ -199,9 +199,14 @@ export function buyFoodGoods(goodsId) {
 }
 
 // v4.6.29 通用零食：买入「零食仓」（便宜效果差），在异兽卡上点「投喂」才消耗 1 份 → 该异兽 +exp。
+// v4.6.46 用户反馈：零食仓专用/通用合并计数——总库存 = 通用零食 + 各专用货架之和，共用一个零食仓容量
+export function snackTotalStock() {
+  const spec = Object.values(S.petSnackSpecial || {}).reduce((a, b) => a + (b || 0), 0);
+  return Math.floor(S.petSnack || 0) + spec;
+}
 export function buySnack() {
   if ((S.pt || 0) < PET_SNACK.price) return false;
-  if ((S.petSnack || 0) >= petSnackCap()) return false; // 零食仓已满
+  if (snackTotalStock() >= petSnackCap()) return false; // 零食仓已满（专用+通用合并计数，v4.6.46）
   S.pt -= PET_SNACK.price;
   spendRes('pt', PET_SNACK.price); buyRes('pt');
   S.petSnack = Math.min(petSnackCap(), (S.petSnack || 0) + 1);
@@ -241,6 +246,7 @@ export function buySnackSpecial(id) {
   if (!p || p.level >= 100) return false;
   const price = snackSpecialPrice(petTierOf(id, p));
   if ((S.pt || 0) < price) return false;
+  if (snackTotalStock() >= petSnackCap()) return false; // v4.6.46：专用零食同样占零食仓容量
   S.pt -= price;
   spendRes('pt', price); buyRes('pt');
   S.petSnackSpecial = S.petSnackSpecial || {};
@@ -420,7 +426,7 @@ function refreshPetGridLive(container) {
     if (barWrap) barWrap.classList.toggle('low', foodNow / Math.max(1, foodCapNow) < 0.3);
   }
   const snackHead = container.querySelector('[data-pets-snack-head]');
-  if (snackHead) snackHead.textContent = `乐园（零食：${snackNow}/${snackCapNow}${specTotalNow > 0 ? ` · 专用 ${specTotalNow}` : ''}）`;
+  if (snackHead) snackHead.textContent = `乐园（零食：${snackNow + specTotalNow}/${snackCapNow}）`; // v4.6.46 合并计数
   for (const [id, el] of _petEls) {
     const p = S.pets[id];
     if (!p || !el.isConnected) continue;
@@ -534,7 +540,7 @@ export function renderPetGrid(container) {
   if (Object.keys(S.pets || {}).length > 0) {
     const food = Math.floor(S.petFood || 0);
     const fCap = petFoodCap();
-    const snackStock = Math.floor(S.petSnack || 0);
+    const snackStock = snackTotalStock(); // v4.6.46：专用+通用合并
     const sCap = petSnackCap();
     const foodFull = food >= fCap;
     const snackFull = snackStock >= sCap;
@@ -559,8 +565,7 @@ export function renderPetGrid(container) {
     // —— 乐园（零食）—— v4.6.38（m09922）：所有零食购买后入仓，投喂只在异兽卡上进行
     // v4.6.43 用户反馈：标题只保留「乐园（零食：X/Y）」，去掉入仓提示语；
     //   计数覆盖通用+专用（专用 >0 时才追加「· 专用 N」，避免「买了专用零食计数不动」的错觉）
-    const specTotal = Object.values(S.petSnackSpecial || {}).reduce((a, b) => a + (b || 0), 0);
-    html += `<div style="grid-column:1/-1;font-size:12px;font-weight:700;color:var(--purple);letter-spacing:1px;margin:10px 0 4px;border-top:1px solid var(--border);padding-top:8px" data-pets-snack-head>乐园（零食：${snackStock}/${sCap}${specTotal > 0 ? ` · 专用 ${specTotal}` : ''}）</div>`;
+    html += `<div style="grid-column:1/-1;font-size:12px;font-weight:700;color:var(--purple);letter-spacing:1px;margin:10px 0 4px;border-top:1px solid var(--border);padding-top:8px" data-pets-snack-head>乐园（零食：${snackStock}/${sCap}）</div>`;
     html += `<div class="pet-card${snackAfford ? '' : ' cant'}" data-pet-snack-buy="1" title="${snackFull ? '零食仓已满——升级仓库后再囤' : '买入零食仓，到异兽卡上点「投喂」消耗'}">
       <div class="icon">🍪</div><div class="n">通用零食</div>
       <div class="lv">-${PET_SNACK.price} PT</div>
@@ -575,7 +580,7 @@ export function renderPetGrid(container) {
       const ownN = (S.petSnackSpecial && S.petSnackSpecial[id]) || 0;
       html += `<div class="pet-card${ok ? '' : ' cant'}" data-pet-snack-special="${id}" title="${tr.flavor}（买入零食仓·专用货架${ownN > 0 ? `，存量 ${ownN}` : ''}，在该异兽卡上点「投喂」消耗 +${PET_SNACK_SPECIAL_EXP} 经验）">
         <div class="icon">${tr.icon}</div><div class="n">${tr.name}</div>
-        <div class="lv">-${price} PT${ownN > 0 ? ` · 存 ${ownN}` : ''}</div>
+        <div class="lv">-${price} PT</div>
         <div class="pet-fx">${tr.flavor}</div></div>`;
     }
     // —— 仓库（扩容）—— v4.6.39 反馈②（m10193）：粮仓/零食仓的库存升级单独分一类

@@ -127,7 +127,9 @@ test('P5 休战判定与面板文案（粮仓独立分区、零食双轨、仓�
   assert.equal(P.petStarving(), false);
   const src = readFileSync(new URL('../src/modules/pets.js', import.meta.url), 'utf8');
   assert.ok(/>粮仓（口粮：\$\{food\}\/\$\{fCap\}）</.test(src), 'v4.6.43 粮仓标题 =「粮仓（口粮：X/Y）」（纯读数，无提示语）');
-  assert.ok(/>乐园（零食：\$\{snackStock\}\/\$\{sCap\}/.test(src), '乐园标题只带零食读数（专用 >0 时追加「· 专用 N」）');
+  assert.ok(/>乐园（零食：\$\{snackStock\}\/\$\{sCap\}\）</.test(src), '乐园标题合并读数「零食：X/Y」（专用+通用一起统计，v4.6.46 不再追加「· 专用 N」）');
+  assert.ok(!/· 专用 \$\{/.test(src), '专用计数不再单独展示');
+  assert.ok(/snackTotalStock\(\) >= petSnackCap\(\)/.test(src), '专用零食同样占零食仓合并容量');
   assert.ok(!/买了入仓/.test(src), 'v4.6.43：去掉「买了入仓…」提示语');
   assert.ok(/data-pets-food-head/.test(src) && /data-pets-snack-head/.test(src), '标题计数走 refreshPetGridLive 实时刷新');
   // v4.6.32 反馈①：卡面粮食条改显示「果腹度」
