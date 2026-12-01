@@ -11,7 +11,7 @@ globalThis.performance = { now: () => Date.now() };
 globalThis.requestAnimationFrame = () => 0;
 
 const { S, defaultState } = await import('../src/state.js');
-const { PET_FOOD_PACK, PET_SNACK, PET_SNACK_SPECIAL_EXP, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost, petsStarving } = await import('../src/data/pets.js');
+const { PET_FOOD_PACK, PET_SNACK, PET_SNACK_SPECIAL_EXP, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost, petsStarving, HUNGER_MAX, HUNGER_SLOW_BELOW, HUNGER_SLOW_MULT, STARVE_DEATH_SEC, hungerState } = await import('../src/data/pets.js');
 const P = await import('../src/modules/pets.js');
 const { readFileSync } = await import('fs');
 
@@ -120,4 +120,46 @@ test('P5 休战判定与面板文案（双仓读数、专用零食、仓库升�
   assert.ok(/data-pet-silo-food/.test(src) && /data-pet-silo-snack/.test(src), '两座仓库升级按钮');
   assert.ok(/通用零食/.test(src) && /专用零食·/.test(src), '零食双轨文案');
   assert.ok(!/异兽商店（PT：/.test(src), '商店标题保持无括号');
+});
+
+test('P6 饥饿度：进食回升/断粮下降/饿肚子减速/濒死饿死（须重新购买）', async () => {
+  base();
+  // 进食：+10/s，上限 100
+  S.petFood = 500;
+  S.pets.hamster.hunger = 40; S.pets.hamster.exp = 0;
+  P.gainPetExp(5);
+  assert.equal(S.pets.hamster.hunger, 90, '饥饿 40 + 5s×10 = 90');
+  // 果腹以上正常经验
+  const xp1 = S.pets.hamster.exp;
+  P.gainPetExp(1);
+  assert.ok(Math.abs((S.pets.hamster.exp - xp1) - P.petXpPerSec(1) * 1) < 1e-9, '果腹经验 ×1');
+  // 断粮：-0.4/s；低于果腹线饿肚子（此时加成失效、经验停摆是既有休战语义）
+  S.petFood = 0;
+  S.pets.hamster.hunger = 70; S.pets.hamster.exp = 0;
+  P.gainPetExp(25);
+  assert.equal(Math.round(S.pets.hamster.hunger * 10) / 10, 60, '断粮 25s 掉 10 点（70→60）');
+  const expAtStarve = S.pets.hamster.exp;
+  P.gainPetExp(2);
+  assert.equal(S.pets.hamster.exp, expAtStarve, '断粮休战：经验停摆（加成失效语义保留）');
+  // 濒死倒计时 → 饿死：卡面消失、activePets 清除
+  S.pets.hamster.hunger = 0; S.pets.hamster.starveSec = 0;
+  P.gainPetExp(STARVE_DEATH_SEC + 1);
+  assert.equal(S.pets.hamster, undefined, '濒死倒计时耗尽 → 饿死');
+  assert.ok(!S.activePets.includes('hamster'), '出战列表清除');
+  // 重新购买解锁：同名宠物可再买回，且满饥饿上线
+  S.pt = 1000;
+  assert.equal(P.buyPet({ id: 'hamster', icon: '🐀', name: '庭鼠', price: 10, tier: 1 }), true, '死后可重新购买');
+  assert.equal(S.pets.hamster.hunger, HUNGER_MAX, '新伙计吃饱上线');
+});
+
+test('P7 饥饿纯函数与卡面展示', () => {
+  assert.equal(hungerState(100), 'full');
+  assert.equal(hungerState(60), 'full', '果腹线含边界');
+  assert.equal(hungerState(59), 'hungry');
+  assert.equal(hungerState(0), 'dying');
+  const src = readFileSync(new URL('../src/modules/pets.js', import.meta.url), 'utf8');
+  assert.ok(/data-hunger=/.test(src), '卡面饥饿行');
+  assert.ok(/濒死.*后饿死/.test(src), '濒死倒计时文案');
+  assert.ok(/维持 -\$\{upk\.toFixed\(2\)\} 粮食\/s/.test(src), '维持口径已改粮食');
+  assert.ok(!/维持 -\$\{upk\.toFixed\(2\)\} PT\/s/.test(src), '不再显示 PT 维持');
 });

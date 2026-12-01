@@ -330,18 +330,6 @@ export function refreshReligionAffordability() {
   if (b6) setD(b6, crusadeLevel() >= CRUSADE.cap || (S.faith || 0) < crusadeCost());
 }
 
-// v3.4.8 反馈⑧：圣所状态标签——把「为什么 FP 不涨」直接写在面板上
-// v3.4.9 反馈⑧：折算产出已回退，标签改为「暂停产出」，并补上 FP 上限（有上限就把它写出来）
-function fpStatusTag() {
-  const lv = (S.religion && S.religion.temple) || 0;
-  if (lv < 1) return '';
-  if (S.religion && S.religion.templeOff) return ' · <span style="color:var(--text-3)">已关闭</span>';
-  if ((S.faith || 0) >= faithCap() - 1e-9) return ' · <span style="color:var(--purple)">FP 已满（赞颂腾空后恢复）</span>';
-  const drain = faithDrainPerSec();
-  if (drain > 0 && (S.ep || 0) < drain * 2) return ' · <span style="color:var(--red,#f85149)">EP 不足：暂停产出（回升自动恢复）</span>';
-  return '';
-}
-
 export function renderReligionPanel(container) {
   if (!container) return;
   if (!religionUnlocked()) {
@@ -404,8 +392,6 @@ export function renderReligionPanel(container) {
   const tCost = templeCost(); // v3.4.7 反馈③：圣所无上限
   container.innerHTML = `
     <div class="religion-desc">${r.icon} 已信奉 <b>${r.name}</b>：${r.effect}（+圣印全局产出）</div>
-    <div class="off-stat"><span>FP 余额</span><b>${(S.faith || 0).toFixed(2)} / ${faithCap()}</b></div>
-    <div class="off-stat"><span>FP 产出</span><b>+${templeFaithPerSec().toFixed(3)}/s（圣所）${fpStatusTag()}</b></div>
     <div class="religion-sec-head"><span>圣印（全局产出 +8%/级）</span></div>
     <div class="religion-seal-row">
       <span>Lv.${seal}/${sealMax}</span>

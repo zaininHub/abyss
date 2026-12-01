@@ -1,6 +1,6 @@
 import { S, save } from '../state.js';
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块
-import { petBaseMult, petLevelMilestoneMult, petsStarving as _petsStarving, PET_FOOD_PACK, PET_SNACK, PET_SNACK_SPECIAL_EXP, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost } from '../data/pets.js';
+import { petBaseMult, petLevelMilestoneMult, petsStarving as _petsStarving, PET_FOOD_PACK, PET_SNACK, PET_SNACK_SPECIAL_EXP, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost, HUNGER_MAX, HUNGER_EAT_RATE, HUNGER_DECAY_RATE, HUNGER_SLOW_BELOW, HUNGER_SLOW_MULT, STARVE_DEATH_SEC, hungerState } from '../data/pets.js';
 import { getStorylinePets } from '../core/storylineContent.js'; // v3.7.0：异兽表按当前故事线动态合并
 import { elv, fmt, ptCap, spendRes, buyRes } from './economy.js'; // v3.3.9 反馈⑦：PT 上限（满仓即停）
 import { BALANCE } from '../data/balance.js'; // v3.4.0 反馈③：孵化汇率与 tick 同源
@@ -41,20 +41,53 @@ export function petPtNeed(level, tier = 1) {
 
 export function gainPetExp(dt) {
   const ids = activePetIds();
-  if (ids.length === 0) return;
+  const hasFood = (S.petFood || 0) > 0;
+  // v4.6.30 饥饿度推进（出战异兽）：进食回升、断粮下降；濒死倒计时走完 → 死亡（须重新购买解锁）
+  for (const id of [...ids]) {
+    const p = S.pets[id];
+    if (!p) continue;
+    if (hasFood) {
+      p.hunger = Math.min(HUNGER_MAX, (p.hunger == null ? HUNGER_MAX : p.hunger) + HUNGER_EAT_RATE * dt);
+      p.starveSec = 0;
+    } else {
+      p.hunger = Math.max(0, (p.hunger == null ? HUNGER_MAX : p.hunger) - HUNGER_DECAY_RATE * dt);
+      if (p.hunger <= 0) {
+        p.starveSec = (p.starveSec || 0) + dt;
+        if (p.starveSec >= STARVE_DEATH_SEC) { killPet(id, '饿死'); continue; }
+      } else p.starveSec = 0;
+    }
+  }
+  const alive = activePetIds();
+  if (alive.length === 0) return;
   // v3.2.1 反馈⑨：PT 不足时异兽休战（不获得经验、加成失效）——恢复缓冲：PT ≥ 1
   if (petStarving()) return;
   let mult = 1;
   if (Date.now() < S.petXpUntil) mult *= 2;
-  for (const id of ids) {
+  for (const id of alive) {
     const p = S.pets[id];
     if (!p || p.level >= 100) continue;
     // v3.3.9 反馈③：经验按「陪伴时间」累积（与实际产脱钩）——每级固定耗时，买入不会秒满级
-    p.exp += petXpPerSec(p.level) * dt * mult;
+    // v4.6.30：果腹以上正常速度，饿肚子（饥饿 < 果腹线）经验减速
+    const hm = (p.hunger == null ? HUNGER_MAX : p.hunger) < HUNGER_SLOW_BELOW ? HUNGER_SLOW_MULT : 1;
+    p.exp += petXpPerSec(p.level) * dt * mult * hm;
     // v3.3.7 反馈④：异兽不再自动升级（不再自动扣 PT）——经验满即封顶，
     // 由玩家在卡面点「升级」按钮手动消耗异兽饼干（levelUpPet）
     if (p.exp > petExpNeed(p.level)) p.exp = petExpNeed(p.level);
   }
+}
+
+// v4.6.30 饿死：异兽永久消失（加成失效、解锁链收回），须重新购买解锁
+let _deathLog = null, _deathToast = null;
+export function setPetDeathNotify(log, toast) { _deathLog = log; _deathToast = toast; }
+export function killPet(id, why) {
+  const p = S.pets[id];
+  if (!p) return;
+  delete S.pets[id];
+  S.activePets = (S.activePets || []).filter(x => x !== id);
+  _gridSig = '';
+  if (_deathLog) _deathLog(`💔 ${p.name || id} ${why || '饿死'}了……加成消失，需要重新购买解锁`, 'bad');
+  if (_deathToast) _deathToast(`💔 ${p.name || id} ${why || '饿死'}了！重新购买后才会回来`);
+  save(S);
 }
 
 // v3.3.7 反馈④：手动升级——经验满 ∧ PT 足够时由玩家点击升级（原自动升级已移除）
@@ -108,7 +141,7 @@ export function buyPet(petDef) {
   if ((S.pt || 0) < petDef.price) return false;
   S.pt -= petDef.price;
   spendRes('pt', petDef.price); buyRes('pt');
-  S.pets[petDef.id] = { icon: petDef.icon, name: petDef.name, level: 1, exp: 0, gen: 1, tier: petDef.tier || 1 };
+  S.pets[petDef.id] = { icon: petDef.icon, name: petDef.name, level: 1, exp: 0, gen: 1, tier: petDef.tier || 1, hunger: HUNGER_MAX, starveSec: 0 }; // v4.6.30：新伙计吃饱上线
   if (S.activePets.length < 3) S.activePets.push(petDef.id);
   S.petFood = Math.min(petFoodCap(), (S.petFood || 0) + 100); // v4.6.28：新伙计附赠口粮（v4.6.29 起受粮仓容量限制）
   return true;
@@ -282,8 +315,15 @@ function petCardHtml(id, p, actives, starving) {
   const genTag = p.gen > 1 ? `<div class="gen">G${p.gen}</div>` : '';
   const upk = petUpkeepPerSec(p, id);
   const upkLine = isActive
-    ? `<div class="lv" style="color:${starving ? 'var(--text-3)' : 'var(--warn)'};font-size:10px">${starving ? '已回家 · 停扣' : `维持 -${upk.toFixed(2)} PT/s`}</div>`
+    ? `<div class="lv" style="color:${starving ? 'var(--text-3)' : 'var(--warn)'};font-size:10px">${starving ? '已回家 · 停扣' : `维持 -${upk.toFixed(2)} 粮食/s`}</div>`
     : `<div class="lv" style="color:var(--text-3);font-size:10px">未出战 · 不消耗</div>`;
+  // v4.6.30 饥饿度：果腹（正常经验）/ 饿肚子（经验 ×0.35）/ 濒死（倒计时归零饿死）
+  const hunger = p.hunger == null ? HUNGER_MAX : p.hunger;
+  const hState = hungerState(hunger);
+  const hColor = hState === 'full' ? 'var(--green,#3fb950)' : hState === 'hungry' ? 'var(--warn)' : 'var(--red,#f85149)';
+  const hText = hState === 'full' ? `🍖 果腹 ${Math.round(hunger)}`
+    : hState === 'hungry' ? `🪹 饿肚子 ${Math.round(hunger)}（经验 ×${HUNGER_SLOW_MULT}）`
+    : `💀 濒死 ${fmtPetDur(Math.max(0, STARVE_DEATH_SEC - (p.starveSec || 0)))}后饿死`;
   const xpNeed = petExpNeed(p.level);
   const xpReady = isActive && !starving && p.level < 100 && p.exp >= xpNeed;
   const xpTitle = p.level >= 100 ? '已满级'
@@ -296,6 +336,7 @@ function petCardHtml(id, p, actives, starving) {
       <div class="n">${p.name}</div>
       <div class="lv">Lv.${p.level}${isActive ? (starving ? ' · <span style="color:var(--warn)">💤 休战中</span>' : ' · 出战') : ''}</div>
       <div class="pet-fx" title="当前实际加成（含等级/世代/里程碑乘区）">${petEffectText(id, p)}</div>
+      ${isActive ? `<div class="pet-hunger mono" data-hunger="${id}" style="font-size:10px;color:${hColor}" title="断粮会掉饥饿：果腹以上正常经验，饿肚子经验 ×${HUNGER_SLOW_MULT}，濒死倒计时归零即饿死（须重新购买）">${hText}</div>` : ''}
       ${upkLine}
       <div class="pet-xp" title="${xpTitle}"><div style="width:${Math.min(100, p.exp / xpNeed * 100)}%"></div></div>
       <div class="pet-eta mono" title="${xpTitle}">${p.level >= 100 ? '已满级' : p.exp >= xpNeed ? '可升级' : `升级 ${fmtPetDur(petXpRemainSec(p))}`}</div>${upBtn}</div>`;
@@ -314,6 +355,18 @@ function refreshPetGridLive(container) {
     if (fill) fill.style.width = `${Math.min(100, p.exp / xpNeed * 100)}%`;
     const eta = el.querySelector('.pet-eta');
     if (eta) eta.textContent = p.level >= 100 ? '已满级' : p.exp >= xpNeed ? '可升级' : `升级 ${fmtPetDur(petXpRemainSec(p))}`;
+    // v4.6.30：饥饿度行原地刷新（果腹/饿肚子/濒死倒计时）
+    if (actives.includes(id)) {
+      const hunger = p.hunger == null ? HUNGER_MAX : p.hunger;
+      const hState = hungerState(hunger);
+      const hEl = el.querySelector(`[data-hunger="${id}"]`);
+      if (hEl) {
+        hEl.style.color = hState === 'full' ? 'var(--green,#3fb950)' : hState === 'hungry' ? 'var(--warn)' : 'var(--red,#f85149)';
+        hEl.textContent = hState === 'full' ? `🍖 果腹 ${Math.round(hunger)}`
+          : hState === 'hungry' ? `🪹 饿肚子 ${Math.round(hunger)}（经验 ×${HUNGER_SLOW_MULT}）`
+          : `💀 濒死 ${fmtPetDur(Math.max(0, STARVE_DEATH_SEC - (p.starveSec || 0)))}后饿死`;
+      }
+    }
     const btn = el.querySelector('[data-pet-up]');
     if (btn) {
       const can = actives.includes(id) && !starving && (S.pt || 0) >= petPtNeed(p.level, petTierOf(id, p)) && p.exp >= xpNeed;

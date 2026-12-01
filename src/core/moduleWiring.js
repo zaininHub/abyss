@@ -10,6 +10,7 @@ import { setReligionLogFn, setReligionToastFn } from '../modules/religions.js';
 import { setDelveLogFn, setDelveToastFn } from '../modules/delve.js';
 import { setCollapseHooks } from '../modules/economy.js';
 import { setBazaarLogFn, setBazaarToastFn } from '../modules/bazaar.js';
+import { setPetDeathNotify } from '../modules/pets.js'; // v4.6.30：饿死通知
 
 export function wireModules({ log, toast, refreshShopItem, refreshV21Item, showCollapseChoice }) {
   setToastFn(toast);
@@ -31,4 +32,5 @@ export function wireModules({ log, toast, refreshShopItem, refreshV21Item, showC
   setDelveToastFn(toast);
   setBazaarLogFn(log);
   setBazaarToastFn(toast);
+  setPetDeathNotify(log, toast); // v4.6.30：异兽饿死 → 日志 + 弹提示
 }

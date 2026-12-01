@@ -16,6 +16,19 @@ export function petsStarving(food, activeCount) {
   return (food || 0) <= 0 && activeCount > 0;
 }
 
+// ===== v4.6.30 饥饿度 =====
+// 出战异兽 0~100：进食（粮仓有余粮）回升；断粮下降——低于果腹线「饿肚子」（陪伴经验减速），
+//   归零进入濒死倒计时，耗尽即死亡（异兽消失、加成失效，须重新购买解锁）。
+export const HUNGER_MAX = 100;
+export const HUNGER_EAT_RATE = 10;    // 进食回升 +10/s（约 10 游戏秒吃饱）
+export const HUNGER_DECAY_RATE = 0.4; // 断粮下降 -0.4/s（满值→0 约 250 游戏秒 ≈ 4 分钟真实时间）
+export const HUNGER_SLOW_BELOW = 60;  // 果腹线：≥ 果腹正常经验，低于即饿肚子
+export const HUNGER_SLOW_MULT = 0.35; // 饿肚子经验倍率
+export const STARVE_DEATH_SEC = 600;  // 濒死倒计时：600 游戏秒（≈10 分钟真实）仍无粮即死亡
+export function hungerState(h) {
+  return (h || 0) >= HUNGER_SLOW_BELOW ? 'full' : (h || 0) > 0 ? 'hungry' : 'dying';
+}
+
 // v4.6.28 乐园商品（异兽商店新增分类）：粮食按 1:1 兑 PT（经济中性，替代旧的持续扣 PT 维持）。
 // v4.6.29 反馈：零食拆「通用 / 专用」双轨——通用便宜效果差（入零食库存、投喂全体出战），
 //   专用效果好且贵（买即投喂单只，价格按档位翻倍涨）；粮食/零食都有仓库（解锁 PT 同步送初始仓）。
