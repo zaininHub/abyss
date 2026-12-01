@@ -68,11 +68,11 @@ export function gainPetExp(dt) {
   }
   const alive = activePetIds();
   if (alive.length === 0) return;
-  // v4.6.32 反馈④：陪伴任务口径——出战且还有粮的时间累计（游戏秒）
-  if (hasFood) {
-    S._petActs = S._petActs || { feed: 0, food: 0, care: 0 };
-    S._petActs.care += dt;
-  }
+  // v4.6.32 反馈④：陪伴任务口径——出战时间累计（游戏秒）。
+  // v4.6.47 用户反馈「陪伴散步任务不那么好完成，改版」：散步陪伴不再要求粮仓有粮
+  //   （一口吃饱模式下粮仓说空就空，挂粮条件让陪伴时长几乎必然断档）——出战即陪伴。
+  S._petActs = S._petActs || { feed: 0, food: 0, care: 0 };
+  S._petActs.care += dt;
   // v3.2.1 反馈⑨：PT 不足时异兽休战（不获得经验、加成失效）——恢复缓冲：PT ≥ 1
   if (petStarving()) return;
   let mult = 1;

@@ -219,7 +219,9 @@ export function spawnProject() {
     goal = 1 + Math.floor(Math.random() * 3); // v4.6.32 反馈④：囤粮 1-3 次
   } else if (pick.metric === 'petcare') {
     // v4.6.32 反馈④：陪伴目标按窗口的 30%~60% 折成游戏秒（出战且粮仓有粮即自然累计）
-    goal = Math.max(600, Math.round(windowSec * GAME_SEC_PER_REAL * (0.3 + Math.random() * 0.3)));
+    // v4.6.47 用户反馈「陪伴散步不好完成」改版：①出战即陪伴（pets.js 去粮仓条件）；
+    //   ②目标带下修到窗口的 15%~30%——偶尔带伙计出门就能完成，不再与粮食库存挂钩
+    goal = Math.max(600, Math.round(windowSec * GAME_SEC_PER_REAL * (0.15 + Math.random() * 0.15)));
   } else if (pick.key === 'rp' && pick.metric === 'spend') {
     goal = Math.max(MIN_GOAL.rp, Math.round(rpCap() * (0.35 + Math.random() * 0.2)));
   } else if (pick.key === 'dm' && pick.metric === 'spend') {

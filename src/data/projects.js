@@ -36,7 +36,7 @@ export const RES_PROJECTS = {
       //   只有已拥有异兽的玩家才刷出（gate: 'petsOwned'，projects.js 的 kindGate 判定）。
       petfeed: { name: '加餐时光', desc: '限时内在异兽卡上投喂零食（通用或它的心头好）', metric: 'petfeed', gate: 'petsOwned' },
       petfood: { name: '囤粮计划', desc: '限时内购买口粮（干粮袋/鲜肉箱/秘酿桶）', metric: 'petfood', gate: 'petsOwned' },
-      petcare: { name: '陪伴散步', desc: '限时内让异兽吃饱果腹（出战且粮仓有粮）', metric: 'petcare', gate: 'petsOwned' },
+      petcare: { name: '陪伴散步', desc: '限时内让异兽出战陪伴（累计散步时长，与喂食无关）', metric: 'petcare', gate: 'petsOwned' },
     },
   },
   dm: {
