@@ -9,7 +9,7 @@ import {
   religionUnlocked, branchOf, sealLevel, visibleReligions,
   ORACLE, CRUSADE, oracleLevel, crusadeLevel, oracleCost, crusadeCost,
   PRAISE, SECRET_SANCTUMS, devotion, transcendLevel, secretSanctumLv, secretSanctumCost,
-  praiseRate, faithCap, devotionMult, transcendCost, fpCapFillSec,
+  praiseRate, faithCap, devotionMult, transcendCost,
 } from '../data/religions.js';
 import { policyMult } from '../data/policies.js';
 import { dirty } from '../core/runtime.js'; // v3.5.0：FP 越界钳回后需要立刻重渲染面板
@@ -406,7 +406,6 @@ export function renderReligionPanel(container) {
     <div class="religion-desc">${r.icon} 已信奉 <b>${r.name}</b>：${r.effect}（+圣印全局产出）</div>
     <div class="off-stat"><span>FP 余额</span><b>${(S.faith || 0).toFixed(2)} / ${faithCap()}</b></div>
     <div class="off-stat"><span>FP 产出</span><b>+${templeFaithPerSec().toFixed(3)}/s（圣所）${fpStatusTag()}</b></div>
-    <div class="off-stat"><span>满仓耗时</span><b>${Number.isFinite(fpCapFillSec()) ? `≈ ${(fpCapFillSec() / 3600).toFixed(1)} 小时` : '—'}</b></div>
     <div class="religion-sec-head"><span>圣印（全局产出 +8%/级）</span></div>
     <div class="religion-seal-row">
       <span>Lv.${seal}/${sealMax}</span>
