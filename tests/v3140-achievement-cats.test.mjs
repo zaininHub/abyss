@@ -124,3 +124,17 @@ test('C7 wiki / 静态页 / qaSurface 同步', () => {
   const qa = read('core/qaSurface.js');
   assert.ok(qa.includes('achievementCatStats'), 'QA 面需暴露分类统计钩子');
 });
+
+test('C8 v3.14.1 chips 单行化：横滚不换行 + 渐隐按需 + 滚动位置语义', () => {
+  const css = read('style.css');
+  const m = css.match(/\.ach-cats\s*\{[^}]*\}/);
+  assert.ok(m, 'style.css 需有 .ach-cats 规则（v3.14.1 样式自 main.js 内联收敛至此）');
+  assert.match(m[0], /flex-wrap:\s*nowrap/, 'chips 恒单行不换行——压缩纵向空间的本体');
+  assert.match(m[0], /overflow-x:\s*auto/, '溢出走横向滚动');
+  assert.match(m[0], /scrollbar-width:\s*none/, '隐藏滚动条（Firefox）');
+  assert.ok(css.includes('.ach-cats::-webkit-scrollbar'), '隐藏滚动条（webkit）');
+  assert.ok(/\.ach-cats\.no-overflow\s*\{/.test(css), '不溢出时需关闭渐隐（首尾 chip 不蒙灰）');
+  const main = read('main.js');
+  assert.ok(main.includes('_achCatJump'), '切类需把选中 chip 滚入视野（innerHTML 重建会归零 scrollLeft）');
+  assert.ok(main.includes('catsRow.scrollLeft = catScroll'), '周期重建需保持用户横向滚动位置');
+});

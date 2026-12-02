@@ -2846,6 +2846,10 @@ function renderAchievementPanel(container) {
   // 周期刷新不再打断浏览位置；只有玩家主动收起/切页后才从顶部开始（符合直觉）。
   const prevScroll = container._keepScroll != null ? container._keepScroll : container.scrollTop;
   container._keepScroll = null;
+  // v3.14.1：分类 chips 行横向滚动位置——innerHTML 重建会把 scrollLeft 归零，重建前先捕获；
+  //   周期重建恢复用户手动横滚位置，切类则走 _achCatJump 把选中 chip 滚到视野中线（见下方）。
+  const prevCats = container.querySelector('.ach-cats');
+  const catScroll = prevCats ? prevCats.scrollLeft : 0;
   if (nAll === 0) {
     html += `<div style="font-size:13px;color:var(--text-3);padding:18px 0;text-align:center">尚未解锁任何成就——一切才刚刚开始。</div>`;
   } else {
@@ -2853,10 +2857,12 @@ function renderAchievementPanel(container) {
     //   （下方 _achDelegated），周期重建不丢监听；筛选态 achCat 会话级，重建间保持。
     const chipBtn = (key, label) => {
       const on = achCat === key;
-      return `<button type="button" class="ach-cat" data-ach-cat="${key}" style="border:1px solid ${on ? 'var(--accent)' : 'var(--border)'};color:${on ? 'var(--accent)' : 'var(--text-2)'};background:transparent;border-radius:999px;padding:2px 9px;font-size:11px;line-height:1.6;cursor:pointer;white-space:nowrap">${label}</button>`;
+      return `<button type="button" class="ach-cat${on ? ' on' : ''}" data-ach-cat="${key}">${label}</button>`;
     };
     const stats = achievementCatStats(S);
-    html += `<div class="ach-cats" style="display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 8px">${chipBtn('all', `全部 ${nAll}/${defs.length}`)}${stats.map(c => chipBtn(c.key, `${c.icon}${c.name} ${c.unlocked}/${c.total}`)).join('')}</div>`;
+    // v3.14.1：chips 恒单行——样式（不换行/横向滚动/两端渐隐/隐藏滚动条）收敛至 style.css
+    //   `.ach-cats`，纵向空间从多行换行（14 chip 最坏 3 行 ~90px）压到固定一行 ~26px。
+    html += `<div class="ach-cats">${chipBtn('all', `全部 ${nAll}/${defs.length}`)}${stats.map(c => chipBtn(c.key, `${c.icon}${c.name} ${c.unlocked}/${c.total}`)).join('')}</div>`;
     if (n === 0) {
       html += `<div style="font-size:12px;color:var(--text-3);padding:10px 0;text-align:center">该分类下还没有已解锁成就——换一类看看，或继续推进玩法。</div>`;
     } else {
@@ -2895,6 +2901,18 @@ function renderAchievementPanel(container) {
   const maybe = container.querySelector('.ach-pager-maybe');
   if (maybe && container.scrollHeight <= container.clientHeight + 4) maybe.remove();
   else if (maybe) maybe.classList.remove('ach-pager-maybe');
+  // v3.14.1：恢复/定位分类 chips 横滚位置 + 渐隐按需开关——不溢出时关闭 mask（首尾 chip 不蒙灰）。
+  const catsRow = container.querySelector('.ach-cats');
+  if (catsRow) {
+    if (container._achCatJump) {
+      container._achCatJump = false;
+      const onChip = catsRow.querySelector(`[data-ach-cat="${achCat}"]`);
+      if (onChip) catsRow.scrollLeft = Math.max(0, onChip.offsetLeft - catsRow.offsetLeft - catsRow.clientWidth / 2 + onChip.offsetWidth / 2);
+    } else {
+      catsRow.scrollLeft = catScroll;
+    }
+    catsRow.classList.toggle('no-overflow', catsRow.scrollWidth <= catsRow.clientWidth + 1);
+  }
   // v4.3.6b：重建后恢复滚动位置（累积追加时视口不跳）
   // v4.3.7 反馈⑥：周期重建也恢复（prevScroll 现回落到实时 scrollTop，见上方注释）；
   //   scrollTop=0 时不空耗 rAF（首次渲染本就从顶部开始）
@@ -2920,6 +2938,7 @@ function renderAchievementPanel(container) {
       achCat = key;
       achPage = 1;
       container._keepScroll = null;
+      container._achCatJump = true; // v3.14.1：切类后把选中 chip 滚到视野中线
       clearTimeout(container._achIdleTimer);
       renderAchievementPanel(container);
     });
