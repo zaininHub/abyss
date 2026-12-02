@@ -4,6 +4,8 @@ import { PROFESSION_BY_ID, LAZY_PROFESSION_ID, LEADER_PROFESSION_ID } from './da
 // v3.10.0：状态字段生命周期清单由 core/stateSchema.js 单一真源派生（本文件不再内联白名单）
 import { DEFAULT_RESONANCE } from './core/resonance.js';
 import { defaultResDiscovered, mergeCrossRun, fillMissingFields, applyNestedDefaults } from './core/stateSchema.js';
+// v4.6.53：常驻型异兽名单（旧档出战位迁移用）——data/pets.js 无依赖，无循环
+import { PET_RESIDENT_IDS } from './data/pets.js';
 import { TIDE_ORCHESTRATION } from './core/orchestration.js';
 // v4.2.0：版本更新数据清洗（独立 _upgradeVer 标记，与 SAVE_VERSION 解耦）。
 //   chapterGates.js 不反向依赖 state.js，无循环。
@@ -357,6 +359,12 @@ function migrateSave(raw) {
     if ((data.faith || 0) > 0) D.faith = true;
     if ((data.pt || 0) > 0) D.pt = true;
     if ((data.dm || 0) > 0) D.dm = true;
+  }
+
+  // v4.6.53 异兽双型：常驻型（机巧兵/深渊龙/圣光蛾）不可出战——旧档若把它们排在出战位则摘下。
+  //   幂等清洗（不 bump SAVE_VERSION）：在册即全额生效，摘下不损失任何加成，只是不再占 3 个出战位。
+  if (Array.isArray(data.activePets)) {
+    data.activePets = data.activePets.filter(id => !PET_RESIDENT_IDS.has(id));
   }
 
   data._version = SAVE_VERSION;

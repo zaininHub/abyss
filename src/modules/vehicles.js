@@ -13,9 +13,10 @@ export function setVehicleLogFn(fn, st = S) { logFn = fn; }
 
 export { vehicleDmPerMin };
 
-// v3.3.8 反馈①：改为**连续结算**（每帧按 EP/s 扣、DM/s 入账）——不再有「周期」概念：
-// 开启后一路扣 EP 直到扣到 0，EP 归零即停产（回升自动继续），不会再出现「EP 不足，本周期跳过」这类打断感文案。
-// DM 按剩余容量钳制（装不下就不买），永不为溢出量付费。
+// v3.3.8 反馈①：改为**连续结算**（每帧按 EP/s 扣、DM/s 入账）——不再有「周期」概念。
+// v4.6.52 反馈①：欠供语义——EP 买不起整轮需求（budgetDm < wantDm）时停产：剩余 EP 被
+//   需求吸收钉 0、DM 产出 0；不按比例折算，欠供/恢复由速率比较唯一决定（无横跳），
+//   EP 回升超过需求自动恢复。DM 按剩余容量钳制（装不下就不买），永不为溢出量付费。
 export function tickVehicleCollect(dt, st = S) {
   if (!converterEnabled('vehicles')) { st.vehCollectTimer = 0; return false; } // v3.3.4 反馈①：统一口径
   const perMin = vehicleDmPerMin(st);
@@ -31,9 +32,13 @@ export function tickVehicleCollect(dt, st = S) {
   //   scribble 永远差一步买不起，经济冻结在 cps≈7.5）。
   const epNow = (st.ep || 0) + ledgerPeek('ep');
   const budgetDm = epPerDm > 0 ? epNow / epPerDm : Infinity; // 当前 EP 还能买多少 DM
-  const dm = Math.min((perMin / 60) * dt, room, budgetDm);
-  if (dm <= 1e-12) return false;
-  ledgerTake('ep', dm * epPerDm);
-  addDm(dm, st); // v2.8.27 ②：DM 存储上限（星尘金库扩容）
+  const wantDm = Math.min((perMin / 60) * dt, room);
+  if (budgetDm < wantDm - 1e-12) { // v4.6.52：欠供——吸收剩余 EP（钉 0）后停产，不折算产出
+    const absorbed = Math.max(0, Math.min(epNow, wantDm * epPerDm));
+    if (absorbed > 1e-12) ledgerTake('ep', absorbed);
+    return false;
+  }
+  ledgerTake('ep', wantDm * epPerDm);
+  addDm(wantDm, st); // v2.8.27 ②：DM 存储上限（星尘金库扩容）
   return true;
 }

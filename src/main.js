@@ -1,5 +1,5 @@
 import { S, save, reset, SAVE_KEY, SAVE_VERSION } from './state.js'; // v2.5 ⑤：SAVE_KEY/SAVE_VERSION 供存档导出/导入
-import { fxBest } from './core/effectEngine.js'; // v2.1 建筑驱动：点击暴击掷骰参数
+import { fxBest, fxValue } from './core/effectEngine.js'; // v2.1 建筑驱动：点击暴击掷骰参数 // v4.6.51 反馈②：fxValue 供 DM 气泡建筑加成行
 import { fmtDepletionEta, epDepletionSec, fmtMultDelta, fmtRate } from './core/format.js'; // v3.12.0 反馈⑮：倍率 → 带符号百分比 // v3.10.2 ②：顶栏 EP 耗尽预估（纯函数） // v4.6.48 反馈①：极小数速率口径（DM 气泡 +0/s 修复）
 import { daysSince } from './core/time.js';
 import { fillChapterResources, fillChapterPromotion } from './core/devCheat.js'; // v4.3.31 隐藏测试命令（控制台一键补齐章节资源）// v4.3.37：fillChapterPromotion 只备「晋升出去」的条件，不代写章节
@@ -9,11 +9,11 @@ import {computeCps, staffSalaryPerSec, staffOutputPerSec, staffNetPerSec, cpsBre
   prestigeNeed, prestigeGain, bulkCostCalc, // v3.6.4 ④：两条购买路径同口径 QA 钩子（unitCost 已在下方导入）
   staffCost, focusCost, costMult, hasTech, petCount, elv, totalOwned, techCount,
   offlineRate, offlineCap, offlineEffRate, addEp, // v3.2.4 反馈⑤：offlineEffRate 统一离线效率口径（含离线协议研究）
-  tidePhaseInfo, tideMult, corruptionPenalty, purifierCleanRate, tickCorruption,
+  tidePhaseInfo, tideMult, corruptionPenalty, purifierCleanRate, tickCorruption, echoLv, delveTechMult,
   cancelCollapse, purgeCostFor, purgeDmFor, addDm, // v2.9.0：吞噬自救 + 主动净化经济
   wageDebtMult, wageKeepCostMult, // v1.3 C：四态徽章展示用（v4.2.3：wageLoseChance 随文案精简移出——概率不再对玩家展示）
-  isLazy, // v2.7.1：线程懒惰态（EP 满上限惩罚）；倍率值直接读 BALANCE.lazy（v4.0.3 徽章只留状态名）
-  rpDistillRate, vehicleDmPerMin, vehicleEpPerDm, vehicleRateMult, probeFlowPerSec, rpEffScale, // v2.7.4 ⑦：RP 蒸馏效率 // v3.2.2 ①：DM 探采快捷开关解锁判定 // v3.3.3 反馈③：RP 效率递增
+  isLazy, lazyPendSec, // v2.7.1：线程懒惰态（EP 满上限惩罚）；倍率值直接读 BALANCE.lazy（v4.0.3 徽章只留状态名）// v4.6.53 反馈①：怠工前倒计时（将怠工态）
+  rpDistillRate, vehicleDmPerMin, vehicleEpPerDm, vehicleRateMult, probeFlowPerSec, rpEffScale, abyssFishbowlLevel, hasAbyssMarket, // v2.7.4 ⑦：RP 蒸馏效率 // v3.2.2 ①：DM 探采快捷开关解锁判定 // v3.3.3 反馈③：RP 效率递增 // v4.6.51 反馈②：DM 气泡乘区行
   multBreakdown, drainMultBreakdown, addRp, addPt, rpCap, dmCap, ptCap, focusPerLevel, unitCost, fmtRes,
   corruptionCap, researchMult, clampRunResourceBalances, spendRes, esCost, esGain } from './modules/economy.js'; // v3.10.2 ④：上限回落钳制 // v3.7.0 QA：腐化上限 / 研究读侧 // v2.8.22 ④：加成明细悬浮 + v2.8.30 专注曲线 // v3.4.1 ④：资源数值统一口径 // v3.12.13：资源增减统计（任务进度口径） // v4.2.6：esCost 走 economy 单参包装（闭包读 S.eternal，QA 钩子与产品读侧同源） // v4.2.8：esGain 供分章节推演累计晋升 ES 奖励（纯读函数）
 // v2.0：特殊任务 + 彩蛋系统（从 events.js 提取，打破 main.js ↔ events.js 循环依赖）
@@ -27,10 +27,10 @@ import { getCurrentStoryline, loadStoryline, lockStorylineSwitch, getStorylinePa
 import { tickProjects, claimProject, spawnProject, maxProjects, normalizeProjectGoals, setProjectLogFn, rewardText } from './modules/projects.js';
 import { tickReligion, renderReligionPanel, bindReligionPanel, canUnlockReligion, setReligionLogFn, setReligionToastFn, refreshReligionAffordability } from './modules/religions.js'; // v2.8.26 ④
 import { renderPolicyPanel, bindPolicyPanel, setPolicyLogFn, setPolicyToastFn } from './modules/policies.js';
-import { policyOpenGroups, hasPendingPolicy, policyMult, POLICY_GROUPS } from './data/policies.js';
+import { policyOpenGroups, hasPendingPolicy, policyMult, POLICY_GROUPS, POLICY_KEY_LABEL } from './data/policies.js';
 import { tickDelve, renderDelvePanel, bindDelvePanel, canUnlockDelve, delveUnlocked, setDelveLogFn, setDelveToastFn } from './modules/delve.js';
 import { tickBazaar, renderBazaarPanel, bindBazaarPanel, canUnlockBazaar, bazaarUnlocked, setBazaarLogFn, setBazaarToastFn, bazaarTrades } from './modules/bazaar.js'; // v4.6.1：集市进度 QA 钩子 // v3.0.0：深渊集市（大模块）
-import { religionUnlocked, faithCap, templeFaithPerSec } from './data/religions.js'; // v3.4.9 反馈⑧：FP 上限进顶栏
+import { religionUnlocked, faithCap, templeFaithPerSec, praiseRate, secretSanctumLv } from './data/religions.js'; // v3.4.9 反馈⑧：FP 上限进顶栏 // v4.6.51 反馈②：FP/虔诚气泡乘区读侧（星辰回廊/赞颂转化率）
 import { renderShop, renderThreadShop, renderVehicles, renderDmShop, renderBuildings, renderV21Buildings, renderCrossroadBuildings, renderFamilyUpgrades, renderOfflineUpgrades, refreshShopAffordability, refreshShopItem, refreshV21Item, refreshShopChain, renderRpFamily, renderResearchUpgrades, renderAtriumDistill, renderAtriumSwitch, renderHatchUpgrade, setToastFn, researchUpgCost, RP_GROUPS, buyUpgrade, researchResourceUnlocked, RESEARCH_RES_ANCHORS, bindFoldToggle } from './modules/shop.js'; // v3.7.0 QA：研究分组 + 自动玩家走真实购买入口 // v2.3.1 ⑥：setBulk/getBulk 移除；v2.8.2 ④：renderRpFamily（RP 加成组） // v4.2.5 ①：bindFoldToggle 导出（研究点/科技树/遗物纯类目 h3 统一折叠）
 import { EXPAND_KEY, anchorShown, anchorDone, riftShown, petsModuleUnlocked, starChartUnlocked } from './modules/disclosure.js'; // v2.3.1 缺陷④清档回收 + ①锚点判定（rev18 9.1/9.2）；v3.7.2 ①：异兽模块唯一解锁判定源
 import { rollProfession, aiSuggestedProfession, tickThreads, autoAssignThreads, leaderCount, leaderGlobalMult, leaderLvOf, canBind, bindThread, unbindThread, releaseAllThreads, converterThreadBoost, threadLevelFromXp, converterEnabled, converterUnlocked, unlockedConverterIds, threadBindOutputFactor, threadBindSalaryFactor, setConverterEnabled, converterCapacity, converterLoad } from './modules/threadBinding.js'; // v3.6.5 ①~③：岗位容量 QA 钩子 // v3.3.0 线程绑定系统 // v3.3.1：转化器开关统一口径 // v3.6.3 ③：岗位解锁唯一判定源 // v4.3.23 反馈①：levelUpLeader/leaderSalaryPerSec 下线
@@ -53,7 +53,7 @@ import { AI_ACTIONS, AI_ACTION_IDS, AI_ACTION_SWITCH_KEYS, AI_CREW_REQUIRED_IDS,
   ALL_OFF_SWITCH_KEYS, AI_ACTION_GROUPS, maxCycleCrewDemand, crewSizeOf, groupRankOf } from './core/aiActionRegistry.js'; // v3.11.0：自动化动作声明层 QA 钩子；v3.11.2：消耗→常驻班组，重命名派生清单
 import { renderRelics, buyRelic, buyPurifier, setRelicsLogFn, setRelicsToastFn, refreshRelicAffordability } from './modules/relics.js';
 import { renderMirror, handleMirrorClick, mirrorVisible } from './modules/mirror.js'; // v2.5.0：镜像协议（契约 / 算力战争 / 三方议会） // v2.7.0：深渊遗物；v2.8.22 ⑥：净化节点；v2.8.26：DM 灰态每秒刷新
-import { relicsUnlocked, RELICS, relicLevel } from './data/relics.js'; // v2.7.0：遗物入口门控；v3.3.7 反馈①：结构签名
+import { relicsUnlocked, RELICS, relicLevel, relicMult } from './data/relics.js'; // v2.7.0：遗物入口门控；v3.3.7 反馈①：结构签名 // v4.6.51 反馈②：VS 气泡烙印乘区行
 import { relicsTabOpen } from './core/unlocks.js'; // v2.4.0：遗物/探采 tab 只按「章节 ∧ 裂隙」开放（DM 不再是入口前置）
 import { accessStage } from './core/access.js'; // v2.6.0：解锁三态（open / gated=???灰显 / hidden=不显示）
 import { renderPetGrid, renderPetFloat, gainPetExp, activePetIds, refreshPetsAffordability, petStarving, ptHatchUpgCost, setPetDeathNotify } from './modules/pets.js'; // v4.6.1：孵化价 QA 钩子 // v2.8.26：PT 灰态每秒刷新 // v3.2.3 反馈⑥：休战过渡日志 // v4.6.30：饿死通知（维持结算移入 resourceFlows，v4.6.42 改「饿了才吃」口径）
@@ -567,13 +567,12 @@ function renderTop() {
   }
   const cps = computeCps();
   // v3.10.2 ②：净流为负（产出 < 消耗）时给警告标志与「预期 EP 耗尽时间」。
-  // 口径与顶栏展示值严格一致：computeCps() 与 totalDrainPerSec()，ETA = 当前 EP / 每秒净亏空。
-  // 顶栏展示应付消耗：招聘刚好耗尽 EP 后，仍即时显示新线程新增的薪资。
-  // 净流警告/耗尽预估仍使用 actualDrain（余额钳制后的真实扣款），避免把显示理论值误当实扣。
-  const actualDrain = totalDrainPerSec();
+  // v4.6.52 反馈①：欠供语义——「应付需求」是唯一消耗口径（totalDrainPerSec 已与
+  //   displayedDrainPerSec 汇合）：欠供时产出侧自动停产、余额钉 0，顶栏产出/消耗均为
+  //   名义速率，净流比较与耗尽 ETA 直接按需求速率判定，不再有「实际扣款」第二口径。
   const drain = displayedDrainPerSec();
-  const drainWarn = actualDrain > cps;
-  const etaSec = epDepletionSec(S.ep, cps, actualDrain);
+  const drainWarn = drain > cps;
+  const etaSec = epDepletionSec(S.ep, cps, drain);
   // v3.12.3 反馈⑧：EP 耗尽预警不再并入「产出 / 消耗」两处气泡文案——
   // 改由消耗侧独立的 ❗ 承载（自带悬浮），气泡只陈述各自的来源与加成。
   const now = Date.now();
@@ -865,7 +864,7 @@ function renderWageTipPop({ txt, detail, W, salary }) {
 }
 
 // 四态名 → 气泡内「当前状态」文字的语义色类（与 renderHero 四态色同源）
-const WAGE_TIP_CLS = { '满薪': 'w-good', '欠薪': 'w-warn', '休眠': 'w-orange', '流失预警': 'w-bad', '懒惰': 'w-warn', '待招募': 'w-dim' };
+const WAGE_TIP_CLS = { '满薪': 'w-good', '欠薪': 'w-warn', '休眠': 'w-orange', '流失预警': 'w-bad', '懒惰': 'w-warn', '将怠工': 'w-warn', '待招募': 'w-dim' }; // v4.6.53 反馈①：+将怠工
 
 /** v4.0.8 反馈②：气泡显隐 + 按 wage-help-zone rect 定位（fixed + 上下翻转 + 左右钳制，与旧 ::after 同规则）。 */
 function bindWageTipPop() {
@@ -1073,6 +1072,69 @@ function bindAiTipPop() {
 // 旧实现用 attr(data-tip) + ::after{white-space:nowrap}，长串「产出来源：A · B｜加成：C · D」挤成一团，
 // 且 absolute 定位被顶栏 overflow 裁剪。这里改 fixed + JS rect 定位 + 每条来源/加成独占一行。
 let _flowTipKind = null;
+// v4.6.51 反馈②：政策与乘区提示——顶栏资源气泡新增「政策与乘区」组，逐条列出该资源
+//   真实生效的政策（含立誓 +5% 标注）与各乘区来源，读侧与结算链同源：
+//   faith=religions.tickReligion、ember=rift.emberMul、vs=delve.delveCycleNow、
+//   rp/pt=resourceFlows 修饰器（编排 × 领导）、dm=economy.vehicleRateMult。
+//   值恒为基线（×1 / +0%）的行不显示；「注：」开头的行按弱化样式渲染。
+function resMultRows(kind) {
+  const rows = [];
+  const pol = (key) => {
+    const v = policyMult(key);
+    if (v !== 1) rows.push(`政策·${POLICY_KEY_LABEL[key] || key} ×${v.toFixed(2)}${S.vowPolicyBoost && v > 1 ? '（含立誓 +5%）' : ''}`);
+  };
+  const pct = (x) => `+${((x - 1) * 100).toFixed(0)}%`;
+  const mul = (label, x) => { if (Math.abs(x - 1) > 1e-4) rows.push(`${label} ×${x.toFixed(2)}`); };
+  const lead = leaderGlobalMult();
+  if (kind === 'rp') {
+    mul('效能编排', orchestrationMult('rp', S)); // v4.6.51：orchestrationMult 无默认 st，必须显式传 S
+    mul('工坊班组', Math.min(converterThreadBoost('atrium'), 2));
+    const eff = rpEffScale();
+    if (eff > 1.01) rows.push(`效率递增（越产越贵）÷${eff.toFixed(2)}`);
+    if (lead !== 1) rows.push(`领导 ${pct(lead)}`);
+  } else if (kind === 'pt') {
+    mul('效能编排', orchestrationMult('pt', S));
+    mul('孵化班组', converterThreadBoost('hatch'));
+    if (lead !== 1) rows.push(`领导 ${pct(lead)}`);
+  } else if (kind === 'dm') {
+    const add = fxValue('dmRateAdd') + 0.2 * abyssFishbowlLevel();
+    if (add > 0.001) rows.push(`建筑与鱼缸 ${pct(1 + add)}`);
+    mul('深渊集市', hasAbyssMarket() ? 1.5 : 1);
+    if ((S.upgrades && S.upgrades.dmprotocol) > 0) mul('载具协议', BALANCE.vehicles.protocolMult);
+    mul('星尘精炼', researchMult('dm'));
+    mul('效能编排', orchestrationMult('dm', S));
+    if (lead !== 1) rows.push(`领导 ${pct(lead)}`);
+  } else if (kind === 'faith') {
+    pol('faith');
+    mul('回响·信仰共鸣', 1 + 0.5 * (echoLv('echo_faith') || 0));
+    const hall = secretSanctumLv('star_hall');
+    if (hall > 0) rows.push(`星辰回廊 ${pct(1 + 0.10 * hall)}`);
+    mul('信徒训导', researchMult('faith'));
+    if (S.storyline === 'line_faith') rows.push('神权协议 ×2.00');
+    mul('圣所班组', converterThreadBoost('temple'));
+    if (lead !== 1) rows.push(`领导 ${pct(lead)}`);
+    rows.push('注：除领导/班组外，上述乘区同样放大生产消耗的 EP');
+  } else if (kind === 'devotion') {
+    pol('devotion');
+    mul('赞颂转化率', praiseRate());
+    rows.push('注：虔诚无持续流——赞颂（FP≥80% 手动转化）时按上述倍率结算');
+  } else if (kind === 'ember') {
+    pol('ember');
+    mul('回响·裂隙共鸣', 1 + (echoLv('echo_rift') || 0));
+    mul('研究·裂隙', researchMult('rift'));
+    mul('余烬井喷', 1 + 0.12 * riftUpgradeLevel('wellspring'));
+    if (S.religion && S.religion.abyss) rows.push('深渊教派 ×2.00');
+    rows.push('注：余烬来自裂隙事件（封印/拥抱/深入），乘区作用于事件产出');
+  } else if (kind === 'vs') {
+    mul('遗物·烙印', relicMult('brand'));
+    mul('虚空视野', delveTechMult());
+    mul('研究·深潜', researchMult('delve'));
+    mul('回响·深潜共鸣', 1 + 0.5 * (echoLv('echo_delve') || 0));
+    pol('delve');
+    rows.push('注：深潜每 10 分钟结算一次，乘区作用于每周期产出');
+  }
+  return rows;
+}
 // v4.6.27 反馈①：资源气泡只列真实的持续产出 / 消耗及速率；不再塞用途、解锁、扩容等科普。
 function resourceTipHtml(kind) {
   const cfg = {
@@ -1097,12 +1159,15 @@ function resourceTipHtml(kind) {
     const n = (S.upgrades && S.upgrades.atrium) || 0;
     if (n > 0 && S.atriumOn !== false && (S.rp || 0) < rpCap()) {
       const rate = n * (BALANCE.atrium.rate || 0.15) / Math.max(1, rpEffScale());
-      produce.push(`灵感工坊 +${fmt(rate)}/s`);
+      // v4.6.52 反馈①：欠供定性标注（不给缺口数字）——EP 不足整轮蒸馏时停产，EP 回升自动恢复
+      const stall = S._atriumStalled ? '（EP 不足，暂停）' : '';
+      produce.push(`灵感工坊 +${fmt(rate)}/s${stall}`);
     }
   } else if (kind === 'pt') {
     if (S.ptAutoHatch === true && S.ptDistillOn === true && (S.pt || 0) < ptCap()) {
       const lv = S.ptHatchLv || 1;
-      produce.push(`异兽孵化 +${fmt(BALANCE.hatch.epPerSec * lv / BALANCE.hatch.epPerPt)}/s`);
+      const stall = S._hatchStalled ? '（EP 不足，暂停）' : ''; // v4.6.52 反馈①：欠供定性标注
+      produce.push(`异兽孵化 +${fmt(BALANCE.hatch.epPerSec * lv / BALANCE.hatch.epPerPt)}/s${stall}`);
     }
   } else if (kind === 'dm') {
     const perMin = vehicleDmPerMin();
@@ -1115,7 +1180,9 @@ function resourceTipHtml(kind) {
     }
   } else if (kind === 'faith') {
     const fps = templeFaithPerSec();
-    if (fps > 0) produce.push(`圣所 +${fmt(fps)}/s`);
+    // v4.6.52 反馈①：欠供定性标注——EP 不足时圣所停产，EP 回升自动恢复
+    const stall = S._templeStalled ? '（EP 不足，暂停）' : '';
+    if (fps > 0) produce.push(`圣所 +${fmt(fps)}/s${stall}`);
   } else if (kind === 'starcps' && S.fuelMode) {
     consume.push('燃料模式 -2/s');
   }
@@ -1127,6 +1194,14 @@ function resourceTipHtml(kind) {
   if (consume.length) {
     html += `<div class="ft-group"><span class="ft-label">消耗</span>`;
     for (const row of consume) html += `<div>· ${escHtml(row)}</div>`;
+    html += `</div>`;
+  }
+  // v4.6.51 反馈②：政策与乘区组——即使当前没有持续流也照常显示（政策/回响/研究等
+  //   乘区作用于离散事件产出（余烬/虔诚/VS 周期），气泡仍有信息量）。
+  const mults = resMultRows(kind);
+  if (mults.length) {
+    html += `<div class="ft-group"><span class="ft-label">政策与乘区</span>`;
+    for (const m of mults) html += `<div${m.startsWith('注：') ? ' class="w-dim"' : ''}>· ${escHtml(m)}</div>`;
     html += `</div>`;
   }
   if (!produce.length && !consume.length) html += `<div class="ft-group w-dim"><span class="ft-label">当前没有持续流</span></div>`;
@@ -1156,16 +1231,36 @@ function flowTipHtml(kind) {
     if (wageNote) html += `<div class="w-warn">· ${escHtml(wageNote)}</div>`;
     html += `</div>`;
   }
-  // v4.1.2：净流口径说明——明确「理论速率 vs 实际扣减」的差异来源，消除「产<消 EP 仍涨」的疑惑
+  // v4.6.51 反馈②：政策对每秒消耗无减免乘区——招募类政策只影响一次性招聘价，
+  //   在这里单独说明，避免「选了政策怎么薪资没降」的疑惑（与消耗减免口径 v4.3.21 反馈③不混）。
+  if (!isOut) {
+    const pr = policyMult('recruit');
+    if (pr !== 1) {
+      html += `<div class="ft-group"><span class="ft-label">政策说明</span>`;
+      html += `<div>· 政策·${escHtml(POLICY_KEY_LABEL.recruit || '线程招募')}：招聘成本 ×${pr.toFixed(2)}（仅影响一次性招聘价，不改变每秒薪资）</div>`;
+      html += `</div>`;
+    }
+  }
+  // v4.1.2：净流口径说明——消除「产<消 EP 仍涨」的疑惑。
+  // v4.6.52 反馈①：欠供语义后口径单一化——产出/消耗均为名义速率，欠供时产出侧自动停产、
+  //   余额被需求吸收钉 0（不再有「余额钳制实扣」的第二口径需要解释）。
   const cps = computeCps(), drain = totalDrainPerSec();
   const net = cps - drain;
   if (drain > cps) {
     const eta = fmtDepletionEta(epDepletionSec(S.ep, cps, drain));
-    html += `<div class="ft-note w-warn">当前理论净流出 ${fmt(-net)}/s，若持续按此速率 EP 约 ${eta} 耗尽。</div>`;
+    html += `<div class="ft-note w-warn">当前净流出 ${fmt(-net)}/s，若持续按此速率 EP 约 ${eta} 耗尽；EP 耗尽后产出侧自动停产，EP 回升自动恢复。</div>`;
   } else {
-    html += `<div class="ft-note w-good">当前理论净流入 +${fmt(net)}/s。</div>`;
+    html += `<div class="ft-note w-good">当前净流入 +${fmt(net)}/s。</div>`;
   }
-  html += `<div class="ft-note w-dim">注：显示值为连续速率；实际入账受 EP 上限、余额不足钳制影响，瞬时余额变化可能与之略有出入。</div>`;
+  // v4.6.53 反馈①：怠工倒计时 + 满仓丢弃说明——「触发前静默 + 触发行闪现 + 满仓 EP 不涨」是
+  //   「产出在缓慢下降、浮窗找不到原因」误读的三个来源；倒计时期间明示将要发生什么、何时发生。
+  const pendLeft = lazyPendSec();
+  if (pendLeft !== null) {
+    html += `<div class="ft-note w-warn">EP 贴近满仓：${pendLeft}s 后线程怠工（产出 ×${BALANCE.lazy.prodMult}、消耗 ×${BALANCE.lazy.costMult}）。花掉 EP（升级/招募）可立即解除。</div>`;
+  } else if (S.ep >= epStorageCap() - 1e-6) {
+    html += `<div class="ft-note w-warn">EP 已满仓：产出速率照常显示与结算，超出上限的部分被丢弃（EP 不再增长）；花掉 EP 后恢复积累。</div>`;
+  }
+  html += `<div class="ft-note w-dim">注：显示值为连续速率；实际入账受 EP 上限与同帧产消互抵影响，瞬时余额变化可能与之略有出入。</div>`;
   return html;
 }
 function escHtml(s) { return String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
@@ -1298,6 +1393,14 @@ function renderHero() {
     } else if (w.state === 'losing') {
       txt = '流失预警'; color = 'var(--bad)';
       detail = `下次判定 ${Math.ceil(Math.max(0, 60 - (w.loseTimer || 0)))}s`;
+    } else if (lazyPendSec() !== null) {
+      // v4.6.53 反馈①：将怠工——EP ≥98% 上限、afterSec 倒计时中的「静默期」不再无提示。
+      //   排在四态之后：欠薪/休眠/流失是正在生效的惩罚，优先展示；倒计时只是预告。
+      txt = '将怠工'; color = 'var(--warn)';
+      const pend = lazyPendSec();
+      detail = S.paused
+        ? '暂停中计时冻结（恢复后继续倒计时）'
+        : `怠工倒计时 ${pend}s（EP 贴近满仓；花掉 EP 立即解除）`;
     }
     staffStatus.textContent = txt;
     staffStatus.style.color = color;

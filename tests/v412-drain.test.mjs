@@ -26,10 +26,10 @@ test('D2 RP 满仓：工坊不计连续消耗（避免顶栏❗误报）', () =>
   assert.equal(atriumDrainPerSec(), 0, '满仓涓流是每 5s 周期扣减，不能按连续速率计入');
 });
 
-test('D3 满仓时明细仍有涓流说明（玩家不困惑「工坊开着怎么消耗没变」）', () => {
+test('D3 满仓时明细有暂停说明（玩家不困惑「工坊开着怎么消耗没变」）', () => {
   base(); S.rp = rpCap();
   const parts = drainBreakdown();
-  assert.ok(parts.some(p => /满仓涓流/.test(p)), `明细应含涓流说明：${parts.join(' | ')}`);
+  assert.ok(parts.some(p => /RP 已满/.test(p)), `明细应含满仓说明：${parts.join(' | ')}`);
   assert.ok(!parts.some(p => /灵感工坊 -\d/.test(p)), '不应再有「灵感工坊 -1350/s」的连续速率文案');
 });
 
@@ -53,12 +53,12 @@ test('D5 总消耗随满仓口径回落（与 computeCps 比较不再虚假净�
 // v4.3.8 BUGFIX：结算侧 rp:atrium EP 扣费补 ×n² 对齐显示口径——
 //   旧结算 150×n 线性、economy.atriumDrainPerSec 显示 150×n²（v3.12.13 反馈⑫），
 //   4 级工坊实扣 600/s 而顶栏显示 2400/s，用户存档实测净流 +1549/s 被误报 -256/s。
-// 区间取法：id 到 '满仓涓流' 注释（registerFlow 体内 '});' 太多，不能按其截断）
+// 区间取法：id 到下一条流 'upgrades:produces'（v4.6.52 重写后「满仓涓流」注释已不在源码中）
 const { readFileSync } = await import('fs');
 function atriumFlowBody() {
   const src = readFileSync(new URL('../src/systems/resourceFlows.js', import.meta.url), 'utf8');
   const start = src.indexOf("id: 'rp:atrium'");
-  const end = src.indexOf('满仓涓流', start);
+  const end = src.indexOf("id: 'upgrades:produces'", start);
   return src.slice(start, end);
 }
 test('D6 结算 EP 扣费 = 150×n²（源码级：rp:atrium 流 epNeed 口径）', () => {
@@ -66,8 +66,15 @@ test('D6 结算 EP 扣费 = 150×n²（源码级：rp:atrium 流 epNeed 口径�
   assert.ok(/\* atriumN \* atriumN \* dt/.test(body), `epNeed 应为 150×n²×dt（平方口径）：${(body.match(/const epNeed[^\n]*/) || [''])[0]}`);
 });
 
-test('D7 RP 产出保持线性（nominal=150×n×dt 独立于 epNeed，EP 不足按 used/epNeed 缩放）', () => {
+test('D7 RP 产出保持线性（nominal=150×n×dt 独立于 epNeed，v4.6.52 欠供停产不折算）', () => {
   const body = atriumFlowBody();
   assert.ok(/const nominal = \(BALANCE\.atrium\.epRate \|\| 150\) \* atriumN \* dt;/.test(body), 'RP 名义扣费保持 ×n 线性');
-  assert.ok(/used \/ epNeed/.test(body), 'EP 不足时 RP 按实扣比例缩放');
+  assert.ok(/const scale = funded \? 1 : 0;/.test(body), 'v4.6.52：欠供停产 scale 二值（不再按 used/epNeed 比例折算）');
+  assert.ok(/S\._atriumStalled = !funded;/.test(body), '欠供状态写入 _atriumStalled（气泡定性标注用）');
+});
+
+// v4.6.52 反馈①：欠供语义——EP=0 时「应付」照计（余额被需求吸收钉 0，产出侧停产）
+test('D8 EP=0：工坊应付消耗照计 1350/s（欠供不折算、不归零）', () => {
+  base(); S.ep = 0; S.rp = 0;
+  assert.equal(atriumDrainPerSec(), 1350, 'EP 已空但工坊开着：应付需求照计');
 });

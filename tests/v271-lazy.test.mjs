@@ -9,7 +9,7 @@ globalThis.localStorage = {
   removeItem: (k) => { if (k === 'abyss_idle_v2') _lsData = null; },
 };
 const { S } = await import('../src/state.js');
-import { isLazy, lazyProdMult, lazyCostMult, staffSalaryPerSec, staffOutputPerSec, staffNetPerSec } from '../src/modules/economy.js';
+import { isLazy, lazyPendSec, lazyProdMult, lazyCostMult, staffSalaryPerSec, staffOutputPerSec, staffNetPerSec } from '../src/modules/economy.js';
 
 function freshState() {
   S.ep = 5000; S.lazySince = null;
@@ -85,4 +85,29 @@ test('L8 load() 读侧清洗：旧档 rAF 基 lazySince 归零（与 v4.0.5 职�
   const loaded = load();
   assert.equal(loaded.lazySince, null, '读侧应清洗 rAF 基 lazySince');
   assert.equal(loaded.lazyLowSince, null, '读侧应清洗 rAF 基 lazyLowSince（同一时间基）');
+});
+
+// ===== v4.6.53 反馈①：lazyPendSec 怠工倒计时（将怠工态的数据源） =====
+test('L9 倒计时中：lazyPendSec 返回剩余整秒（20s 前余量 → 41）', () => {
+  freshState();
+  S.lazySince = Date.now() - 20_000; // 已计 20s，afterSec 60s → 余 40s（ceil）
+  const pend = lazyPendSec();
+  assert.equal(pend, 40, `应返回 40，实际 ${pend}`);
+  assert.equal(isLazy(), false, '倒计时中不算懒惰');
+});
+
+test('L10 无 lazySince / 脏值 / 已懒惰：lazyPendSec 返回 null', () => {
+  freshState();
+  assert.equal(lazyPendSec(), null, '未计时应为 null');
+  S.lazySince = 48_321; // rAF 基脏值（与 L6 同口径）
+  assert.equal(lazyPendSec(), null, '脏值应为 null');
+  S.lazySince = Date.now() - 61_000;
+  assert.equal(lazyPendSec(), null, '已进入懒惰后不再报倒计时');
+});
+
+test('L11 倒计时归零边界：恰好 afterSec 时 isLazy=true 且 pend=null（交界不悬空）', () => {
+  freshState();
+  S.lazySince = Date.now() - 60_000;
+  assert.equal(lazyPendSec(), null, '满 60s 已是懒惰，倒计时消失');
+  assert.equal(isLazy(), true);
 });

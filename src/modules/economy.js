@@ -2,12 +2,12 @@ import { S } from '../state.js';
 import { clampCappedResources } from '../core/stateSchema.js';
 import { UPGRADES } from '../data/upgrades.js';
 import { ETERNALS, esCost as _esCost } from '../data/eternals.js';
-import { PETS, petBaseMult, petOwnedBaseMult, PET_OWNED_RATIO, petLevelMilestoneMult, petsStarving } from '../data/pets.js';
+import { PETS, petBaseMult, petOwnedBaseMult, PET_OWNED_RATIO, petLevelMilestoneMult, petsStarving, petKindOf, petFedIds } from '../data/pets.js';
 import { MOOD_MULT, HYPER_CONVERTER_ID } from '../data/threads.js';
 import { crewPush } from './crew.js';
 import { BALANCE } from '../data/balance.js';
-import { policyMult } from '../data/policies.js';
-import { devotionMult } from '../data/religions.js';
+import { policyMult, POLICY_KEY_LABEL } from '../data/policies.js';
+import { devotionMult, faithCap } from '../data/religions.js';
 import { faithDrainPerSec } from './religions.js';
 import { fxValue, fxBest } from '../core/effectEngine.js';
 import {
@@ -72,8 +72,11 @@ export function petMult(key, st = S) {
   //   休战语义变化（v4.6.28「出战加成整体失效=1」→「退回常驻档」）：休战只没收出战份，
   //   常驻份照常——粮食压力仍在（断粮丢 60% 加成），但异兽不再一休战就归零。
   //   经验停摆口径不变（gainPetExp 的 petStarving 早退仍在）。
+  // v4.6.53 异兽双型：常驻型（robot/dragon/holy_moth）不可出战、在册即全额生效，
+  //   同样吃粮——断粮（休战）时同样退回 ×0.4 常驻档；休战人口口径 = 出战者 + 在册常驻型（petFedIds）。
   const active = activePetIds(st);
-  const starving = petsStarving(st.petFood, active.length);
+  const fed = petFedIds(st);
+  const starving = petsStarving(st.petFood, fed.length);
   let m = 1;
   for (const id of Object.keys(st.pets)) {
     const p = st.pets[id];
@@ -84,7 +87,8 @@ export function petMult(key, st = S) {
     const ownedShare = p.mixed
       ? (shareBase === 1 ? 1 : Math.round((1 + (shareBase - 1) * PET_OWNED_RATIO) * 100) / 100)
       : petOwnedBaseMult(id, key);
-    const eff = (isActive && !starving) ? shareBase : ownedShare;
+    const inService = petKindOf(id, p) === 'resident' ? true : isActive; // 常驻型在册即服役
+    const eff = (inService && !starving) ? shareBase : ownedShare;
     if (eff === 1 && !p.mixed) continue;
     const levelMult = 1 + p.level * 0.02;
     // v3.7.0：25/50/80/100 级里程碑此前只存在于 UI 文案与一份死实现里，真实产出未计入 → 补齐
@@ -519,6 +523,14 @@ export function wageKeepCostMult(st = S) {
 export function isLazy(st = S) {
   if (!(st.lazySince > 1e12)) return false;
   return Date.now() - st.lazySince >= (B.lazy?.afterSec || 60) * 1000;
+}
+// v4.6.53 反馈①：怠工前倒计时——EP ≥98% 上限后 lazySince 已置位、afterSec 未满的「静默期」，
+//   此前显示层对这 60s 只字不提，随后产出一步 ×0.25 被误读成「产出在缓慢下降、浮窗找不到原因」。
+//   返回距触发的剩余整秒数；不处于倒计时（未计时 / 已是懒惰 / 脏值）返回 null。与 isLazy 同口径防御。
+export function lazyPendSec(st = S) {
+  if (isLazy(st) || !(st.lazySince > 1e12)) return null;
+  const left = (B.lazy?.afterSec || 60) - (Date.now() - st.lazySince) / 1000;
+  return left > 0 ? Math.ceil(left) : 0;
 }
 export function lazyProdMult(st = S) {
   return isLazy(st) ? (B.lazy?.prodMult || 1) : 1;
@@ -999,6 +1011,53 @@ export function multBreakdown(st = S) {
   const lineG = lineRule(K.GLOBAL_MULT, 1, st);
   if (lineG !== 1) parts.push(`线专属全局 ×${lineG.toFixed(2)}`);
   if (lineFlag(K.SYMBIOSIS, st)) parts.push('共生 ×1.05');
+  // v4.6.51 反馈②：补全 globalMult 尾段与 computeCps 层的漏列乘区——此前弹窗只列到共生，
+  //   镜像/深渊之心/回响/虔敬/政策（EP·全局）/班组研究/燃料模式/薪资状态/懒惰/数据中心/
+  //   临时增益/休眠补偿/暴击/腐化/潮汐/效能编排/研究（EP·全局）/遗存/长线科技全部缺席，
+  //   玩家对不上「加成 500% 实际没翻倍」的账（与 v4.3.20 反馈①「领导漏列」同类问题，一并补齐）。
+  const mirror = mirrorGlobalMult();
+  if (mirror !== 1) parts.push(`镜像协议 ×${mirror.toFixed(2)}`);
+  if (hasTech('abyss_heart', st) && (st.corruptionPeak || 0) > 100) {
+    parts.push(`深渊之心 ×${(1 + Math.floor(((st.corruptionPeak || 0) - 100) / 10) * 0.05).toFixed(2)}`);
+  }
+  const em = echoMult(st);
+  if (em !== 1) parts.push(`轮回回响 ×${em.toFixed(2)}`);
+  const dev = devotionMult();
+  if (dev !== 1) parts.push(`虔敬加成 ×${dev.toFixed(2)}`);
+  const vowSuffix = () => (st.vowPolicyBoost ? '（含立誓 +5%）' : '');
+  const polEp = policyMult('ep', st);
+  if (polEp !== 1) parts.push(`政策·${POLICY_KEY_LABEL.ep} ×${polEp.toFixed(2)}${polEp > 1 ? vowSuffix() : ''}`);
+  const polG = policyMult('global', st);
+  if (polG !== 1) parts.push(`政策·${POLICY_KEY_LABEL.global} ×${polG.toFixed(2)}${polG > 1 ? vowSuffix() : ''}`);
+  const crew = researchMult('crew', st);
+  if (crew !== 1) parts.push(`研究·班组 ×${crew.toFixed(2)}`);
+  if (st.fuelMode && (st.starCps || 0) > 0) parts.push('星际燃料 ×1.50');
+  const wageM = wageOutputMult(st);
+  if (wageM !== 1) parts.push(`薪资状态 ×${wageM.toFixed(2)}`);
+  const lazyM = lazyProdMult(st);
+  if (lazyM !== 1) parts.push(`懒惰态 ×${lazyM.toFixed(2)}`);
+  const dcM = datacenterMult(st);
+  if (dcM !== 1) parts.push(`数据中心 ×${dcM.toFixed(2)}`);
+  if (Date.now() < st.buffUntil && st.buffMult) parts.push(`临时增益 ×${st.buffMult.toFixed(2)}`);
+  if (st.restBonusUntil && Date.now() < st.restBonusUntil) parts.push(`休眠补偿 ×${(st.restBonusMult || 1.5).toFixed(2)}`);
+  const crit = critExpectedMult(st);
+  if (crit !== 1) parts.push(`暴击期望 ×${crit.toFixed(2)}`);
+  const corM = corruptionPenalty(st);
+  if (corM !== 1) parts.push(`矩阵腐化 ×${corM.toFixed(2)}`);
+  // v4.6.53 反馈②：潮汐行恒显示——四相位循环（×1.3/×1.0/×0.7）必经 ×1.00 平潮，此前该行
+  //   随 `!== 1` 门控整行消失，玩家看着总数从 ×1.30 掉下来却没有任何行显示下降（「找不到降点」）。
+  const tide = tideMult('ep', st);
+  parts.push(`深渊潮汐 ×${tide.toFixed(2)}`);
+  const orch = orchestrationMult('ep', st);
+  if (orch !== 1) parts.push(`效能编排 ×${orch.toFixed(2)}`);
+  const rEp = researchMult('ep', st);
+  if (rEp !== 1) parts.push(`研究·效率 ×${rEp.toFixed(2)}`);
+  const rGl = researchMult('global', st);
+  if (rGl !== 1) parts.push(`研究·全局 ×${rGl.toFixed(2)}`);
+  const leg = legacyGlobalMult(st);
+  if (leg !== 1) parts.push(`深渊遗存 ×${leg.toFixed(2)}`);
+  const tech = techGlobalMult(st);
+  if (tech !== 1) parts.push(`长线科技 ×${tech.toFixed(2)}`);
   return parts;
 }
 
@@ -1033,15 +1092,18 @@ export function cpsBreakdown(st = S) {
   if (focusPart > 0.005) parts.push(`线程·专注加成 +${fmt(focusPart)}/s`);
   return parts;
 }
-// 顶栏/明细展示「应付消耗」而非本帧余额钳制后的实际扣款：EP 被招募刚好扣空时，
-// 玩家仍能立即看见新线程带来的薪资负担；真实净流/实际扣款继续使用 totalDrainPerSec。
+// 顶栏/明细展示「应付消耗」：EP 被招募刚好扣空时，
+// 玩家仍能立即看见新线程带来的薪资负担（v4.6.52 欠供语义后，全消耗口径与此汇合）。
 export function displayedSalaryDrainPerSec(st = S) {
   const sal = staffSalaryPerSec(st);
   const ws = (st.wageState || {}).state;
   return (ws === 'dormant' || ws === 'losing') ? sal * wageKeepCostMult(st) : sal;
 }
+// v4.6.52 反馈①：欠供语义——消耗口径全面改为「应付」：EP 存量为 0 且需求 > 供给时，
+//   产出侧各流自动停产、剩余 EP 被需求吸收钉在 0（余额恒 0，无横跳）；
+//   消耗侧照显名义需求速率，与产出速率在顶栏同口径比较（净流为负一眼可见）。
+//   「实际扣款」不再有第二套口径：欠供时实扣=余额钳制后的吸收量（≈0），显示照旧报需求。
 export function displayedDrainPerSec(st = S) {
-  // 其它消耗器在 EP 为 0 时无法实际运行；这里仅把线程薪资换成应付口径，避免重复制造理论值。
   return displayedSalaryDrainPerSec(st) + probeDrainPerSec(st) + faithDrainNow(st) + hatchDrainPerSec(st) + atriumDrainPerSec(st);
 }
 export function displayedDrainBreakdown(st = S) {
@@ -1069,41 +1131,27 @@ export function displayedDrainBreakdown(st = S) {
   }
   return parts;
 }
-// 兼容既有消费方：drainBreakdown 是实际扣款明细；顶栏/浮窗显式使用 displayedDrainBreakdown。
+// v4.6.52 反馈①：欠供语义后与 displayedDrainBreakdown 同一口径（旧「实际扣款明细」退役，
+//   连同 v4.1.2 遗留的「RP满仓涓流」过时文案——涓流已在 v4.6.27 删除）。
 export function drainBreakdown(st = S) {
-  const parts = [];
-  const sal = salaryDrainPerSec(st);
-  if (sal > 0.005) parts.push(`线程薪资 -${fmt(sal)}/s`);
-  const probe = probeDrainPerSec(st);
-  if (probe > 0.005) parts.push(`载具探采 -${fmt(probe)}/s`);
-  const faith = faithDrainNow(st);
-  if (faith > 0.005) parts.push(`信仰生产 -${fmt(faith)}/s`);
-  const hatch = hatchDrainPerSec(st);
-  if (hatch > 0.005) parts.push(`异兽孵化 -${fmt(hatch)}/s`); // v4.6.28：维持改耗粮食，孵化只反映玩家主动买 PT 商品的回填
-  const atrium = atriumDrainPerSec(st);
-  if (atrium > 0.005) parts.push(`灵感工坊 -${fmt(atrium)}/s`);
-  if ((st.upgrades && st.upgrades.atrium) > 0 && (st.rp || 0) >= rpCap(st)
-    && st.atriumOn !== false && !(st.converterOn && st.converterOn.atrium === false)) {
-    parts.push('灵感工坊·RP满仓涓流（每 5s -5万 EP，非连续）');
-  }
-  if (hatchDrainPerSec(st) <= 0.005 && ptHatchEpPerSec(st) > 0 && Math.max(0, ptCap(st) - (st.pt || 0)) < 1) {
-    parts.push('异兽孵化·PT 已满（暂停补量，等异兽维持腾出空间）');
-  }
-  return parts;
+  return displayedDrainBreakdown(st);
 }
 // v3.3.1 反馈⑪：消耗口径与实际扣减对齐——
 // 原实现直接累加名义薪资/探采/圣所/孵化，休眠期实际只扣保命成本、探采 EP 不足整轮跳过、
 // 圣所关闭不扣、EP 为 0 时孵化不扣，导致「消耗/s 远大于产出/s 但 EP 仍在涨」的观感矛盾。
+// v4.6.52 反馈①：EP=0 的钳制门删除——欠供语义下薪资照常吸收剩余 EP（扣到 0），
+//   「应付」口径成为唯一口径（与 displayedSalaryDrainPerSec 汇合）。
 export function salaryDrainPerSec(st = S) {
-  if ((st.ep || 0) <= 0) return 0; // EP 已空：扣费被钳到 0（与 tickWages 的 min(st.ep, 薪资) 同口径）
   const sal = staffSalaryPerSec(st);
   const ws = (st.wageState || {}).state;
   if (ws === 'dormant' || ws === 'losing') return sal * wageKeepCostMult(st); // 休眠/流失预警只扣保命成本
   return sal;
 }
 // v3.3.6 反馈①：探采「实际结算」口径——按 DM 剩余容量钳制，只买装得下的部分。
-// v3.3.8 反馈①：改连续口径（无「周期」）——EP 一路扣到 0，产出按 DM/s 连续入账；
-// EP 余量不足时按剩余 EP 折算，绝不出现「本周期跳过」的中断。
+// v3.3.8 反馈①：改连续口径（无「周期」）——EP 一路扣到 0，产出按 DM/s 连续入账。
+// v4.6.52 反馈①：欠供语义——EP 余量买不起整轮需求（budgetDm < wantDmPerSec）时停产：
+//   剩余 EP 被需求吸收钉 0、DM 产出 0（显示 0，与实扣同口径）；不按比例折算，
+//   避免「EP 半饿不饿」在边界反复横跳（速率比较稳态唯一）。EP 回升超过需求自动恢复。
 export function probeFlowPerSec(st = S) {
   const zero = { epPerSec: 0, dmPerSec: 0, nominalDmPerSec: 0, room: 0, limited: false, epPerDm: 0, wantPerCycle: 0 };
   if (!converterEnabled('vehicles')) return zero;
@@ -1113,7 +1161,8 @@ export function probeFlowPerSec(st = S) {
   const room = Math.max(0, dmCap(st) - (st.dm || 0));
   const epPerDm = vehicleEpPerDm(st);
   const budgetDm = epPerDm > 0 ? (st.ep || 0) / epPerDm : Infinity; // 剩余 EP 还能换多少 DM
-  const dmPerSec = room > 1e-9 ? Math.min(wantDmPerSec, budgetDm) : 0;
+  const funded = budgetDm >= wantDmPerSec - 1e-12; // v4.6.52：足额才算开炉，欠供即停产
+  const dmPerSec = room > 1e-9 && funded ? wantDmPerSec : 0;
   return {
     epPerSec: dmPerSec * epPerDm,
     dmPerSec,
@@ -1128,15 +1177,20 @@ export function probeFlowPerSec(st = S) {
   };
 }
 export function probeDrainPerSec(st = S) {
-  return probeFlowPerSec(st).epPerSec; // v3.3.6：与 tick 实扣同口径（含容量钳制/EP 不足跳过）
+  return probeFlowPerSec(st).epPerSec; // v3.3.6：与 tick 实扣同口径（v4.6.52 欠供停产 → 显示 0）
 }
 export function faithDrainNow(st = S) {
-  if ((st.ep || 0) <= 0) return 0; // EP 已空：圣所本轮不扣费
-  if (st.religion && st.religion.templeOff) return 0; // 圣所关闭/自动暂停 → 不产出不扣费
+  // v4.6.52 反馈①：EP=0 钳制门删除（欠供时圣所停产但「应付」照计）；
+  //   满仓即停门保留（v3.3.9：不产出不消耗，与 tickReligion 同口径）。
+  if (st.religion && st.religion.templeOff) return 0; // 圣所关闭/自动暂停 → 不产出不扣费（≡ converterEnabled('temple')）
+  if ((st.faith || 0) >= faithCap() - 1e-9) return 0; // 信仰满仓：不产出不消耗
   return faithDrainPerSec();
 }
 export function hatchDrainPerSec(st = S) {
   if (st.ptAutoHatch !== true || st.ptDistillOn !== true) return 0; // 关闭即无孵化消耗
+  // v4.6.52 反馈①：欠供（_hatchStalled）时改报名义需求——EMA 已随停产衰减到 0，
+  //   「应付」口径下孵化开着就该报需求速率（与其它消耗器汇合）；未欠供仍报 EMA（v4.6.23）。
+  if (st._hatchStalled) return ptHatchEpPerSec(st);
   // v4.6.23：返回 EMA 平滑后的实际扣款均值（S._hatchEma，由 pt:hatch 流每帧写入/衰减）。
   //   旧实现按「room≥1 报名义速率 / room<1 报 0」二值切换，在满仓边界（出战异兽维持不断
   //   腾位）每秒在 886↔20215 之间反复横跳（用户实测）。EMA 与真实扣款一致且平滑。
@@ -1150,7 +1204,6 @@ export function atriumDrainPerSec(st = S) {
   if (n < 1) return 0;
   const enabled = (st.atriumOn !== false) && !(st.converterOn && st.converterOn.atrium === false); // 与 converterEnabled('atrium') 同口径（避免循环导入）
   if (!enabled) return 0; // 工坊关闭：不蒸馏不消耗（与 tick 同口径）
-  if ((st.ep || 0) <= 0) return 0; // EP 已空：扣费被钳到 0
   // v4.1.2 BUGFIX：RP 满仓时 rp:atrium 流改走「满仓涓流」（每 5s 扣 5 万 EP，且仅 EP≥5 万触发），
   //   不再按 150×n² 连续扣。旧实现不判满仓 → 顶栏消耗虚高 1350/s（3 级工坊），
   //   与 computeCps 比较后误报红色❗「净流为负」，但 EP 实际仍在涨（用户截图 778<863 却 EP 上涨）。
@@ -1162,7 +1215,9 @@ export function atriumDrainPerSec(st = S) {
   return (BALANCE.atrium.epRate || 150) * n * n;
 }
 export function totalDrainPerSec(st = S) {
-  return salaryDrainPerSec(st) + probeDrainPerSec(st) + faithDrainNow(st) + hatchDrainPerSec(st) + atriumDrainPerSec(st);
+  // v4.6.52 反馈①：与 displayedDrainPerSec 汇合——欠供语义下「应付需求」是唯一消耗口径，
+  //   顶栏净流告警 / 耗尽 ETA / 禁购判定 / 项目统计全部同源（旧「余额钳制实扣」口径退役）。
+  return displayedDrainPerSec(st);
 }
 // v3.2.1 反馈⑥：异兽孵化 EP 消耗（与 resourceFlows pt:hatch 流实扣同口径）
 // v4.3.20 反馈③：口径统一到实扣——旧式 5000×lv² 与实扣 15000×lv×绑定加成矛盾（lv=3 顶栏虚高 3 倍），

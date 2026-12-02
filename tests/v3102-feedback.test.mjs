@@ -164,11 +164,11 @@ test('B2 结构：产出/s 与 消耗/s 位于 topbar 最左，警告标志存�
   assert.ok(readSrc('style.css').includes('.drain-warn'), '警告标志有样式');
 });
 
-test('B3 接线：顶栏显示应付消耗；净流/ETA 保持实际扣款口径', () => {
-  assert.ok(MAIN.includes('const actualDrain = totalDrainPerSec();'));
+test('B3 接线：顶栏显示应付消耗；净流/ETA 按应付需求口径判定（v4.6.52 欠供语义汇合）', () => {
   assert.ok(MAIN.includes('const drain = displayedDrainPerSec();'));
-  assert.ok(MAIN.includes('const drainWarn = actualDrain > cps;'));
-  assert.ok(MAIN.includes('const etaSec = epDepletionSec(S.ep, cps, actualDrain);'));
+  assert.ok(MAIN.includes('const drainWarn = drain > cps;'));
+  assert.ok(MAIN.includes('const etaSec = epDepletionSec(S.ep, cps, drain);'));
+  assert.ok(!MAIN.includes('const actualDrain'), '「余额钳制实扣」第二口径应已删除（v4.6.52）');
   assert.ok(MAIN.includes('hSalary.textContent = fmt(drain) + \'/s\''), '顶栏消耗应使用应付展示口径');
   assert.ok(MAIN.includes("hDrainWarn.style.display = drainWarn ? '' : 'none'"));
   // v3.12.3 反馈⑧：耗尽预估不再写进产出/消耗两项气泡，改由 ❗ 自己的 data-tip 承载

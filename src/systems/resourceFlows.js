@@ -137,35 +137,34 @@ registerFlow({
     const atriumN = (S.upgrades && S.upgrades.atrium) || 0;
     const atriumOn = converterEnabled('atrium');
     const atriumRpFull = (S.rp || 0) >= rpCap();
-    if (atriumN <= 0 || !atriumOn || S.ep <= 0) return;
+    // v4.6.52 反馈①：欠供语义——早退不再是欠供（停机≠缺料），_atriumStalled 只由「扣不足额」写入
+    if (atriumN <= 0 || !atriumOn || atriumRpFull) { S._atriumStalled = false; return; }
     const mult = flowMultiplier('rp', { S, dt });
 
-    if (!atriumRpFull) {
-      // v4.3.8 BUGFIX：EP 扣费补 ×n² 对齐 v3.12.13 反馈⑫ 设计口径——
-      //   economy.atriumDrainPerSec（顶栏消耗）早已是 150×n²，本结算仍 150×n 线性，
-      //   4 级工坊实扣 600/s 而顶栏显示 2400/s（虚高 1800/s），用户存档实测
-      //   净流真实 +1549/s 被误报为 -256/s（「产出<消耗」红色❗假告警）。
-      //   RP 产出保持 ×n 线性（设计即「消耗增长快于产出」），与 EP 扣费解耦：
-      //   按名义扣费 150×n 计算，EP 不足（used < epNeed）时按实扣比例缩放。
-      const epNeed = (BALANCE.atrium.epRate || 150) * atriumN * atriumN * dt;
-      const used = Math.min(S.ep + Math.max(0, ledgerPeek('ep')), epNeed);
-      ledgerTake('ep', used);
-      // 严格线性：RP = 名义扣费(150×n×dt) × (rate / epRate) × 绑定加成 ÷ 效率递增系数；
-      // EP 不足时乘 used/epNeed（扣不到足额 EP → RP 同比例少产）
-      const nominal = (BALANCE.atrium.epRate || 150) * atriumN * dt;
-      const scale = epNeed > 0 ? used / epNeed : 0;
-      const rpGain = nominal * ((BALANCE.atrium.rate || 0.15) / (BALANCE.atrium.epRate || 150))
-        * Math.min(converterThreadBoost('atrium'), 2) / rpEffScale() * mult * scale;
-      const before = S.rp || 0;
-      addRp(rpGain);
-      bookFlow('ep', 'out', used); // 实际 spendRes 记账在帧尾 settleResources 统一做
-      return { resource: 'rp', produced: (S.rp || 0) - before, epCost: used };
-    }
-
-    // v4.6.27：满仓即停——RP 已满时不再有任何 EP 消耗（旧「满仓涓流：每 5s -5万 EP → +0.01 RP」
-    //   在 addRp 上限钳制后产出的 RP 全部被吞，是纯浪费；用户反馈「高级资源满了不该继续消耗 EP」）。
-    //   玩家花掉 RP 腾出空间后自动恢复连续蒸馏，无需任何操作。
-    return;
+    // v4.3.8 BUGFIX：EP 扣费补 ×n² 对齐 v3.12.13 反馈⑫ 设计口径——
+    //   economy.atriumDrainPerSec（顶栏消耗）早已是 150×n²，本结算仍 150×n 线性，
+    //   4 级工坊实扣 600/s 而顶栏显示 2400/s（虚高 1800/s），用户存档实测
+    //   净流真实 +1549/s 被误报为 -256/s（「产出<消耗」红色❗假告警）。
+    //   RP 产出保持 ×n 线性（设计即「消耗增长快于产出」），与 EP 扣费解耦。
+    // v4.6.52 反馈①：欠供语义——按可动用资金足额扣款；扣不足额 → 本帧 RP 产出 0，
+    //   扣到的部分仍被需求吸收（pay affordable, produce 0）。余额恒被需求钉 0，
+    //   欠供/恢复由速率比较唯一决定（无阈值无锁存），玩家操作下一帧生效，绝不横跳。
+    //   （旧「按 used/epNeed 比例折算 RP」在此退役——那正是欠供反复横跳的根源。）
+    const epNeed = (BALANCE.atrium.epRate || 150) * atriumN * atriumN * dt;
+    const used = Math.min(S.ep + Math.max(0, ledgerPeek('ep')), epNeed);
+    ledgerTake('ep', used);
+    const funded = epNeed <= 0 || used >= epNeed - 1e-9;
+    S._atriumStalled = !funded; // 资源气泡定性标注「EP 不足，暂停」（不给缺口数字）
+    // 严格线性：RP = 名义扣费(150×n×dt) × (rate / epRate) × 绑定加成 ÷ 效率递增系数；
+    // v4.6.52：EP 不足整轮需求时 scale=0（停产），足额时恒 1（不再按比例折算）
+    const nominal = (BALANCE.atrium.epRate || 150) * atriumN * dt;
+    const scale = funded ? 1 : 0;
+    const rpGain = nominal * ((BALANCE.atrium.rate || 0.15) / (BALANCE.atrium.epRate || 150))
+      * Math.min(converterThreadBoost('atrium'), 2) / rpEffScale() * mult * scale;
+    const before = S.rp || 0;
+    addRp(rpGain);
+    bookFlow('ep', 'out', used); // 实际 spendRes 记账在帧尾 settleResources 统一做
+    return { resource: 'rp', produced: (S.rp || 0) - before, epCost: used };
   },
 });
 
@@ -218,6 +217,7 @@ registerFlow({
   run({ S, dt }) {
     if (S.ptAutoHatch !== true || S.ptDistillOn !== true) {
       S._hatchEma = (S._hatchEma || 0) * Math.max(0, 1 - 2 * dt); // 关闭后平滑归零
+      S._hatchStalled = false; // v4.6.52：停机≠欠供
       return;
     }
     const hatchLv = S.ptHatchLv || 1;
@@ -226,6 +226,7 @@ registerFlow({
 
     if (ptRoom < 0.02) { // 已贴满仓：无空间可填，暂停（等异兽维持腾位），EMA 平滑回落
       S._hatchEma = (S._hatchEma || 0) * Math.max(0, 1 - 2 * dt);
+      S._hatchStalled = false; // v4.6.52：满仓停机≠欠供
       return;
     }
     const ptMult = flowMultiplier('pt', { S, dt });
@@ -236,12 +237,18 @@ registerFlow({
     //   孵化不再被维持牵着连续跑——回填节奏退化为 min(need, 余量折算)，无涓流无横跳。
     //   （更早的「room≥1 全速脉冲 + <1 停摆」与 v4.6.23 的维持比例节奏均已退役。）
     const paceEp = Math.min(need, ptRoom / Math.max(rate, 1e-12));
+    // v4.6.52 反馈①：欠供语义——按可动用资金足额扣款；扣不足额 → 本帧 PT 产出 0，
+    //   扣到的部分仍被需求吸收（pay affordable, produce 0），余额恒被需求钉 0 无横跳；
+    //   旧「按 take 比例产 PT」正是欠供边界反复横跳的根源，在此退役。
     const take = Math.min(paceEp, S.ep + Math.max(0, ledgerPeek('ep')));
+    const funded = paceEp <= 0 || take >= paceEp - 1e-9;
+    S._hatchStalled = !funded; // 资源气泡/孵化行定性标注「EP 不足，暂停」（不给缺口数字）
     ledgerTake('ep', take);
     const before = S.pt || 0;
-    addPt(take * rate); // v3.10.2 ④：与 RP 同口径，统一走带上限钳制的入口
+    if (funded) addPt(take * rate); // v3.10.2 ④：与 RP 同口径，统一走带上限钳制的入口
     bookFlow('ep', 'out', take); // spendRes 帧尾统一记账
     // EMA 平滑实际扣款（10Hz 帧率下 α≈0.23）：既反映真实扣款，又不随单帧折量抖动。
+    //   （欠供时顶栏改报名义务率，见 economy.hatchDrainPerSec 的 _hatchStalled 分支。）
     const inst = take / Math.max(dt, 1e-6);
     S._hatchEma = (S._hatchEma || 0) + (inst - (S._hatchEma || 0)) * Math.min(1, 3 * dt);
     return { resource: 'pt', produced: (S.pt || 0) - before, epCost: take };

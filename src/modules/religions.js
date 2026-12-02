@@ -260,6 +260,7 @@ export function tickReligion(dt) {
   }
   if (S.paused) return; // v2.6.5 ④：暂停（模拟离线）期间信仰不产出，恢复结算时按同口径离线结算
   if (!religionUnlocked()) return;
+  S._templeStalled = false; // v4.6.52：每帧重置，仅 EP 欠供分支置 true（资源气泡定性标注用）
   const r = templeFaithPerSec();
   if (r > 0) {
     // v3.0.1：圣所关闭（手动/自动）——停止产出与 EP 消耗
@@ -287,12 +288,17 @@ export function tickReligion(dt) {
       S._templeEpShortSec = 0; // v3.0.2：EP 充足，重置缓冲计时器
       if (S.religion._templeEpNotice) S.religion._templeEpNotice = false; // v3.3.9：恢复后可再次提示
     } else {
-      // 稳态：不产出、不消耗；EP 回升后自动恢复（开关状态不变，不自动关闭）
+      // v4.6.52 反馈①：欠供语义——EP 不足整轮消耗时停产，剩余 EP 照常被需求吸收（扣到 0）；
+      //   不再「分文不扣」：欠供判定为纯速率比较（需求 > 供给且 EP≈0），状态钉死无横跳，
+      //   EP 回升超过需求后自动恢复（开关状态不变，不自动关闭）。
+      const absorbed = Math.max(0, Math.min(epNow, epUse));
+      if (absorbed > 1e-12) ledgerTake('ep', absorbed);
+      S._templeStalled = true;
       S._templeEpShortSec = (S._templeEpShortSec || 0) + dt;
       if (S._templeEpShortSec >= AUTO_PAUSE_GRACE && !S.religion._templeEpNotice) {
         S.religion._templeEpNotice = true;
-        rlog(`信仰圣所暂停产出：EP 不足（不消耗 EP，也不产生 FP）——EP 回升后自动恢复`, 'warn');
-        if (toastFn) toastFn('信仰圣所：EP 不足，暂时停产（EP 回升自动恢复）');
+        rlog(`信仰圣所暂停产出：EP 不足——EP 回升后自动恢复`, 'warn');
+        if (toastFn) toastFn('信仰圣所：EP 不足，信仰停产（EP 回升后自动恢复）');
       }
     }
   }
