@@ -95,7 +95,7 @@ import { ORCHESTRATION_MODES, TIDE_ORCHESTRATION, TIDE_PHASE_NAMES, SCHEDULE_UNL
 import './style.css';
 // v3.10.0：成就表下沉为纯数据层 + 判定注册表（可在纯 Node 下单测）
 import { ACHIEVEMENTS } from './data/achievements.js';
-import { ACHIEVEMENT_IDS, evaluateAchievements, unlockAchievement, achievementProgress } from './core/achievementRegistry.js';
+import { ACHIEVEMENT_IDS, evaluateAchievements, unlockAchievement, achievementProgress, unlockedSorted, achievementCatStats, ACH_CAT_KEYS } from './core/achievementRegistry.js';
 // v3.10.0：状态生命周期清单 / 面板键清单的单一真源
 import { RESOURCE_DISCOVERY, shiftAbsoluteClocks, RUN_RUNTIME_KEYS, clampCappedResources } from './core/stateSchema.js';
 import { PANEL_KEYS, PANEL_DIRTY_ON_START } from './core/panelKeys.js';
@@ -2821,28 +2821,23 @@ function checkAch() {
 // v2.8.1：成就页面——只显示已解锁成就（达成即点亮，未达成不展示）
 const ACH_PAGE_SIZE = 5; // v3.3.3 反馈⑩：成就分页（与班组同范式，会话级页码）；v4.0.9 反馈⑪：一页 10 → 5 条
 let achPage = 1; // v4.3.6b：语义 = 已展示 chunk 数（累积加载，非翻页替换，1 起步）——已展示 = achPage * ACH_PAGE_SIZE 条
+let achCat = 'all'; // v3.14.0：分类筛选态（会话级，不入存档；'all' = 全部，其余为 ACH_CATS key）——切换时归 1 页
 function renderAchievementPanel(container) {
   if (!container) return;
   const defs = ACHIEVEMENTS;
-  // v4.3.2 反馈②：成就按「解锁时间倒序」（最新解锁在前）。
-  //   时间戳来自 achievementRegistry 解锁时写入的 S.achievementTimes；旧档无时间戳 → 回落注册表索引倒序
-  //   （注册表大体按早期→后期排，后期成就通常更晚解锁，退化口径仍近似倒序）。
-  const times = S.achievementTimes || {};
-  const got = defs.filter(d => S.achievements[d.id]).slice().sort((a, b) => {
-    const ta = times[a.id], tb = times[b.id];
-    if (ta != null && tb != null) return tb - ta; // 都有时间戳：新的在前
-    if (ta != null) return -1; // 有时间戳的优先于无时间戳的旧档
-    if (tb != null) return 1;
-    return defs.indexOf(b) - defs.indexOf(a); // 都无时间戳：注册表倒序
-  });
-  const n = got.length;
+  // v3.14.0：排序口径下沉到 registry 的 unlockedSorted（时间倒序 + 旧档回落），面板只管渲染
+  const gotAll = unlockedSorted(S);
+  // v3.14.0：分类筛选——'all' 保持全量，其余按 cat 过滤（未解锁成就本就不在列表里，过滤发生在已解锁集合上）
+  const got = achCat === 'all' ? gotAll : gotAll.filter(d => d.cat === achCat);
+  const nAll = gotAll.length; // v3.14.0：全量已解锁数（h3 计数口径，不受分类筛选影响）
+  const n = got.length; // 当前筛选下的列表长度（分页 / 滚动加载 / _achTotal 口径）
   // v3.12.3 反馈⑦：成就面板只保留「已解锁 N/总数」计数（由静态 #achievement-h3 常驻承载，
-  // 它同时是收起开关，不在这里再产出嵌套面板 / 标题 / 说明段落）
+  // 它同时是收起开关，不在这里再产出嵌套面板 / 标题 / 说明段落）；v3.14.0：计数恒为全量口径
   let html = '';
   const achH3 = document.getElementById('achievement-h3');
   if (achH3) {
     const collapsed = document.getElementById('tab-achievement')?.classList.contains('sl-collapsed');
-    achH3.innerHTML = `已解锁 <b style="color:var(--purple)">${n}/${defs.length}</b> <span class="sl-ind" style="color:var(--text-3)">${collapsed ? '▸' : '▾'}</span>`;
+    achH3.innerHTML = `已解锁 <b style="color:var(--purple)">${nAll}/${defs.length}</b> <span class="sl-ind" style="color:var(--text-3)">${collapsed ? '▸' : '▾'}</span>`;
   }
   // v4.3.6b：累积加载滚动位置保持（读后即清，常规重建不钉住视口）
   // v4.3.7 反馈⑥：fallback 实时捕获——dirty-periodic 每 2s 置脏全量重建（innerHTML 替换重置
@@ -2851,34 +2846,46 @@ function renderAchievementPanel(container) {
   // 周期刷新不再打断浏览位置；只有玩家主动收起/切页后才从顶部开始（符合直觉）。
   const prevScroll = container._keepScroll != null ? container._keepScroll : container.scrollTop;
   container._keepScroll = null;
-  if (n === 0) {
+  if (nAll === 0) {
     html += `<div style="font-size:13px;color:var(--text-3);padding:18px 0;text-align:center">尚未解锁任何成就——一切才刚刚开始。</div>`;
   } else {
-    // v4.3.6b 反馈③：累积式加载——滚动触底「追加」下一组（6→12→18），旧卡保留可回看，
-    //   不再是「翻页替换」（旧范式滚到底整面重建为下一页，列表跳顶且无法回看上一页）。
-    const pageCount = Math.max(1, Math.ceil(n / ACH_PAGE_SIZE));
-    if (!Number.isFinite(achPage) || achPage < 1) achPage = 1; // v4.3.6b：chunk 语义 1 起步（1 = 已展示第一组 5 条）
-    if (achPage > pageCount) achPage = pageCount;
-    const start = 0, end = Math.min(achPage * ACH_PAGE_SIZE, n); // 累积：始终从第 1 条渲染到已展示末尾
-    for (const a of got.slice(start, end)) {
-      html += `<div class="ach-card" style="border:1px solid var(--border);border-radius:8px;padding:9px 12px;margin:6px 0;display:flex;align-items:center;gap:12px">
-        <span style="font-size:22px">${a.icon}</span>
-        <div style="flex:1">
-          <div style="font-weight:600;color:var(--good)">${a.name}</div>
-          <div style="font-size:12px;color:var(--text-2);margin-top:1px">${a.desc}</div>
-        </div>
-      </div>`;
-    }
-    if (end < n) {
-      // v4.3.12 反馈①：进度文案「已展示 N / M 项 · 下滑加载更多」删除——玩家实测这种常驻行
-      //   在容器不可滚动时（首组未撑出滚动高度）是死文案，且无法通过操作消除。
-      //   新口径：仅当列表真实可滚（能触底加载）才渲染简短提示；不可滚时不渲染 pager 行。
-      //   可滚判定用「待渲染内容是否超过容器高度」的近似：卡片数 × 卡高（~58px）+ 头部，
-      //   渲染后由 _achFixPager 二次校正（真实 scrollHeight 口径，见 innerHTML 之后）。
-      const approxH = end * 58 + 16;
-      if (approxH > container.clientHeight) html += `<div class="crew-pager ach-pager-maybe" style="margin-top:8px"><span>下滑加载更多</span></div>`;
-    } else if (pageCount > 1) {
-      html += `<div class="crew-pager" style="margin-top:8px"><span>已全部展示 ${n} 项</span></div>`;
+    // v3.14.0：分类筛选 chips（全部 + 13 类，各带「已解锁/总数」进度）——点击走容器级委托
+    //   （下方 _achDelegated），周期重建不丢监听；筛选态 achCat 会话级，重建间保持。
+    const chipBtn = (key, label) => {
+      const on = achCat === key;
+      return `<button type="button" class="ach-cat" data-ach-cat="${key}" style="border:1px solid ${on ? 'var(--accent)' : 'var(--border)'};color:${on ? 'var(--accent)' : 'var(--text-2)'};background:transparent;border-radius:999px;padding:2px 9px;font-size:11px;line-height:1.6;cursor:pointer;white-space:nowrap">${label}</button>`;
+    };
+    const stats = achievementCatStats(S);
+    html += `<div class="ach-cats" style="display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 8px">${chipBtn('all', `全部 ${nAll}/${defs.length}`)}${stats.map(c => chipBtn(c.key, `${c.icon}${c.name} ${c.unlocked}/${c.total}`)).join('')}</div>`;
+    if (n === 0) {
+      html += `<div style="font-size:12px;color:var(--text-3);padding:10px 0;text-align:center">该分类下还没有已解锁成就——换一类看看，或继续推进玩法。</div>`;
+    } else {
+      // v4.3.6b 反馈③：累积式加载——滚动触底「追加」下一组（6→12→18），旧卡保留可回看，
+      //   不再是「翻页替换」（旧范式滚到底整面重建为下一页，列表跳顶且无法回看上一页）。
+      const pageCount = Math.max(1, Math.ceil(n / ACH_PAGE_SIZE));
+      if (!Number.isFinite(achPage) || achPage < 1) achPage = 1; // v4.3.6b：chunk 语义 1 起步（1 = 已展示第一组 5 条）
+      if (achPage > pageCount) achPage = pageCount;
+      const start = 0, end = Math.min(achPage * ACH_PAGE_SIZE, n); // 累积：始终从第 1 条渲染到已展示末尾
+      for (const a of got.slice(start, end)) {
+        html += `<div class="ach-card" style="border:1px solid var(--border);border-radius:8px;padding:9px 12px;margin:6px 0;display:flex;align-items:center;gap:12px">
+          <span style="font-size:22px">${a.icon}</span>
+          <div style="flex:1">
+            <div style="font-weight:600;color:var(--good)">${a.name}</div>
+            <div style="font-size:12px;color:var(--text-2);margin-top:1px">${a.desc}</div>
+          </div>
+        </div>`;
+      }
+      if (end < n) {
+        // v4.3.12 反馈①：进度文案「已展示 N / M 项 · 下滑加载更多」删除——玩家实测这种常驻行
+        //   在容器不可滚动时（首组未撑出滚动高度）是死文案，且无法通过操作消除。
+        //   新口径：仅当列表真实可滚（能触底加载）才渲染简短提示；不可滚时不渲染 pager 行。
+        //   可滚判定用「待渲染内容是否超过容器高度」的近似：卡片数 × 卡高（~58px）+ 头部，
+        //   渲染后由 _achFixPager 二次校正（真实 scrollHeight 口径，见 innerHTML 之后）。
+        const approxH = end * 58 + 16;
+        if (approxH > container.clientHeight) html += `<div class="crew-pager ach-pager-maybe" style="margin-top:8px"><span>下滑加载更多</span></div>`;
+      } else if (pageCount > 1) {
+        html += `<div class="crew-pager" style="margin-top:8px"><span>已全部展示 ${n} 项</span></div>`;
+      }
     }
   }
   container.innerHTML = html;
@@ -2902,6 +2909,20 @@ function renderAchievementPanel(container) {
   //   （恢复 v4.3.5 反馈③原始诉求；v4.3.6b 累积式重做时该行为被移除）。
   if (!container._achDelegated) {
     container._achDelegated = true;
+    // v3.14.0：分类 chips 点击（容器级委托，周期重建不丢监听）——切类归 1 页、清滚动保持，
+    //   并清掉 10s 回缩计时，避免切类后旧计时器把列表拉回第一组。
+    container.addEventListener('click', (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest('[data-ach-cat]') : null;
+      if (!btn) return;
+      const key = btn.getAttribute('data-ach-cat') || 'all';
+      if (key !== 'all' && !ACH_CAT_KEYS.includes(key)) return; // 未知键忽略，不白重建
+      if (key === achCat) return; // 重复点击当前类：无操作
+      achCat = key;
+      achPage = 1;
+      container._keepScroll = null;
+      clearTimeout(container._achIdleTimer);
+      renderAchievementPanel(container);
+    });
     container.addEventListener('scroll', () => {
       if (container._achScrollLock) return;
       // 任何滚动都算「操作」：刷新回缩计时（achPage=1 时不挂计时器，无内容可收）

@@ -1,7 +1,7 @@
 // v4.6.3 重构：把 run 内 155 个 window.__qa 钩子从 main.js 抽成独立模块。
 // 只注入 5 个 main.js 本地闭包 + 一个 wakeLock getter，其余函数在这里自行 import，
 // 这样 QA 面成为可审查的单一文件，main.js 只剩一行装配。
-import { ACHIEVEMENT_IDS, achievementProgress, evaluateAchievements } from '../core/achievementRegistry.js';
+import { ACHIEVEMENT_IDS, achievementProgress, achievementCatStats, evaluateAchievements } from '../core/achievementRegistry.js';
 import { AI_ACTIONS, AI_ACTION_GROUPS, AI_ACTION_IDS, AI_ACTION_SWITCH_KEYS, ALL_OFF_SWITCH_KEYS } from '../core/aiActionRegistry.js';
 import { FLOW_PHASES, flowErrors, flowLedger, flowStats, runFlows } from '../core/flowEngine.js';
 import { epDepletionSec, fmtDepletionEta } from '../core/format.js';
@@ -83,7 +83,8 @@ export function buildQaSurface(local) {
     RESEARCH_RES_ANCHORS, RUN_RUNTIME_KEYS, clampCappedResources, anchorDone,
     researchUpgCost, RP_GROUPS, UPGRADES, BALANCE, PETS, POLICY_GROUPS,
     // v3.10.0：成就注册表 / 状态清单 / 相位共鸣 QA 钩子
-    ACHIEVEMENTS, ACHIEVEMENT_IDS, evaluateAchievements, achievementProgress,
+    // v3.14.0：补成就分类统计（面板 chips 同口径，QA 可直接核对各类 x/y）
+    ACHIEVEMENTS, ACHIEVEMENT_IDS, evaluateAchievements, achievementProgress, achievementCatStats,
     RESOURCE_DISCOVERY, PANEL_KEYS, PANEL_DIRTY_ON_START, FRAME_DEPS_KEYS,
     // v3.11.0：自动化动作声明层 / 助手占编（30 天浏览器推演核对「声明→占编」与长期续航）
     AI_ACTIONS, AI_ACTION_IDS, AI_ACTION_SWITCH_KEYS, AI_CREW_REQUIRED_IDS,

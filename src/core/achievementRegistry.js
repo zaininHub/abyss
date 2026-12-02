@@ -3,9 +3,10 @@
 // 纯函数，零 DOM、零闭包依赖：判定函数全部来自 data/achievements.js，外部查询函数由 ctx 注入，
 // 因此可在纯 Node 下单测（v3.9.0 只能对 main.js 做字符串断言）。
 // main.js 的 checkAch() 退化为薄适配：拿到新解锁列表 → 打日志 / toast / 置脏重绘。
-import { ACHIEVEMENTS } from '../data/achievements.js';
+import { ACHIEVEMENTS, ACH_CATS } from '../data/achievements.js';
 
 export const ACHIEVEMENT_IDS = Object.freeze(ACHIEVEMENTS.map(a => a.id));
+export const ACH_CAT_KEYS = Object.freeze(ACH_CATS.map(c => c.key));
 const BY_ID = new Map(ACHIEVEMENTS.map(a => [a.id, a]));
 
 // v4.2.X：achievementById / achievementCount 死导出已删除（全仓零调用；BY_ID 仍供 checkAch 使用）。
@@ -59,4 +60,37 @@ export function duplicateAchievementTests() {
 export function achievementProgress(S) {
   const got = (S && S.achievements) || {};
   return { unlocked: ACHIEVEMENTS.filter(a => got[a.id]).length, total: ACHIEVEMENTS.length };
+}
+
+// v3.14.0 成就分类：把 main.js 面板里的「时间倒序」排序与分类统计下沉为纯函数，
+//   面板只负责渲染 chips 与筛选态（会话级），排序 / 统计口径可单测。
+
+/**
+ * 已解锁成就按「解锁时间倒序」（最新在前）。
+ * 时间戳来自 achievementRegistry 解锁时写入的 S.achievementTimes；旧档无时间戳 → 回落注册表索引倒序
+ * （注册表大体按早期→后期排，后期成就通常更晚解锁，退化口径仍近似倒序）。
+ * v3.14.0 自 main.js renderAchievementPanel 下沉：分类筛选与全量列表共用同一排序。
+ */
+export function unlockedSorted(S) {
+  const got = (S && S.achievements) || {};
+  const times = (S && S.achievementTimes) || {};
+  return ACHIEVEMENTS.filter(d => got[d.id]).slice().sort((a, b) => {
+    const ta = times[a.id], tb = times[b.id];
+    if (ta != null && tb != null) return tb - ta; // 都有时间戳：新的在前
+    if (ta != null) return -1; // 有时间戳的优先于无时间戳的旧档
+    if (tb != null) return 1;
+    return ACHIEVEMENTS.indexOf(b) - ACHIEVEMENTS.indexOf(a); // 都无时间戳：注册表倒序
+  });
+}
+
+/**
+ * v3.14.0 面板分类 chips：13 类各「已解锁/总数」，顺序即 ACH_CATS 声明序。
+ * cat 缺失的成就（理论上被 v3140 测试拦截）不计入任何分类，但总数仍被全量口径兜住。
+ */
+export function achievementCatStats(S) {
+  const got = (S && S.achievements) || {};
+  return ACH_CATS.map(c => {
+    const defs = ACHIEVEMENTS.filter(a => a.cat === c.key);
+    return { key: c.key, name: c.name, icon: c.icon, unlocked: defs.filter(a => got[a.id]).length, total: defs.length };
+  });
 }
