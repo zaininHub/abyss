@@ -2837,7 +2837,7 @@ function renderAchievementPanel(container) {
   const achH3 = document.getElementById('achievement-h3');
   if (achH3) {
     const collapsed = document.getElementById('tab-achievement')?.classList.contains('sl-collapsed');
-    achH3.innerHTML = `已解锁 <b style="color:var(--purple)">${nAll}/${defs.length}</b> <span class="sl-ind" style="color:var(--text-3)">${collapsed ? '▸' : '▾'}</span>`;
+    achH3.innerHTML = `成就 <b style="color:var(--purple)">${nAll}/${defs.length}</b> <span class="sl-ind" style="color:var(--text-3)">${collapsed ? '▸' : '▾'}</span>`;
   }
   // v4.3.6b：累积加载滚动位置保持（读后即清，常规重建不钉住视口）
   // v4.3.7 反馈⑥：fallback 实时捕获——dirty-periodic 每 2s 置脏全量重建（innerHTML 替换重置
