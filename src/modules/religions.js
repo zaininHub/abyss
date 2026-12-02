@@ -16,15 +16,30 @@ import { bulkGeomCost } from '../core/pricing.js'; // v3.12.18 反馈②：与�
 import { policyMult } from '../data/policies.js';
 import { dirty } from '../core/runtime.js'; // v3.5.0：FP 越界钳回后需要立刻重渲染面板
 import { ledgerTake, ledgerPeek } from '../core/flowEngine.js'; // 帧末统一结算连续 EP 消耗，避免与同帧产出错序
-import { gateOpen, CHAPTER_GATES } from '../core/chapterGates.js'; // v4.2.0：宗教绑章节门禁（v4.3.36 起第 3 章）
+import { gateOpen, CHAPTER_GATES, chapterNumOf } from '../core/chapterGates.js'; // v4.2.0：宗教绑章节门禁（v4.3.36 起第 3 章）；v3.15.0：战线拍章节门
 import { accessCheck, accessReason } from '../core/access.js'; // v2.3.0：宗教唤醒权限走访问层（章节 + 粮仓 + RP）
 import { FP_BALANCE } from '../data/balance.js'; // v3.12.18：初誓赠礼数值真源
+import {
+  setChronNotify, ensureChron, migrateLegacyBranch, stepChronicle,
+  buyRelicPage, advanceStep, syncSealed, relicGateRate, RELIC_FP_GATE, SYNC_COST,
+} from './faithChronicle.js'; // v3.15.0：斋志 · 残页 / 战线 · 第一纪 / 封存-同步环
+import { FAITH_LINES, FAITH_ORGS, pageState, chainComplete } from '../data/faithCampaigns.js'; // v3.15.0：编年史纯状态机（零副作用）
 
 let logFn = null;
 let toastFn = null;
 export function setReligionLogFn(fn) { logFn = fn; }
 export function setReligionToastFn(fn) { toastFn = fn; }
 function rlog(msg, cls) { if (logFn) logFn(`[宗教] ${msg}`, cls); }
+
+// v3.15.0：斋志/战线的日志与 toast 走宗教面板同一出口（faithChronicle 反向 import 本模块会成环，故注入）。
+// 注意：不能在模块体直接调 setChronNotify——economy.js 反向 import 本模块（faithDrainPerSec），
+// 形成既存循环；模块体执行时 faithChronicle 可能尚未初始化（TDZ）。改为惰性注入：首次 tick/渲染时装。
+let _chronNotifyInstalled = false;
+function ensureChronNotify() {
+  if (_chronNotifyInstalled) return;
+  _chronNotifyInstalled = true;
+  setChronNotify((msg, cls, toastText) => { rlog(msg, cls); if (toastText && toastFn) toastFn(toastText); });
+}
 
 // v2.8.2 解锁前提（反馈：宗教解锁过于简单——超长线功能，需中后期资源积累）：
 //   ① 存储节点 ≥3 级（仓库扩建三阶，前期无法达成）
@@ -57,6 +72,7 @@ export function unlockReligion() {
   S.religion = S.religion || {};
   S.religion.unlocked = true;
   if (S.resDiscovered) S.resDiscovered.faith = true;
+  migrateLegacyBranch(); // v3.15.0：老档旧分支 → 战线组织槽 + 誓约首问（一次性，幂等）
   // v3.12.18：初誓赠礼——容量 +vowGrant 并盛满（20 万 EP 的唤醒价实质买断首枚圣印的 FP，
   //   否则解锁期产速要在 100 上限内攒 4000，圣印线对新手直接死锁）。
   S.faith = Math.max(S.faith || 0, faithCap());
@@ -74,6 +90,7 @@ export function selectBranch(id) {
   if (branchOf() && branchOf() !== id) return { ok: false, reason: '已信奉其他分支（改宗不可用）' };
   S.religion.branch = id;
   S.religion[id] = true;
+  migrateLegacyBranch(); // v3.15.0：选定分支即归入对应战线的组织槽并记入誓约首问（新档与老档同一口径）
   save(S);
   rlog(`信奉「${r.name}」：${r.effect}`, 'good');
   if (toastFn) toastFn(`${r.icon} 已信奉 ${r.name}：${r.effect}`);
@@ -266,6 +283,9 @@ export function tickReligion(dt) {
   }
   if (S.paused) return; // v2.6.5 ④：暂停（模拟离线）期间信仰不产出，恢复结算时按同口径离线结算
   if (!religionUnlocked()) return;
+  ensureChronNotify(); // v3.15.0：编年史日志/toast 注入（惰性，规避模块循环 TDZ）
+  stepChronicle(dt); // v3.15.0：斋志编年史（在线游戏天节拍钟；paused 已排除、后台 dt 钳 10s 天然排除挂起；
+                     // 挂在圣所开关/满仓早退之前——节拍钟是「在线时间」，不随圣所停产停走）
   S._templeStalled = false; // v4.6.52：每帧重置，仅 EP 欠供分支置 true（资源气泡定性标注用）
   const r = templeFaithPerSec();
   if (r > 0) {
@@ -357,6 +377,97 @@ export function refreshReligionAffordability() {
   if (b5) setD(b5, oracleLevel() >= ORACLE.cap || (S.faith || 0) < oracleCost());
   const b6 = document.querySelector('[data-religion-crusade]');
   if (b6) setD(b6, crusadeLevel() >= CRUSADE.cap || (S.faith || 0) < crusadeCost());
+  // v3.15.0：斋志节拍倒计时与编年史按钮可购态每秒同步（残页现世/战线推进/封存同步）
+  const chron = ensureChron();
+  for (const wEl of document.querySelectorAll('[data-chron-wait]')) {
+    const line = chron.lines[wEl.dataset.chronWait];
+    if (line) wEl.textContent = Math.max(0, Math.ceil((line.nextAt || 0) - line.days));
+  }
+  for (const b of document.querySelectorAll('[data-chron-relic]')) {
+    const line = chron.lines[b.dataset.chronRelic];
+    const def = FAITH_LINES.find(x => x.id === b.dataset.chronRelic);
+    const relic = def && def.relics ? def.relics[Number(b.dataset.chronIdx)] : null;
+    if (!line || !relic) continue;
+    setD(b, !(pageState(line, Number(b.dataset.chronIdx), chron.gateMet) === 'avail' && (S.faith || 0) >= relic.cost));
+  }
+  for (const b of document.querySelectorAll('[data-chron-step]')) {
+    const line = chron.lines[b.dataset.chronStep];
+    const def = FAITH_LINES.find(x => x.id === b.dataset.chronStep);
+    const step = def && def.era ? (def.era.steps || []).find(x => x.id === b.dataset.chronStepid) : null;
+    if (!line || !step) continue;
+    setD(b, !(line.era === 'active' && line.steps[step.id] === 'pending' && chapterNumOf(S) >= step.chapter && (S.faith || 0) >= step.cost));
+  }
+  for (const b of document.querySelectorAll('[data-chron-sync]')) {
+    const line = chron.lines[b.dataset.chronSync];
+    setD(b, !line || line.era !== 'sealed' || (S.faith || 0) < SYNC_COST);
+  }
+}
+
+// v3.15.0：斋志 · 残页 / 战线 · 第一纪渲染。提案 §2.5 约束：机制散文零散落 UI——只展示状态与数值
+// （进行中 / 封存 · 待同步 / 已同步 · 可回看），残页链补全后收起为一行完成标注；feed 全量持久化、渲染最近 30 条。
+function chronicleHtml() {
+  if (!branchOf()) return '';
+  ensureChronNotify(); // v3.15.0：惰性注入（首次渲染也要装，防只点按钮不 tick 的边角）
+  const chron = ensureChron();
+  // 产出门未达：只给一行门槛提示，残页内容隐藏不预告（产出没起来就不引战线）
+  if (!chron.gateMet) {
+    return `<div class="religion-sec-head"><span>📖 斋志</span><span class="religion-gated">FP 产速 ${relicGateRate().toFixed(3)}/s · 达 ${fmt(RELIC_FP_GATE)}/s 后残页开始显形</span></div>`;
+  }
+  const lines = FAITH_LINES.map(def => {
+    const line = chron.lines[def.id];
+    if (!line || line.era === 'locked') {
+      return `<div class="religion-seal-row" style="opacity:.55"><span>⚔️ ${def.name}（筹备中——下一战线）</span><span class="count">未启</span></div>`;
+    }
+    const org = FAITH_ORGS[line.org];
+    const orgTag = org ? `${org.icon} ${org.name} · ${org.dir}` : '';
+    // 残页链（未补全时逐页展示；补全后收起一行）
+    let chain = '';
+    if (!chainComplete(line)) {
+      chain = (def.relics || []).map((relic, i) => {
+        const st = pageState(line, i, chron.gateMet);
+        if (st === 'done') return `<div class="off-stat"><span>✓ ${relic.title}</span><b style="color:var(--text-3)">已寻访</b></div>`;
+        if (st === 'avail') return `<div class="religion-seal-row"><span>📖 ${relic.title}（${fmt(relic.cost)} FP）</span><button class="btn" data-chron-relic="${def.id}" data-chron-idx="${i}">寻访残页</button></div>`;
+        if (st === 'waiting') return `<div class="religion-seal-row"><span>📖 下一残页（还需 <span data-chron-wait="${def.id}">${Math.max(0, Math.ceil((line.nextAt || 0) - line.days))}</span> 游戏天 · 在线节拍，攒资源快不了）</span><span class="count">未现世</span></div>`;
+        return `<div class="off-stat"><span>？残页未显形</span><b style="color:var(--text-3)">FP 产速未达门槛</b></div>`;
+      }).join('');
+    }
+    // 战线第一纪（残页链补全后展开；封存/已同步保留全部可见性——回看不藏内容）
+    let era = '';
+    if (def.era && chainComplete(line)) {
+      const stepsHtml = (def.era.steps || []).map(step => {
+        const st = line.steps[step.id] || 'pending';
+        if (st === 'done') return `<div class="off-stat"><span>✓ ${step.title}（第 ${step.chapter} 章）</span><b style="color:var(--text-3)">已完成</b></div>`;
+        if (line.era === 'synced') return `<div class="off-stat"><span>✓ ${step.title}（第 ${step.chapter} 章）</span><b style="color:var(--text-3)">已同步 · 回看</b></div>`;
+        if (chapterNumOf(S) < step.chapter) return `<div class="religion-seal-row" style="opacity:.6"><span>▸ ${step.title}</span><span class="count">需第 ${step.chapter} 章</span></div>`;
+        return `<div class="religion-seal-row"><span>▸ ${step.title}（${fmt(step.cost)} FP · +${fmt(step.epReward)} EP）</span><button class="btn" data-chron-step="${def.id}" data-chron-stepid="${step.id}">推进战线</button></div>`;
+      }).join('');
+      const sealBanner = line.era === 'sealed'
+        ? `<div class="religion-seal-row" style="border:1px dashed var(--border,#444);padding:4px 6px"><span>本纪已封存——新拍暂停；已获进度${orgTag ? '与组织身份' : ''}永久保留。</span><button class="btn" data-chron-sync="${def.id}" title="付 ${fmt(SYNC_COST)} FP 一键同步：补发本纪未拾取拍的剧情与奖励（不惩罚）">一键同步（${fmt(SYNC_COST)} FP）</button></div>`
+        : '';
+      const eraState = line.era === 'sealed' ? '封存 · 待同步' : line.era === 'synced' ? '已同步 · 可回看' : '进行中';
+      era = `
+      <div class="religion-sec-head"><span>⚔️ ${def.era.name}</span><span class="religion-sec-total">${eraState}</span></div>
+      ${sealBanner}
+      ${stepsHtml}`;
+    }
+    const chainDone = chainComplete(line)
+      ? `<div class="off-stat"><span>残页 · 已补全（${(def.relics || []).length}/${(def.relics || []).length}）</span><b style="color:var(--text-3)">「${def.name}」战线开放</b></div>`
+      : '';
+    return `
+    <div class="religion-sec-head"><span>${def.icon} ${def.name}</span><span class="religion-sec-total">${orgTag}</span></div>
+    ${chain || chainDone}
+    ${era}`;
+  }).join('');
+  // 斋志 feed：全量持久化，渲染最近 30 条 + 折叠更早
+  const feed = chron.feed || [];
+  const recent = feed.slice(-30).reverse().map(f =>
+    `<div style="font-size:11px;color:var(--text-2);line-height:1.7">· ${f.tag ? `<b>[${f.tag}]</b> ` : ''}${f.txt}</div>`).join('');
+  const older = feed.length > 30 ? `<div style="font-size:11px;color:var(--text-3);margin-top:2px">……更早 ${feed.length - 30} 则（已持久化）</div>` : '';
+  const feedHtml = feed.length
+    ? `<div class="religion-sec-head"><span>📖 斋志</span><span class="religion-sec-total">${feed.length} 则</span></div>${recent}${older}`
+    : '';
+  return `${lines}
+    ${feedHtml}`;
 }
 
 export function renderReligionPanel(container) {
@@ -492,6 +603,7 @@ export function renderReligionPanel(container) {
         title="需信仰圣所 ≥5 级；${CRUSADE.desc}">${crusadeLevel() >= CRUSADE.cap ? '满级' : `升级（${crusadeCost()} FP）`}</button>
     </div>` : ''}
     ` : ''}
+    ${chronicleHtml()}
   `;
 }
 
@@ -559,6 +671,28 @@ export function bindReligionPanel(container) {
     const sEl = e.target.closest('[data-religion-sanctum]');
     if (sEl) {
       const r = buySecretSanctum(sEl.dataset.religionSanctum);
+      if (!r.ok && toastFn) toastFn(r.reason);
+      renderReligionPanel(container);
+      return;
+    }
+    // v3.15.0：斋志 · 残页寻访 / 战线推进 / 封存一键同步
+    const rEl = e.target.closest('[data-chron-relic]');
+    if (rEl) {
+      const r = buyRelicPage(rEl.dataset.chronRelic, Number(rEl.dataset.chronIdx));
+      if (!r.ok && toastFn) toastFn(r.reason);
+      renderReligionPanel(container);
+      return;
+    }
+    const stEl = e.target.closest('[data-chron-step]');
+    if (stEl) {
+      const r = advanceStep(stEl.dataset.chronStep, stEl.dataset.chronStepid);
+      if (!r.ok && toastFn) toastFn(r.reason);
+      renderReligionPanel(container);
+      return;
+    }
+    const syEl = e.target.closest('[data-chron-sync]');
+    if (syEl) {
+      const r = syncSealed(syEl.dataset.chronSync);
       if (!r.ok && toastFn) toastFn(r.reason);
       renderReligionPanel(container);
       return;
