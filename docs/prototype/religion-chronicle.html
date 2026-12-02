@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>信仰编年史 · 宗教大改原型（评审用）</title>
+<style>
+:root{
+  --bg:#0d1117; --panel:#161b22; --panel2:#1c2129; --border:#30363d;
+  --fg:#e6edf3; --dim:#8b949e; --green:#3fb950; --red:#f85149; --gold:#d29922; --blue:#58a6ff; --purple:#bc8cff;
+}
+*{box-sizing:border-box; margin:0; padding:0}
+body{background:var(--bg); color:var(--fg); font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; padding-bottom:60px}
+header{position:sticky; top:0; z-index:9; background:var(--panel); border-bottom:1px solid var(--border); padding:10px 16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap}
+header h1{font-size:16px; font-weight:600}
+.tag{font-size:11px; color:var(--gold); border:1px solid var(--gold); border-radius:3px; padding:0 6px}
+.fpbox{margin-left:auto; font-variant-numeric:tabular-nums; color:var(--gold)}
+.fpbox b{font-size:16px}
+.demo{display:flex; gap:6px}
+.demo button{font-size:11px}
+nav{display:flex; gap:2px; background:var(--panel); border-bottom:1px solid var(--border); padding:0 8px; position:sticky; top:49px; z-index:8; overflow-x:auto}
+nav button{background:none; border:none; color:var(--dim); padding:8px 12px; cursor:pointer; font-size:13px; border-bottom:2px solid transparent; white-space:nowrap}
+nav button.on{color:var(--fg); border-bottom-color:var(--green)}
+main{max-width:860px; margin:0 auto; padding:16px}
+section{display:none}
+section.on{display:block}
+.card{background:var(--panel); border:1px solid var(--border); border-radius:6px; padding:12px 14px; margin-bottom:12px}
+.card h3{font-size:14px; margin-bottom:6px}
+.card h3 .tag{margin-left:8px; vertical-align:2px}
+.note{color:var(--dim); font-size:12px}
+.story{color:var(--dim); font-size:13px; border-left:2px solid var(--border); padding-left:10px; margin:8px 0}
+button{background:var(--panel2); color:var(--fg); border:1px solid var(--border); border-radius:4px; padding:5px 12px; cursor:pointer; font-size:13px}
+button:hover{border-color:var(--dim)}
+button:disabled{opacity:.38; cursor:not-allowed}
+button.pri{border-color:var(--green); color:var(--green)}
+button.pri:disabled{border-color:var(--border); color:var(--fg)}
+.row{display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+.meter{height:8px; background:#21262d; border-radius:4px; overflow:hidden; flex:1; min-width:120px}
+.meter i{display:block; height:100%; background:var(--gold); width:0%; transition:width .4s}
+.meter.g i{background:var(--green)}
+.meter.p i{background:var(--purple)}
+/* 斋志 */
+.jentry{border-bottom:1px dashed var(--border); padding:8px 2px}
+.jentry:last-child{border-bottom:none}
+.jentry .no{color:var(--gold); font-size:12px; margin-right:8px}
+.jentry.new{animation:fadein .8s}
+@keyframes fadein{from{opacity:0; transform:translateY(-4px)}to{opacity:1}}
+/* 引子 */
+details.prog{border:1px solid var(--border); border-radius:6px; background:var(--panel); margin-bottom:12px}
+details.prog summary{padding:10px 14px; cursor:pointer; color:var(--dim)}
+.upg{display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px dashed var(--border)}
+.upg:last-child{border:none}
+.upg .nm{min-width:140px}
+.upg .cost{color:var(--gold); font-variant-numeric:tabular-nums; font-size:12px}
+.done{color:var(--green)}
+/* 战线 */
+.subtabs{display:flex; gap:6px; margin-bottom:12px}
+.subtabs button{font-size:12px}
+.beat{display:flex; gap:10px; align-items:flex-start; padding:10px 0; border-bottom:1px dashed var(--border)}
+.beat:last-child{border:none}
+.st{font-size:11px; border-radius:3px; padding:1px 7px; white-space:nowrap; margin-top:3px}
+.st.synced{background:rgba(63,185,80,.15); color:var(--green)}
+.st.active{background:rgba(88,166,255,.15); color:var(--blue)}
+.st.sealed{background:rgba(210,153,34,.15); color:var(--gold)}
+.st.locked{background:rgba(139,148,158,.12); color:var(--dim)}
+.st.pending{background:rgba(188,140,255,.12); color:var(--purple)}
+.st.running{background:rgba(88,166,255,.25); color:var(--blue)}
+.beat .bd{flex:1}
+.era-h{margin:16px 0 4px; font-size:13px; color:var(--gold)}
+.era-h small{color:var(--dim); font-weight:400}
+.exp{background:var(--panel2); border:1px solid var(--border); border-radius:6px; padding:8px 10px; margin-top:8px; font-size:12px}
+/* 组织 */
+.slotgrid{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+@media(max-width:640px){.slotgrid{grid-template-columns:1fr}}
+.opt{border:1px solid var(--border); border-radius:6px; padding:8px 10px; cursor:pointer; margin-top:6px}
+.opt.on{border-color:var(--green); background:rgba(63,185,80,.07)}
+.opt .nm{font-weight:600}
+.opt .ds{font-size:12px; color:var(--dim)}
+/* 线程 */
+.thread{display:flex; align-items:center; gap:10px; padding:7px 0; border-bottom:1px dashed var(--border); cursor:pointer}
+.thread:last-child{border:none}
+.stance{font-size:11px; border-radius:3px; padding:1px 7px; min-width:74px; text-align:center}
+.stance.none{background:rgba(139,148,158,.12); color:var(--dim)}
+.stance.s1{background:rgba(248,81,73,.15); color:var(--red)}
+.stance.s2{background:rgba(88,166,255,.15); color:var(--blue)}
+/* 成就 */
+.achgrid{display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:8px}
+.ach{border:1px solid var(--border); border-radius:6px; padding:8px 10px; font-size:12px}
+.ach.got{border-color:var(--green)}
+.ach .t{font-weight:600}
+.ach.got .t{color:var(--green)}
+.ach .d{color:var(--dim)}
+/* 深渊 */
+.flow{display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:13px; margin:8px 0}
+.flow .box{border:1px solid var(--border); border-radius:6px; padding:6px 12px; background:var(--panel2)}
+.flow .arr{color:var(--green)}
+.flow .arr.off{color:var(--red); text-decoration:line-through}
+#toasts{position:fixed; right:16px; bottom:16px; z-index:99; display:flex; flex-direction:column; gap:8px}
+.toast{background:var(--panel2); border:1px solid var(--green); border-radius:6px; padding:8px 14px; font-size:13px; animation:fadein .3s; max-width:320px}
+.toast.ach{border-color:var(--gold); color:var(--gold)}
+</style>
+</head>
+<body>
+<header>
+  <h1>信仰编年史 · 宗教模块原型</h1>
+  <span class="tag">仅评审 · 假数据 · 不接游戏</span>
+  <div class="fpbox">FP <b id="fpv">0</b> <span class="note">（+2/s）</span></div>
+  <div class="demo">
+    <button onclick="S.fp+=1000;render()">+1000 FP</button>
+    <button onclick="S.faith=S.faithNeed;render()">信仰达标</button>
+    <button onclick="demoRate()">产速达标</button>
+    <button onclick="fastForward()">演示加速</button>
+  </div>
+</header>
+<nav id="nav"></nav>
+<main id="main"></main>
+<div id="toasts"></div>
+
+<script>
+/* ============ 文案数据（改这里即可调整原型内容） ============ */
+const J0 = [
+  {n:1, txt:'今天盘点库房，多出一册没有借阅记录的手抄本。借阅人一栏写着：待还。没有书名。'},
+  {n:2, txt:'抄到第三十七页，墨迹淡了一行。对页的页码是好的。也许是我记错了。'},
+  {n:3, txt:'夜班。走廊尽头的门缝里有烛光。这一层的烛台，上周就都收进库房了。'},
+];
+const YEAR_MS=45000; // 演示：一游戏年 = 45s（正式版为游戏年时间门槛，攒资源快不了）
+const RATE_GATE=8;   // 演示：FP 产出门槛 8/s（正式版数值后置）
+const PAGES = { // 斋志 · 残页：每线一段前置链，寻访旧物 → 补页 → 过一游戏年 → 下一页
+  cn: [ // 该章只解锁一条线：中土（道教）先开
+    {task:'书架上积灰的老书', cost:200, hint:'玄门 · 顺应的影子', jtxt:'书架上有一册积灰的老书，借阅卡是空白的。掸开灰，纸页间掉出一张旧签，签上一个「顺」字。'},
+    {task:'香炉底的旧签', cost:500, hint:'永生日轮 · 夺舍的影子', jtxt:'香炉底压着一沓旧签，每支都写着同一个名字。名字被香火熏得很淡，数签的手却很新。'},
+    {task:'库房深处的度牒', cost:1200, hint:'被涂了又写的法号', jtxt:'库房最深处有一纸度牒，法号被墨涂了又写、写了又涂。落款处按着两枚指印，一深一浅。'},
+  ],
+  eu: [ // 欧陆线后续章节开放，自带自己的残页链
+    {task:'借阅簿上的无名书', cost:200, hint:'天启密会 · 秩序的影子', jtxt:'借阅簿上有一行无名氏的借书记录，还书日期是明天——可这本书谁都没见过。'},
+    {task:'唱诗席下的蜡痕', cost:500, hint:'月影修道会 · 守记的影子', jtxt:'唱诗席底下有蜡油凝成的痕，数了数，七道。守席的老人说一直就是七道，从没人添过。'},
+    {task:'告解窗后的名单', cost:1200, hint:'被抄了两次的名册', jtxt:'告解窗的夹层里有一份名单，字迹是两种，内容一字不差。第二种墨色更新。'},
+  ],
+};
+const EU = {
+  name:'翡冷翠之影', orgs:['天启密会','月影修道会'], open:false,
+  locked:'该章只解锁一条线——中土先开。欧陆线待后续章节，自带自己的残页链',
+  eras:[
+    {name:'第一纪 · 异香的羊皮纸', chapterGate:'主线 ch4 开放', beats:[
+      {id:'e1', name:'S1 异香的羊皮纸', hist:'史底：中世纪抄经房（scriptorium）与禁书目录', story:'受雇誊抄一部不许阅读的书。羊皮纸上的墨迹夜里自己变淡，对页的页码却完好。'},
+      {id:'e2', name:'S2 穹顶下的合唱', hist:'史底：翡冷翠圣母百花大教堂工程（1296–1436）', story:'大教堂落成。你发现唱诗班的每一句都在替人遗忘——遗忘原来是有人写的。'},
+      {id:'e3', name:'S3 灰烬的签名', hist:'史底：萨伏那洛拉「虚荣之火」（1497）', story:'月影修道会接你入伙。他们烧掉自己的名册——「烧掉的名册才安全。」'},
+    ]},
+    {name:'第二纪 · 未书写', chapterGate:'受主线章节限制 · 待书写', pending:true},
+  ],
+};
+const CN = {
+  name:'玄门劫', orgs:['玄门','永生日轮'], open:true,
+  eras:[
+    {name:'第一纪 · 丹房的账', chapterGate:'主线 ch5 开放', beats:[
+      {id:'c1', name:'S1 丹房的账', hist:'史底：道教丹鼎派外丹术与《丹房须知》（南宋）', story:'师父让你核对丹方账目。账对不上——有人一直在偷一味主药，那味药叫「不忘」。'},
+      {id:'c2', name:'S2 山门的钟', hist:'史底：十方丛林晨钟暮鼓与钟板仪轨', story:'钟自鸣，无人撞。玄门长者说，钟声是在数数——数还剩多少次重写。'},
+      {id:'c3', name:'S3 日轮的请帖', hist:'史底：民间教门与「末劫将至」式救世说', story:'永生日轮请你赴宴。宴上无菜，只有一面镜子。镜中人向你借「名字」。'},
+    ]},
+    {name:'第二纪 · 未书写', chapterGate:'受主线章节限制 · 待书写', pending:true},
+  ],
+};
+const VOW = [ // 誓约=晋升问答的四个回答（不再是常驻槽）：全局唯一出口挂当前誓约，不叠加
+  {id:'sun', nm:'☀️ 日耀 · 光值得被计算', ds:'全局产出 ×2', key:'🔑 钥匙来自公开的仪式：赞颂达标即得', j:'我在晋升文书上写下：光值得被计算。写完发现纸背面已经印着同一句话。'},
+  {id:'gen', nm:'⚙️ 创世 · 造物即是答案', ds:'建筑成本 −20%', key:'🔑 钥匙来自建造：圣所建设进度兑换', j:'我在晋升文书上写下：造物即是答案。墨迹落下的位置，正是上一纪划掉旧答案的位置。'},
+  {id:'omni', nm:'🔱 全知 · 记住即抵抗', ds:'全局产出 ×10', key:'🔑 钥匙来自解谜：斋志集页兑换', j:'我在晋升文书上写下：记住即抵抗。名册翻到我这页，页脚有一行小字：已记住，共 7 次。'},
+  {id:'aby', nm:'🌑 深渊 · 遗忘也是记忆', ds:'余烬 ×2（兼收容线身份）', key:'🔑 钥匙来自收容：收容远征次数兑换', j:'我在晋升文书上留下空白。收发室的人看了一眼，盖了章：空白也是一种回答。'},
+];
+const ORGS = {
+  eu: [
+    {id:'aq', nm:'📜 天启密会', dir:'收拢', ds:'方向：收拢（秩序）· 远征回报 +10% · 仪式：神谕之言（推进项目 25%）'},
+    {id:'moon', nm:'🌙 月影修道会', dir:'放散', ds:'方向：放散（守记）· 军饷 −15% · 仪式：月潮（10min 离线效率 +100%）'},
+  ],
+  cn: [
+    {id:'xuan', nm:'☯️ 玄门', dir:'放散', ds:'方向：放散（顺应）· 军饷 −15% · 仪式：清心（10min 离线效率 +100%）'},
+    {id:'sun2', nm:'🔥 永生日轮', dir:'收拢', ds:'方向：收拢（夺舍）· 远征回报 +10% · 仪式：借名（推进项目 25%）'},
+  ],
+};
+const orgOf = line => S.orgs[line] ? ORGS[line].find(o=>o.id===S.orgs[line]) : null;
+const STANCE_LBL = { eu:{s1:'密会', s2:'修道会'}, cn:{s1:'玄门', s2:'日轮'} };
+// 线程命名沿用游戏现有体系（src/data/threads.js）：
+// 类型=THREAD_TYPES（信使/执行者/架构师/深渊触须）× 职业=PROFESSIONS（勘探员/蒸馏师/饲育师/祭司/统御官/懒散者）× 心境=mood（正常/高效/优化/超频）
+// 教职岗位 = 既有「信仰圣所」转化岗位（FP）的教职延伸；祭司（既有职业，affinity=temple）为对口职业
+const THREADS = [
+  {type:'信使', prof:'祭司', mood:'正常', stance:'none'},
+  {type:'执行者', prof:'祭司', mood:'高效', stance:'none'},
+  {type:'架构师', prof:'祭司', mood:'优化', stance:'none'},
+  {type:'执行者', prof:'统御官', mood:'正常', stance:'none'},
+  {type:'信使', prof:'勘探员', mood:'正常', stance:'none'},
+  {type:'深渊触须', prof:'祭司', mood:'超频', stance:'none'},
+];
+const tName = t => `${t.type} · ${t.prof}`;
+const ACHS = [
+  {id:'a_p', t:'残页 · 尽头有光', d:'补全中土线全部残页', test:()=>S.pages.cn.n>=PAGES.cn.length},
+  {id:'a_j6', t:'斋志 · 第六页', d:'斋志集满 6 则', test:()=>S.journal.length>=6},
+  {id:'a_j12', t:'斋志 · 半卷', d:'斋志集满 12 则', test:()=>S.journal.length>=12},
+  {id:'a_key', t:'记忆 · 拾取者', d:'第一次拾取记忆', test:()=>S.picked>=1},
+  {id:'a_sync', t:'战线 · 初次同步', d:'第一枚节拍同步', test:()=>countSynced()>=1},
+  {id:'a_era', t:'晋升 · 第一次', d:'完成第一次晋升', test:()=>S.promotions>=1},
+  {id:'a_org', t:'组织 · 入会', d:'在任一宗教线选择一个组织', test:()=>!!(S.orgs.eu||S.orgs.cn)},
+  {id:'a_hidden', t:'组织 · 潜修', d:'切换到潜修形态', test:()=>S.form==='潜修'},
+  {id:'a_deb', t:'对立 · 首场辩经', d:'张力达标后召开首场辩经', test:()=>S.debates>=1},
+  {id:'a_form', t:'对立 · 正式决裂', d:'任一宗教线进入正式对立', test:()=>!!(S.formal.eu||S.formal.cn)},
+  {id:'a_duel', t:'对决 · 首战', d:'正式对立后的第一场对决', test:()=>S.duels>=1},
+  {id:'a_aby', t:'深渊 · 首次收容', d:'完成首次收容远征', test:()=>S.contain>=1},
+  {id:'a_final', t:'？？？', d:'???', hidden:true, test:()=>false},
+];
+
+/* ============ 状态 ============ */
+const S = {
+  fp:600, fpRate:2, faith:0, faithNeed:60, key:0, picked:0, promotions:0,
+  journal:[...J0], orgs:{eu:null, cn:null}, form:'显圣', devotion:0, debates:0, contain:0,
+  vow:'sun', taboo:null, tabooCd:0, ritualCd:0, containCd:0, duels:0, formal:{eu:0, cn:0},
+  pages:{cn:{n:0,readyAt:0}, eu:{n:0,readyAt:0}}, // 残页链进度 + 下一页现世时刻（游戏年门槛）
+};
+EU.eras[0].beats.forEach((b,i)=> b.state = i===0 ? 'synced' : 'sealed');
+CN.eras[0].beats.forEach((b,i)=> b.state = 'locked');
+let activeTab='journal', activeCamp='cn', expTimers={};
+window.S=S; window.PAGES=PAGES; window.EU=EU; window.CN=CN; window.ACHS=ACHS; window.VOW=VOW; window.tName=tName; // 控制台可直接改状态评审
+
+/* ============ 工具 ============ */
+const $=s=>document.querySelector(s);
+const countSynced=()=>[...EU.eras[0].beats,...CN.open?CN.eras[0].beats:[]].filter(b=>b.state==='synced').length;
+function toast(msg,ach){const t=document.createElement('div');t.className='toast'+(ach?' ach':'');t.textContent=msg;$('#toasts').append(t);setTimeout(()=>t.remove(),3600);}
+function journal(txt){const n=S.journal.length?S.journal[S.journal.length-1].n+1:1;S.journal.push({n,txt:(activeCamp==='cn'?'【中土】':'【欧陆】')+txt});if(activeTab==='journal')render();}
+function fmt(n){return n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e4?(n/1e3).toFixed(2)+'K':Math.floor(n);}
+function checkAch(){for(const a of ACHS){if(a.hidden||a.got)continue;let ok=false;try{ok=a.test();}catch{}if(ok){a.got=true;toast('成就解锁 · '+a.t,true);}}}
+
+/* ============ 渲染 ============ */
+const TABS=[['journal','斋志'],['prologue','残页'],['war','战线'],['org','组织'],['sect','教职 · 对立'],['abyss','深渊联动'],['ach','成就']];
+function render(){
+  $('#fpv').textContent=fmt(S.fp);
+  $('#nav').innerHTML=TABS.map(([id,nm])=>`<button class="${activeTab===id?'on':''}" onclick="go('${id}')">${nm}</button>`).join('');
+  const R={journal:rJournal,prologue:rPrologue,war:rWar,org:rOrg,sect:rSect,abyss:rAbyss,ach:rAch};
+  $('#main').innerHTML=`<section class="on">${R[activeTab]()}</section>`;
+  checkAch();
+}
+function go(t){activeTab=t;render();}
+window.go=go; window.render=render;
+
+function rJournal(){
+  const shown=[...S.journal].reverse().slice(0,30);
+  const older=S.journal.length-shown.length;
+  const items=shown.map(e=>`<div class="jentry ${e.n>3?'new':''}"><span class="no">斋志 · ${['一','二','三','四','五','六','七','八','九','十','十一','十二'][e.n-1]||e.n}</span>${e.txt}</div>`).join('')+(older>0?`<p class="note" style="margin-top:6px">更早 ${older} 则（已归档，成就按全量计）</p>`:'');
+  return `<div class="card"><h3>斋志 <span class="tag">${S.journal.length} 则</span></h3>
+  <p class="note">只写表面小事，拼图留给玩家。条目由残页寻访、战线节拍、晋升、对立事件写入。不解释机制，不出现数值。</p></div>
+  <div class="card">${items}</div>`;
+}
+function rPrologue(){
+  if(S.fpRate<RATE_GATE) return `<div class="card"><h3>斋志 · 残页 <span class="tag">前置链 · 每线一段</span></h3>
+    <p class="note">原始玩法先行：圣所、圣龛、圣印、神谕塔、圣战军的既有加成照常可玩（含全局加成）。<b>FP 产出稳定之后</b>，斋志的缺页才会显形——宗教战线是 FP 消耗玩法，产不出 FP 就先不引。</p>
+    <div class="row"><span class="note">FP 产出需达 ${RATE_GATE}/s（当前 ${fmt(S.fpRate)}/s）</span>
+    <button onclick="demoRate()">演示：产速达标</button></div></div>`;
+  const seg=(line,nm)=>{
+    const st=S.pages[line], arr=PAGES[line];
+    if(st.n>=arr.length) return `<div class="card"><h3>${nm} <span class="tag">残页 · 已补全（3/3）</span></h3>
+      <p class="note">战线正式开放。残页链整链收起，可在成就页回看进度。</p></div>`;
+    const p=arr[st.n], waiting=st.readyAt&&Date.now()<st.readyAt;
+    const action=waiting
+      ?`<span class="note">沉淀中 · 需过一游戏年（剩 <b id="pgcd">${Math.ceil((st.readyAt-Date.now())/1000)}</b>s）——攒再多资源也快不了</span>`
+      :`<button class="pri" ${S.fp<p.cost?'disabled':''} onclick="buyPage('${line}')">寻访</button>`;
+    return `<div class="card"><h3>${nm} <span class="tag">残页 ${st.n}/3</span></h3>
+      <div class="upg"><span class="nm">${p.task}</span><span class="note">引出的阴影：${p.hint}</span>
+      <span class="cost">${fmt(p.cost)} FP</span>${action}</div></div>`;
+  };
+  return `<div class="card"><h3>斋志 · 残页 <span class="tag">前置链 · 一次性</span></h3>
+    <p class="note">每线一段残页链：寻访一件旧物 → 斋志补页、引出一个势力的阴影（只做引线，不揭底）→ <b>过一个游戏年</b>，下一页才现世。三页补全，该线战线正式开放。</p></div>
+    ${seg('cn','中土线 · 玄门劫')}
+    <div class="card"><h3>欧陆线 · 翡冷翠之影 <span class="tag">未开启</span></h3>
+    <p class="note">该章只解锁一条线（中土）。欧陆线待后续章节开放，自带自己的残页链（借阅簿上的无名书 → 唱诗席下的蜡痕 → 告解窗后的名单）。</p></div>`;
+}
+window.buyPage=line=>{
+  const st=S.pages[line], p=PAGES[line][st.n];
+  if(!p||S.fp<p.cost)return; if(st.readyAt&&Date.now()<st.readyAt)return;
+  S.fp-=p.cost; st.n++;
+  const n=S.journal.length?S.journal[S.journal.length-1].n+1:1;
+  S.journal.push({n, txt:p.jtxt});
+  if(st.n>=PAGES[line].length){
+    toast('残页补全 · '+nm(line)+'战线开放'); journal('最后一页补上了。墨迹是干的，像早就写好在这里等。');
+    if(line==='cn'){CN.open=true; const b0=CN.eras[0].beats[0]; if(b0.state==='locked')b0.state='active';}
+    else{EU.open=true; const b0=EU.eras[0].beats[0]; if(b0.state==='locked')b0.state='active';}
+  }else{
+    st.readyAt=Date.now()+YEAR_MS; toast(p.task+' · 已寻访');
+    journal('补页的墨迹要慢慢干。下一页，得等一年。');
+  }
+  render();
+};
+const nm=line=>line==='cn'?'中土':'欧陆';
+window.demoRate=()=>{S.fpRate=12;render();}; // 演示：跨过 FP 产出门槛
+
+function beatRow(b,era){
+  const st={synced:['synced','已同步'],active:['active','进行中'],sealed:['sealed','封存 · 待拾取'],locked:['locked','未开放'],running:['running','降世中'],pending:['pending','未书写']}[b.state];
+  let body='';
+  if(b.hist)body+=`<div class="note">📜 ${b.hist}</div>`;
+  if(b.state==='synced')body+=`<div class="story">${b.story}</div>`;
+  if(b.state==='sealed')body=`<div class="note">进度保留 · 使用「拾取记忆」解除封存后可继续</div>`;
+  if(b.state==='locked')body=`<div class="note">前一节拍同步后开放</div>`;
+  if(b.state==='pending')body=`<div class="note">${era.chapterGate}</div>`;
+  if(b.state==='active')body=`<button class="pri" onclick="descend('${b.id}')">降世远征</button><div class="note">派线程小队入世执行 · 军饷 ${payRate()} FP/s（局内消耗）</div>`;
+  if(b.state==='running')body=`<div class="exp">降世中 · 剩余 <b id="cd-${b.id}">--</b>s · 军饷 ${payRate()} FP/s</div>`;
+  return `<div class="beat"><span class="st ${st[0]}">${st[1]}</span><div class="bd"><b>${b.name}</b>${body}</div></div>`;
+}
+const payRate = () => orgOf(activeCamp)?.dir==='放散' ? 2.5 : 3;
+window.descend=id=>{
+  const camp=activeCamp==='eu'?EU:CN; const b=camp.eras[0].beats.find(x=>x.id===id); if(!b||b.state!=='active')return;
+  b.state='running'; let left=20; // 演示 20s（正式版按兵力×时长档位）
+  expTimers[id]=setInterval(()=>{
+    if(S.fp>=3)S.fp-=payRate(); left--;
+    const el=document.getElementById('cd-'+id); if(el)el.textContent=left;
+    if(left<=0){clearInterval(expTimers[id]);b.state='synced';toast(b.name+' · 同步');
+      journal(b.story.length>40?b.story.slice(0,38)+'……':b.story);
+      const i=camp.eras[0].beats.indexOf(b),nx=camp.eras[0].beats[i+1];
+      if(nx&&nx.state==='sealed'){} if(nx&&nx.state==='locked')nx.state='active';
+      render();}
+  },1000); render();
+};
+function rWar(){
+  const camp=activeCamp==='eu'?EU:CN;
+  const lockBanner=camp.locked
+    ?`<div class="card"><h3>${camp.name} <span class="tag">🔒 未开启</span></h3><p class="note">${camp.locked}（演示可预览下方内容）</p></div>`:'';
+  const era=camp.eras[0];
+  const need=era.beats.filter(b=>b.state==='sealed').length;
+  const keyRow=S.key>0
+    ? `<button class="pri" onclick="pickMemory()">拾取记忆（钥匙 ×${S.key}）</button><span class="note">一键解除本章全部封存</span>`
+    : `<div class="row" style="width:100%"><span class="note">本章信仰</span><div class="meter"><i style="width:${Math.min(100,S.faith/S.faithNeed*100)}%"></i></div><span class="note">${fmt(S.faith)} / ${fmt(S.faithNeed)}</span></div>`;
+  const done=era.beats.every(b=>b.state==='synced');
+  const promo=done&&!era.promoted?`<div class="card"><h3>阶段性收束 · 晋升</h3><p class="note">本纪故事线收束。晋升是阶段性完结，不是大结局——下一纪受主线章节限制书写，永远留一道没关的门。晋升以<b>誓约问答</b>收尾：每次晋升重新回答「你信什么」（四选一，全局唯一出口挂当前誓约，不叠加）。</p>${
+    S.promoPending
+    ?`<p class="note" style="margin-top:8px"><b>晋升问答 · 你信什么？</b></p>
+    ${VOW.map(v=>`<div class="opt" onclick="answerVow('${v.id}')"><div class="nm">${v.nm}</div><div class="ds">${v.ds} · ${v.key}</div></div>`).join('')}`
+    :`<div style="margin-top:8px"><button class="pri" onclick="promote()">晋升仪式</button></div>`
+  }</div>`:'';
+  const eras=camp.eras.map((e,i)=>{
+    if(e.pending)return `<div class="era-h">${e.name} <small>· ${e.chapterGate}</small></div><div class="card"><div class="beat"><span class="st pending">未书写</span><div class="bd"><b>S4 ？</b><div class="note">无大结局 · 纪无限向上垒 · 留白待续</div></div></div></div>`;
+    return `<div class="era-h">${e.name} <small>· ${e.chapterGate}</small></div><div class="card">${e.beats.map(b=>beatRow(b,e)).join('')}</div>`;
+  }).join('');
+  return `<div class="subtabs">
+    <button class="${activeCamp==='eu'?'pri':''}" onclick="camp('eu')">欧陆 · ${EU.name}${EU.open?'':' 🔒'}</button>
+    <button class="${activeCamp==='cn'?'pri':''}" onclick="camp('cn')">中土 · ${CN.name}</button></div>
+  ${lockBanner}
+  <div class="card"><h3>${camp.name} <span class="tag">组织：${camp.orgs.join(' vs ')}</span></h3>
+  <div class="row">${keyRow}</div></div>${eras}${promo}
+  <div class="card"><p class="note">📜 历史底稿原则：每拍挂在真实史实上（见各拍「史底」），组织与人物名一律架空；宗教线尊重历史——只呈现，不翻转史实评价。</p></div>`;
+}
+window.camp=t=>{activeCamp=t;render();};
+window.pickMemory=()=>{
+  if(S.key<1)return; S.key--; S.picked++;
+  const camp=activeCamp==='eu'?EU:CN;
+  camp.eras[0].beats.forEach(b=>{if(b.state==='sealed')b.state='active';});
+  journal('有人把一页纸放回了它该在的地方。你没有看见是谁。'); toast('封存解除 · 节拍推进'); render();
+};
+window.promote=()=>{
+  if(!S.promoPending){ S.promoPending=1; render(); return; } // 晋升以誓约问答收尾
+};
+window.answerVow=id=>{
+  if(!S.promoPending)return;
+  S.promoPending=0; S.vow=id;
+  const camp=activeCamp==='eu'?EU:CN; camp.eras[0].promoted=true; S.promotions++;
+  S.betray[activeCamp]=0; // 章节级冷静期随晋升刷新
+  journal(VOW.find(v=>v.id===id).j); // 誓约史入斋志——跨转生保留的就是这些回答
+  journal(activeCamp==='eu'
+    ?'晋升仪式上没有宣誓。主持人只说了一句：欢迎回来。可我分明是第一次来。'
+    :'晋升文书用朱笔写就。盖印的时候，印泥是凉的，像刚从水里捞出来。');
+  toast('誓约已重立 · 晋升完成'); render();
+};
+
+function rOrg(){
+  const cd=S.ritualCd>0?`冷却中 · <b id="rcd">${S.ritualCd}</b>s`:'';
+  const orgs=ORGS[activeCamp];
+  return `<div class="subtabs">
+    <button class="${activeCamp==='eu'?'pri':''}" onclick="camp('eu')">欧陆线组织</button>
+    <button class="${activeCamp==='cn'?'pri':''}" onclick="camp('cn')">中土线组织</button></div>
+  <div class="slotgrid">
+  <div class="card"><h3>组织槽 <span class="tag">${activeCamp==='eu'?'欧陆线':'中土线'} · 各线独立选择</span></h3>
+    <p class="note">组织按宗教线区分候选。两个方向只是立场、没有对错——对线程/深渊的影响方向相反、价值对称，选谁都不亏。</p>
+    ${orgs.map(o=>`<div class="opt ${S.orgs[activeCamp]===o.id?'on':''}" onclick="pickOrg('${o.id}')"><div class="nm">${o.nm} <span class="st ${o.dir==='收拢'?'sealed':'active'}">${o.dir}</span></div><div class="ds">${o.ds}</div></div>`).join('')}
+    <div style="margin-top:10px" class="row"><span class="note">形态</span>
+      <button class="${S.form==='显圣'?'pri':''}" onclick="setForm('显圣')">显圣</button>
+      <button class="${S.form==='潜修'?'pri':''}" onclick="setForm('潜修')">潜修</button>
+      <span class="note">潜修：局内数值 ×0.5 · 仪式冷却 −25% · 专属降世站</span></div>
+    <div class="card" style="margin-top:10px;background:var(--panel2)"><h3>仪式 ${cd}</h3>
+      <p class="note">${(()=>{const o=orgOf(activeCamp);
+        if(!o)return '选择组织后开放';
+        return o.dir==='收拢' ? o.nm+' · 神谕/借名类：立即推进一个进行中项目 25%' : o.nm+' · 月潮/清心类：10 分钟离线效率 +100%';})()}</p>
+      <div style="margin-top:6px"><button class="pri" ${(!orgOf(activeCamp)||S.ritualCd>0)?'disabled':''} onclick="castRitual()">施放</button></div></div>
+  <div class="card" style="margin-top:10px;background:var(--panel2)"><h3>誓约 <span class="tag">晋升时重答 · 誓约史跨转生</span></h3>
+    <p class="note">当前誓约：<b>${(VOW.find(v=>v.id===S.vow)||VOW[0]).nm}</b> · ${(VOW.find(v=>v.id===S.vow)||VOW[0]).ds} · ${(VOW.find(v=>v.id===S.vow)||VOW[0]).key}</p>
+    <p class="note" style="margin-top:4px">誓约不是常驻槽：每次纪收束的<b>晋升仪式上重新回答</b>（四选一，详见战线页晋升）。组织会被封存、背叛、消亡；你的回答一直在——誓约史随转生保留，是编年史的注脚。全局数值的唯一宗教出口挂在当前誓约上（不叠加）。</p></div>
+  </div></div>`;
+}
+window.pickVow=id=>{S.vow=id;render();}; // 保留：残页链/成就等场景直选（主入口=晋升问答）
+window.pickOrg=id=>{S.orgs[activeCamp]=id;const o=orgOf(activeCamp);journal('入会没有仪式。只在名册添了一笔，笔迹不是我的。');toast('已加入 '+o.nm+'（'+o.dir+'方向）');render();};
+window.setForm=f=>{S.form=f;render();};
+window.castRitual=()=>{S.ritualCd=Math.round((orgOf(activeCamp)?.dir==='放散'?1200:900)*(S.form==='潜修'?0.75:1));journal('仪式结束。烛火齐齐矮了一寸，又直起来。');toast('仪式已施放');render();};
+
+function rSect(){
+  const L=STANCE_LBL[activeCamp];
+  const a=S.threads.filter(t=>t.stance==='s1').length, m=S.threads.filter(t=>t.stance==='s2').length;
+  const tension=Math.min(a,m)>0?Math.min(a,m):0;
+  const dir=orgOf(activeCamp)?.dir;
+  return `<div class="subtabs">
+    <button class="${activeCamp==='eu'?'pri':''}" onclick="camp('eu')">欧陆线教职</button>
+    <button class="${activeCamp==='cn'?'pri':''}" onclick="camp('cn')">中土线教职</button></div>
+  <div class="card"><h3>教职岗位 · 线成立场 <span class="tag">宗教 → 线程 · 单向</span></h3>
+  <p class="note">命名沿用游戏既有体系：线程类型（信使 / 执行者 / 架构师 / 深渊触须）× 职业（<b>祭司</b>=既有职业，对口「信仰圣所」FP 岗位）× 心境（正常 / 高效 / 优化 / 超频）。教职岗位 = 既有「信仰圣所」转化岗位的教职延伸，只收已绑定该岗位的线程。</p>
+  <p class="note">点击线程循环立场：无立场 → ${L.s1} → ${L.s2}。立场只影响宗教内容（辩经 / 事件 / 局内资源），<b>不提升生产</b>。两个立场没有对错——影响方向相反、价值对称。</p>
+  <div class="thread" style="border:none;cursor:default"><span class="note" style="flex:1">线程 · 类型/职业（心境）</span><span class="note">立场</span><span class="note">叛离</span></div>
+  <button style="font-size:11px;padding:2px 8px;margin-bottom:6px" onclick="recruit()">+ 招募（25% 为挂单者·自带在野立场）</button>
+  ${S.threads.map((t,i)=>`<div class="thread" onclick="cycle(${i})"><span style="flex:1">${tName(t)} <span class="note">（${t.mood}）</span>${t.vic?' <span class="tag">胜势×'+t.vic+'</span>':''}${t.disc?' <span class="tag" style="color:var(--red)">气馁 · 教职产出减半</span>':''}${S.formal[activeCamp]&&t.stance!=='none'?` <span class="tag">${PERKS[activeCamp][t.stance]}</span>`:''}</span><span class="stance ${t.stance}">${t.stance==='none'?'无立场':L[t.stance]}</span><span ${t.stance==='none'?'class=note':''}>${t.stance==='none'?'—':S.betray[activeCamp]?`<span class="note">冷静期</span>`:t.disc&&activeCamp==='cn'&&t.stance==='s2'?`<button style="font-size:11px;padding:2px 8px" onclick="event.stopPropagation();yunyou(${i})">云游</button>`:`<button style="font-size:11px;padding:2px 8px" onclick="event.stopPropagation();betray(${i})">叛离</button>`}</span></div>`).join('')}
+  <p class="note" style="margin-top:6px">叛离=投奔本线另一派。代价：大额 FP（演示 2000）+ 该线程教职资历重置 + <b>章节级冷静期</b>（本章本线不可再叛，晋升后刷新）。叙事写入斋志，两线说法不同。</p>
+  </div>
+  <div class="card"><h3>对立张力 <span class="tag">${tension}</span></h3>
+  <div class="row"><div class="meter p"><i style="width:${Math.min(100,tension*25)}%"></i></div></div>
+  <p class="note" style="margin-top:6px">同一岗位存在对立立场时积累张力。张力满一格可召开「辩经」（欧陆）/「论道」（中土）：</p>
+  <ul class="note" style="margin:6px 0 8px 18px">
+    <li>产出：无货币（拍板 18/23）——FP 单资源；对抗=进度型（张力→节拍），不产任何资源</li>
+    <li>两向对称：${L.s1}（收拢）张力积攒慢（少而重） · 张力积攒慢；${L.s2}（放散）张力积攒快（多而频） · 张力积攒快、辩经更频繁——期望收益相等，选谁都不亏</li>
+    <li>代价：对立双方「罢辩」30s（教职岗位产出暂停）——有取舍，无白嫖</li>
+    <li>叙事：辩经结果写入斋志，胜负文本不同</li>
+  </ul>
+  ${S.formal[activeCamp]
+    ? `<p class="note" style="margin-top:6px"><b>正式对立已开始。</b>两派线程的加成<b>完全分岔</b>（见上方徽标），对决代替辩经：胜方全体获 1 层<b>胜势</b>（对决独有覆盖层，只作用于局内数值，不写入心境随机游走阶梯——超频留给随机事件独占），败方全体陷入<b>气馁</b>（教职产出减半）。</p>
+       ${activeCamp==='cn'
+         ? `<ul class="note" style="margin:6px 0 8px 18px"><li>${L.s1}（夺气）：胜势<b>上限 2 层且败不清层</b>，气馁只能靠下一胜洗刷——执念有界，赢回来才消</li><li>${L.s2}（顺气）：胜势如<b>云烟</b>（上限 1，下场对决前自散）；气馁可<b>云游自解</b>（花时间，不花资源）——胜固欣然，败亦可喜</li></ul>`
+         : `<ul class="note" style="margin:6px 0 8px 18px"><li>两派同规则：胜势上限 2、败一场清 1 层，保留到下一场对决；气馁只能靠下一胜洗刷——组织对抗就是他们的规矩</li></ul>`}
+       <button class="pri" ${tension<1||S.debCd>0?'disabled':''} onclick="debate()">${activeCamp==='eu'?'开审':'斗法'}</button>`
+    : `<p class="note" style="margin-top:6px">正式对立之前，两派线程只有<b>同一套本职加成</b>——分歧还只是口水仗。</p>
+       <button class="pri" ${tension<1||S.debCd>0?'disabled':''} onclick="debate()">召开辩经</button>
+       ${S.debates>=2?`<button style="margin-left:8px" onclick="formalOppose()">${activeCamp==='eu'?'决裂':'山门之变'} · 正式对立</button>`:''}`}
+  ${S.debCd>0?`<span class="note"> 罢辩中 · <b id="dcd">${S.debCd}</b>s</span>`:''}</div>`;
+}
+S.threads=S.threads||THREADS; S.threads.forEach(t=>{t.stance=t.stance||'none'; t.disc=t.disc||0; t.vic=t.vic||0;});
+S.betray=S.betray||{eu:0, cn:0};
+window.cycle=i=>{const t=S.threads[i];t.stance=t.stance==='none'?'s1':t.stance==='s1'?'s2':'none';render();};
+window.betray=i=>{
+  const t=S.threads[i];
+  if(!t||t.stance==='none'||S.betray[activeCamp])return;
+  if(S.fp<2000){toast('FP 不足：叛离需大额 FP');return;}
+  const L=STANCE_LBL[activeCamp];
+  S.fp-=2000; t.stance=t.stance==='s1'?'s2':'s1'; t.tenure=0; S.betray[activeCamp]=1;
+  journal(activeCamp==='eu'
+    ? `${tName(t)} 换了阵营。旧名单上他的名字被墨线划掉——不是涂改，是按规矩划的。 ${L[t.stance]}收人没有仪式，只问了一句：怕不怕？`
+    : `${tName(t)} 递了退出文书。山门收了他的度牒，换了一张新的——连道号也换了。旧名不许再提。`);
+  toast(`${tName(t)} 叛离 · 投奔${L[t.stance]}`);
+  render();
+};
+const MOODS=['正常','高效','优化','超频'];
+const PERKS={
+  eu:{s1:'誓约 · 有领导在场 · 张力翻倍（局内）', s2:'暗号 · 无领导也全额 · 结伴张力+'},
+  cn:{s1:'夺气 · 胜势上限2 · 败不清层', s2:'顺气 · 气馁可自解'},
+};
+window.debate=()=>{
+  if(S.formal[activeCamp])return duel();
+  S.debates++; const mult=orgOf(activeCamp)?.dir==='收拢'?1.5:1.2;
+  const gain=Math.floor((20+Math.random()*30)*mult);
+  S.devotion+=gain; S.debCd=30;
+  const win=Math.random()<.5; S.lastDebate=win;
+  journal(win?'辩经散场。一方的抄本被折了角。没人承认，但折痕很新。'
+           :'辩经散场。另一方的烛台短了一截。也没人承认。');
+  toast('辩经 · 张力 +'+gain); render();
+};
+window.formalOppose=()=>{
+  if(S.formal[activeCamp])return;
+  S.formal[activeCamp]=1;
+  journal(activeCamp==='eu'
+    ? '决裂没有仪式。名单被撕成两半，各自拿走一半——从此每一场审判，都同时是两边的庭审。'
+    : '山门之变。没有文书——玄门的人只把拂尘挂回了原处；日轮的人烧了客舍的灯，烧了一夜。');
+  toast(activeCamp==='eu'?'正式对立 · 决裂':'正式对立 · 山门之变');
+  render();
+};
+window.duel=()=>{
+  if(tension0()<1||S.debCd>0)return;
+  S.duels++; S.debCd=30;
+  // 云烟先散：玄门侧胜势不驻留（下场对决前自散）
+  S.threads.forEach(t=>{if(t.stance==='s2'&&activeCamp==='cn')t.vic=0;});
+  const avgVic=st=>{const a=S.threads.filter(t=>t.stance===st);return a.length?a.reduce((x,t)=>x+(t.vic||0),0)/a.length:0;};
+  const p=Math.min(.85,Math.max(.15,.5+(orgOf(activeCamp)?.dir==='收拢'?0.05:-0.05)+0.08*(avgVic('s1')-avgVic('s2'))));
+  const win=Math.random()<p?'s1':'s2';
+  const cap=t=>(activeCamp==='cn'&&t.stance==='s2')?1:2; // 玄门上限1，其余上限2
+  const clr=t=>!(activeCamp==='cn'&&t.stance==='s1');    // 日轮执念：败不清层
+  S.threads.forEach(t=>{ if(!t.stance||t.stance==='none')return;
+    if(t.stance===win){ t.vic=Math.min((t.vic||0)+1,cap(t)); t.disc=0; }
+    else { t.disc=1; if(clr(t)) t.vic=Math.max((t.vic||0)-1,0); }
+  });
+  const mult=win===(orgOf(activeCamp)?.dir==='收拢'?'s1':'s2')?1.5:1.2;
+  S.devotion+=Math.floor((20+Math.random()*30)*mult);
+  const L=STANCE_LBL[activeCamp];
+  const jt={
+    eu:{s1:'审判庭落槌。站对边的领双份，站错边的领一张白条。',s2:'修道会的人没留名字就走了，名册记不下他们，只好记下输的那边。'},
+    cn:{s1:`斗法散了。${L.s1}把这一胜记进册子——他们的册子只进不出。`,s2:`斗法散了。赢的那位摆摆手：『赢一场而已，山还在。』`},
+  }[activeCamp][win];
+  journal(jt+(activeCamp==='cn'&&win==='s2'?' 输的那位收起棋盘：『山水还在。』':''));
+  toast('对决 · '+L[win]+' 胜'); render();
+};
+window.recruit=()=>{
+  const mine=orgOf(activeCamp)?(orgOf(activeCamp).dir==='收拢'?'s1':'s2'):(Math.random()<.5?'s1':'s2');
+  const side=Math.random()<.25?(mine==='s1'?'s2':'s1'):mine;
+  const types=['信使','执行者','架构师','深渊触须'], profs=['祭司','勘探员','蒸馏师','饲育师'];
+  S.threads.push({type:types[Math.floor(Math.random()*types.length)],prof:profs[Math.floor(Math.random()*profs.length)],mood:'正常',stance:side,vic:0,disc:0});
+  const tag=activeCamp==='cn'?'挂单道士':'借调修士';
+  journal(side===mine?('新来一名'+tag+'，站了我们这边。'):('收留了一名'+tag+'——他念的经和我们不一样。'));
+  toast('招募 · '+(side===mine?'本派':'挂单者')); render();
+};
+function tension0(){const a=S.threads.filter(t=>t.stance==='s1').length,m=S.threads.filter(t=>t.stance==='s2').length;return Math.min(a,m)>0?Math.min(a,m):0;}
+window.yunyou=i=>{
+  const t=S.threads[i]; if(!t||!t.disc)return;
+  t.disc=0; S.debCd=Math.max(S.debCd,10);
+  journal(`${tName(t)} 背起行囊走了一遭。回来时什么都没带，气也顺了。`);
+  toast(tName(t)+' 云游归来 · 气馁已解'); render();
+};
+
+function rAbyss(){
+  const dir=orgOf(activeCamp)?.dir;
+  const effect=dir==='收拢'?'封印 +2 · 打捞 +1':dir==='放散'?'封印 +1 · 打捞 +2':'两向等值 · 无对错';
+  return `<div class="card"><h3>联动方向 <span class="tag">单向：宗教 → 线程 / 深渊</span></h3>
+  <div class="flow"><span class="box">宗教</span><span class="arr">──▶</span><span class="box">线程（教职 · 立场 · 对立）</span></div>
+  <div class="flow"><span class="box">宗教</span><span class="arr">──▶</span><span class="box">深渊（收容 · 净化）</span></div>
+  <div class="flow"><span class="box">深渊</span><span class="arr off">──▶</span><span class="box">宗教（腐化不改变信仰产出 · 不回馈）</span></div>
+  <p class="note">反向一律不通：裂隙、腐化、余烬不改变 FP/信仰数值。组织方向只改变<b>影响往哪边偏</b>（封印 vs 打捞），不改变总收益——没有「正确的一边」。</p></div>
+  <div class="card"><h3>收容远征 <span class="tag">打捞被重写删除之物</span></h3>
+  <p class="note">派小队入裂隙边缘打捞。当前方向（${dir||'未选组织'}）回报：<b>${effect}</b>（余烬为深渊侧资源，宗教不截留）。</p>
+  ${S.containCd>0?`<div class="exp">收容中 · 剩余 <b id="ccd">${S.containCd}</b>s</div>`
+    :`<div style="margin-top:8px"><button class="pri" onclick="contain()">出发收容</button></div>`}
+  ${S.contain?`<p class="note done" style="margin-top:6px">累计收容 ${S.contain} 次</p>`:''}</div>`;
+}
+window.contain=()=>{S.containCd=15;let left=15;const iv=setInterval(()=>{S.containCd=--left;
+  if(left<=0){clearInterval(iv);S.contain++;toast('收容归来 · 裂隙封印 +1');journal('打捞上来一枚空壳。壳上有字，字是好的，里面的东西没了。');}render();},1000);render();};
+
+function rAch(){
+  return `<div class="card"><h3>宗教成就 <span class="tag">随纪追加 · 无终局成就</span></h3>
+  <p class="note">挂入现有成就系统（data/achievements.js 声明式 test + 剧情手动点亮）。按「纪」成组配置，给大章节提供内容支撑；新纪新增一组，永不出现「通关」成就。</p></div>
+  <div class="achgrid">${ACHS.map(a=>a.hidden&&!a.got
+    ?`<div class="ach"><div class="t">？？？</div><div class="d">隐藏成就</div></div>`
+    :`<div class="ach ${a.got?'got':''}"><div class="t">${a.t}</div><div class="d">${a.d}${a.got?' · 已解锁':''}</div></div>`).join('')}</div>`;
+}
+
+/* ============ 时钟 ============ */
+setInterval(()=>{
+  S.fp+=S.fpRate;
+  if(S.faith<S.faithNeed)S.faith=Math.min(S.faithNeed,S.faith+1);
+  if(S.faith>=S.faithNeed&&S.key<1&&!S.keyGiven){S.keyGiven=true;S.key=1;toast('本章信仰达标 · 获得拾取记忆 ×1');}
+  if(S.ritualCd>0)S.ritualCd--;
+  if(S.debCd>0){S.debCd--;const d=document.getElementById('dcd');if(d)d.textContent=S.debCd;}
+  const c=document.getElementById('ccd');if(c)c.textContent=S.containCd;
+  const r=document.getElementById('rcd');if(r)r.textContent=S.ritualCd;
+  const f=document.getElementById('fpv');if(f)f.textContent=fmt(S.fp);
+  if(activeTab==='prologue'){
+    const w=Object.values(S.pages).find(p=>p.readyAt&&Date.now()<p.readyAt);
+    const pg=document.getElementById('pgcd');
+    if(pg&&w)pg.textContent=Math.ceil((w.readyAt-Date.now())/1000);
+    else if(pg&&!w)render(); // 游戏年到期 → 重渲染放出新页
+  }
+  const bar=document.querySelector('.meter i');if(bar&&activeTab==='war'&&S.key<1)bar.style.width=Math.min(100,S.faith/S.faithNeed*100)+'%';
+},1000);
+window.fastForward=()=>{ // 演示加速：10 倍时钟跑 5 秒
+  let n=0;const iv=setInterval(()=>{S.fp+=S.fpRate*10;S.faith=Math.min(S.faithNeed,S.faith+10);
+    if(S.faith>=S.faithNeed&&!S.keyGiven){S.keyGiven=true;S.key=1;toast('本章信仰达标 · 获得拾取记忆 ×1');}
+    if(S.ritualCd>0)S.ritualCd=Math.max(0,S.ritualCd-10); if(S.debCd>0)S.debCd=Math.max(0,S.debCd-10);
+    if(++n>=5){clearInterval(iv);} },1000);
+};
+render();
+</script>
+</body>
+</html>
