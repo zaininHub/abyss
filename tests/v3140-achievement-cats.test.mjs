@@ -112,7 +112,7 @@ test('C6 main.js 面板：chips 渲染 + 容器级委托 + 会话筛选态 + 全
   assert.ok(main.includes('achievementCatStats(S)'), 'chips 进度走 achievementCatStats 同一口径');
   assert.ok(/achCat = key;[\s\S]{0,120}achPage = 1;/.test(main), '切类必须归 1 页（防旧 chunk 越界）');
   assert.ok(main.includes('ACH_CAT_KEYS.includes(key)'), '未知分类键需忽略（防脏 data 属性击穿重建）');
-  assert.ok(main.includes('${nAll}/${defs.length}'), 'h3 计数恒为全量口径 nAll，不受筛选影响');
+  assert.ok(main.includes('${nAll}/${defs.length}'), '「全部」chip 计数恒为全量口径 nAll，不受筛选影响（v3.14.3 h3 已去计数）');
   assert.ok(main.includes("if (key === achCat) return;"), '重复点击当前类不重建');
 });
 
@@ -120,7 +120,8 @@ test('C7 wiki / 静态页 / qaSurface 同步', () => {
   const wiki = read('data/wiki.js');
   assert.ok(wiki.includes('13 个分类'), 'wiki 成就页需说明分类筛选');
   const html = readFileSync(join(SRC, '..', 'index.html'), 'utf8');
-  assert.ok(html.includes('0/139'), 'index.html 静态计数与成就总数同步（139）');
+  assert.ok(html.includes('成就 <span class="sl-ind"'), 'index.html 静态 h3 为「成就 ▾」形态（v3.14.3 起不带计数，计数由 chips「全部 N/139」承担）');
+  assert.ok(!html.includes('成就 <b'), '静态 h3 不得回填计数');
   const qa = read('core/qaSurface.js');
   assert.ok(qa.includes('achievementCatStats'), 'QA 面需暴露分类统计钩子');
 });

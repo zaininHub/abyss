@@ -2831,13 +2831,14 @@ function renderAchievementPanel(container) {
   const got = achCat === 'all' ? gotAll : gotAll.filter(d => d.cat === achCat);
   const nAll = gotAll.length; // v3.14.0：全量已解锁数（h3 计数口径，不受分类筛选影响）
   const n = got.length; // 当前筛选下的列表长度（分页 / 滚动加载 / _achTotal 口径）
-  // v3.12.3 反馈⑦：成就面板只保留「已解锁 N/总数」计数（由静态 #achievement-h3 常驻承载，
-  // 它同时是收起开关，不在这里再产出嵌套面板 / 标题 / 说明段落）；v3.14.0：计数恒为全量口径
+  // v3.12.3 反馈⑦：成就面板标题由静态 #achievement-h3 常驻承载（同时是收起开关，不在这里
+  //   再产出嵌套面板 / 标题 / 说明段落）；v3.14.3：标题只留「成就」二字不再带计数——计数
+  //   语义由分类 chips 首枚「全部 N/139」承担（v3.14.2 用户反馈链：已解锁→成就→去数量）。
   let html = '';
   const achH3 = document.getElementById('achievement-h3');
   if (achH3) {
     const collapsed = document.getElementById('tab-achievement')?.classList.contains('sl-collapsed');
-    achH3.innerHTML = `成就 <b style="color:var(--purple)">${nAll}/${defs.length}</b> <span class="sl-ind" style="color:var(--text-3)">${collapsed ? '▸' : '▾'}</span>`;
+    achH3.innerHTML = `成就 <span class="sl-ind" style="color:var(--text-3)">${collapsed ? '▸' : '▾'}</span>`;
   }
   // v4.3.6b：累积加载滚动位置保持（读后即清，常规重建不钉住视口）
   // v4.3.7 反馈⑥：fallback 实时捕获——dirty-periodic 每 2s 置脏全量重建（innerHTML 替换重置
