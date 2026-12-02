@@ -238,9 +238,9 @@ test('P10 v4.6.42「饿了才吃」：petEatingUpkeepPerSec 只统计果腹线�
   const flow = fs.readFileSync(path.join(process.cwd(), 'src', 'systems', 'resourceFlows.js'), 'utf8');
   assert.ok(/petEatingUpkeepPerSec\(\)/.test(flow), 'pt:upkeep 流改用进食窗口口径');
   assert.ok(!/petUpkeepTotalPerSec\(\)/.test(flow), '不再按全量维持扣粮');
-  // 卡面：待食/进食中状态词（v3.12.15 解释文案撤除，只留状态词）
+  // 卡面：状态词收敛（v3.12.15 解释撤除 → v3.13.1 待食/常驻整词撤除，idle 不显示状态行）
   const petsSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'modules', 'pets.js'), 'utf8');
-  assert.ok(/'进食中' : '待食'/.test(petsSrc), '卡面区分「进食中/待食」状态词');
+  assert.ok(!/'待食'/.test(petsSrc), '「待食」状态词已撤（v3.13.1，idle 不显示状态行）');
   assert.ok(!/待食 ·|进食中…|一口吃饱）/.test(petsSrc), '解释文案已撤除（进 wiki）');
   assert.ok(/const take = Math\.min\(need, S\.petFood \|\| 0\);/.test(petsSrc), '饿了 → 一次性吃饱（粮食单点扣清）');
 });
@@ -255,7 +255,7 @@ test('P7 饥饿纯函数与卡面展示', () => {
   assert.ok(/>经验 \$\{xpPct\}%</.test(src), '经验百分比写进进度条');
   assert.ok(!/data-hunger=/.test(src), '卡面不再显示果腹度文字行');
   assert.ok(!/pet-eta/.test(src), '「可升级/升级 Xs」文字行已删除');
-  assert.ok(/'进食中' : '待食'/.test(src), 'v4.6.45/3.12.15：进食行区分进食中/待食（只留状态词）');
+  assert.ok(!/'待食'/.test(src), 'v3.13.1：待食状态词整词撤除（idle 不显示状态行）');
   assert.ok(!/待食 · 饿了才进食/.test(src), 'v3.12.15：待食解释文案撤除');
   assert.ok(!/维持 -\$\{upk\.toFixed\(2\)\} PT\/s/.test(src), '不再显示 PT 维持');
 });

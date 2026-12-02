@@ -144,7 +144,7 @@ export function petUpkeepTotalPerSec() {
 }
 
 // v4.6.42 用户反馈「饿了才吃」：粮食只在进食窗口消耗——只统计果腹度低于果腹线的出战异兽。
-// pt:upkeep 流改用本函数结算；果腹线以上不消耗粮食（卡面显示「待食」）。
+// pt:upkeep 流改用本函数结算；果腹线以上不消耗粮食（卡面 idle 不再显示状态词，v3.13.1）。
 export function petEatingUpkeepPerSec() {
   // v4.6.45「一口吃饱」：进食改为离散事件（gainPetExp 内一次扣清粮食），不再有连续进食维持——
   //   恒 0；pt:upkeep 流保持接线（扣 0 = 不动账），卡面不再展示按秒进食费率。
@@ -378,7 +378,7 @@ let _floatHtml = '';
 const _petEls = new Map(); // id -> card el（原地刷新用）
 
 function petCardHtml(id, p, actives, starving) {
-  // v4.6.53 异兽双型：常驻型卡面「不出战 / 显示常驻」——Lv 行打常驻标、无休战行、果腹条常驻显示
+  // v4.6.53 异兽双型：常驻型卡面在册即服役——无休战行、果腹条常驻显示（v3.13.1：Lv 行常驻标已撤）
   const isRes = petKindOf(id, p) === 'resident';
   const isActive = !isRes && actives.includes(id);
   const inSvc = isRes || isActive; // 服役（吃饭/长经验/果腹条）：常驻型在册即服役，出战型需出战
@@ -387,11 +387,12 @@ function petCardHtml(id, p, actives, starving) {
   const upk = petUpkeepPerSec(p, id);
   // v4.6.42 用户反馈「饿了才吃」：卡面区分进食中 / 待食（果腹线以上不消耗粮食）
   //   v3.12.15 用户反馈：只留状态词，解释文案全撤（进 wiki）
+  //   v3.13.1 用户反馈：待食/常驻状态词也撤——空置（果腹线上 idle）时不显示状态行，只留断粮/进食中
   const eating = !starving && (S.petFood || 0) > 0 && (p.hunger == null ? HUNGER_MAX : p.hunger) < HUNGER_SLOW_BELOW;
   const upkLine = isRes
-    ? `<div class="lv" style="color:${starving ? 'var(--red,#f85149)' : (eating ? 'var(--warn)' : 'var(--purple,#b18cff)')};font-size:10px">${starving ? '断粮' : (eating ? '进食中' : '常驻')}</div>`
+    ? ((starving || eating) ? `<div class="lv" style="color:${starving ? 'var(--red,#f85149)' : 'var(--warn)'};font-size:10px">${starving ? '断粮' : '进食中'}</div>` : '')
     : isActive
-    ? `<div class="lv" style="color:${starving ? 'var(--text-3)' : (eating ? 'var(--warn)' : 'var(--text-3)')};font-size:10px">${starving ? '已回家' : (eating ? '进食中' : '待食')}</div>`
+    ? ((starving || eating) ? `<div class="lv" style="color:${starving ? 'var(--text-3)' : 'var(--warn)'};font-size:10px">${starving ? '已回家' : '进食中'}</div>` : '')
     : `<div class="lv" style="color:var(--text-3);font-size:10px">未出战</div>`;
   // v4.6.30 反馈②：卡面双进度条——经验条（粉）+ 粮食条（绿，全局粮仓水位），百分比写进条内；
   //   不再显示「果腹度」文字行（饥饿状态由粮食条颜色表达：<30% 黄=饿肚子风险，0% 红=濒死）
@@ -420,7 +421,7 @@ function petCardHtml(id, p, actives, starving) {
   return `<div class="pet-card${isActive ? ' on' : ''}${starving && (isActive || isRes) ? ' starving' : ''}" data-pet-card="${id}">${genTag}
       <div class="icon">${def ? def.icon : p.icon}</div>
       <div class="n">${p.name}</div>
-      <div class="lv">Lv.${p.level}${isRes ? ' · <span style="color:var(--purple,#b18cff)">🏠 常驻</span>' : isActive ? (starving ? ' · <span style="color:var(--warn)">💤 休战中</span>' : ' · 出战') : ''}</div>
+      <div class="lv">Lv.${p.level}${isActive ? (starving ? ' · <span style="color:var(--warn)">💤 休战中</span>' : ' · 出战') : ''}</div>
       <div class="pet-fx" title="当前实际加成（含等级/世代/里程碑乘区）">${petEffectText(id, p)}</div>
       ${upkLine}
       ${inSvc ? `<div class="pet-bar ${hgCls}" data-food-bar="${id}" title="${foodTitle}"><div style="width:${hgPct}%"></div><span>果腹 ${hgPct}%</span></div>` : ''}
