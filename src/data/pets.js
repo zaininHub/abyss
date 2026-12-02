@@ -75,7 +75,7 @@ export const PETS = [
   {id:'hamster',icon:'🐀',name:'庭鼠',price:10,tier:1,desc:'全局 +5%',anim:'a',spark:'·'},
   {id:'cat',icon:'🐈',name:'影猫',price:50,tier:1,desc:'点击 +20%',anim:'b',spark:'✦'},
   {id:'robot',icon:'🦾',name:'机巧兵',price:400,tier:2,desc:'全局 +10%',anim:'c',spark:'⚙'},
-  {id:'ghost',icon:'👁',name:'窥视者',price:2500,tier:3,desc:'离线 +10%',anim:'d',spark:'✦'},
+  {id:'ghost',icon:'👁',name:'窥视者',price:2500,tier:3,desc:'出战经验 +20%',anim:'d',spark:'✦'},
   {id:'dragon',icon:'🐲',name:'深渊龙',price:12000,tier:4,desc:'全局 +25%',anim:'b',spark:'❖',req:['hamster','cat','robot','ghost']},
   {id:'pixel',icon:'🦑',name:'深潜者',price:36000,tier:5,desc:'事件 +20%',anim:'a',spark:'❋',req:['dragon']},
 ];
@@ -84,7 +84,9 @@ export function petBaseMult(petId, key) {
   if (petId === 'hamster' && key === 'global') return 1.05;
   if (petId === 'cat' && key === 'click') return 1.2;
   if (petId === 'robot' && key === 'global') return 1.1;
-  if (petId === 'ghost' && key === 'offline') return 1.1;
+  // v4.6.49 用户反馈「离线10%不可能让他一直出战」：离线乘区在 offlineRate 顶帽（300%）后无效，
+  //   在线期间又是零贡献——换成出战经验 +20%，乘区接在 gainPetExp，只有出战才生效，常驻出战才有价值。
+  if (petId === 'ghost' && key === 'exp') return 1.2;
   if (petId === 'dragon' && key === 'global') return 1.25;
   if (petId === 'pixel' && key === 'event') return 1.2;
   // v3.7.0：三条故事线的专属异兽（由 provider 的 pets 变体表接线，只在对应线可购买）

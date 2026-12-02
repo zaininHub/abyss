@@ -2,7 +2,7 @@ import { S, save } from '../state.js';
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块
 import { petBaseMult, petLevelMilestoneMult, petsStarving as _petsStarving, PET_FOOD_GOODS, PET_SNACK, PET_SNACK_SPECIAL_EXP, PET_TREATS, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost, HUNGER_MAX, HUNGER_EAT_RATE, HUNGER_DECAY_RATE, HUNGER_SLOW_BELOW, HUNGER_SLOW_MULT, STARVE_DEATH_SEC } from '../data/pets.js';
 import { getStorylinePets } from '../core/storylineContent.js'; // v3.7.0：异兽表按当前故事线动态合并
-import { elv, fmt, ptCap, spendRes, buyRes } from './economy.js'; // v3.3.9 反馈⑦：PT 上限（满仓即停）
+import { elv, fmt, petMult, ptCap, spendRes, buyRes } from './economy.js'; // v3.3.9 反馈⑦：PT 上限（满仓即停）
 import { BALANCE } from '../data/balance.js'; // v3.4.0 反馈③：孵化汇率与 tick 同源
 import { accessCheck } from '../core/access.js'; // v2.3.0：异兽购买走访问层（PT 锚点）
 import { converterThreadBoost, setConverterEnabled } from './threadBinding.js'; // v3.3.3 反馈⑦：孵化产出随绑定线程加成（显示与 tick 同口径） // v4.3.20 反馈②：孵化关闭线程下岗
@@ -77,6 +77,7 @@ export function gainPetExp(dt) {
   if (petStarving()) return;
   let mult = 1;
   if (Date.now() < S.petXpUntil) mult *= 2;
+  mult *= petMult('exp'); // v4.6.49 窥视者「出战经验 +20%」：petMult 出战口径——休战/未出战不生效
   for (const id of alive) {
     const p = S.pets[id];
     if (!p || p.level >= 100) continue;
@@ -282,7 +283,7 @@ export function fusePets(aId, bId) {
   if (!a || !b) return null;
   if (a.level < 50 || b.level < 50) return null;
   if (aId === bId) return null;
-  const keys = ['global', 'click', 'offline', 'event'];
+  const keys = ['global', 'click', 'exp', 'offline', 'event']; // v4.6.49：融合混入经验（旧融合宠缺 mixed.exp 按 1 处理、卡面自动隐藏）
   const mixed = {};
   for (const k of keys) {
     const va = petBaseMult(aId, k) - 1;
@@ -334,7 +335,7 @@ export function petXpRemainSec(p) {
 }
 
 // v3.3.9 反馈⑥：卡面展示异兽当前实际加成（等级/世代/里程碑/永恒宠物乘区都算进去）
-const PET_EFFECT_KEYS = [['global', '全局'], ['click', '点击'], ['offline', '离线'], ['event', '事件']];
+const PET_EFFECT_KEYS = [['global', '全局'], ['click', '点击'], ['exp', '经验'], ['offline', '离线'], ['event', '事件']]; // v4.6.49：+经验（窥视者）；离线键保留给 logic_dove/融合宠
 export function petEffectText(id, p) {
   if (!p) return '';
   const parts = [];
