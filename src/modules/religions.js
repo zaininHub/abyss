@@ -2,20 +2,23 @@
 import { S, save } from '../state.js';
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块
 import { fmtMultDelta } from '../core/format.js'; // v3.12.0 反馈⑮：倍率 → 带符号百分比
-import { epStorageCap, fmt, echoLv, faithTechMult, researchMult, spendRes, gainRes, buyRes } from './economy.js';
+import { epStorageCap, fmt, echoLv, faithTechMult, researchMult, spendRes, gainRes, buyRes, costMult } from './economy.js';
 import { converterEnabled, converterThreadBoost, setConverterEnabled, leaderGlobalMult } from './threadBinding.js'; // v3.3.3 反馈⑦：圣所接入线程绑定（统一开关口径） // v4.3.20 反馈②：圣所关闭线程下岗 // v4.3.25 反馈④：领导全局加成接入 FP
 import {
   RELIGIONS, sealMaxLevel, sealUpgradeCost, TEMPLE, templeCost, templeFaithPerSec,
   religionUnlocked, branchOf, sealLevel, visibleReligions,
   ORACLE, CRUSADE, oracleLevel, crusadeLevel, oracleCost, crusadeCost,
   PRAISE, SECRET_SANCTUMS, devotion, transcendLevel, secretSanctumLv, secretSanctumCost,
-  praiseRate, faithCap, devotionMult, transcendCost,
+  praiseRate, faithCap, devotionMult, transcendCost, vaultLvFor,
 } from '../data/religions.js';
+import { UPGRADES } from '../data/upgrades.js'; // v3.12.18 反馈②：圣龛卡定价参数（提示用）
+import { bulkGeomCost } from '../core/pricing.js'; // v3.12.18 反馈②：与商店同源的逐级定价原语
 import { policyMult } from '../data/policies.js';
 import { dirty } from '../core/runtime.js'; // v3.5.0：FP 越界钳回后需要立刻重渲染面板
 import { ledgerTake, ledgerPeek } from '../core/flowEngine.js'; // 帧末统一结算连续 EP 消耗，避免与同帧产出错序
 import { gateOpen, CHAPTER_GATES } from '../core/chapterGates.js'; // v4.2.0：宗教绑章节门禁（v4.3.36 起第 3 章）
 import { accessCheck, accessReason } from '../core/access.js'; // v2.3.0：宗教唤醒权限走访问层（章节 + 粮仓 + RP）
+import { FP_BALANCE } from '../data/balance.js'; // v3.12.18：初誓赠礼数值真源
 
 let logFn = null;
 let toastFn = null;
@@ -54,9 +57,12 @@ export function unlockReligion() {
   S.religion = S.religion || {};
   S.religion.unlocked = true;
   if (S.resDiscovered) S.resDiscovered.faith = true;
+  // v3.12.18：初誓赠礼——容量 +vowGrant 并盛满（20 万 EP 的唤醒价实质买断首枚圣印的 FP，
+  //   否则解锁期产速要在 100 上限内攒 4000，圣印线对新手直接死锁）。
+  S.faith = Math.max(S.faith || 0, faithCap());
   save(S);
-  rlog(`信仰觉醒：消耗 ${fmt(cost)} EP 唤醒宗教系统（存储节点 ≥3 级 + RP 已觉醒）`, 'good');
-  if (toastFn) toastFn('🙏 信仰觉醒：宗教系统已解锁');
+  rlog(`信仰觉醒：消耗 ${fmt(cost)} EP 唤醒宗教系统（存储节点 ≥3 级 + RP 已觉醒）；初誓赠礼 +${fmt(FP_BALANCE.vowGrant)} FP 容量（已盛满）`, 'good');
+  if (toastFn) toastFn(`🙏 信仰觉醒：宗教系统已解锁，初誓赠礼 +${fmt(FP_BALANCE.vowGrant)} FP`);
   return { ok: true };
 }
 
@@ -305,6 +311,23 @@ export function tickReligion(dt) {
 }
 
 // ========== 面板 ==========
+// v3.12.18 反馈②：容量门透明化——容量装不下价格时，行内追加「差 X 容量（圣龛 Lv.N · Y EP）」。
+// 纯数字提示、无任何机制散文；容量/卡价只在购买后变化，而相关购买回调都会立即重渲染本面板，提示不会陈旧。
+// 导出仅供单测（tests/v31218-religion-cap.test.mjs）。
+export function capHint(cost) {
+  if (cost === null || cost === undefined) return '';
+  if (!(S.religion && S.religion.unlocked)) return ''; // 唤醒前不存在这些购买行（防御口径，不发赠礼也不提示）
+  const cap = faithCap();
+  if (cap >= cost) return '';
+  const n = vaultLvFor(cost);
+  if (n === null) return '';
+  const cur = (S.upgrades && S.upgrades.faith_vault) || 0;
+  if (n <= cur) return ` · 差 ${fmt(cost - cap)} 容量`;
+  const card = UPGRADES.find(u => u.id === 'faith_vault');
+  const price = bulkGeomCost({ base: card.base, growth: card.growth, owned: n - 1, qty: 1, mult: costMult(S) });
+  return ` · 差 ${fmt(cost - cap)} 容量（圣龛 Lv.${n} · ${fmt(price)} EP）`;
+}
+
 // v2.8.26 ④：宗教面板按钮可购判定每秒同步（信仰/EP/虔诚/余烬变化即时灰显/点亮）——此前仅渲染时判定
 export function refreshReligionAffordability() {
   // v2.8.30 ⑦：唤醒按钮（未解锁态）EP 不足实时灰显
@@ -400,7 +423,7 @@ export function renderReligionPanel(container) {
     <div class="religion-desc">${r.icon} 已信奉 <b>${r.name}</b>：${r.effect}（+圣印全局产出）</div>
     <div class="religion-sec-head"><span>圣印（全局产出 +8%/级）</span></div>
     <div class="religion-seal-row">
-      <span>Lv.${seal}/${sealMax}</span>
+      <span>Lv.${seal}/${sealMax}${capHint(cost)}</span>
       <button class="btn ${cost === null || (S.faith || 0) < cost ? 'disabled' : ''}" data-religion-seal="1"
         title="消耗 FP 升级；等级上限随资源点解锁提升">${cost === null ? `已达上限（解锁更多资源点）` : `升级（${fmt(cost)} FP）`}</button>
     </div>
@@ -458,13 +481,13 @@ export function renderReligionPanel(container) {
     <div class="religion-sec-head"><span>神谕塔与圣战军</span></div>
     ${sealLevel() >= 3 ? `
     <div class="religion-seal-row">
-      <span>神谕塔 Lv.${oracleLevel()}/${ORACLE.cap}（FP 产出 ${fmtMultDelta(1 + ORACLE.effect * oracleLevel())}）</span>
+      <span>神谕塔 Lv.${oracleLevel()}/${ORACLE.cap}（FP 产出 ${fmtMultDelta(1 + ORACLE.effect * oracleLevel())}）${capHint(oracleCost())}</span>
       <button class="btn ${oracleLevel() >= ORACLE.cap || (S.faith || 0) < oracleCost() ? 'disabled' : ''}" data-religion-oracle="1"
         title="需圣印 ≥3 级；${ORACLE.desc}">${oracleLevel() >= ORACLE.cap ? '满级' : `升级（${oracleCost()} FP）`}</button>
     </div>` : ''}
     ${((S.religion && S.religion.temple) || 0) >= 5 ? `
     <div class="religion-seal-row">
-      <span>圣战军 Lv.${crusadeLevel()}/${CRUSADE.cap}（全局 ${fmtMultDelta(1 + CRUSADE.effect * crusadeLevel())}）</span>
+      <span>圣战军 Lv.${crusadeLevel()}/${CRUSADE.cap}（全局 ${fmtMultDelta(1 + CRUSADE.effect * crusadeLevel())}）${capHint(crusadeCost())}</span>
       <button class="btn ${crusadeLevel() >= CRUSADE.cap || (S.faith || 0) < crusadeCost() ? 'disabled' : ''}" data-religion-crusade="1"
         title="需信仰圣所 ≥5 级；${CRUSADE.desc}">${crusadeLevel() >= CRUSADE.cap ? '满级' : `升级（${crusadeCost()} FP）`}</button>
     </div>` : ''}

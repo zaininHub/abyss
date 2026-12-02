@@ -31,6 +31,7 @@ export const FP_BALANCE = Object.freeze({
   referenceRateMult: 5,       // 中盘有效乘区参考值（研究 / 遗物 / 政策 / 班组叠加）
   ratePerTempleLv: 0.01,      // 原 0.05 → 降低获取速度
   capBase: 100,
+  vowGrant: 4000,             // v3.12.18：初誓赠礼——唤醒即得（= 圣印首价），解锁期不再对着 100 上限攒 4000
   capPerVaultLv: 180,         // 原 50 → 提高购买上限所加的值 = rate × 3600 × referenceRateMult
   capVaultGrowth: 1.15,       // 与其它仓库一致：逐级 +15%
   sealCapPerLv: 20,

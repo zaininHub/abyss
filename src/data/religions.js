@@ -126,10 +126,28 @@ export function faithVaultBonus() {
   return geomSeriesSum({ first: FP_BALANCE.capPerVaultLv, growth: FP_BALANCE.capVaultGrowth, n: lv });
 }
 export function faithCap() {
-  let cap = FP_BALANCE.capBase + faithVaultBonus() + sealLevel() * FP_BALANCE.sealCapPerLv;
+  // v3.12.18：初誓赠礼——解锁即得 FP_BALANCE.vowGrant 容量（不进圣龛/圣印曲线，老档免迁移）。
+  //   直接读 S.religion.unlocked：data 层反向 import modules 的 religionUnlocked() 会成环。
+  const grant = S.religion && S.religion.unlocked ? FP_BALANCE.vowGrant : 0;
+  let cap = FP_BALANCE.capBase + grant + faithVaultBonus() + sealLevel() * FP_BALANCE.sealCapPerLv;
   const va = secretSanctumLv('void_altar');
   if (va > 0) cap *= (1 + 0.5 * va);
   return Math.round(cap);
+}
+
+// v3.12.18 反馈②：反解「容量装下 target 还差几级誓约圣龛」——纯读当前 S，不改任何状态。
+// 返回 0 起算的圣龛等级 n（使 faithCap(n) ≥ target 的最小 n）；400 级封顶防呆。
+// 虚空祭坛乘区按现有座数折算（与 faithCap 同式）；只用于 UI 提示，不参与任何购买判定。
+export function vaultLvFor(target) {
+  const grant = S.religion && S.religion.unlocked ? FP_BALANCE.vowGrant : 0;
+  const va = secretSanctumLv('void_altar');
+  const mult = va > 0 ? (1 + 0.5 * va) : 1;
+  const fixed = FP_BALANCE.capBase + grant + sealLevel() * FP_BALANCE.sealCapPerLv;
+  for (let n = 0; n <= 400; n++) {
+    const cap = Math.round((fixed + geomSeriesSum({ first: FP_BALANCE.capPerVaultLv, growth: FP_BALANCE.capVaultGrowth, n })) * mult);
+    if (cap >= target) return n;
+  }
+  return null;
 }
 // 当前产出下从空仓到满仓的秒数（面板用；圣所未建或已关闭时返回 Infinity）。
 // 与 FP_BALANCE.targetFillSec 对照，即可一眼看出「上限是不是 1 小时量级」。
