@@ -2692,6 +2692,17 @@ function showPauseModal() {
   if (!modal) return;
   modal.style.display = 'flex';
   modal.setAttribute('aria-hidden', 'false');
+  // v3.14.6：暂停（模拟离线）期间可操作快照管理——侧栏存档菜单（#save-pop）整体搬进暂停弹框。
+  // 节点搬家后 addEventListener 绑定仍随节点生效（save-list 点击委托 / 改名输入框均在 pop 内），
+  // 侧栏的 :hover/.kbd-open 展开逻辑由 CSS 的 #pause-save-mount 规则接管为静态铺开。
+  const mount = document.getElementById('pause-save-mount');
+  const pop = document.getElementById('save-pop');
+  if (mount && pop && pop.parentElement !== mount) {
+    pop._saveMenuHome = pop.parentElement; // 记住原位，恢复时插回「💾 存档」按钮之后
+    pop.classList.add('in-pause');
+    mount.appendChild(pop);
+    savePanel.renderSaveList(true); // 强制重建列表（暂停期间天数/线不变，防首屏渲染后数据变化）
+  }
   const offPanel = document.getElementById('offline-panel');
   if (offPanel) renderOfflinePanel(offPanel);
   renderOfflineUpgrades(document.getElementById('offline-upg-list'));
@@ -2699,8 +2710,7 @@ function showPauseModal() {
   const btn = document.getElementById('pause-resume');
   if (btn) {
     btn.onclick = () => {
-      modal.style.display = 'none';
-      settlePause();
+      settlePause(); // v3.14.6：恢复统一走 settlePause（内部已调 hidePauseModal 归位存档菜单）
     };
   }
 }
@@ -2710,6 +2720,15 @@ function hidePauseModal() {
   if (modal) {
     modal.style.display = 'none';
     modal.setAttribute('aria-hidden', 'true');
+  }
+  // v3.14.6：把快照管理菜单搬回侧栏原位（「💾 存档」按钮之后），恢复 hover 下拉语义
+  const pop = document.getElementById('save-pop');
+  if (pop && pop._saveMenuHome && pop.parentElement !== pop._saveMenuHome) {
+    pop.classList.remove('in-pause');
+    const homeBtn = pop._saveMenuHome.querySelector('#save-menu-btn');
+    if (homeBtn) homeBtn.after(pop);
+    else pop._saveMenuHome.appendChild(pop);
+    pop._saveMenuHome = null;
   }
 }
 

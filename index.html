@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>深渊效能工作台 v3.14.5</title>
+<title>深渊效能工作台 v3.14.6</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/src/style.css">
 </head>
@@ -440,6 +440,10 @@
       <h3 id="pause-modal-title" style="margin-top:0;color:var(--red)">系统暂停 · 模拟离线</h3>
       <div id="pause-info" style="font-size:13px;line-height:2;margin:8px 0 14px"></div>
       <button class="btn" id="pause-resume" style="width:100%">恢复并结算</button>
+      <!-- v3.14.6：暂停（模拟离线）期间可操作快照管理——侧栏存档菜单整体搬入此处（main.js 搬家），恢复时归位 -->
+      <div id="pause-save-mount" style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px">
+        <div class="save-list-label">快照管理 <span style="font-size:11px;color:var(--text-3)">（存 / 读 / 覆盖 / 导出 / 改名 / 删除；读取或清档将放弃本次离线结算）</span></div>
+      </div>
       <div id="tab-offline" style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px">
         <div id="offline-panel"></div>
       </div>
