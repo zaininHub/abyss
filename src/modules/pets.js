@@ -1,6 +1,6 @@
 import { S, save } from '../state.js';
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块
-import { petBaseMult, petOwnedBaseMult, PET_OWNED_RATIO, petLevelMilestoneMult, petsStarving as _petsStarving, petKindOf, petFedIds, PET_FOOD_GOODS, PET_SNACK, PET_SNACK_SPECIAL_EXP, PET_TREATS, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost, HUNGER_MAX, HUNGER_EAT_RATE, HUNGER_DECAY_RATE, HUNGER_SLOW_BELOW, HUNGER_SLOW_MULT, STARVE_DEATH_SEC } from '../data/pets.js';
+import { petBaseMult, petLevelMilestoneMult, petsStarving as _petsStarving, petKindOf, petFedIds, PET_FOOD_GOODS, PET_SNACK, PET_SNACK_SPECIAL_EXP, PET_TREATS, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost, HUNGER_MAX, HUNGER_EAT_RATE, HUNGER_DECAY_RATE, HUNGER_SLOW_BELOW, HUNGER_SLOW_MULT, STARVE_DEATH_SEC } from '../data/pets.js';
 import { getStorylinePets } from '../core/storylineContent.js'; // v3.7.0：异兽表按当前故事线动态合并
 import { elv, fmt, petMult, ptCap, spendRes, buyRes } from './economy.js'; // v3.3.9 反馈⑦：PT 上限（满仓即停）
 import { BALANCE } from '../data/balance.js'; // v3.4.0 反馈③：孵化汇率与 tick 同源
@@ -357,19 +357,14 @@ export function petEffectText(id, p) {
   const parts = [];
   for (const [k, label] of PET_EFFECT_KEYS) {
     const shareBase = p.mixed ? (p.mixed[k] || 1) : petBaseMult(id, k);
-    // v4.6.50 双轨：出战份（满额）+ 常驻份（×0.4，在册即生效）；该宠没有此键则两边都不显示
-    const ownedShare = p.mixed
-      ? (shareBase === 1 ? 1 : Math.round((1 + (shareBase - 1) * PET_OWNED_RATIO) * 100) / 100)
-      : petOwnedBaseMult(id, k);
-    if (shareBase <= 1.0001 && ownedShare <= 1.0001) continue;
+    // v3.13.0 单轨：常驻型显「常驻 X +a%」，出战型显「出战 X +a%」——该宠没有此键则不显示
+    if (shareBase <= 1.0001) continue;
     const levelMult = 1 + p.level * 0.02;
     const mileMult = petLevelMilestoneMult(p.level); // v3.7.0：与真实产出共用 data 层常量
     const genMult = 1 + (p.gen - 1) * 0.5 * (1 + elv('fuse') * 0.1);
     const petElv = 1 + elv('pet') * 0.08;
     const total = shareBase * levelMult * genMult * mileMult * petElv;
-    const ownedTotal = ownedShare * levelMult * genMult * mileMult * petElv;
-    if (isRes) parts.push(`常驻 ${label} +${Math.round((total - 1) * 100)}%`);
-    else parts.push(`出战 ${label} +${Math.round((total - 1) * 100)}% · 常驻 ${label} +${Math.round((ownedTotal - 1) * 100)}%`);
+    parts.push(`${isRes ? '常驻' : '出战'} ${label} +${Math.round((total - 1) * 100)}%`);
   }
   if (!parts.length) {
     const def = petTable().find(x => x.id === id);

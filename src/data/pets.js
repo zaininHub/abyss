@@ -79,36 +79,40 @@ export function siloSnackCost(lv) { return Math.round(PET_SILO.snackCostBase * M
 // v3.4.5 反馈④：高级异兽（窥视者/深渊龙/深潜者）购入价与维持消耗大幅上调——
 //   price 直接抬 2.5~4 倍（需先把饵料仓库等级练起来才买得起），tier 决定维持消耗倍率（1/1/1.2/1.5/2/2.6）。
 // v4.6.53 异兽双型：kind:'resident'（常驻型）不可出战、在册即全额生效、吃粮长经验；
-//  出战型（默认，无 kind 字段）保持 v4.6.50 双轨（出战满额 / 待命 ×0.4）。
+//  出战型（默认，无 kind 字段）：v3.13.0 废除 v4.6.50 双轨——不出战/断粮 = 零加成，上阵才有价值。
 export const PETS = [
   // v2.8.17 ③：anim 字段——idle 动画类（a 上浮摇摆 / b 左右飘移 / c 呼吸脉冲 / d 旋转游弋）+ 点击粒子字符（差异化反馈，不再统一爱心）
-  {id:'hamster',icon:'🐀',name:'庭鼠',price:10,tier:1,desc:'全局 +5%（常驻 +2%）',anim:'a',spark:'·'},
-  {id:'cat',icon:'🐈',name:'影猫',price:50,tier:1,desc:'点击 +20%（常驻 +8%）',anim:'b',spark:'✦'},
-  {id:'robot',icon:'🦾',name:'机巧兵',price:400,tier:2,kind:'resident',desc:'常驻 全局 +10%',anim:'c',spark:'⚙'},
-  {id:'ghost',icon:'👁',name:'窥视者',price:2500,tier:3,desc:'出战经验 +20%（常驻 +8%）',anim:'d',spark:'✦'},
-  {id:'dragon',icon:'🐲',name:'深渊龙',price:12000,tier:4,kind:'resident',desc:'常驻 全局 +25%',anim:'b',spark:'❖',req:['hamster','cat','robot','ghost']},
-  {id:'pixel',icon:'🦑',name:'深潜者',price:36000,tier:5,desc:'事件 +20%（常驻 +8%）',anim:'a',spark:'❋',req:['dragon']},
+  {id:'hamster',icon:'🐀',name:'庭鼠',price:10,tier:1,desc:'出战 全局 +3%',anim:'a',spark:'·'},
+  {id:'cat',icon:'🐈',name:'影猫',price:50,tier:1,desc:'出战 点击 +12%',anim:'b',spark:'✦'},
+  {id:'robot',icon:'🦾',name:'机巧兵',price:400,tier:2,kind:'resident',desc:'常驻 全局 +6%',anim:'c',spark:'⚙'},
+  {id:'ghost',icon:'👁',name:'窥视者',price:2500,tier:3,desc:'出战 经验 +12%',anim:'d',spark:'✦'},
+  {id:'dragon',icon:'🐲',name:'深渊龙',price:12000,tier:4,kind:'resident',desc:'常驻 全局 +15%',anim:'b',spark:'❖',req:['hamster','cat','robot','ghost']},
+  {id:'pixel',icon:'🦑',name:'深潜者',price:36000,tier:5,desc:'出战 事件 +12%',anim:'a',spark:'❋',req:['dragon']},
 ];
 
+// v3.13.0 用户反馈「下调宠物所有的加成，低级宠物加成过高」：全线 base ×0.6
+//  （庭鼠 1.05→1.03、影猫 1.20→1.12、机巧兵 1.10→1.06、窥视者 1.20→1.12、深渊龙 1.25→1.15、
+//   深潜者 1.20→1.12、逻辑鸽 1.12→1.07、小混沌 1.15→1.09、圣光蛾 1.08→1.05）；
+//  等级/里程碑/世代乘区不动——砍 base 即按比例传导到所有养成阶段。
 export function petBaseMult(petId, key) {
-  if (petId === 'hamster' && key === 'global') return 1.05;
-  if (petId === 'cat' && key === 'click') return 1.2;
-  if (petId === 'robot' && key === 'global') return 1.1;
+  if (petId === 'hamster' && key === 'global') return 1.03;
+  if (petId === 'cat' && key === 'click') return 1.12;
+  if (petId === 'robot' && key === 'global') return 1.06;
   // v4.6.49 用户反馈「离线10%不可能让他一直出战」：离线乘区在 offlineRate 顶帽（300%）后无效，
   //   在线期间又是零贡献——换成出战经验 +20%，乘区接在 gainPetExp，只有出战才生效，常驻出战才有价值。
-  if (petId === 'ghost' && key === 'exp') return 1.2;
-  if (petId === 'dragon' && key === 'global') return 1.25;
-  if (petId === 'pixel' && key === 'event') return 1.2;
+  if (petId === 'ghost' && key === 'exp') return 1.12;
+  if (petId === 'dragon' && key === 'global') return 1.15;
+  if (petId === 'pixel' && key === 'event') return 1.12;
   // v3.7.0：三条故事线的专属异兽（由 provider 的 pets 变体表接线，只在对应线可购买）
-  if (petId === 'logic_dove' && key === 'offline') return 1.12;
-  if (petId === 'little_chaos' && key === 'event') return 1.15;
-  if (petId === 'holy_moth' && key === 'global') return 1.08;
+  if (petId === 'logic_dove' && key === 'offline') return 1.07;
+  if (petId === 'little_chaos' && key === 'event') return 1.09;
+  if (petId === 'holy_moth' && key === 'global') return 1.05;
   return 1;
 }
 
-// v4.6.50 异兽效果双轨制：常驻份 = 出战份 ×0.4（百分位取整）。
-//   base===1 的键（该宠没有这条乘区）恒为 1——常驻份只打折「已有的效果」，绝不凭空造 0.4 惩罚。
-//   解决用户反馈的「纠结」：效果不够格占出战位的异兽不上阵也保留 40% 存在感，不再是死重。
+// 常驻份 = 满额 ×0.4（百分位取整）。v3.13.0 起出战型废除常驻份（不出战=零加成），
+//   本折算只剩一个用途：常驻型断粮时退回 ×0.4 档（在册仍有四成存在感）。
+//   base===1 的键（该宠没有这条乘区）恒为 1——只打折「已有的效果」，绝不凭空造 0.4 惩罚。
 export const PET_OWNED_RATIO = 0.4;
 export function petOwnedBaseMult(petId, key) {
   const base = petBaseMult(petId, key);

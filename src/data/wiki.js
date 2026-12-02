@@ -226,7 +226,7 @@ export const WIKI_SECTIONS = [
     <h4>上限与轮回</h4>
     <p>PT 上限 = 1,000 + 饵料仓库（首级 +200、逐级 ×1.15）。<b>PT 是本局制</b>：晋升后仓库等级与 PT 一起归零，新一轮要重新买饵料仓库才会再开异兽与星图。</p>
     <p class="wiki-warn">PT 未解锁时异兽模块不会开放，锁定提示也是这条口径。</p>
-    <p class="wiki-hint">取舍：PT 是「养异兽」与「发射远征」抢同一份库存。异兽的加成是长期的，远征的收益是一次性的——先保证出战维持不断供，再攒远征的本钱。v4.6.50 双轨：加成拆<b>出战份</b>与<b>常驻份</b>——出战且未休战拿满额，在册即拿约 40% 的常驻份；休战只没收出战份，上阵不再是异兽有价值的唯一路径。v4.6.53 双型：<b>常驻型异兽</b>（机巧兵/深渊龙/圣光蛾）不可出战、在册即全额生效，同样吃粮长经验、断粮同样失效——「永不纠结」的代价是「永远吃粮」；出战位留给点击/经验/事件这类主动效果。</p>
+    <p class="wiki-hint">取舍：PT 是「养异兽」与「发射远征」抢同一份库存。异兽的加成是长期的，远征的收益是一次性的——先保证出战维持不断供，再攒远征的本钱。v3.13.0 定稿：<b>出战型</b>异兽只在出战且未休战时提供满额加成，待命与断粮一律零加成——上阵才有价值，不出战的异兽就是纯口粮开销；<b>常驻型异兽</b>（机巧兵/深渊龙/圣光蛾）不可出战、在册即全额生效，同样吃粮长经验、断粮退回四成——「常驻」的便利由「永远吃粮」买单。全线加成已经下调（base 六折），低级异兽不再性价比失衡。</p>
   ` },
   { id: 'res_dm', name: '🌀 DM 深渊物质', unlock: null, body: () => `
     <h4>从哪来</h4>
@@ -257,7 +257,7 @@ export const WIKI_SECTIONS = [
     <p>赞颂（FP → 虔诚）、宗教升级、超验（消耗虔诚提升层级）、隐密圣学的解锁门槛。</p>
     <h4>容量与转化</h4>
     <ul>
-      <li>容量 = ${faithCap()}（基础 ${FP_BALANCE.capBase} + 誓约圣龛首级 +${FP_BALANCE.capPerVaultLv}、逐级 +${Math.round((FP_BALANCE.capVaultGrowth - 1) * 100)}% + 圣印 ×${FP_BALANCE.sealCapPerLv} + 虚空祭坛 ×1.5/座）。</li>
+      <li>容量 = ${faithCap()}（基础 ${FP_BALANCE.capBase} + 初誓赠礼 +${FP_BALANCE.vowGrant} + 誓约圣龛首级 +${FP_BALANCE.capPerVaultLv}、逐级 +${Math.round((FP_BALANCE.capVaultGrowth - 1) * 100)}% + 圣印 ×${FP_BALANCE.sealCapPerLv} + 虚空祭坛 ×1.5/座）。</li>
       <li>赞颂转化率 = 1 + 0.25 × 超验层级²。</li>
       <li>虔诚全局加成 = √虔诚 × ${PRAISE.devPerSqrt}（软上限 +${PRAISE.devSoftCap*100}%，超过 ${PRAISE.devSoftAfter} 后衰减 50%；黑曜圣所每座 +10%）。</li>
       <li>圣所每级 +${FP_BALANCE.ratePerTempleLv} FP/s，容量按「同等级约 ${FP_BALANCE.targetFillSec / 3600} 小时产出」标定。</li>

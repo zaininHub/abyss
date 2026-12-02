@@ -73,7 +73,7 @@ export default {
     pets: {
       append: [
         // v3.7.0：补齐标准商店字段
-        { id: 'little_chaos', name: '小混沌', icon: '🌀', price: 5200, tier: 3, anim: 'd', spark: '❋', desc: '事件效果 +15%（常驻 +6%）', flavor: '深渊线专属：它每次变色都在改写一条概率' },
+        { id: 'little_chaos', name: '小混沌', icon: '🌀', price: 5200, tier: 3, anim: 'd', spark: '❋', desc: '出战 事件 +9%', flavor: '深渊线专属：它每次变色都在改写一条概率' },
       ],
     },
   },

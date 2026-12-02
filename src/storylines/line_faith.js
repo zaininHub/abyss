@@ -71,7 +71,7 @@ export default {
     pets: {
       append: [
         // v3.7.0：补齐标准商店字段 // v4.6.53：圣光蛾转常驻型（全局光环→在册即生效，不可出战，吃粮长经验）
-        { id: 'holy_moth', name: '圣光蛾', icon: '🦋', price: 8800, tier: 4, kind: 'resident', anim: 'a', spark: '✦', desc: '常驻 全局产出 +8%', flavor: '信仰线专属：它停在哪个面板，哪个面板就亮一点' },
+        { id: 'holy_moth', name: '圣光蛾', icon: '🦋', price: 8800, tier: 4, kind: 'resident', anim: 'a', spark: '✦', desc: '常驻 全局产出 +5%', flavor: '信仰线专属：它停在哪个面板，哪个面板就亮一点' },
       ],
     },
   },

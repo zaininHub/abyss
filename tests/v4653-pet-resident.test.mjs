@@ -31,7 +31,7 @@ test('R1 双型名单：机巧兵/深渊龙/圣光蛾常驻；实例 kind 优先
   for (const id of ['hamster', 'cat', 'ghost', 'pixel']) assert.equal(petKindOf(id, null), 'deploy');
   assert.equal(petKindOf('robot', { kind: 'deploy' }), 'deploy', '实例显式声明优先于名单');
   assert.equal(petKindOf('fused_x', { mixed: { global: 1.1 }, fused: true }), 'deploy', '融合宠恒为出战型');
-  assert.equal(PETS.find(p => p.id === 'robot').desc, '常驻 全局 +10%', '机巧兵描述只留效果（解释文案已撤）');
+  assert.equal(PETS.find(p => p.id === 'robot').desc, '常驻 全局 +6%', '机巧兵描述只留效果（v3.13.0 ×0.6）');
   assert.ok(!PETS.find(p => p.id === 'dragon').desc.includes('（'), '深渊龙描述无括号解释');
 });
 
@@ -41,10 +41,10 @@ test('R2 常驻型在册即全额生效（不折 0.4），断粮才退回常驻�
   S.activePets = []; // 不出战
   S.petFood = 100;
   const full = petMult('global');
-  assert.ok(Math.abs(full - 1.1 * 1.02) < 1e-9, `常驻机巧兵在册 → ${full}（期望满额 1.1×1.02=1.122，不是 1.04 折算档）`);
+  assert.ok(Math.abs(full - 1.06 * 1.02) < 1e-9, `常驻机巧兵在册 → ${full}（期望满额 1.06×1.02=1.0812，不是折算档）`);
   S.petFood = 0; // 断粮
   const starved = petMult('global');
-  assert.ok(Math.abs(starved - petOwnedBaseMult('robot', 'global') * 1.02) < 1e-9, `断粮退回常驻档 → ${starved}（1.04×1.02）`);
+  assert.ok(Math.abs(starved - petOwnedBaseMult('robot', 'global') * 1.02) < 1e-9, `断粮退回常驻档 → ${starved}（1.02×1.02）`);
 });
 
 test('R3 常驻型不占出战位：buyPet 不入 activePets，togglePetActive 拒绝', () => {
@@ -97,10 +97,11 @@ test('R6 卡面：常驻型单行「常驻 X +a%」，不显示出战轨', () =>
   const txt = P.petEffectText('robot', S.pets.robot);
   assert.match(txt, /常驻 全局 \+\d+%/, `单行常驻文案：${txt}`);
   assert.ok(!/出战/.test(txt), '常驻型不再显示「出战」字样');
-  // 出战型保持双轨
+  // 出战型单轨（v3.13.0）：单行、无「· 常驻」第二轨（庭鼠 Lv1：1.03×1.02→+5%）
   S.pets.hamster = { icon: '🐀', name: '庭鼠', level: 1, exp: 0, gen: 1, tier: 1, hunger: 100 };
   const ham = P.petEffectText('hamster', S.pets.hamster);
-  assert.match(ham, /出战 全局 \+\d+% · 常驻 全局 \+\d+%/, `出战型双轨不变：${ham}`);
+  assert.match(ham, /^出战 全局 \+\d+%$/, `出战型单轨：${ham}`);
+  assert.ok(!/·/.test(ham), '出战型不再有第二轨');
 });
 
 test('R7 卡面：常驻标 + 果腹条常驻显示（无需出战）', () => {

@@ -68,12 +68,10 @@ export function activePetIds(st = S) {
 }
 
 export function petMult(key, st = S) {
-  // v4.6.50 异兽效果双轨制：出战份（出战 ∧ 未休战，满额）+ 常驻份（在册即生效，×0.4 折算）。
-  //   休战语义变化（v4.6.28「出战加成整体失效=1」→「退回常驻档」）：休战只没收出战份，
-  //   常驻份照常——粮食压力仍在（断粮丢 60% 加成），但异兽不再一休战就归零。
-  //   经验停摆口径不变（gainPetExp 的 petStarving 早退仍在）。
-  // v4.6.53 异兽双型：常驻型（robot/dragon/holy_moth）不可出战、在册即全额生效，
-  //   同样吃粮——断粮（休战）时同样退回 ×0.4 常驻档；休战人口口径 = 出战者 + 在册常驻型（petFedIds）。
+  // v3.13.0 口径（v4.6.50 双轨废止）：出战型 = 出战 ∧ 未休战才满额，待命/断粮一律零加成；
+  //   常驻型 = 在册即满额，断粮退 ×0.4 档（PET_OWNED_RATIO 仅剩这一个用途）。
+  //   经验停摆口径不变（gainPetExp 的 petStarving 早退仍在）；
+  //   休战人口口径 = 出战者 + 在册常驻型（petFedIds）。
   const active = activePetIds(st);
   const fed = petFedIds(st);
   const starving = petsStarving(st.petFood, fed.length);
@@ -87,9 +85,12 @@ export function petMult(key, st = S) {
     const ownedShare = p.mixed
       ? (shareBase === 1 ? 1 : Math.round((1 + (shareBase - 1) * PET_OWNED_RATIO) * 100) / 100)
       : petOwnedBaseMult(id, key);
-    const inService = petKindOf(id, p) === 'resident' ? true : isActive; // 常驻型在册即服役
-    const eff = (inService && !starving) ? shareBase : ownedShare;
-    if (eff === 1 && !p.mixed) continue;
+    const isRes = petKindOf(id, p) === 'resident';
+    const inService = isRes ? true : isActive; // 常驻型在册即服役
+    // v3.13.0：出战型废除常驻份（v4.6.50 双轨废止）——不出战或断粮 = 零加成，上阵才有价值；
+    //   常驻型保持「在册满额，断粮退 ×0.4 档」。eff===1 一律跳过（融合宠待命也不再残留等级乘区）。
+    const eff = (inService && !starving) ? shareBase : (isRes ? ownedShare : 1);
+    if (eff === 1) continue;
     const levelMult = 1 + p.level * 0.02;
     // v3.7.0：25/50/80/100 级里程碑此前只存在于 UI 文案与一份死实现里，真实产出未计入 → 补齐
     const mileMult = petLevelMilestoneMult(p.level);

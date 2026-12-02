@@ -209,7 +209,7 @@ test('E5 研究读侧 core 化后与 economy 再导出同源', async () => {
   assert.equal(eco.researchMult, researchMult, 'economy.js 应再导出同一个函数，避免第二实现');
 });
 
-test('E6 异兽乘区单一真源：休战生效 + 等级里程碑真正进入产出', async () => {
+test('E6 异兽乘区单一真源：出战才生效 + 等级里程碑真正进入产出', async () => {
   const eco = await import('../src/modules/economy.js');
   const petsMod = await import('../src/modules/pets.js');
   const { petLevelMilestoneMult } = await import('../src/data/pets.js');
@@ -221,11 +221,11 @@ test('E6 异兽乘区单一真源：休战生效 + 等级里程碑真正进入�
     const withPet = eco.petMult('global');
     const mile = petLevelMilestoneMult(100);
     assert.ok(Math.abs(mile - 1.25 * 1.5 * 1.8 * 2.2) < 1e-9, '100 级应累积 4 档里程碑');
-    assert.ok(withPet > 1.05 * mile * 0.99, `里程碑必须进入真实乘区，实际 ${withPet}`);
+    assert.ok(withPet > 1.03 * mile * 0.99, `里程碑必须进入真实乘区，实际 ${withPet}`);
     S.petFood = 0;
-    // v4.6.50 双轨制：休战不再整体失效（v4.6.28 口径），退回常驻档 1+(1.05-1)×0.4=1.02 × 等级/里程碑
+    // v3.13.0 单轨：出战型断粮 = 零加成（v4.6.50 双轨废止，回归 v4.6.28「休战失效」口径）
     const starvingMult = eco.petMult('global');
-    assert.ok(starvingMult > 1 && starvingMult < withPet, `粮食耗尽休战 → 退回常驻档 ${starvingMult}（>1 且低于出战档 ${withPet}）`);
+    assert.equal(starvingMult, 1, `粮食耗尽休战 → 零加成 ${starvingMult}（出战型不出战不断粮都不白给）`);
     assert.equal(petsMod.petStarving(), true, 'UI 休战判定应与真实乘数同口径');
     assert.equal(petsMod.petMult, undefined, 'pets.js 不应再存在第二个 petMult（同名双实现）');
   } finally {

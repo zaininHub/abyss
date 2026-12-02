@@ -1,7 +1,7 @@
 // v4.6.49 用户反馈「窥视者效果改了，离线10%不可能让他一直出战」：
 //   离线 +10% 占 1/3 出战位却在线零贡献，offlineRate 顶帽（300%）后还完全无效 → 改为「出战经验 +20%」。
-//   v4.6.50 双轨制更新：petMult 拆出战份/常驻份（在册即生效 ×0.4），本文件口径同步——
-//   未出战/休战不再 =1，而是退回常驻档（见 v4650-pet-scope.test.mjs 的系统性断言）。
+//   v4.6.50 双轨制 → v3.13.0 单轨化：出战型废除常驻份（待命/断粮 = 零加成），本文件口径同步——
+//   见 v4650-pet-scope.test.mjs 的系统性断言。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 globalThis.document = { getElementById: () => null, createElement: () => ({ style: {}, classList: { add() {}, remove() {} } }), body: { classList: { add() {}, remove() {} } }, addEventListener() {} };
@@ -27,32 +27,32 @@ function base() {
 }
 
 test('G1 窥视者效果替换：exp +20% 上表，offline 分支收回（不是叠加）', () => {
-  assert.equal(petBaseMult('ghost', 'exp'), 1.2, 'ghost 出战经验基础 1.2');
+  assert.equal(petBaseMult('ghost', 'exp'), 1.12, 'ghost 出战经验基础 1.12（v3.13.0 全线 ×0.6）');
   assert.equal(petBaseMult('ghost', 'offline'), 1, 'ghost 不再持有离线加成（logic_dove 等不受影响）');
-  assert.equal(petBaseMult('logic_dove', 'offline'), 1.12, '故事线离线宠保留');
+  assert.equal(petBaseMult('logic_dove', 'offline'), 1.07, '故事线离线宠保留（1.12→1.07）');
   const card = PETS.find(p => p.id === 'ghost');
-  assert.equal(card.desc, '出战经验 +20%（常驻 +8%）', '卡面描述同步（v4.6.50 双轨）');
+  assert.equal(card.desc, '出战 经验 +12%', '卡面描述同步（v3.13.0 单轨 + ×0.6）');
 });
 
-test('G2 petMult(exp) 双轨口径：出战满额、未出战/休战退回常驻档（v4.6.50），等级里程碑照常放大', () => {
+test('G2 petMult(exp) 单轨口径：出战满额、待命/断粮零加成（v3.13.0），等级里程碑照常放大', () => {
   base();
   S.activePets = ['hamster'];
-  // 未出战窥视者 → 常驻份 1.08（=1.2×0.4）× 等级乘区 1.02
-  assert.ok(Math.abs(petMult('exp') - 1.08 * 1.02) < 1e-9, `未出战窥视者 → ${petMult('exp')}（常驻档 1.1016）`);
+  // v3.13.0：出战型废除常驻份——待命窥视者零加成
+  assert.equal(petMult('exp'), 1, `待命窥视者零加成 → ${petMult('exp')}`);
   S.activePets = ['hamster', 'ghost'];
-  // Lv1：base 1.2 × levelMult 1.02（与其他乘区同口径，等级/世代/里程碑/永恒宠物照常放大）
-  assert.ok(Math.abs(petMult('exp') - 1.2 * 1.02) < 1e-9, `出战窥视者 → ${petMult('exp')}（期望 1.224）`);
+  // Lv1：base 1.12 × levelMult 1.02（等级/世代/里程碑/永恒宠物照常放大）
+  assert.ok(Math.abs(petMult('exp') - 1.12 * 1.02) < 1e-9, `出战窥视者 → ${petMult('exp')}（期望 1.1424）`);
   S.pets.ghost.level = 25;
-  assert.ok(petMult('exp') > 1.2 * 1.5, 'Lv25 里程碑 ×1.25 照常放大');
+  assert.ok(petMult('exp') > 1.12 * 1.5, 'Lv25 里程碑 ×1.25 照常放大');
   S.petFood = 0;
-  // 此时窥视者 Lv25：常驻档 1.08 × 等级 1.5 × 里程碑 1.25（退回常驻档但仍随养成放大）
-  assert.ok(Math.abs(petMult('exp') - 1.08 * 1.5 * 1.25) < 1e-9, `粮食耗尽休战 → 退回常驻档 ${petMult('exp')}（v4.6.28「整体失效=1」口径更新）`);
+  // 断粮 → 出战型零加成（v3.13.0 回归 v4.6.28「休战失效」口径）
+  assert.equal(petMult('exp'), 1, `断粮窥视者零加成 → ${petMult('exp')}`);
 });
 
 test('G3 gainPetExp 接线：出战窥视者时全队经验按 petMult(exp) 提速；无窥视者时严格原速率', () => {
   base();
   S.activePets = ['hamster'];
-  delete S.pets.ghost; // v4.6.50：窥视者待命也有常驻份，测「严格原速率」需先移出在册
+  delete S.pets.ghost; // 待命窥视者已零贡献，移出在册仅使断言意图更直白
   S.pets.hamster.exp = 0;
   P.gainPetExp(5);
   assert.ok(Math.abs(S.pets.hamster.exp - P.petXpPerSec(1) * 5) < 1e-9, '无窥视者在册：经验 ×1（v484 原断言口径不回归）');

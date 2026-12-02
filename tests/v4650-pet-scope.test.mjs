@@ -1,7 +1,7 @@
-// v4.6.50 用户提议「是否考虑做多种类型的，常驻生效/出战生效，就可避免纠结了」：
-//   异兽效果双轨制——出战份（满额，需出战 ∧ 未休战）+ 常驻份（出战份×0.4，在册即生效）。
-//   上阵不再是异兽有价值的唯一路径；休战从 v4.6.28「整体失效=1」软化为「退回常驻档」；
-//   base===1 的键（该宠没有这条乘区）常驻份恒 1，绝不凭空造 0.4 惩罚。经验停摆口径不变。
+// v3.13.0 用户反馈「可出战的宠物，常驻没有加成；下调宠物所有的加成，低级宠物加成过高」：
+//   出战型废除 v4.6.50 双轨——不出战/断粮 = 零加成，上阵才有价值；
+//   常驻型保持「在册满额，断粮退 ×0.4 档」；全线 base ×0.6（低级宠不再性价比失衡）。
+//   本文件前身为 v4.6.50 双轨制测试，双轨废止后原位改写为单轨语义守门。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 globalThis.document = { getElementById: () => null, createElement: () => ({ style: {}, classList: { add() {}, remove() {} } }), body: { classList: { add() {}, remove() {} } }, addEventListener() {} };
@@ -19,58 +19,77 @@ function base() {
   Object.assign(S, defaultState());
   S.pets = {
     hamster: { icon: '🐀', name: '庭鼠', level: 1, exp: 0, gen: 1, tier: 1, hunger: 70 },
-    ghost: { icon: '👁', name: '窥视者', level: 1, exp: 0, gen: 1, tier: 3, hunger: 70 },
+    robot: { icon: '🦾', name: '机巧兵', level: 1, exp: 0, gen: 1, tier: 2, hunger: 70 },
   };
   S.activePets = [];
   S.pt = 100000;
   S.petFood = 500;
 }
 
-test('T1 常驻份基础值：出战份×0.4 百分位取整；无该键的乘区恒 1', () => {
-  assert.equal(PET_OWNED_RATIO, 0.4);
-  assert.equal(petOwnedBaseMult('hamster', 'global'), 1.02, '1.05×0.4=1.02');
-  assert.equal(petOwnedBaseMult('ghost', 'exp'), 1.08, '1.20×0.4=1.08');
-  assert.equal(petOwnedBaseMult('hamster', 'exp'), 1, '庭鼠无经验键 → 常驻也是 1，不造惩罚');
-  assert.equal(petOwnedBaseMult('logic_dove', 'offline'), 1.05, '1.12×0.4=1.048 → 百分位 1.05');
-  assert.equal(petOwnedBaseMult('holy_moth', 'global'), 1.03, '1.08×0.4=1.032 → 百分位 1.03');
+test('T1 全线数值下调：九只异兽 base ×0.6（新基准表）', () => {
+  assert.equal(petBaseMult('hamster', 'global'), 1.03, '庭鼠 1.05→1.03');
+  assert.equal(petBaseMult('cat', 'click'), 1.12, '影猫 1.20→1.12');
+  assert.equal(petBaseMult('robot', 'global'), 1.06, '机巧兵 1.10→1.06');
+  assert.equal(petBaseMult('ghost', 'exp'), 1.12, '窥视者 1.20→1.12');
+  assert.equal(petBaseMult('dragon', 'global'), 1.15, '深渊龙 1.25→1.15');
+  assert.equal(petBaseMult('pixel', 'event'), 1.12, '深潜者 1.20→1.12');
+  assert.equal(petBaseMult('logic_dove', 'offline'), 1.07, '逻辑鸽 1.12→1.07');
+  assert.equal(petBaseMult('little_chaos', 'event'), 1.09, '小混沌 1.15→1.09');
+  assert.equal(petBaseMult('holy_moth', 'global'), 1.05, '圣光蛾 1.08→1.05');
 });
 
-test('T2 petMult 双轨：待命在册吃常驻份，出战顶替为满额（不叠加）', () => {
+test('T2 常驻型断粮档：petOwnedBaseMult 新基准（折算只服务常驻型断粮）', () => {
+  assert.equal(PET_OWNED_RATIO, 0.4);
+  assert.equal(petOwnedBaseMult('robot', 'global'), 1.02, '1.06×0.4=1.024 → 百分位 1.02');
+  assert.equal(petOwnedBaseMult('hamster', 'global'), 1.01, '1.03×0.4=1.012 → 百分位 1.01');
+  assert.equal(petOwnedBaseMult('hamster', 'exp'), 1, '无该键的乘区恒 1，不造惩罚');
+});
+
+test('T3 出战型单轨：待命 = 零加成，出战 = 满额', () => {
   base();
+  delete S.pets.robot; // 常驻机巧兵在册即满额，会污染纯出战型断言
   S.activePets = [];
-  const owned = petMult('global');
-  assert.ok(Math.abs(owned - 1.02 * 1.02) < 1e-9, `待命庭鼠 → ${owned}（期望 1.02×1.02=1.0404）`);
+  assert.equal(petMult('global'), 1, `待命庭鼠零加成 → ${petMult('global')}`);
   S.activePets = ['hamster'];
   const deployed = petMult('global');
-  assert.ok(Math.abs(deployed - 1.05 * 1.02) < 1e-9, `出战庭鼠 → ${deployed}（期望 1.05×1.02=1.071，满额顶替）`);
+  assert.ok(Math.abs(deployed - 1.03 * 1.02) < 1e-9, `出战庭鼠 → ${deployed}（满额 1.03×1.02=1.0506）`);
 });
 
-test('T3 休战退回常驻档：断粮不再整体失效（v4.6.28 口径更新）', () => {
+test('T4 出战型断粮 = 零加成（休战归零，v4.6.28 口径回归）', () => {
   base();
-  S.activePets = ['hamster', 'ghost'];
-  S.petFood = 0; // 全队断粮
-  const g = petMult('global');
-  assert.ok(Math.abs(g - 1.02 * 1.02) < 1e-9, `休战庭鼠退回常驻档 → ${g}（不是 1，也不是出战档 1.071）`);
-  S.activePets = ['ghost'];
-  const e = petMult('exp');
-  assert.ok(Math.abs(e - 1.08 * 1.02) < 1e-9, `休战窥视者经验退回常驻档 → ${e}`);
+  delete S.pets.robot;
+  S.activePets = ['hamster'];
+  S.petFood = 0;
+  assert.equal(petMult('global'), 1, `断粮庭鼠零加成 → ${petMult('global')}`);
+  // 常驻型断粮退四折档
+  S.pets = { robot: { icon: '🦾', name: '机巧兵', level: 1, exp: 0, gen: 1, tier: 2, hunger: 70 } };
+  S.activePets = [];
+  const starved = petMult('global');
+  assert.ok(Math.abs(starved - 1.02 * 1.02) < 1e-9, `断粮机巧兵退常驻档 → ${starved}（1.02×1.02=1.0404）`);
+  S.petFood = 500;
+  assert.ok(Math.abs(petMult('global') - 1.06 * 1.02) < 1e-9, '常驻型在册满额 1.06×1.02');
 });
 
-test('T4 融合宠双轨：待命融合宠按 mixed×0.4 生效，出战满额；无键仅剩等级乘区（历史行为）', () => {
+test('T5 融合宠单轨：待命零贡献（不再残留等级乘区），出战按 mixed 满额', () => {
   base();
-  const fused = { icon: '✨', name: '融合', level: 1, exp: 0, gen: 1, tier: 6, mixed: { global: 1.05 }, fused: true };
+  const fused = { icon: '✨', name: '融合', level: 1, exp: 0, gen: 1, tier: 6, mixed: { global: 1.03 }, fused: true };
   S.pets = { fused };
   S.activePets = [];
-  assert.ok(Math.abs(petMult('global') - 1.02 * 1.02) < 1e-9, `待命融合宠 → ${petMult('global')}（常驻份 1.02×1.02）`);
+  assert.equal(petMult('global'), 1, `待命融合宠零加成 → ${petMult('global')}`);
   S.activePets = ['fused'];
-  assert.ok(Math.abs(petMult('global') - 1.05 * 1.02) < 1e-9, `出战融合宠 → ${petMult('global')}（满额 1.05×1.02）`);
-  assert.ok(Math.abs(petMult('exp') - 1.02) < 1e-9, '融合宠无 exp 键：仅等级乘区 1.02（不新增常驻惩罚）');
+  assert.ok(Math.abs(petMult('global') - 1.03 * 1.02) < 1e-9, `出战融合宠 → ${petMult('global')}（mixed 满额）`);
+  assert.equal(petMult('exp'), 1, '融合宠无 exp 键：出战也不凭空贡献经验乘区');
 });
 
-test('T5 卡面双轨文案：出战/常驻成对显示，无键乘区不显示', () => {
+test('T6 卡面单轨文案：出战型一行「出战 X +a%」，desc 无常驻括号', () => {
   base();
   const txt = P.petEffectText('hamster', S.pets.hamster);
-  assert.match(txt, /出战 全局 \+\d+% · 常驻 全局 \+\d+%/, `双轨文案：${txt}`);
-  assert.ok(!/点击/.test(txt), '庭鼠无点击键：不显示点击项');
-  assert.ok(PETS.find(p => p.id === 'ghost').desc.includes('常驻 +8%'), '窥视者卡面描述带常驻档');
+  assert.match(txt, /^出战 全局 \+\d+%$/, `单轨文案：${txt}`);
+  assert.ok(!/常驻/.test(txt), '出战型卡面不再显示常驻轨');
+  assert.equal(PETS.find(p => p.id === 'ghost').desc, '出战 经验 +12%', '窥视者 desc 新值新格式');
+  for (const def of PETS) {
+    if (petBaseMult(def.id, 'global') === 1 && !def.desc.startsWith('常驻')) {
+      assert.ok(!def.desc.includes('常驻'), `${def.id} 出战型 desc 无常驻字样`);
+    }
+  }
 });
