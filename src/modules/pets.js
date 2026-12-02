@@ -547,8 +547,9 @@ export function renderPetGrid(container) {
   const hatchPtPerSec = (hatchCfg.epPerSec / Math.max(hatchCfg.epPerPt, 1)) * hatchLv * hatchBoost;
   const hatchEpPerSec = hatchCfg.epPerSec * hatchLv * hatchBoost;
   // v2.8.0 反馈③：未解锁时不再显示「孵化未解锁——到商店购买」提示（纯噪音，商店里自然看得到）
+  // v3.12.17 用户反馈：PT 已满只留状态词「· 已满」，「暂停产出与消耗」解释文案撤除（语义见 title / 消耗明细）
   const hatchCtl = autoHatch
-    ? `<span style="font-size:12px;color:var(--text-2)" title="消耗 ${fmt(hatchEpPerSec)} EP/s（${fmt(hatchCfg.epPerPt)} EP/PT）">异兽孵化 ×${hatchLv}：<b style="color:var(--pink)">+${fmt(hatchPtPerSec)} PT/s</b>${ptFull ? ' <b style="color:var(--warn)">· PT 已满，暂停产出与消耗</b>' : (S._hatchStalled ? ' <b style="color:var(--warn)">· EP 不足，暂停</b>' : '')}</span>
+    ? `<span style="font-size:12px;color:var(--text-2)" title="消耗 ${fmt(hatchEpPerSec)} EP/s（${fmt(hatchCfg.epPerPt)} EP/PT）">异兽孵化 ×${hatchLv}：<b style="color:var(--pink)">+${fmt(hatchPtPerSec)} PT/s</b>${ptFull ? ' <b style="color:var(--warn)">· 已满</b>' : (S._hatchStalled ? ' <b style="color:var(--warn)">· EP 不足，暂停</b>' : '')}</span>
       ${switchHtml({ on: ptOn, attrs: 'data-pt-distill-toggle="1" style="margin-left:auto"', label: ptOn ? '孵化开' : '孵化关', aria: '孵化开关' })}`
     : '';
   if (hatchCtl) html += `<div style="grid-column:1/-1;display:flex;align-items:center;gap:10px;margin:4px 0;padding:8px 10px;border:1px solid var(--border);border-radius:6px;background:var(--bg-2,#141821)">${hatchCtl}</div>`;
