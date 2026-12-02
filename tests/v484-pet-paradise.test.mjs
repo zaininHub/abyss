@@ -11,7 +11,7 @@ globalThis.performance = { now: () => Date.now() };
 globalThis.requestAnimationFrame = () => 0;
 
 const { S, defaultState } = await import('../src/state.js');
-const { PET_FOOD_PACK, PET_SNACK, PET_SNACK_SPECIAL_EXP, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost, petsStarving, HUNGER_MAX, HUNGER_SLOW_BELOW, HUNGER_SLOW_MULT, STARVE_DEATH_SEC, hungerState } = await import('../src/data/pets.js');
+const { PET_FOOD_PACK, PET_SNACK, PET_SNACK_SPECIAL_EXP, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost, petsStarving, HUNGER_MAX, HUNGER_EAT_RATE, HUNGER_SLOW_BELOW, HUNGER_SLOW_MULT, STARVE_DEATH_SEC, hungerState } = await import('../src/data/pets.js');
 const P = await import('../src/modules/pets.js');
 const ai = await import('../src/modules/ai.js');
 const { readFileSync } = await import('fs');
@@ -127,7 +127,7 @@ test('P5 休战判定与面板文案（粮仓独立分区、零食双轨、仓�
   assert.equal(P.petStarving(), false);
   const src = readFileSync(new URL('../src/modules/pets.js', import.meta.url), 'utf8');
   assert.ok(/>粮仓（口粮：\$\{food\}\/\$\{fCap\}）</.test(src), 'v4.6.43 粮仓标题 =「粮仓（口粮：X/Y）」（纯读数，无提示语）');
-  assert.ok(/>乐园（零食：\$\{snackStock\}\/\$\{sCap\}\）</.test(src), '乐园标题合并读数「零食：X/Y」（专用+通用一起统计，v4.6.46 不再追加「· 专用 N」）');
+  assert.ok(/>乐园（零食：\$\{snackStock\}\/\$\{sCap\}）</.test(src), '乐园标题合并读数「零食：X/Y」（专用+通用一起统计，v4.6.46 不再追加「· 专用 N」）');
   assert.ok(!/· 专用 \$\{/.test(src), '专用计数不再单独展示');
   assert.ok(/snackTotalStock\(\) >= petSnackCap\(\)/.test(src), '专用零食同样占零食仓合并容量');
   assert.ok(!/买了入仓/.test(src), 'v4.6.43：去掉「买了入仓…」提示语');
@@ -195,12 +195,12 @@ test('P6 饥饿度（v4.6.42「饿了才吃」）：果腹线上不进食不耗�
   P.gainPetExp(5);
   assert.equal(S.pets.hamster.hunger, 68, '果腹线上不进食：70 − 5s×0.4 = 68');
   assert.ok(Math.abs(S.pets.hamster.exp - P.petXpPerSec(1) * 5) < 1e-9, '果腹以上正常经验 ×1');
-  // v4.6.45「一口吃饱」：跌破果腹线（<60）→ 单帧吃满到 100，粮食一次扣清（(100−50)/10 = 5）
+  // v4.6.45「一口吃饱」：跌破果腹线（<60）→ 单帧吃满到 100，粮食一次扣清（(100−50)/5 = 10，v4.6.53 提速减半后吃双倍）
   S.pets.hamster.hunger = 50; // 已在果腹线下
   const foodBefore = S.petFood;
   P.gainPetExp(1);
   assert.equal(S.pets.hamster.hunger, HUNGER_MAX, '饿了 → 一口吃饱到 100');
-  assert.ok(Math.abs((foodBefore - S.petFood) - 5) < 1e-9, `粮食一次扣清 5（实际 ${foodBefore - S.petFood}）`);
+  assert.ok(Math.abs((foodBefore - S.petFood) - (HUNGER_MAX - 50) / HUNGER_EAT_RATE) < 1e-9, `粮食一次扣清 ${(HUNGER_MAX - 50) / HUNGER_EAT_RATE}（实际 ${foodBefore - S.petFood}）`);
   // 吃饱后待食缓降，不会再连续扣粮
   const after = S.petFood;
   P.gainPetExp(5);

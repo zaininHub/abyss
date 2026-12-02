@@ -1,6 +1,6 @@
 import { S, save } from '../state.js';
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块
-import { petBaseMult, petOwnedBaseMult, PET_OWNED_RATIO, petLevelMilestoneMult, petsStarving as _petsStarving, PET_FOOD_GOODS, PET_SNACK, PET_SNACK_SPECIAL_EXP, PET_TREATS, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost, HUNGER_MAX, HUNGER_EAT_RATE, HUNGER_DECAY_RATE, HUNGER_SLOW_BELOW, HUNGER_SLOW_MULT, STARVE_DEATH_SEC } from '../data/pets.js';
+import { petBaseMult, petOwnedBaseMult, PET_OWNED_RATIO, petLevelMilestoneMult, petsStarving as _petsStarving, petKindOf, petFedIds, PET_FOOD_GOODS, PET_SNACK, PET_SNACK_SPECIAL_EXP, PET_TREATS, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost, HUNGER_MAX, HUNGER_EAT_RATE, HUNGER_DECAY_RATE, HUNGER_SLOW_BELOW, HUNGER_SLOW_MULT, STARVE_DEATH_SEC } from '../data/pets.js';
 import { getStorylinePets } from '../core/storylineContent.js'; // v3.7.0：异兽表按当前故事线动态合并
 import { elv, fmt, petMult, ptCap, spendRes, buyRes } from './economy.js'; // v3.3.9 反馈⑦：PT 上限（满仓即停）
 import { BALANCE } from '../data/balance.js'; // v3.4.0 反馈③：孵化汇率与 tick 同源
@@ -40,7 +40,9 @@ export function petPtNeed(level, tier = 1) {
 }
 
 export function gainPetExp(dt) {
-  const ids = activePetIds();
+  // v4.6.53 异兽双型：吃饭/长经验人口 = 出战型出战者 + 全部在册常驻型（petFedIds）——
+  //   常驻型不可出战但同样「饿了才吃 / 一口吃饱 / 断粮挨饿 / 濒死饿死」，也照样攒经验。
+  const ids = petFedIds(S);
   const hasFood = (S.petFood || 0) > 0;
   // v4.6.42 用户反馈：宠物「饿了才吃」——果腹度跌破果腹线（HUNGER_SLOW_BELOW）且仓里有粮才进食，
   //   吃到满即停；果腹线以上不进食、粮食不消耗，但果腹度仍按 HUNGER_DECAY_RATE 缓慢回落。
@@ -66,18 +68,20 @@ export function gainPetExp(dt) {
       } else p.starveSec = 0;
     }
   }
-  const alive = activePetIds();
-  if (alive.length === 0) return;
-  // v4.6.32 反馈④：陪伴任务口径——出战时间累计（游戏秒）。
-  // v4.6.47 用户反馈「陪伴散步任务不那么好完成，改版」：散步陪伴不再要求粮仓有粮
-  //   （一口吃饱模式下粮仓说空就空，挂粮条件让陪伴时长几乎必然断档）——出战即陪伴。
-  S._petActs = S._petActs || { feed: 0, food: 0, care: 0 };
-  S._petActs.care += dt;
-  // v3.2.1 反馈⑨：PT 不足时异兽休战（不获得经验、加成失效）——恢复缓冲：PT ≥ 1
+  // v4.6.32 反馈④：陪伴任务口径——出战时间累计（游戏秒）。v4.6.53：陪伴仍只算出战同行者
+  //   （常驻型住在乐园里，不算「陪伴散步」），避免常驻入手后陪伴任务直接躺赢。
+  if (activePetIds().length > 0) {
+    // v4.6.47 用户反馈「陪伴散步任务不那么好完成，改版」：散步陪伴不再要求粮仓有粮
+    //   （一口吃饱模式下粮仓说空就空，挂粮条件让陪伴时长几乎必然断档）——出战即陪伴。
+    S._petActs = S._petActs || { feed: 0, food: 0, care: 0 };
+    S._petActs.care += dt;
+  }
+  // v3.2.1 反馈⑨：粮食断供时休战（不获得经验、出战份失效）——恢复缓冲：补粮即回
   if (petStarving()) return;
   let mult = 1;
   if (Date.now() < S.petXpUntil) mult *= 2;
   mult *= petMult('exp'); // v4.6.49 窥视者「出战经验 +20%」：petMult 出战口径——休战/未出战不生效
+  const alive = petFedIds(S); // 重新取：饿死者已在上方移除
   for (const id of alive) {
     const p = S.pets[id];
     if (!p || p.level >= 100) continue;
@@ -147,7 +151,16 @@ export function petEatingUpkeepPerSec() {
   return 0;
 }
 export function petStarving() {
-  return _petsStarving(S.petFood, activePetIds().length); // v4.6.28：维持改耗粮食（乐园购买）；与 economy.js 真实乘数共用同一判定
+  // v4.6.53：休战判定人口 = 出战者 + 在册常驻型（petFedIds）——常驻型也等饭吃
+  return _petsStarving(S.petFood, petFedIds(S).length); // v4.6.28：维持改耗粮食（乐园购买）；与 economy.js 真实乘数共用同一判定
+}
+
+// v4.6.53 异兽双型：该异兽当前是否「服役」——常驻型在册即服役，出战型需出战。
+//   卡面的经验条/升级按钮/果腹条以服役为准（服役 ∧ 未休战 → 可攒经验可升级）。
+export function petInService(id) {
+  const p = S.pets[id];
+  if (!p) return false;
+  return petKindOf(id, p) === 'resident' ? true : S.activePets.includes(id);
 }
 
 // v3.12.13 反馈#168：异兽链式解锁——深渊龙需前置全部购买，深潜者需深渊龙已购。
@@ -165,7 +178,8 @@ export function buyPet(petDef) {
   S.pt -= petDef.price;
   spendRes('pt', petDef.price); buyRes('pt');
   S.pets[petDef.id] = { icon: petDef.icon, name: petDef.name, level: 1, exp: 0, gen: 1, tier: petDef.tier || 1, hunger: HUNGER_MAX, starveSec: 0 }; // v4.6.30：新伙计吃饱上线
-  if (S.activePets.length < 3) S.activePets.push(petDef.id);
+  // v4.6.53：常驻型不占出战位（不可出战）——买入即在册生效，直接开始吃粮长经验
+  if (petKindOf(petDef.id) !== 'resident' && S.activePets.length < 3) S.activePets.push(petDef.id);
   S.petFood = Math.min(petFoodCap(), (S.petFood || 0) + 100); // v4.6.28：新伙计附赠口粮（v4.6.29 起受粮仓容量限制）
   return true;
 }
@@ -268,6 +282,7 @@ export function upgradeSilo(kind) {
 }
 
 export function togglePetActive(id) {
+  if (petKindOf(id, S.pets[id]) === 'resident') return false; // v4.6.53：常驻型不可出战
   const idx = S.activePets.indexOf(id);
   if (idx >= 0) {
     S.activePets.splice(idx, 1);
@@ -338,6 +353,7 @@ export function petXpRemainSec(p) {
 const PET_EFFECT_KEYS = [['global', '全局'], ['click', '点击'], ['exp', '经验'], ['offline', '离线'], ['event', '事件']]; // v4.6.49：+经验（窥视者）；离线键保留给 logic_dove/融合宠
 export function petEffectText(id, p) {
   if (!p) return '';
+  const isRes = petKindOf(id, p) === 'resident'; // v4.6.53：常驻型单行「常驻 X +a%」（满额），不显示出战轨
   const parts = [];
   for (const [k, label] of PET_EFFECT_KEYS) {
     const shareBase = p.mixed ? (p.mixed[k] || 1) : petBaseMult(id, k);
@@ -352,7 +368,8 @@ export function petEffectText(id, p) {
     const petElv = 1 + elv('pet') * 0.08;
     const total = shareBase * levelMult * genMult * mileMult * petElv;
     const ownedTotal = ownedShare * levelMult * genMult * mileMult * petElv;
-    parts.push(`出战 ${label} +${Math.round((total - 1) * 100)}% · 常驻 ${label} +${Math.round((ownedTotal - 1) * 100)}%`);
+    if (isRes) parts.push(`常驻 ${label} +${Math.round((total - 1) * 100)}%`);
+    else parts.push(`出战 ${label} +${Math.round((total - 1) * 100)}% · 常驻 ${label} +${Math.round((ownedTotal - 1) * 100)}%`);
   }
   if (!parts.length) {
     const def = petTable().find(x => x.id === id);
@@ -366,13 +383,18 @@ let _floatHtml = '';
 const _petEls = new Map(); // id -> card el（原地刷新用）
 
 function petCardHtml(id, p, actives, starving) {
-  const isActive = actives.includes(id);
+  // v4.6.53 异兽双型：常驻型卡面「不出战 / 显示常驻」——Lv 行打常驻标、无休战行、果腹条常驻显示
+  const isRes = petKindOf(id, p) === 'resident';
+  const isActive = !isRes && actives.includes(id);
+  const inSvc = isRes || isActive; // 服役（吃饭/长经验/果腹条）：常驻型在册即服役，出战型需出战
   const def = petTable().find(x => x.id === id);
   const genTag = p.gen > 1 ? `<div class="gen">G${p.gen}</div>` : '';
   const upk = petUpkeepPerSec(p, id);
   // v4.6.42 用户反馈「饿了才吃」：卡面区分进食中 / 待食（果腹线以上不消耗粮食）
   const eating = !starving && (S.petFood || 0) > 0 && (p.hunger == null ? HUNGER_MAX : p.hunger) < HUNGER_SLOW_BELOW;
-  const upkLine = isActive
+  const upkLine = isRes
+    ? `<div class="lv" style="color:${starving ? 'var(--red,#f85149)' : (eating ? 'var(--warn)' : 'var(--purple,#b18cff)')};font-size:10px">${starving ? '断粮 · 常驻效果失效中' : (eating ? '进食中…（一口吃饱）' : '常驻 · 在册即生效')}</div>`
+    : isActive
     ? `<div class="lv" style="color:${starving ? 'var(--text-3)' : (eating ? 'var(--warn)' : 'var(--text-3)')};font-size:10px">${starving ? '已回家 · 停扣' : (eating ? '进食中…（一口吃饱）' : '待食 · 饿了才进食，一口吃饱')}</div>`
     : `<div class="lv" style="color:var(--text-3);font-size:10px">未出战 · 不消耗</div>`;
   // v4.6.30 反馈②：卡面双进度条——经验条（粉）+ 粮食条（绿，全局粮仓水位），百分比写进条内；
@@ -382,7 +404,7 @@ function petCardHtml(id, p, actives, starving) {
   const hunger = p.hunger == null ? HUNGER_MAX : p.hunger;
   const hgPct = Math.min(100, Math.floor(hunger / HUNGER_MAX * 100));
   const xpNeed = petExpNeed(p.level);
-  const xpReady = isActive && !starving && p.level < 100 && p.exp >= xpNeed;
+  const xpReady = inSvc && !starving && p.level < 100 && p.exp >= xpNeed; // v4.6.53：常驻型不看出战位
   const xpTitle = p.level >= 100 ? '已满级'
     : `经验 ${Math.floor(Math.min(p.exp, xpNeed))} / ${Math.floor(xpNeed)} · 还需陪伴 ${fmtPetDur(petXpRemainSec(p))}${xpReady ? ` · 点击「升级」消耗 ${fmt(petPtNeed(p.level, petTierOf(id, p)))} PT` : ''}`;
   const upBtn = xpReady
@@ -398,14 +420,14 @@ function petCardHtml(id, p, actives, starving) {
   const foodNow = Math.floor(S.petFood || 0);
   const foodCapNow = petFoodCap();
   const hgCls = hgPct >= Math.floor(HUNGER_SLOW_BELOW / HUNGER_MAX * 100) ? 'food' : 'food low';
-  const foodTitle = `果腹度 ${Math.floor(hunger)}/${HUNGER_MAX}（${hgPct}%）——果腹以上正常经验，饿肚子经验 ×${HUNGER_SLOW_MULT}，归零后 ${STARVE_DEATH_SEC} 游戏秒不吃就饿死。粮仓 ${foodNow}/${foodCapNow}${isActive ? '（全体出战共享）' : '（未出战不消耗）'}`;
-  return `<div class="pet-card${isActive ? ' on' : ''}${isActive && starving ? ' starving' : ''}" data-pet-card="${id}">${genTag}
+  const foodTitle = `果腹度 ${Math.floor(hunger)}/${HUNGER_MAX}（${hgPct}%）——果腹以上正常经验，饿肚子经验 ×${HUNGER_SLOW_MULT}，归零后 ${STARVE_DEATH_SEC} 游戏秒不吃就饿死。粮仓 ${foodNow}/${foodCapNow}${inSvc ? '（与全体进食异兽共享）' : '（未出战不消耗）'}`;
+  return `<div class="pet-card${isActive ? ' on' : ''}${starving && (isActive || isRes) ? ' starving' : ''}" data-pet-card="${id}">${genTag}
       <div class="icon">${def ? def.icon : p.icon}</div>
       <div class="n">${p.name}</div>
-      <div class="lv">Lv.${p.level}${isActive ? (starving ? ' · <span style="color:var(--warn)">💤 休战中</span>' : ' · 出战') : ''}</div>
+      <div class="lv">Lv.${p.level}${isRes ? ' · <span style="color:var(--purple,#b18cff)">🏠 常驻</span>' : isActive ? (starving ? ' · <span style="color:var(--warn)">💤 休战中</span>' : ' · 出战') : ''}</div>
       <div class="pet-fx" title="当前实际加成（含等级/世代/里程碑乘区）">${petEffectText(id, p)}</div>
       ${upkLine}
-      ${isActive ? `<div class="pet-bar ${hgCls}" data-food-bar="${id}" title="${foodTitle}"><div style="width:${hgPct}%"></div><span>果腹 ${hgPct}%</span></div>` : ''}
+      ${inSvc ? `<div class="pet-bar ${hgCls}" data-food-bar="${id}" title="${foodTitle}"><div style="width:${hgPct}%"></div><span>果腹 ${hgPct}%</span></div>` : ''}
       <div class="pet-xp" title="${xpTitle}"><div style="width:${xpPct}%"></div><span>经验 ${xpPct}%</span></div>
       ${upBtn}
       ${feedBtn}</div>`;
@@ -444,12 +466,14 @@ function refreshPetGridLive(container) {
     const xpSpan = el.querySelector('.pet-xp > span');
     if (xpSpan) xpSpan.textContent = `经验 ${pct}%`;
     // v4.6.31 反馈①：升级按钮随 xpReady 显隐（「可升级/升级 Xs」文字行已删，进度满即出按钮）
+    // v4.6.53：显隐按「服役」口径——常驻型在册即可升级（不出战也行），出战型需出战
+    const inSvc = petInService(id);
     const upBtn = el.querySelector('.pet-up-btn');
-    const wantBtn = actives.includes(id) && !starving && p.level < 100 && p.exp >= xpNeed;
+    const wantBtn = inSvc && !starving && p.level < 100 && p.exp >= xpNeed;
     if (upBtn && !wantBtn) upBtn.remove();
     // v4.6.31 反馈①：宠物卡不再有「可升级 / 升级 Xs」文字行（信息并入进度条 title）
     // v4.6.32 反馈①：卡面粮食条 = 这只异兽的果腹度（不再读全仓水位）
-    if (actives.includes(id)) {
+    if (inSvc) {
       const hg = p.hunger == null ? HUNGER_MAX : p.hunger;
       const hgPct = Math.min(100, Math.floor(hg / HUNGER_MAX * 100));
       const fBar = el.querySelector(`[data-food-bar="${id}"]`);
@@ -463,7 +487,7 @@ function refreshPetGridLive(container) {
     }
     const btn = el.querySelector('[data-pet-up]');
     if (btn) {
-      const can = actives.includes(id) && !starving && (S.pt || 0) >= petPtNeed(p.level, petTierOf(id, p)) && p.exp >= xpNeed;
+      const can = petInService(id) && !starving && (S.pt || 0) >= petPtNeed(p.level, petTierOf(id, p)) && p.exp >= xpNeed; // v4.6.53：服役口径
       btn.classList.toggle('disabled', !can);
       btn.disabled = !can;
     }
@@ -496,12 +520,14 @@ export function renderPetGrid(container) {
     actives.length, starving ? 1 : 0,
     ...ownedIds.map(id => {
       const p = S.pets[id];
-      const xpReady = actives.includes(id) && !starving && p.level < 100 && p.exp >= petExpNeed(p.level);
-      return `${id}:${p.level}:${p.gen}:${actives.includes(id) ? 1 : 0}:${xpReady ? 1 : 0}`;
+      // v4.6.53：结构签名按「服役」口径（常驻型在册即服役，经验满也出升级按钮）
+      const svc = petInService(id);
+      const xpReady = svc && !starving && p.level < 100 && p.exp >= petExpNeed(p.level);
+      return `${id}:${p.level}:${p.gen}:${svc ? 1 : 0}:${xpReady ? 1 : 0}`;
     }),
     `b:${buyable.map(p => p.id).join(',')}`,
     `u:${buyable.map(p => isUnlocked(p) ? 1 : 0).join(',')}`, // v3.12.13 #168：解锁态变化需重建
-    `h:${autoHatch ? 1 : 0}${ptOn ? 1 : 0}${hatchLv}${ptFull ? 'f' : ''}`,
+    `h:${autoHatch ? 1 : 0}${ptOn ? 1 : 0}${hatchLv}${ptFull ? 'f' : ''}${S._hatchStalled ? 's' : ''}`, // v4.6.52：欠供标注需重建
   ].join('|');
   if (sig === _gridSig && container.childElementCount > 0) {
     refreshPetGridLive(container);
@@ -510,7 +536,9 @@ export function renderPetGrid(container) {
   _gridSig = sig;
 
   let html = '';
-  html += `<div style="grid-column:1/-1;font-size:11px;color:var(--text-2);margin-bottom:4px">出战位 ${actives.length}/3：出战异兽获得经验并生效${starving ? ' —— <b style="color:var(--bad)">PT 不足，全部休战中</b>' : ''}</div>`;
+  // v4.6.53：头部补常驻计数——常驻型不可出战、在册即全额生效（吃粮长经验），出战位只留给出战型
+  const resCount = ownedIds.filter(id => petKindOf(id, S.pets[id]) === 'resident').length;
+  html += `<div style="grid-column:1/-1;font-size:11px;color:var(--text-2);margin-bottom:4px">出战位 ${actives.length}/3：出战异兽获得经验并生效${starving ? ' —— <b style="color:var(--bad)">PT 不足，全部休战中</b>' : ''}${resCount > 0 ? ` · <span style="color:var(--purple,#b18cff)">常驻 ${resCount} 只在册生效</span>（常驻型不可出战，吃粮长经验）` : ''}</div>`;
   for (const id of ownedIds) html += petCardHtml(id, S.pets[id], actives, starving);
 
   const hatchCfg = BALANCE.hatch || { epPerSec: 12000, epPerPt: 120000 };
@@ -519,7 +547,7 @@ export function renderPetGrid(container) {
   const hatchEpPerSec = hatchCfg.epPerSec * hatchLv * hatchBoost;
   // v2.8.0 反馈③：未解锁时不再显示「孵化未解锁——到商店购买」提示（纯噪音，商店里自然看得到）
   const hatchCtl = autoHatch
-    ? `<span style="font-size:12px;color:var(--text-2)" title="消耗 ${fmt(hatchEpPerSec)} EP/s（${fmt(hatchCfg.epPerPt)} EP/PT）">异兽孵化 ×${hatchLv}：<b style="color:var(--pink)">+${fmt(hatchPtPerSec)} PT/s</b>${ptFull ? ' <b style="color:var(--warn)">· PT 已满，暂停产出与消耗</b>' : ''}</span>
+    ? `<span style="font-size:12px;color:var(--text-2)" title="消耗 ${fmt(hatchEpPerSec)} EP/s（${fmt(hatchCfg.epPerPt)} EP/PT）">异兽孵化 ×${hatchLv}：<b style="color:var(--pink)">+${fmt(hatchPtPerSec)} PT/s</b>${ptFull ? ' <b style="color:var(--warn)">· PT 已满，暂停产出与消耗</b>' : (S._hatchStalled ? ' <b style="color:var(--warn)">· EP 不足，暂停</b>' : '')}</span>
       ${switchHtml({ on: ptOn, attrs: 'data-pt-distill-toggle="1" style="margin-left:auto"', label: ptOn ? '孵化开' : '孵化关', aria: '孵化开关' })}`
     : '';
   if (hatchCtl) html += `<div style="grid-column:1/-1;display:flex;align-items:center;gap:10px;margin:4px 0;padding:8px 10px;border:1px solid var(--border);border-radius:6px;background:var(--bg-2,#141821)">${hatchCtl}</div>`;
