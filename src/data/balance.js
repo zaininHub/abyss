@@ -409,7 +409,7 @@ export const BALANCE = {
       auto_embrace: { name: '自动拥抱协议', cap: 1, desc: '裂隙出现时自动拥抱' },
       auto_descent: { name: '无限深入',     cap: 1, desc: '裂隙出现时自动深入探索' },
       // v3.4.9 反馈②：昂贵的余烬升级——腐化每涨 5% 自动净化 5%（EP 充足时），需先买「无限深入」
-      auto_purify:  { name: '自动净化仪',   cap: 1, emberBase: 1200, desc: '腐化每涨 +5% 自动净化 -5%' },
+      auto_purify:  { name: '自动净化仪',   cap: 1, emberBase: 1200, desc: '腐化每涨 +5% 自动净化 -5%（内置 CD 20 秒）' },
       // v3.4.5 反馈②：语音文案改为「???」，动画改为屏幕底部中央一只左右打量你的眼睛（见 modules/abyssGaze.js）
       gaze: { name: '深渊凝视', cap: 1, desc: '???', egg: true },
       // v3.6.0 方向④：裂隙余烬升级树扩充
@@ -525,6 +525,7 @@ export const BALANCE = {
     // v2.9.0 优化①：主动净化——消耗 EP 换净化，腐化越严重析出 DM 越多（平方曲线）
     // 净化 50% ≈ 消耗 30% 存储上限 EP、析出 50 DM；净化 10% ≈ 6% 上限 EP、2 DM
     purge: { maxCut: 50, epCostPerPct: 0.006, dmPerPctSq: 0.02 },
+    autoPurifyCdSec: 20,       // v3.13.2 用户反馈：自动净化仪内置 CD——两次自动净化之间至少间隔 20s（与涨幅门槛并行）
     purifiers: [
       { id: 'purifier1', name: '净化节点 I', base: 50, dmCost: true, rate: 0.5, desc: '每秒 -0.5% 腐化' },
       { id: 'purifier2', name: '净化节点 II', base: 500, dmCost: true, rate: 2, desc: '每秒 -2% 腐化' },

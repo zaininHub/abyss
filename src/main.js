@@ -1739,7 +1739,7 @@ function renderQuickSwitches() {
   //   此处不再重复——避免两个入口的开关状态不同步。
   // v3.4.9 反馈②：自动净化（腐化每涨 5% 自动净化 5%，消耗 EP；需先买「无限深入」）
   if (riftUpgradeLevel('auto_purify') >= 1) {
-    items.push(qsOption('purify', '净化', !!S.autoPurify, '自动净化：腐化每涨 5% 自动净化 5%（消耗 EP，EP 不足时暂停）'));
+    items.push(qsOption('purify', '净化', !!S.autoPurify, '自动净化：腐化每涨 5% 自动净化 5%（内置 CD 20s；消耗 EP，EP 不足时暂停）'));
   }
   // v4.0.1 反馈④：整块收入「⚡ 转化」悬浮按钮（#qs-fab）；无任何转化器解锁时隐藏该按钮（含其弹层）。
   if (fab) fab.style.display = items.length ? '' : 'none';

@@ -160,11 +160,15 @@ export function registerFrameSystems(deps = {}) {
   });
 
   // v3.4.9 反馈②：自动净化仪（腐化每涨 5% 净化 5%，EP 不足等待不刷屏）
+  // v3.13.2 用户反馈：内置 CD 20s——净化成功后进入冷却，冷却中既不触发也不重置基准线
   registerSystem({
     id: 'auto-purify', phase: FRAME, order: 40,
     run: (ctx) => {
       const S = ctx.S;
+      const dt = ctx.dt || 0;
+      if (S._autoPurifyCd > 0) S._autoPurifyCd = Math.max(0, S._autoPurifyCd - dt);
       if (!S.autoPurify || riftUpgradeLevel('auto_purify') < 1) return;
+      if (S._autoPurifyCd > 0) return;
       const step = 5;
       if (!(S._autoPurifyMark >= 0)) S._autoPurifyMark = 0;
       if ((S.corruption || 0) < S._autoPurifyMark - 2) S._autoPurifyMark = Math.max(0, S.corruption || 0);
@@ -174,6 +178,7 @@ export function registerFrameSystems(deps = {}) {
           S.ep -= cost;
           S.corruption = Math.max(0, (S.corruption || 0) - step);
           S._autoPurifyMark = Math.max(0, S.corruption || 0);
+          S._autoPurifyCd = (BALANCE.corruption.autoPurifyCdSec || 20);
           ctx.dirty.corruption = true; ctx.dirty.top = true;
         } else {
           S._autoPurifyMark = (S.corruption || 0) - step;
