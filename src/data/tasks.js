@@ -32,7 +32,7 @@ export const CHAPTER_TASKS = [
   // v4.6.35：230→224→212——孵化减产（epPerSec 3000→1500）后 body 在 D421 才 223/224，
   //   同步下修让 ch3 回到 D~390 节奏带；数值跟随产线实测重标。
   { id: 'ch3_body', chapter: 3, name: '矩阵扩张', goal: 212, progress: lvSum,
-    desc: '把工作台与产线的升级等级累计推到 212 级。矩阵的体量，是一层层叠出来的。', hidden: false },
+    desc: '把各项升级的等级累计推到 212 级——主商店、存储仓库、线程区、车队，买了就算。矩阵的体量，是一层层叠出来的。', hidden: false },
   { id: 'ch4_body', chapter: 4, name: '星海回响', goal: 20, progress: s => s.expeditionsDone || 0,
     desc: '完成 20 次远征。星图上的每一段空白，都得有人飞过去填。', hidden: false },
   { id: 'ch4_ep', chapter: 4, name: '星海回响', goal: 7e9, progress: chEp,
