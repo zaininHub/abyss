@@ -43,7 +43,7 @@ EP（效能点）──┬──→ RP（研究点）──→ 科技树
 
 ## 三、数据膨胀曲线（参考 Kittens Game）
 
-> 数值实现以 `src/modules/economy.js` 与 `src/data/balance.js` 为准；本节为当前版本（v3.0.3）快照，曲线参数变更时同步更新。
+> 数值实现以 `src/modules/economy.js` 与 `src/data/balance.js` 为准；本节为当前版本（v3.12.14）快照，曲线参数变更时同步更新。
 
 ### 成本曲线
 - 基础建筑成本：指数增长，**默认 1.30x/个**（v2.8.2 由 1.15 陡峭化；单项可自定义 growth，如存储节点 1.45）
