@@ -391,12 +391,13 @@ function petCardHtml(id, p, actives, starving) {
   const genTag = p.gen > 1 ? `<div class="gen">G${p.gen}</div>` : '';
   const upk = petUpkeepPerSec(p, id);
   // v4.6.42 用户反馈「饿了才吃」：卡面区分进食中 / 待食（果腹线以上不消耗粮食）
+  //   v3.12.15 用户反馈：只留状态词，解释文案全撤（进 wiki）
   const eating = !starving && (S.petFood || 0) > 0 && (p.hunger == null ? HUNGER_MAX : p.hunger) < HUNGER_SLOW_BELOW;
   const upkLine = isRes
-    ? `<div class="lv" style="color:${starving ? 'var(--red,#f85149)' : (eating ? 'var(--warn)' : 'var(--purple,#b18cff)')};font-size:10px">${starving ? '断粮 · 常驻效果失效中' : (eating ? '进食中…（一口吃饱）' : '常驻 · 在册即生效')}</div>`
+    ? `<div class="lv" style="color:${starving ? 'var(--red,#f85149)' : (eating ? 'var(--warn)' : 'var(--purple,#b18cff)')};font-size:10px">${starving ? '断粮' : (eating ? '进食中' : '常驻')}</div>`
     : isActive
-    ? `<div class="lv" style="color:${starving ? 'var(--text-3)' : (eating ? 'var(--warn)' : 'var(--text-3)')};font-size:10px">${starving ? '已回家 · 停扣' : (eating ? '进食中…（一口吃饱）' : '待食 · 饿了才进食，一口吃饱')}</div>`
-    : `<div class="lv" style="color:var(--text-3);font-size:10px">未出战 · 不消耗</div>`;
+    ? `<div class="lv" style="color:${starving ? 'var(--text-3)' : (eating ? 'var(--warn)' : 'var(--text-3)')};font-size:10px">${starving ? '已回家' : (eating ? '进食中' : '待食')}</div>`
+    : `<div class="lv" style="color:var(--text-3);font-size:10px">未出战</div>`;
   // v4.6.30 反馈②：卡面双进度条——经验条（粉）+ 粮食条（绿，全局粮仓水位），百分比写进条内；
   //   不再显示「果腹度」文字行（饥饿状态由粮食条颜色表达：<30% 黄=饿肚子风险，0% 红=濒死）
   // v4.6.32 反馈①：卡面粮食条改显示「果腹度」（这只异兽自己的饥饿值），不再显示全仓水位——
@@ -538,7 +539,7 @@ export function renderPetGrid(container) {
   let html = '';
   // v4.6.53：头部补常驻计数——常驻型不可出战、在册即全额生效（吃粮长经验），出战位只留给出战型
   const resCount = ownedIds.filter(id => petKindOf(id, S.pets[id]) === 'resident').length;
-  html += `<div style="grid-column:1/-1;font-size:11px;color:var(--text-2);margin-bottom:4px">出战位 ${actives.length}/3：出战异兽获得经验并生效${starving ? ' —— <b style="color:var(--bad)">PT 不足，全部休战中</b>' : ''}${resCount > 0 ? ` · <span style="color:var(--purple,#b18cff)">常驻 ${resCount} 只在册生效</span>（常驻型不可出战，吃粮长经验）` : ''}</div>`;
+  html += `<div style="grid-column:1/-1;font-size:11px;color:var(--text-2);margin-bottom:4px">出战位 ${actives.length}/3${starving ? ' —— <b style="color:var(--bad)">PT 不足，全部休战中</b>' : ''}${resCount > 0 ? ` · <span style="color:var(--purple,#b18cff)">常驻 ${resCount}</span>` : ''}</div>`;
   for (const id of ownedIds) html += petCardHtml(id, S.pets[id], actives, starving);
 
   const hatchCfg = BALANCE.hatch || { epPerSec: 12000, epPerPt: 120000 };

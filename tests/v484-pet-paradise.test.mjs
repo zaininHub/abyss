@@ -195,7 +195,7 @@ test('P6 饥饿度（v4.6.42「饿了才吃」）：果腹线上不进食不耗�
   P.gainPetExp(5);
   assert.equal(S.pets.hamster.hunger, 68, '果腹线上不进食：70 − 5s×0.4 = 68');
   assert.ok(Math.abs(S.pets.hamster.exp - P.petXpPerSec(1) * 5) < 1e-9, '果腹以上正常经验 ×1');
-  // v4.6.45「一口吃饱」：跌破果腹线（<60）→ 单帧吃满到 100，粮食一次扣清（(100−50)/5 = 10，v4.6.53 提速减半后吃双倍）
+  // v4.6.45「一口吃饱」：跌破果腹线（<60）→ 单帧吃满到 100，粮食一次扣清（(100−50)/4 = 12.5，v3.12.16 提耗：速率 5→4）
   S.pets.hamster.hunger = 50; // 已在果腹线下
   const foodBefore = S.petFood;
   P.gainPetExp(1);
@@ -238,9 +238,10 @@ test('P10 v4.6.42「饿了才吃」：petEatingUpkeepPerSec 只统计果腹线�
   const flow = fs.readFileSync(path.join(process.cwd(), 'src', 'systems', 'resourceFlows.js'), 'utf8');
   assert.ok(/petEatingUpkeepPerSec\(\)/.test(flow), 'pt:upkeep 流改用进食窗口口径');
   assert.ok(!/petUpkeepTotalPerSec\(\)/.test(flow), '不再按全量维持扣粮');
-  // 卡面：待食/进食中文案
+  // 卡面：待食/进食中状态词（v3.12.15 解释文案撤除，只留状态词）
   const petsSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'modules', 'pets.js'), 'utf8');
-  assert.ok(/进食中…（一口吃饱）/.test(petsSrc) && /待食 · 饿了才进食，一口吃饱/.test(petsSrc), '卡面区分「进食中/待食」（一口吃饱口径）');
+  assert.ok(/'进食中' : '待食'/.test(petsSrc), '卡面区分「进食中/待食」状态词');
+  assert.ok(!/待食 ·|进食中…|一口吃饱）/.test(petsSrc), '解释文案已撤除（进 wiki）');
   assert.ok(/const take = Math\.min\(need, S\.petFood \|\| 0\);/.test(petsSrc), '饿了 → 一次性吃饱（粮食单点扣清）');
 });
 
@@ -254,8 +255,8 @@ test('P7 饥饿纯函数与卡面展示', () => {
   assert.ok(/>经验 \$\{xpPct\}%</.test(src), '经验百分比写进进度条');
   assert.ok(!/data-hunger=/.test(src), '卡面不再显示果腹度文字行');
   assert.ok(!/pet-eta/.test(src), '「可升级/升级 Xs」文字行已删除');
-  assert.ok(/进食中…（一口吃饱）/.test(src), 'v4.6.45：进食行改一口吃饱口径（不再按秒显示费率）');
-  assert.ok(/待食 · 饿了才进食/.test(src), 'v4.6.42：果腹线上显示待食（不耗粮）');
+  assert.ok(/'进食中' : '待食'/.test(src), 'v4.6.45/3.12.15：进食行区分进食中/待食（只留状态词）');
+  assert.ok(!/待食 · 饿了才进食/.test(src), 'v3.12.15：待食解释文案撤除');
   assert.ok(!/维持 -\$\{upk\.toFixed\(2\)\} PT\/s/.test(src), '不再显示 PT 维持');
 });
 

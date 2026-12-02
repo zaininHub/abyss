@@ -22,7 +22,10 @@ export function petsStarving(food, activeCount) {
 export const HUNGER_MAX = 100;
 // v4.6.53 用户反馈「pt第三章消耗太少」：进食速率 10→5——一口吃饱要吃双倍粮食（(100-果腹)/5），
 //   每只进食异兽平均消耗 0.04→0.08 粮/s，配合口粮涨价把 PT 消耗真正抬起来。
-export const HUNGER_EAT_RATE = 5;     // 进食回升 +5/s（约 20 游戏秒吃饱；一口吃饱扣粮翻倍）
+// v3.12.16 用户反馈「宠物的食物消耗可以上涨点」：进食速率 5→4——每份粮只补 4 点果腹度，
+//   一口从果腹线吃饱 8→10 粮（从 0 吃满 20→25），进食节奏不变（仍由断粮回落速率决定），
+//   平均每只 0.08→0.10 粮/s（+25%）。
+export const HUNGER_EAT_RATE = 4;     // 进食回升 +4/粮（每份口粮补 4 点果腹度；果腹线一口 = 10 粮）
 export const HUNGER_DECAY_RATE = 0.4; // 断粮下降 -0.4/s（满值→0 约 250 游戏秒 ≈ 4 分钟真实时间）
 export const HUNGER_SLOW_BELOW = 60;  // 果腹线：≥ 果腹正常经验，低于即饿肚子
 export const HUNGER_SLOW_MULT = 0.35; // 饿肚子经验倍率
@@ -36,6 +39,7 @@ export function hungerState(h) {
 //   专用效果好且贵（买即投喂单只，价格按档位翻倍涨）；粮食/零食都有仓库（解锁 PT 同步送初始仓）。
 // v4.6.53 用户反馈「食物涨价」：口粮单价整体上调——干粮 1.0→1.5 PT/份、鲜肉 0.8→1.4、秘酿 0.6→1.05；
 //   叠加进食速率减半（一口吃饱吃双倍），养宠的 PT 消耗约 ×3，第三章不再「粮白送」。
+// v3.12.16 用户反馈「食物消耗可以上涨点」：进食速率 5→4（见 HUNGER_EAT_RATE），单只平均口粮消耗 0.08→0.10 粮/s。
 export const PET_FOOD_PACK = { per: 50, price: 75 };   // 兼容旧调用（= 干粮袋；仍须贵不过通用零食 80）
 // v4.6.32 反馈②：口粮分三档（同一种粮，不同包装与性价比）——大宗囤货更划算，
 //   给「攒一笔 PT 一次囤够」的节奏；AI 自动买粮仍买最便宜的干粮袋。
@@ -80,9 +84,9 @@ export const PETS = [
   // v2.8.17 ③：anim 字段——idle 动画类（a 上浮摇摆 / b 左右飘移 / c 呼吸脉冲 / d 旋转游弋）+ 点击粒子字符（差异化反馈，不再统一爱心）
   {id:'hamster',icon:'🐀',name:'庭鼠',price:10,tier:1,desc:'全局 +5%（常驻 +2%）',anim:'a',spark:'·'},
   {id:'cat',icon:'🐈',name:'影猫',price:50,tier:1,desc:'点击 +20%（常驻 +8%）',anim:'b',spark:'✦'},
-  {id:'robot',icon:'🦾',name:'机巧兵',price:400,tier:2,kind:'resident',desc:'常驻 全局 +10%（不可出战，吃粮长经验）',anim:'c',spark:'⚙'},
+  {id:'robot',icon:'🦾',name:'机巧兵',price:400,tier:2,kind:'resident',desc:'常驻 全局 +10%',anim:'c',spark:'⚙'},
   {id:'ghost',icon:'👁',name:'窥视者',price:2500,tier:3,desc:'出战经验 +20%（常驻 +8%）',anim:'d',spark:'✦'},
-  {id:'dragon',icon:'🐲',name:'深渊龙',price:12000,tier:4,kind:'resident',desc:'常驻 全局 +25%（不可出战，吃粮长经验）',anim:'b',spark:'❖',req:['hamster','cat','robot','ghost']},
+  {id:'dragon',icon:'🐲',name:'深渊龙',price:12000,tier:4,kind:'resident',desc:'常驻 全局 +25%',anim:'b',spark:'❖',req:['hamster','cat','robot','ghost']},
   {id:'pixel',icon:'🦑',name:'深潜者',price:36000,tier:5,desc:'事件 +20%（常驻 +8%）',anim:'a',spark:'❋',req:['dragon']},
 ];
 

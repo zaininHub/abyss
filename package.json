@@ -1,7 +1,7 @@
 {
   "name": "abyss-idle",
   "private": true,
-  "version": "3.12.14",
+  "version": "3.12.16",
   "type": "module",
   "scripts": {
     "dev": "vite",

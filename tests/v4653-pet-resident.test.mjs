@@ -31,8 +31,8 @@ test('R1 双型名单：机巧兵/深渊龙/圣光蛾常驻；实例 kind 优先
   for (const id of ['hamster', 'cat', 'ghost', 'pixel']) assert.equal(petKindOf(id, null), 'deploy');
   assert.equal(petKindOf('robot', { kind: 'deploy' }), 'deploy', '实例显式声明优先于名单');
   assert.equal(petKindOf('fused_x', { mixed: { global: 1.1 }, fused: true }), 'deploy', '融合宠恒为出战型');
-  assert.ok(PETS.find(p => p.id === 'robot').desc.includes('不可出战'), '机巧兵卡面描述声明不可出战');
-  assert.ok(PETS.find(p => p.id === 'dragon').desc.startsWith('常驻'), '深渊龙描述以常驻开头');
+  assert.equal(PETS.find(p => p.id === 'robot').desc, '常驻 全局 +10%', '机巧兵描述只留效果（解释文案已撤）');
+  assert.ok(!PETS.find(p => p.id === 'dragon').desc.includes('（'), '深渊龙描述无括号解释');
 });
 
 test('R2 常驻型在册即全额生效（不折 0.4），断粮才退回常驻档', () => {
@@ -72,7 +72,8 @@ test('R4 常驻型吃粮长经验；出战型待命不吃不饿', () => {
   const food0 = S.petFood;
   P.gainPetExp(1);
   assert.equal(S.pets.robot.hunger, 100, '常驻型饿了就吃、一口吃饱');
-  assert.ok(Math.abs(S.petFood - (food0 - 10)) < 1e-9, `一口吃饱扣粮 (100-50)/${HUNGER_EAT_RATE}=10 → ${S.petFood}`);
+  const bite = (100 - 50) / HUNGER_EAT_RATE; // 一口吃饱扣粮 = 果腹缺口 / 速率（v3.12.16：50/4 = 12.5）
+  assert.ok(Math.abs(S.petFood - (food0 - bite)) < 1e-9, `一口吃饱扣粮 (100-50)/${HUNGER_EAT_RATE}=${bite} → ${S.petFood}`);
   assert.ok(S.pets.robot.exp > 0, '常驻型照样攒经验');
   assert.equal(S.pets.hamster.hunger, 50, '出战型待命不吃不饿（果腹不动）');
   assert.equal(S.pets.hamster.exp, 0, '出战型待命不长经验（v4.6.50 口径不变）');
@@ -113,8 +114,8 @@ test('R7 卡面：常驻标 + 果腹条常驻显示（无需出战）', () => {
   const body = src.slice(start, src.indexOf('function refreshPetGridLive'));
   assert.ok(/🏠 常驻/.test(body), 'Lv 行打常驻标');
   assert.ok(/inSvc \? `<div class="pet-bar \$\{hgCls\}" data-food-bar/.test(body), '果腹条按服役口径显示（常驻型也有）');
-  assert.ok(/常驻 · 在册即生效/.test(body), '常驻型状态行');
-  assert.ok(/断粮 · 常驻效果失效中/.test(body), '断粮时常驻效果失效提示');
+  assert.ok(/'断粮' : \(eating \? '进食中' : '常驻'\)/.test(body), '常驻型状态行只留状态词');
+  assert.ok(!/'常驻 · 在册即生效'|'已回家 · 停扣'|'进食中…（一口吃饱）'|'待食 · 饿了才进食，一口吃饱'|'未出战 · 不消耗'/.test(body), '出战/常驻/待食解释文案已全部撤除');
 });
 
 test('R8 旧档迁移：出战位里的常驻型自动摘下（幂等，不 bump 版本）', () => {
@@ -137,9 +138,9 @@ test('R8 旧档迁移：出战位里的常驻型自动摘下（幂等，不 bump
   }
 });
 
-test('R9 食物涨价与进食减速：三档口粮提价、EAT_RATE=5、零食仍贵于口粮卡', () => {
+test('R9 食物涨价与进食提耗：三档口粮提价、EAT_RATE=4（v3.12.16：5→4）、零食仍贵于口粮卡', () => {
   assert.deepEqual(PET_FOOD_GOODS.map(g => g.price), [75, 420, 2100], '三档口粮新价');
   assert.deepEqual(PET_FOOD_GOODS.map(g => g.per), [50, 300, 2000], '分量不变（单价上涨）');
-  assert.equal(HUNGER_EAT_RATE, 5, '进食速率减半：一口吃饱吃双倍');
+  assert.equal(HUNGER_EAT_RATE, 4, 'v3.12.16 进食速率 5→4：每份粮补 4 点果腹度，果腹线一口 = 10 粮（平均 0.10 粮/s/只）');
   assert.ok(PET_SNACK.price > PET_FOOD_PACK.price, '通用零食 80 仍贵于口粮卡 75（v4.6.33 不变量）');
 });
