@@ -71,7 +71,7 @@ export default {
     pets: {
       append: [
         // v3.7.0：补齐标准商店字段
-        { id: 'holy_moth', name: '圣光蛾', icon: '🦋', price: 8800, tier: 4, anim: 'a', spark: '✦', desc: '全局产出 +8%', flavor: '信仰线专属：它停在哪个面板，哪个面板就亮一点' },
+        { id: 'holy_moth', name: '圣光蛾', icon: '🦋', price: 8800, tier: 4, anim: 'a', spark: '✦', desc: '全局产出 +8%（常驻 +3%）', flavor: '信仰线专属：它停在哪个面板，哪个面板就亮一点' },
       ],
     },
   },

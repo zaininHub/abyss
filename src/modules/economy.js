@@ -2,7 +2,7 @@ import { S } from '../state.js';
 import { clampCappedResources } from '../core/stateSchema.js';
 import { UPGRADES } from '../data/upgrades.js';
 import { ETERNALS, esCost as _esCost } from '../data/eternals.js';
-import { PETS, petBaseMult, petLevelMilestoneMult, petsStarving } from '../data/pets.js';
+import { PETS, petBaseMult, petOwnedBaseMult, PET_OWNED_RATIO, petLevelMilestoneMult, petsStarving } from '../data/pets.js';
 import { MOOD_MULT, HYPER_CONVERTER_ID } from '../data/threads.js';
 import { crewPush } from './crew.js';
 import { BALANCE } from '../data/balance.js';
@@ -68,20 +68,29 @@ export function activePetIds(st = S) {
 }
 
 export function petMult(key, st = S) {
-  // v3.7.0 → v4.6.28：粮食耗尽休战 → 出战加成整体失效（与 main.js 的休战日志、异兽面板灰显同口径）
+  // v4.6.50 异兽效果双轨制：出战份（出战 ∧ 未休战，满额）+ 常驻份（在册即生效，×0.4 折算）。
+  //   休战语义变化（v4.6.28「出战加成整体失效=1」→「退回常驻档」）：休战只没收出战份，
+  //   常驻份照常——粮食压力仍在（断粮丢 60% 加成），但异兽不再一休战就归零。
+  //   经验停摆口径不变（gainPetExp 的 petStarving 早退仍在）。
   const active = activePetIds(st);
-  if (petsStarving(st.petFood, active.length)) return 1; // v4.6.28：维持改耗粮食
+  const starving = petsStarving(st.petFood, active.length);
   let m = 1;
-  for (const id of active) {
+  for (const id of Object.keys(st.pets)) {
     const p = st.pets[id];
     if (!p) continue;
-    const base = petBaseMult(id, key);
-    if (base === 1 && !p.mixed) continue;
+    const isActive = active.includes(id);
+    const shareBase = p.mixed ? (p.mixed[key] || 1) : petBaseMult(id, key);
+    // 融合宠常驻份同口径（加成部分 ×0.4）；非融合走 data 层（base=1 的键恒 1，不产生惩罚）
+    const ownedShare = p.mixed
+      ? (shareBase === 1 ? 1 : Math.round((1 + (shareBase - 1) * PET_OWNED_RATIO) * 100) / 100)
+      : petOwnedBaseMult(id, key);
+    const eff = (isActive && !starving) ? shareBase : ownedShare;
+    if (eff === 1 && !p.mixed) continue;
     const levelMult = 1 + p.level * 0.02;
     // v3.7.0：25/50/80/100 级里程碑此前只存在于 UI 文案与一份死实现里，真实产出未计入 → 补齐
     const mileMult = petLevelMilestoneMult(p.level);
     const genMult = 1 + (p.gen - 1) * 0.5 * (1 + elv('fuse', st) * 0.1);
-    let pm = (p.mixed ? (p.mixed[key] || 1) : base) * levelMult * genMult * mileMult;
+    let pm = eff * levelMult * genMult * mileMult;
     if (st.runTalent === 'pet_master' && key === 'global') pm *= 2;
     pm *= (1 + elv('pet', st) * 0.08);
     if (st.religion && st.religion.nature) pm *= 2;

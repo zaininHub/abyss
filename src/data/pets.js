@@ -72,12 +72,12 @@ export function siloSnackCost(lv) { return Math.round(PET_SILO.snackCostBase * M
 //   price 直接抬 2.5~4 倍（需先把饵料仓库等级练起来才买得起），tier 决定维持消耗倍率（1/1/1.2/1.5/2/2.6）。
 export const PETS = [
   // v2.8.17 ③：anim 字段——idle 动画类（a 上浮摇摆 / b 左右飘移 / c 呼吸脉冲 / d 旋转游弋）+ 点击粒子字符（差异化反馈，不再统一爱心）
-  {id:'hamster',icon:'🐀',name:'庭鼠',price:10,tier:1,desc:'全局 +5%',anim:'a',spark:'·'},
-  {id:'cat',icon:'🐈',name:'影猫',price:50,tier:1,desc:'点击 +20%',anim:'b',spark:'✦'},
-  {id:'robot',icon:'🦾',name:'机巧兵',price:400,tier:2,desc:'全局 +10%',anim:'c',spark:'⚙'},
-  {id:'ghost',icon:'👁',name:'窥视者',price:2500,tier:3,desc:'出战经验 +20%',anim:'d',spark:'✦'},
-  {id:'dragon',icon:'🐲',name:'深渊龙',price:12000,tier:4,desc:'全局 +25%',anim:'b',spark:'❖',req:['hamster','cat','robot','ghost']},
-  {id:'pixel',icon:'🦑',name:'深潜者',price:36000,tier:5,desc:'事件 +20%',anim:'a',spark:'❋',req:['dragon']},
+  {id:'hamster',icon:'🐀',name:'庭鼠',price:10,tier:1,desc:'全局 +5%（常驻 +2%）',anim:'a',spark:'·'},
+  {id:'cat',icon:'🐈',name:'影猫',price:50,tier:1,desc:'点击 +20%（常驻 +8%）',anim:'b',spark:'✦'},
+  {id:'robot',icon:'🦾',name:'机巧兵',price:400,tier:2,desc:'全局 +10%（常驻 +4%）',anim:'c',spark:'⚙'},
+  {id:'ghost',icon:'👁',name:'窥视者',price:2500,tier:3,desc:'出战经验 +20%（常驻 +8%）',anim:'d',spark:'✦'},
+  {id:'dragon',icon:'🐲',name:'深渊龙',price:12000,tier:4,desc:'全局 +25%（常驻 +10%）',anim:'b',spark:'❖',req:['hamster','cat','robot','ghost']},
+  {id:'pixel',icon:'🦑',name:'深潜者',price:36000,tier:5,desc:'事件 +20%（常驻 +8%）',anim:'a',spark:'❋',req:['dragon']},
 ];
 
 export function petBaseMult(petId, key) {
@@ -94,4 +94,14 @@ export function petBaseMult(petId, key) {
   if (petId === 'little_chaos' && key === 'event') return 1.15;
   if (petId === 'holy_moth' && key === 'global') return 1.08;
   return 1;
+}
+
+// v4.6.50 异兽效果双轨制：常驻份 = 出战份 ×0.4（百分位取整）。
+//   base===1 的键（该宠没有这条乘区）恒为 1——常驻份只打折「已有的效果」，绝不凭空造 0.4 惩罚。
+//   解决用户反馈的「纠结」：效果不够格占出战位的异兽不上阵也保留 40% 存在感，不再是死重。
+export const PET_OWNED_RATIO = 0.4;
+export function petOwnedBaseMult(petId, key) {
+  const base = petBaseMult(petId, key);
+  // 折算打在「加成部分」上：×1.05 的常驻份是 ×1.02（=1+0.05×0.4），不是 ×0.42
+  return base === 1 ? 1 : Math.round((1 + (base - 1) * PET_OWNED_RATIO) * 100) / 100;
 }

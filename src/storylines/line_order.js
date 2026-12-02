@@ -72,7 +72,7 @@ export default {
     pets: {
       append: [
         // v3.7.0：补齐标准商店字段，线专属异兽由 getStorylinePets() 接线后真正可购买
-        { id: 'logic_dove', name: '逻辑鸽', icon: '🕊️', price: 3200, tier: 3, anim: 'c', spark: '✧', desc: '离线收益 +12%', flavor: '秩序线专属：编译器休班时替你值夜' },
+        { id: 'logic_dove', name: '逻辑鸽', icon: '🕊️', price: 3200, tier: 3, anim: 'c', spark: '✧', desc: '离线收益 +12%（常驻 +5%）', flavor: '秩序线专属：编译器休班时替你值夜' },
       ],
     },
   },
