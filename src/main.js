@@ -1550,8 +1550,8 @@ function renderProjects() {
     } else {
       const left = Math.max(0, Math.ceil((p.deadline - now) / 1000));
       const pct = p.goal > 0 ? Math.min(100, p.progress / p.goal * 100) : 0;
-      // v3.12.13：进度文案用紧凑格式化（如 12.4M / 84.9B），不裸露超长原始数字、也不只写百分比
-      const progTxt = `${p.desc}：${fmt(p.progress)} / ${fmt(p.goal)}（${pct.toFixed(0)}%）`;
+      // v3.14.5：进度文案「desc：当前 / 目标」（用户反馈去百分比）——百分比语义由右侧进度条承担
+      const progTxt = `${p.desc}：${fmt(p.progress)} / ${fmt(p.goal)}`;
       div.innerHTML = `<div class="pn"><span>${p.name}</span><span class="mono" style="color:${rwColor}">${rw}</span></div>
         <div class="prog-txt" style="font-size:11px;color:var(--text-2)">${progTxt}</div>
         <div style="display:flex;align-items:center;gap:6px;margin-top:4px">
@@ -1579,7 +1579,7 @@ function updateProjectProgress() {
       const bar = div.querySelector('.pt > div');
       if (bar) bar.style.width = pct + '%';
       const txt = div.querySelector('.prog-txt');
-      if (txt) txt.textContent = `${p.desc}：${fmt(p.progress)} / ${fmt(p.goal)}（${pct.toFixed(0)}%）`;
+      if (txt) txt.textContent = `${p.desc}：${fmt(p.progress)} / ${fmt(p.goal)}`;
       const leftEl = div.querySelector('.deadline-left');
       if (leftEl) leftEl.textContent = fmtTime(Math.max(0, Math.ceil((p.deadline - now) / 1000)));
     }
