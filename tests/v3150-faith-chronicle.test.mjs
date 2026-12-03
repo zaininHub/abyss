@@ -62,6 +62,10 @@ test('A1 三线多纪契约：中土 2 纪 / 欧陆 1 纪 / 西部 2 级（最�
   assert.equal(west.eras[0].steps.length, 4);
   assert.equal(west.eras[1].steps.length, 4);
   assert.deepEqual(west.relics.map(r => r.cost), [2000, 5000, 12000], '西部残页高开一档（2k/5k/12k）');
+  assert.deepEqual([zt, oulu, west].map(d => d.gateChapter), [3, 6, 9], '线级解锁章门：ch3 中土 / ch6 欧陆 / ch9 西部（12-03 拍板分批解锁）');
+  for (const def of [zt, oulu, west]) {
+    assert.ok(def.eras[0].floorCh >= def.gateChapter, `${def.id} 首纪 floorCh 不得早于线解锁章`);
+  }
   assert.equal(west.eras[1].name, '第二纪 · 铁与电');
   assert.ok(!/终章|大结局|最终/.test(JSON.stringify(FAITH_LINES)), '无大结局概念（12-03 拍板）');
   assert.ok(Object.isFrozen(FAITH_LINES), 'FAITH_LINES 数组冻结');
@@ -207,17 +211,41 @@ test('A8 高潮错峰（12-03 拍板）：各纪末拍分处不同章，单章 �
 
 // ===== B. 编排层（tick / 玩家动作 / 迁移落账）=====
 
-test('B1 ensureChron：三线建账 + 章节快进 + 幂等', () => {
+test('B1 ensureChron：线级章门建账 + 章节快进 + 幂等', () => {
   fresh();
+  const c0 = ensureChron();
+  assert.ok(c0.lines.zhongtu, 'ch3：中土建账（章门 3）');
+  assert.ok(!c0.lines.oulu && !c0.lines.west, 'ch3：欧陆/西部未到章门，不建账');
   S.chapter = '6';
   const c1 = ensureChron();
   assert.equal(c1.lines.zhongtu.eraState, 'active', 'ch6：中土一纪进行中（s3@8 窗口仍开）');
-  assert.equal(c1.lines.oulu.eraState, 'dormant', 'ch6 < 欧陆 floorCh 10 → 待章');
-  assert.equal(c1.lines.west.eraState, 'dormant', 'ch6 < 西部 floorCh 11 → 待章');
+  assert.equal(c1.lines.oulu.eraState, 'dormant', 'ch6：欧陆显现（章门 6）但 < floorCh 10 → 待章');
+  assert.ok(!c1.lines.west, 'ch6 < 西部章门 9 → 未建账');
   c1.gateMet = true;
   const c2 = ensureChron();
   assert.equal(c2, c1, '幂等：重复调用不重建');
   assert.equal(c2.gateMet, true, '手动状态不被重置');
+});
+
+test('B1c 线级章门跨章显现：ch9 建西部线 + 播报一次（不依赖 FP 产出门、老档静默）', () => {
+  fresh();
+  S.chapter = '8';
+  ensureChron(); // seenCh=8，west 未建账
+  S.chapter = '9';
+  stepChronicle(0.1); // gateMet=false：跨章建账在 ensure 层，播报与产出门解耦
+  const c = ensureChron();
+  assert.ok(c.lines.west, 'ch9：西部线建账');
+  assert.equal(c.lines.west.eraState, 'dormant', 'ch9 < floorCh 14 → 待章');
+  assert.ok(c.feed.some(f => /西部线/.test(f.txt) && /显现/.test(f.txt)), '显现播报入 feed');
+  c.feed.length = 0;
+  stepChronicle(0.1);
+  assert.equal(c.feed.filter(f => /显现/.test(f.txt)).length, 0, '不重复播报');
+  // 老档静默：seenCh 未定义的高章首次加载不误报
+  fresh();
+  S.chapter = '12';
+  const c5 = ensureChron();
+  assert.ok(c5.lines.oulu && c5.lines.west, 'ch12 首次加载：oulu/west 静默建账');
+  assert.equal(c5.feed.filter(f => /显现/.test(f.txt)).length, 0, '老档/首档加载不播报显现');
 });
 
 test('B1b 旧 shape 迁移：era 字符串 + 平铺 steps → eraState + 嵌套（零损）', () => {
@@ -235,10 +263,13 @@ test('B1b 旧 shape 迁移：era 字符串 + 平铺 steps → eraState + 嵌套�
   assert.equal(zt.org, 'xuanmen', '组织字段零损保留');
   assert.equal(zt.days, 50, '节拍进度零损');
   assert.equal(zt.era, undefined, '旧字段清除');
-  // locked 旧值 → 按新表重建
+  // locked 旧值 → 清除；过线级章门后按新表重建
   chron.lines.oulu = { days: 0, pages: 0, nextAt: 0, era: 'locked', steps: {}, lastCh: 3 };
   const c3 = ensureChron();
-  assert.ok(c3.lines.oulu.eraState, 'locked 旧档重建为合法态');
+  assert.ok(!c3.lines.oulu, 'ch3 < 章门 6：locked 占位清除后不建账');
+  S.chapter = '6';
+  const c4 = ensureChron();
+  assert.equal(c4.lines.oulu.eraState, 'dormant', 'ch6 过章门：按新表重建为合法态');
 });
 
 test('B2 产出门闩：产速不足不显形，达标后置闩不再回落', () => {
@@ -279,7 +310,9 @@ test('B3 节拍钟：600s=1 天；sealed 停走、dormant/synced 照走（残页
   const d0 = zt.days;
   stepChronicle(600);
   assert.ok(zt.days > d0, 'synced 态残页节拍照走（常驻内容，回看态仍可寻访）');
-  const west = chron.lines.west;
+  S.chapter = '9';
+  ensureChron();
+  const west = chron.lines.west; // ch9 刚过线章门：dormant 建账
   const w0 = west.days;
   stepChronicle(600);
   assert.ok(west.days > w0, 'dormant 线残页节拍照走（解锁晚的线不缺预热）');
@@ -346,8 +379,9 @@ test('B5 推进战线：章节门、纪门（dormant）、FP 门、EP 奖励、�
   zt.steps.era1.s2 = 'pending';
   r = advanceStep('zhongtu', 's2');
   assert.equal(r.ok, false, '封存态拒推进（先同步）');
-  // 纪门：oulu 在 ch5 为 dormant
-  S.chapter = '5';
+  // 纪门：oulu 在 ch6（刚过线章门）仍 dormant
+  S.chapter = '6';
+  ensureChron();
   const oulu = chron.lines.oulu;
   oulu.pages = 3;
   S.faith = 1e6;

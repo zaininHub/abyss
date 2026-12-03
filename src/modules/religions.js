@@ -418,7 +418,11 @@ function chronicleHtml() {
     const line = chron.lines[def.id];
     const eraState = line ? (line.eraState || 'locked') : 'locked';
     if (!line || eraState === 'locked') {
-      return `<div class="religion-seal-row" style="opacity:.55"><span>⚔️ ${def.name}（筹备中——下一战线）</span><span class="count">未启</span></div>`;
+      const g = def.gateChapter || 0;
+      const txt = chapterNumOf(S) < g
+        ? `🔒 ${def.name}（第 ${g} 章后显现）`
+        : `⚔️ ${def.name}（筹备中——下一战线）`;
+      return `<div class="religion-seal-row" style="opacity:.45"><span>${txt}</span><span class="count">未启</span></div>`;
     }
     const relics = def.relics || [];
     const org = FAITH_ORGS[line.org];

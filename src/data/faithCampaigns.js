@@ -71,7 +71,8 @@ export const FAITH_ORGS = Object.freeze({
 // 三线（12-03 拍板）：中土 · 山门异动 / 欧陆 · 灯塔与集市 / 西部 · 线与钉（体量最厚——解锁晚的线不缺内容）。
 // 结构：line.eras = [纪...]，每纪 {id,name,floorCh,steps:[{id,title,chapter,cost,epReward,story}]}；
 //   floorCh = 该纪开拍的章节下限（dormant→active 的门槛）；chapter = 单拍的章节下限。
-//   线条目可带 gateChapter（线整体可见章节），占位线 ready:false 只为迁移提供落点。
+//   gateChapter = 线级解锁章门（12-03 拍板分批解锁：中土 ch3 / 欧陆 ch6 / 西部 ch9）；
+//   未到章不建账（渲染出预告行），跨章建账+播报；旧档已有账不回删。占位线 ready:false 只为迁移提供落点。
 export const FAITH_LINES = Object.freeze([
   {
     id: 'zhongtu', name: '中土线', icon: '⛰️', gateChapter: 3,
@@ -111,7 +112,7 @@ export const FAITH_LINES = Object.freeze([
     ],
   },
   {
-    id: 'oulu', name: '欧陆线', icon: '🕯️', gateChapter: 3,
+    id: 'oulu', name: '欧陆线', icon: '🕯️', gateChapter: 6,
     ready: true,
     relics: [
       { id: 'lh_note', title: '灯塔看守的手记', cost: 1200,
@@ -138,7 +139,7 @@ export const FAITH_LINES = Object.freeze([
     ],
   },
   {
-    id: 'west', name: '西部线', icon: '🤠', gateChapter: 3,
+    id: 'west', name: '西部线', icon: '🤠', gateChapter: 9,
     ready: true,
     relics: [
       { id: 'stage_list', title: '驿站的旧班次表', cost: 2000,

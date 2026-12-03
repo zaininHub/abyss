@@ -46,12 +46,17 @@ export function ensureChron() {
   if (!chron.feed) chron.feed = [];
   if (!chron.lines) chron.lines = {};
   const ch = chapterNumOf(S);
+  // 线级章门（12-03 拍板分批解锁 ch3/6/9）：seenCh 记录已见最高章，
+  // ch > seenCh 才算跨章——跨章建账播报「新战线显现」；加载老档（seenCh 未定义）静默不误报。
+  const crossed = chron.seenCh !== undefined && ch > chron.seenCh;
+  chron.seenCh = Math.max(chron.seenCh || 0, ch);
   for (const def of FAITH_LINES) {
     let line = chron.lines[def.id];
     if (line && line.eraState === undefined) {
       // —— 旧 shape 迁移（org 字段等其余键原样保留）——
       if (line.era === 'locked' || !def.ready || !def.eras) {
-        line = null; // 占位旧档：按新表重建（占位线本来无进度可保）
+        delete chron.lines[def.id]; // 占位旧档：清除后按新表+线级章门重建（占位线无进度可保）
+        line = null;
       } else {
         const era0 = def.eras[0];
         const nested = {};
@@ -63,11 +68,19 @@ export function ensureChron() {
       }
     }
     if (!line) {
-      // ready 线按章节快进初始化（§2.4：老档已过各纪末章 → 已同步·可回看，不补课不补偿）；
-      // 占位线（ready:false）固定 locked——只为组织迁移提供落点。
-      chron.lines[def.id] = def.ready && def.eras && def.eras.length
-        ? initChronLine(ch, def.eras)
-        : { days: 0, pages: 0, nextAt: 0, eraState: 'locked', eraIdx: 0, steps: {}, lastCh: ch };
+      if (def.ready && def.eras && def.eras.length) {
+        // 线级章门（12-03 拍板分批解锁）：未到显现章不建账（渲染出预告行）；旧档已有账不回删。
+        if (ch < (def.gateChapter || 0)) continue;
+        // §2.4：老档已过各纪末章 → 已同步·可回看，不补课不补偿。
+        chron.lines[def.id] = initChronLine(ch, def.eras);
+        if (crossed) {
+          chronFeed(`新战线显现：「${def.name}」——斋志添了新的残页。`, '战线');
+          notify(`[宗教] 战线 · ${def.name}显现`, 'good', `⚔️ 新战线显现：${def.name}`);
+        }
+      } else {
+        // 占位线（ready:false）固定 locked——只为组织迁移提供落点。
+        chron.lines[def.id] = { days: 0, pages: 0, nextAt: 0, eraState: 'locked', eraIdx: 0, steps: {}, lastCh: ch };
+      }
     }
   }
   return chron;
