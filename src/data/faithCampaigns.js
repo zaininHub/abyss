@@ -57,16 +57,22 @@ export const OATH_FIRST = Object.freeze({
 export const LEGACY_BRANCH_MAP = Object.freeze({
   nature: { line: 'zhongtu', org: 'xuanmen' },  // 自然亲和 → 中土线 · 玄门（顺应 · 放散）
   immortal: { line: 'zhongtu', org: 'riyue' },  // 永生日轮 → 中土线 · 永生日轮（夺舍 · 收拢）
-  reveal: { line: 'oulu', org: 'tianqi' },      // 天启密会 → 欧陆线 · 天启密会（控制 · 收拢）
-  moon: { line: 'oulu', org: 'yueying' },       // 月影修道会 → 欧陆线 · 月影修道会（分散 · 放散）
+  reveal: { line: 'oulu', org: 'tianqi' },      // 圣殿骑士 → 欧陆线 · 圣殿骑士（控制 · 收拢）
+  moon: { line: 'oulu', org: 'yueying' },       // 刺客 → 欧陆线 · 刺客（分散 · 放散）
+  // 西线两组织（v4.1.0 补齐「每线 2 组织」）：暂无分支迁移映射——
+  // 西线尚未开放分支选择，LEGACY_BRANCH_MAP 待西线分支落地时按同格式扩展。
 });
 
 // 组织元数据（3.15 仅记录身份 + 展示；局内数值等值补偿与显圣/潜修形态归 3.16 数值期）。
+// v4.1.0 用户修正：欧陆线两组织定名「圣殿骑士 / 刺客」（内部 id tianqi/yueying 不变以保旧档）；
+//   西线补齐「灰谷赏金行会（放散）/ 孤星圣约堂（收拢）」。
 export const FAITH_ORGS = Object.freeze({
   xuanmen: { id: 'xuanmen', name: '玄门', icon: '🌿', dir: '放散', motto: '顺应天时，分散守约' },
   riyue: { id: 'riyue', name: '永生日轮', icon: '♾️', dir: '收拢', motto: '替人免除重复之苦' },
-  tianqi: { id: 'tianqi', name: '天启密会', icon: '📜', dir: '收拢', motto: '替人保管遗忘' },
-  yueying: { id: 'yueying', name: '月影修道会', icon: '🌙', dir: '放散', motto: '分散、匿名、守约' },
+  tianqi: { id: 'tianqi', name: '圣殿骑士', icon: '🛡️', dir: '收拢', motto: '替人保管遗忘' },
+  yueying: { id: 'yueying', name: '刺客', icon: '🗡️', dir: '放散', motto: '分散、匿名、守约' },
+  shangjin: { id: 'shangjin', name: '灰谷赏金行会', icon: '🎯', dir: '放散', motto: '追讨旧债，不问来路' },
+  guxing: { id: 'guxing', name: '孤星圣约堂', icon: '⭐', dir: '收拢', motto: '替人保管誓言，直到兑现' },
 });
 
 // ===== 战线注册表（多线无主次，拍板 2）=====

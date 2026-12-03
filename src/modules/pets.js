@@ -5,6 +5,7 @@ import { getStorylinePets } from '../core/storylineContent.js'; // v3.7.0：异�
 import { elv, fmt, petMult, ptCap, spendRes, buyRes } from './economy.js'; // v3.3.9 反馈⑦：PT 上限（满仓即停）
 import { BALANCE } from '../data/balance.js'; // v3.4.0 反馈③：孵化汇率与 tick 同源
 import { accessCheck } from '../core/access.js'; // v2.3.0：异兽购买走访问层（PT 锚点）
+import { petsModuleUnlocked } from './disclosure.js'; // v4.1.0：异形例外——组织玩家未过异兽锚点时引导行渲染
 import { converterThreadBoost, setConverterEnabled } from './threadBinding.js'; // v3.3.3 反馈⑦：孵化产出随绑定线程加成（显示与 tick 同口径） // v4.3.20 反馈②：孵化关闭线程下岗
 import { checkEasterEggs } from './progression.js';
 
@@ -502,6 +503,13 @@ function refreshPetGridLive(container) {
 
 export function renderPetGrid(container) {
   if (!container) return;
+  // v4.1.0：异形例外——组织玩家（首组织解锁但未走异兽 PT 锚点）只开异形分区，此处渲染引导行而非整卡
+  if (!petsModuleUnlocked(S)) {
+    const hint = `<div style="grid-column:1/-1;font-size:12px;color:var(--text-3);padding:6px 2px">异兽商店尚未开启（需异兽 PT 锚点解锁）。下方「异形」分区随宗教组织解锁。</div>`;
+    if (container.innerHTML !== hint) container.innerHTML = hint;
+    _gridSig = '';
+    return;
+  }
   const actives = activePetIds();
   const starving = petStarving(); // v3.2.3 反馈⑥：休战状态在卡片/浮标可见（异兽「回家」）
   const ptOn = S.ptDistillOn === true;

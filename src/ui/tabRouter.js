@@ -7,10 +7,12 @@ export function createTabRouter(deps) {
     renderVehicles, renderDmShop, renderAchievementPanel, renderOfflinePanel,
     renderOfflineUpgrades, renderStorylinePanel, renderReligionPanel,
     renderPolicyPanel, renderDelvePanel, renderRiftPanel, renderBazaarPanel, renderMirror,
+    shapesUnlocked, // v4.1.0：异形例外——组织玩家未过 PT 锚点也放行 pets tab（只开异形分区）
   } = deps;
   return function switchTab(id) {
   // v3.7.2 反馈①：程序化切换也走同一解锁判定源，防止绕过 nav 的 disabled 打开未解锁模块
-  if (id === 'pets' && !petsModuleUnlocked(S)) { toast('🔒 异兽将在解锁 PT 后开放'); return; }
+  // v4.1.0：异形例外——shapesUnlocked（首组织解锁）时放行，引导行 + 异形分区在 tab 内渲染
+  if (id === 'pets' && !(petsModuleUnlocked(S) || shapesUnlocked(S))) { toast('🔒 异兽将在解锁 PT 后开放'); return; }
   // v3.12.9：星图同样堵住程序化切换（QA / 自动化），与 nav 锁定态同源
   if (id === 'expedition' && !starChartUnlocked(S)) return;
   document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('on'));

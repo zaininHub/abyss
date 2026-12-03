@@ -529,8 +529,10 @@ test('C2 转生保留口径：religion 与 faith 同在 CROSS_RUN_KEYS（故事�
   assert.ok(CROSS_RUN_KEYS.includes('faith'), 'FP 跨转生保留（现状口径）');
 });
 
-test('C3 组织表形状：四组织齐备、方向词只用收拢/放散（§1.5.1）', () => {
-  assert.deepEqual(Object.keys(FAITH_ORGS).sort(), ['riyue', 'tianqi', 'xuanmen', 'yueying']);
+test('C3 组织表形状：六组织齐备、方向词只用收拢/放散（§1.5.1；v4.1.0 欧陆定名「圣殿骑士/刺客」+ 西线补两组织）', () => {
+  assert.deepEqual(Object.keys(FAITH_ORGS).sort(), ['guxing', 'riyue', 'shangjin', 'tianqi', 'xuanmen', 'yueying']);
+  assert.equal(FAITH_ORGS.tianqi.name, '圣殿骑士');
+  assert.equal(FAITH_ORGS.yueying.name, '刺客');
   for (const org of Object.values(FAITH_ORGS)) {
     assert.ok(org.name && org.icon && org.dir, '组织必须有名/图标/方向');
     assert.ok(/收拢|放散/.test(org.dir), `方向词只允许 收拢/放散，实际「${org.dir}」`);

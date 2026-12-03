@@ -24,6 +24,7 @@ import {
   buyRelicPage, advanceStep, syncSealed, SYNC_COST,
 } from './faithChronicle.js'; // v3.15.0：斋志 · 残页 / 战线 · 第一纪 / 封存-同步环
 import { FAITH_LINES, FAITH_ORGS, pageState, chainComplete } from '../data/faithCampaigns.js'; // v3.15.0：编年史纯状态机（零副作用）
+import { tickShapes } from './shapes.js'; // v4.1.0：异形（组织常驻）维持节拍
 
 let logFn = null;
 let toastFn = null;
@@ -286,6 +287,7 @@ export function tickReligion(dt) {
   ensureChronNotify(); // v3.15.0：编年史日志/toast 注入（惰性，规避模块循环 TDZ）
   stepChronicle(dt); // v3.15.0：斋志编年史（在线游戏天节拍钟；paused 已排除、后台 dt 钳 10s 天然排除挂起；
                      // 挂在圣所开关/满仓早退之前——节拍钟是「在线时间」，不随圣所停产停走）
+  tickShapes(dt); // v4.1.0：异形维持（同在线时间口径——圣所停产/FP 满仓不影响异形吃 FP；断供→隐没，恢复→自动显形）
   S._templeStalled = false; // v4.6.52：每帧重置，仅 EP 欠供分支置 true（资源气泡定性标注用）
   const r = templeFaithPerSec();
   if (r > 0) {

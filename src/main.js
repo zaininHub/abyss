@@ -33,6 +33,7 @@ import { tickBazaar, renderBazaarPanel, bindBazaarPanel, canUnlockBazaar, bazaar
 import { religionUnlocked, faithCap, templeFaithPerSec, praiseRate, secretSanctumLv } from './data/religions.js'; // v3.4.9 反馈⑧：FP 上限进顶栏 // v4.6.51 反馈②：FP/虔诚气泡乘区读侧（星辰回廊/赞颂转化率）
 import { renderShop, renderThreadShop, renderVehicles, renderDmShop, renderBuildings, renderV21Buildings, renderCrossroadBuildings, renderFamilyUpgrades, renderOfflineUpgrades, refreshShopAffordability, refreshShopItem, refreshV21Item, refreshShopChain, renderRpFamily, renderResearchUpgrades, renderAtriumDistill, renderAtriumSwitch, renderHatchUpgrade, setToastFn, researchUpgCost, RP_GROUPS, buyUpgrade, researchResourceUnlocked, RESEARCH_RES_ANCHORS, bindFoldToggle } from './modules/shop.js'; // v3.7.0 QA：研究分组 + 自动玩家走真实购买入口 // v2.3.1 ⑥：setBulk/getBulk 移除；v2.8.2 ④：renderRpFamily（RP 加成组） // v4.2.5 ①：bindFoldToggle 导出（研究点/科技树/遗物纯类目 h3 统一折叠）
 import { EXPAND_KEY, anchorShown, anchorDone, riftShown, petsModuleUnlocked, starChartUnlocked } from './modules/disclosure.js'; // v2.3.1 缺陷④清档回收 + ①锚点判定（rev18 9.1/9.2）；v3.7.2 ①：异兽模块唯一解锁判定源
+import { shapesUnlocked, bindShapeGrid, renderShapeGrid } from './modules/shapes.js'; // v4.1.0：异形——tab 门控放宽谓词 + 分区渲染/点击绑定
 import { rollProfession, aiSuggestedProfession, tickThreads, autoAssignThreads, leaderCount, leaderGlobalMult, leaderLvOf, canBind, bindThread, unbindThread, releaseAllThreads, converterThreadBoost, threadLevelFromXp, converterEnabled, converterUnlocked, unlockedConverterIds, threadBindOutputFactor, threadBindSalaryFactor, setConverterEnabled, converterCapacity, converterLoad } from './modules/threadBinding.js'; // v3.6.5 ①~③：岗位容量 QA 钩子 // v3.3.0 线程绑定系统 // v3.3.1：转化器开关统一口径 // v3.6.3 ③：岗位解锁唯一判定源 // v4.3.23 反馈①：levelUpLeader/leaderSalaryPerSec 下线
 // v3.0.0 测试性解耦：侧效工具（日志/toast/脏检查/确认框）下沉到 DOM 无关的 core 模块，
 // 使 shop/expedition/echoShop/rift/tech 可在纯 Node 下单测，浏览器行为不变。
@@ -472,6 +473,8 @@ function registerAllPanels() {
   registerPanel({ key: 'pets', render: () => {
     const petEl = document.getElementById('pet-grid');
     if (petEl) renderPetGrid(petEl);
+    const shapeEl = document.getElementById('shape-grid'); // v4.1.0：异形分区（渲染+一次性点击绑定）
+    if (shapeEl) { bindShapeGrid(shapeEl); renderShapeGrid(shapeEl); }
     const floatEl = document.getElementById('pet-float');
     if (floatEl) renderPetFloat(floatEl);
   } });
@@ -1616,6 +1619,7 @@ const switchTab = createTabRouter({
   renderVehicles, renderDmShop, renderAchievementPanel, renderOfflinePanel,
   renderOfflineUpgrades, renderStorylinePanel, renderReligionPanel,
   renderPolicyPanel, renderDelvePanel, renderRiftPanel, renderBazaarPanel, renderMirror,
+  shapesUnlocked, // v4.1.0：异形例外——组织玩家放行 pets tab（见 tabRouter）
 });
 
 // v3.3.3 反馈⑨：未开放大模块不再隐藏——以「??？」锁定态常驻展示（可发现性）
@@ -1819,8 +1823,10 @@ function syncPrestigePanelVisibility() {
 // v2.0：渐进开放标签页锁定状态更新
 function updateTabLocks() {
   // v2.6.0：异兽 tab 先按三态判——章节没到（第 2 章前）整项不显示；到了但 PT 未解锁 → ??? 灰显。
+  // v4.1.0：异形例外——宗教组织玩家（首组织解锁）即使未过异兽 PT 锚点，也能从本 tab 进入「异形」分区，
+  //   故三态谓词放宽为 petsModuleUnlocked(S) || shapesUnlocked(S)（tabRouter 的 pets 拦截同步放宽）。
   const petsBtnV26 = document.getElementById('btn-pets');
-  if (petsBtnV26) setTabStage(petsBtnV26, tabStage(petsModuleUnlocked(S), 'pets.buy'));
+  if (petsBtnV26) setTabStage(petsBtnV26, tabStage(petsModuleUnlocked(S) || shapesUnlocked(S), 'pets.buy'));
   const locks = [
     { id: 'btn-tech', stage: 'P1', label: '科技树' },
     { id: 'btn-pets', stage: 'P2', label: '异兽' },

@@ -19,6 +19,7 @@ function fakeDom(ids) {
 
 const mk = over => createTabRouter({
   dirty: {}, toast: () => {}, S: {}, petsModuleUnlocked: () => true, starChartUnlocked: () => true,
+  shapesUnlocked: () => false, // v4.1.0：异形例外谓词（默认关闭，锁态测试可覆写）
   bindFoldToggle: () => {}, renderRpPanel: () => {}, renderResearchUpgrades: () => {},
   renderRpFamily: () => {}, renderFamilyUpgrades: () => {}, renderVehicles: () => {},
   renderDmShop: () => {}, renderAchievementPanel: () => {}, renderOfflinePanel: () => {},
@@ -49,6 +50,15 @@ test('v4.6.4 切换 tab：解锁判定不放行时直接返回且不切面板', 
   sw('pets'); sw('expedition');
   assert.ok(!panes[0].cls.has('on') && !panes[1].cls.has('on'));
   assert.deepEqual(dirty, {});
+});
+
+test('v4.1.0 异形例外：PT 锚点未过但组织已归槽（shapesUnlocked）时 pets tab 放行', () => {
+  const { panes } = fakeDom(['pets']);
+  const dirty = {};
+  const sw = mk({ dirty, petsModuleUnlocked: () => false, shapesUnlocked: () => true });
+  sw('pets');
+  assert.ok(panes[0].cls.has('on'), '组织玩家可进入异兽 tab 的异形分区');
+  assert.equal(dirty.pets, true);
 });
 
 test('v4.6.4 切换 tab：非脏键 tab（如 religion）按需立即渲染', () => {

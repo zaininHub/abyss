@@ -27,6 +27,7 @@ import { tickProjects } from '../modules/projects.js';
 import { tickExpeditions, tickColonies, refreshExpeditionAffordability } from '../modules/expedition.js';
 import { maybeTriggerEvent, peekNextEvent } from '../modules/events.js';
 import { gainPetExp, renderPetGrid, refreshPetsAffordability } from '../modules/pets.js';
+import { renderShapeGrid } from '../modules/shapes.js'; // v4.1.0：异形分区 1s 快刷（与异兽商店同点）
 import { tickAI, aiUnlocked, aiHireFlag, autoBuildUnlocked, allResDiscovered,
   autoBuildActivateCost, refreshAssistantAffordability } from '../modules/ai.js';
 import { checkSpecialTasks, checkEasterEggs } from '../modules/progression.js';
@@ -496,6 +497,7 @@ export function registerFrameSystems(deps = {}) {
       // 班组内容每帧渲染到合并卡片内的 #crew-panel（sibling of #orchestration-panel），保证 per-second 产出实时刷新
       if (crewShown()) renderCrewPanel(document_.getElementById('crew-panel'));
       renderPetGrid(document_.getElementById('pet-grid'));
+      renderShapeGrid(document_.getElementById('shape-grid')); // v4.1.0：异形分区（组织常驻，sig 未变时只刷灰态）
       if (typeof D.renderQuickSwitches === 'function') D.renderQuickSwitches();
       const bldHost = document_.getElementById('building-list');
       if (bldHost) {

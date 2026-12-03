@@ -11,6 +11,7 @@ import { BALANCE } from '../data/balance.js';
 import { staffSalaryPerSec, wageDebtMult, wageKeepCostMult, wageLoseChance, fmt } from './economy.js';
 import { crewPush } from './crew.js'; // v3.1.0 反馈③：班组流水（状态切换写入班组事件）
 import { ledgerTake, ledgerPeek } from '../core/flowEngine.js'; // v4.6.25 反馈③：扣薪并入帧内流水，与产出同帧互抵
+import { shapeMoodPlan, MOOD_RANK } from '../data/shapes.js'; // v4.1.0 异形心境参数包（纯数据，不读宗教状态机）
 
 let logFn = null;
 let toastFn = null;
@@ -162,12 +163,41 @@ export function tickWages(dt, st = S) {
   }
 
   // ---- 个体 mood（与四态正交叠加） ----
+  // v4.1.0 异形：组织异形显形时改写心境游走（data/shapes.js 提供纯参数包，本文件不读宗教状态机）。
+  // 基础行为保持逐字一致：timer 到期后进入「每帧 10% 判定」的重掷窗，掷中才重置 30~90s。
   if (w.state === 'ok') {
-    for (const c of st.cultists) {
-      c.moodTimer -= dt;
-      if (c.moodTimer <= 0 && c.mood !== '超频' && Math.random() < 0.1) {
-        const moods = ['超频', '优化', '高效', '正常'];
-        c.mood = moods[Math.floor(Math.random() * moods.length)];
+    const plan = shapeMoodPlan(st);
+    // 圣库/约印的「复薪归还」：欠薪跌落的线程在回到满薪当帧修复（圣库=归还巅峰，约印=托底高效）
+    if (plan.memoryBest || plan.floor) {
+      for (const c of st.cultists) {
+        if (plan.memoryBest && c.mood === '死锁' && c._shapeBest) c.mood = c._shapeBest; // 复薪归还：死锁→曾达最佳
+        if (plan.floor && (MOOD_RANK[c.mood] || 0) < MOOD_RANK['高效']) c.mood = '高效'; // 约印托底：低于高效拉回高效
+        if (plan.memoryBest && (c.mood === '超频' || c.mood === '优化')) c._shapeBest = c.mood; // 记忆登记（择优保存）
+      }
+    }
+    if (plan.kind === 'sync') {
+      // 信条：全员同拍——按队首非「超频」线程的时钟判定一次，全队共变同一心境
+      const lead = st.cultists.find(c => c.mood !== '超频');
+      if (lead && lead.moodTimer <= 0 && Math.random() < plan.chance) {
+        const mood = plan.pool[Math.floor(Math.random() * plan.pool.length)];
+        for (const c of st.cultists) {
+          if (c.mood === '超频') continue;
+          c.mood = mood;
+          c.moodTimer = 30 + Math.random() * 60;
+        }
+      }
+    } else {
+      for (const c of st.cultists) {
+        c.moodTimer -= dt;
+        if (c.moodTimer > 0 || c.mood === '超频') continue;
+        const chance = (plan.huntLow && (MOOD_RANK[c.mood] || 0) <= MOOD_RANK['正常']) ? plan.huntLow : plan.chance;
+        if (Math.random() >= chance) continue;
+        let pool = plan.floor ? plan.floorPool : plan.pool;
+        if (plan.ratchet) {
+          pool = pool.filter(m => (MOOD_RANK[m] || 0) > (MOOD_RANK[c.mood] || 0));
+          if (pool.length === 0) continue; // 已在最高处，无可掷
+        }
+        c.mood = pool[Math.floor(Math.random() * pool.length)];
         c.moodTimer = 30 + Math.random() * 60;
       }
     }
