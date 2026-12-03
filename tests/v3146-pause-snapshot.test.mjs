@@ -21,7 +21,18 @@ test('P1 index.html：暂停弹框含快照管理挂载点，且位于恢复按�
   const iOffline = html.indexOf('id="tab-offline"');
   assert.ok(iResume > 0 && iMount > iResume && iOffline > iMount, '挂载点须夹在恢复按钮与离线面板之间');
   assert.match(html, /快照管理/, '挂载点需有玩家可读标题');
-  assert.match(html, /放弃本次离线结算/, '需提示读取/清档将放弃暂停离线收益');
+  // v4.7.x 反馈：挂载点只留标题——「（存/读/覆盖…；读取或清档将放弃本次离线结算）」提示文案已删
+  assert.ok(!html.includes('放弃本次离线结算'), '快照管理标题后的提示文案须已删除');
+});
+
+test('P1b 暂停界面快照管理隐藏清档按钮（挂载点内 CSS 隐藏，侧栏保留）', () => {
+  const css = read('src/style.css');
+  const seg = css.slice(css.indexOf('#pause-save-mount .snap-reset'));
+  assert.ok(css.includes('#pause-save-mount .snap-reset'), '须有挂载点内隐藏 .snap-reset 的规则');
+  assert.match(seg, /display:\s*none/, '挂载点内清档按钮 display:none');
+  // 侧栏存档菜单本体仍保留清档按钮（仅暂停界面隐藏）
+  const html = read('index.html');
+  assert.match(html, /id="clear-game"[^>]*>⊗ 清档</, '侧栏存档菜单的清档按钮须保留');
 });
 
 test('P2 main.js：showPauseModal 搬入（记原位 + in-pause + 强制刷新）', () => {
@@ -57,6 +68,5 @@ test('P5 回归护栏：暂停弹框可滚动 + settlePause 内含 hidePauseModa
   const iBox = css.indexOf('.modal-box {');
   assert.match(css.slice(iBox), /overflow-y:\s*auto/, 'modal-box 需可滚动容纳快照区');
   const js = read('src/main.js');
-  const seg = js.slice(js.indexOf('function settlePause'), js.indexOf('function updatePausePreview') > 0 ? js.length : js.length);
   assert.match(js, /hidePauseModal\(\);\s*\/\/[\s\S]*?shiftAbsoluteClocks|function settlePause[\s\S]*?hidePauseModal\(\)/, 'settlePause 须调用 hidePauseModal');
 });

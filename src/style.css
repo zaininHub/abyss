@@ -1195,6 +1195,10 @@ body.log-resizing, body.log-resizing * { cursor: ns-resize !important; user-sele
 /* 暂停弹框必须高于 #code-rain (z-index:999) 与说明气泡 (z-index:1200)。
    否则暂停虽已触发，但被全屏画布覆盖，视觉上像弹框消失。 */
 #pause-modal { z-index: 1300; }
+/* v4.7.x：二次确认弹框必须盖过所有模态——暂停弹框(1300)内的快照管理触发
+   存快照/读取/覆盖/删除等 askConfirm 时，确认框沿用 .modal 默认 z:200 会被
+   压在暂停弹框下面，玩家只见暂停框不动、像「点了没反应」。 */
+#confirm-modal { z-index: 1400; }
 .modal {
   display: none;
   position: fixed;
@@ -2539,4 +2543,9 @@ html.theme-autumn body {
   max-height: 38vh;
   box-shadow: none;
   z-index: auto;
+}
+/* v4.7.x：暂停界面的快照管理不提供清档——挂载点内隐藏「⊗ 清档」；
+   搬回侧栏后本规则失配，存档菜单里的清档按钮原样恢复 */
+#pause-save-mount .snap-reset {
+  display: none;
 }
