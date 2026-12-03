@@ -105,7 +105,7 @@ test('A4 多纪章节快进（§2.4）：逐纪判越过，首个未越过纪按
   assert.equal(at6.pages, 0, '残页链不快进——常驻寻访内容，synced 态照常可玩');
   const at12 = initChronLine(12, ztDef().eras);
   assert.equal(at12.eraIdx, 1, 'ch12 > 一纪末章 8 → 一纪已同步，二纪为当前纪');
-  assert.equal(at12.eraState, 'active', 'ch12 ≥ 二纪 floorCh 11 → active');
+  assert.equal(at12.eraState, 'active', 'ch12 ≥ 二纪 floorCh 12 → active（错峰：镜渊窗口 = 造物/契约章）');
   assert.equal(at12.steps.era1.s1, 'synced', '一纪拍全部标已同步（不补发不补偿）');
   assert.equal(at12.steps.era2.z2s1, 'pending', '二纪拍 pending');
   const at20 = initChronLine(20, ztDef().eras);
@@ -116,13 +116,13 @@ test('A4 多纪章节快进（§2.4）：逐纪判越过，首个未越过纪按
   assert.equal(oulu8.eraState, 'dormant', 'ch8 < 欧陆 floorCh 10 → 纪待章开拍');
   const oulu10 = initChronLine(10, ouluDef().eras);
   assert.equal(oulu10.eraState, 'active', 'ch10 达欧陆 floorCh → active');
-  // 西部：一纪 floorCh 11、二纪 floorCh 15
+  // 西部：一纪 floorCh 14（错峰后移）、二纪 floorCh 16
   const west9 = initChronLine(9, westDef().eras);
-  assert.equal(west9.eraState, 'dormant', '西部 ch9 → dormant（解锁晚，体量后置）');
+  assert.equal(west9.eraState, 'dormant', '西部 ch9 → dormant（解锁晚，体量后置到战争章起）');
   const west16 = initChronLine(16, westDef().eras);
-  assert.equal(west16.eraIdx, 1, 'ch16 > 一纪末章 14 → 二纪当前');
-  assert.equal(west16.eraState, 'active', 'ch16 ≥ 二纪 floorCh 15 → active');
-  assert.equal(eraLastCh(westDef().eras[0]), 14, '一纪末章 = w4 章 gate 14');
+  assert.equal(west16.eraIdx, 1, 'ch16 > 一纪末章 15 → 二纪当前');
+  assert.equal(west16.eraState, 'active', 'ch16 ≥ 二纪 floorCh 16 → active');
+  assert.equal(eraLastCh(westDef().eras[0]), 15, '一纪末章 = w4 章 gate 15（和平章收尾）');
 });
 
 test('A5 封存判定与同步解析（嵌套 steps）：只封未拾取拍；resolveSync 精确回看', () => {
@@ -175,6 +175,34 @@ test('A7 eraAfterSync：同步后开下一纪（按章定 active/dormant），�
   const last = { eraIdx: 1, eraState: 'synced', steps: { era1: {}, era2: {} } };
   assert.equal(eraAfterSync(last, eras, 20), null, '末纪之后无下一纪（无大结局，故事讲完一段）');
   assert.equal(eraAfterSync({ eraIdx: 0, eraState: 'active', steps: {} }, eras, 20), null, '非 synced 态不开纪');
+});
+
+test('A8 高潮错峰（12-03 拍板）：各纪末拍分处不同章，单章 ≤2 拍且同章必属同一线', () => {
+  // 五个纪末拍（高潮）：中土一纪@8、欧陆@11、中土二纪@13、西部一纪@15、西部二纪@17 —— 全不同章
+  const finaleChs = [];
+  for (const def of FAITH_LINES) {
+    for (const era of def.eras) {
+      finaleChs.push(era.steps[era.steps.length - 1].chapter);
+    }
+  }
+  const sorted = [...finaleChs].sort((a, b) => a - b);
+  assert.deepEqual(sorted, [8, 11, 13, 15, 17], `纪末拍章序列 ${JSON.stringify(sorted)} 应为 8/11/13/15/17`);
+  assert.equal(new Set(finaleChs).size, finaleChs.length, '高潮不撞车：任何两纪的末拍不在同一章');
+  // 单章压力上限：任意章节最多 2 拍；且同章两拍必属同一线（一段故事的两幕）
+  const perCh = {};
+  const lineByCh = {};
+  for (const def of FAITH_LINES) {
+    for (const era of def.eras) {
+      for (const st of era.steps) {
+        perCh[st.chapter] = (perCh[st.chapter] || 0) + 1;
+        if (lineByCh[st.chapter] && lineByCh[st.chapter] !== def.id) {
+          assert.fail(`ch${st.chapter} 出现跨线撞拍：${lineByCh[st.chapter]} 与 ${def.id}`);
+        }
+        lineByCh[st.chapter] = def.id;
+      }
+    }
+  }
+  assert.ok(Math.max(...Object.values(perCh)) <= 2, `单章拍数上限 2，实际 ${JSON.stringify(perCh)}`);
 });
 
 // ===== B. 编排层（tick / 玩家动作 / 迁移落账）=====
@@ -350,14 +378,14 @@ test('B6 封存-同步环全流程：进新章封存 → 同步补发 → 开下
   let r = syncSealed('zhongtu');
   assert.equal(r.ok, true);
   assert.deepEqual(r.got.sort(), ['s2', 's3'], '同步补发全部未拾取拍');
-  assert.equal(zt.eraState, 'dormant', '同步后开二纪：ch9 < 二纪 floorCh 11 → 待章');
+  assert.equal(zt.eraState, 'dormant', '同步后开二纪：ch9 < 二纪 floorCh 12 → 待章');
   assert.equal(zt.steps.era2.z2s1, 'pending', '二纪步骤账就绪');
   const syncFeeds = chron.feed.filter(f => f.tag === '战线');
   assert.ok(syncFeeds.some(f => /循迹/.test(f.txt) || /廊下听雪/.test(f.txt)), '补发拍剧情入 feed');
   assert.ok(chron.feed.some(f => /排上日程/.test(f.txt)), '下一纪待章播报');
   S.faith = 1e6;
   assert.equal(syncSealed('zhongtu').ok, false, '非封存态拒同步（不可重复扣费）');
-  // dormant → active：跨过二纪 floorCh 11
+  // dormant → active：达到二纪 floorCh 12（造物章开拍）
   S.chapter = '12';
   stepChronicle(600);
   assert.equal(zt.eraState, 'active', '跨过第 11 章 → 二纪激活');
