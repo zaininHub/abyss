@@ -393,13 +393,14 @@ export function refreshReligionAffordability() {
   for (const b of document.querySelectorAll('[data-chron-step]')) {
     const line = chron.lines[b.dataset.chronStep];
     const def = FAITH_LINES.find(x => x.id === b.dataset.chronStep);
-    const step = def && def.era ? (def.era.steps || []).find(x => x.id === b.dataset.chronStepid) : null;
+    const era = def && def.eras ? def.eras[line.eraIdx || 0] : null; // v3.15.0 多纪：按钮归属当前纪
+    const step = era ? (era.steps || []).find(x => x.id === b.dataset.chronStepid) : null;
     if (!line || !step) continue;
-    setD(b, !(line.era === 'active' && line.steps[step.id] === 'pending' && chapterNumOf(S) >= step.chapter && (S.faith || 0) >= step.cost));
+    setD(b, !(line.eraState === 'active' && (line.steps[era.id] || {})[step.id] === 'pending' && chapterNumOf(S) >= step.chapter && (S.faith || 0) >= step.cost));
   }
   for (const b of document.querySelectorAll('[data-chron-sync]')) {
     const line = chron.lines[b.dataset.chronSync];
-    setD(b, !line || line.era !== 'sealed' || (S.faith || 0) < SYNC_COST);
+    setD(b, !line || line.eraState !== 'sealed' || (S.faith || 0) < SYNC_COST);
   }
 }
 
@@ -415,15 +416,17 @@ function chronicleHtml() {
   }
   const lines = FAITH_LINES.map(def => {
     const line = chron.lines[def.id];
-    if (!line || line.era === 'locked') {
+    const eraState = line ? (line.eraState || 'locked') : 'locked';
+    if (!line || eraState === 'locked') {
       return `<div class="religion-seal-row" style="opacity:.55"><span>⚔️ ${def.name}（筹备中——下一战线）</span><span class="count">未启</span></div>`;
     }
+    const relics = def.relics || [];
     const org = FAITH_ORGS[line.org];
     const orgTag = org ? `${org.icon} ${org.name} · ${org.dir}` : '';
     // 残页链（未补全时逐页展示；补全后收起一行）
     let chain = '';
-    if (!chainComplete(line)) {
-      chain = (def.relics || []).map((relic, i) => {
+    if (!chainComplete(line, relics.length)) {
+      chain = relics.map((relic, i) => {
         const st = pageState(line, i, chron.gateMet);
         if (st === 'done') return `<div class="off-stat"><span>✓ ${relic.title}</span><b style="color:var(--text-3)">已寻访</b></div>`;
         if (st === 'avail') return `<div class="religion-seal-row"><span>📖 ${relic.title}（${fmt(relic.cost)} FP）</span><button class="btn" data-chron-relic="${def.id}" data-chron-idx="${i}">寻访残页</button></div>`;
@@ -431,27 +434,47 @@ function chronicleHtml() {
         return `<div class="off-stat"><span>？残页未显形</span><b style="color:var(--text-3)">FP 产速未达门槛</b></div>`;
       }).join('');
     }
-    // 战线第一纪（残页链补全后展开；封存/已同步保留全部可见性——回看不藏内容）
+    // 战线多纪（12-03 拍板：三线多纪、无大结局）：过去纪折叠一行；当前纪详单；未来纪 dimmed 预告。
+    // 封存/已同步保留全部可见性——回看不藏内容。
     let era = '';
-    if (def.era && chainComplete(line)) {
-      const stepsHtml = (def.era.steps || []).map(step => {
-        const st = line.steps[step.id] || 'pending';
-        if (st === 'done') return `<div class="off-stat"><span>✓ ${step.title}（第 ${step.chapter} 章）</span><b style="color:var(--text-3)">已完成</b></div>`;
-        if (line.era === 'synced') return `<div class="off-stat"><span>✓ ${step.title}（第 ${step.chapter} 章）</span><b style="color:var(--text-3)">已同步 · 回看</b></div>`;
-        if (chapterNumOf(S) < step.chapter) return `<div class="religion-seal-row" style="opacity:.6"><span>▸ ${step.title}</span><span class="count">需第 ${step.chapter} 章</span></div>`;
-        return `<div class="religion-seal-row"><span>▸ ${step.title}（${fmt(step.cost)} FP · +${fmt(step.epReward)} EP）</span><button class="btn" data-chron-step="${def.id}" data-chron-stepid="${step.id}">推进战线</button></div>`;
-      }).join('');
-      const sealBanner = line.era === 'sealed'
-        ? `<div class="religion-seal-row" style="border:1px dashed var(--border,#444);padding:4px 6px"><span>本纪已封存——新拍暂停；已获进度${orgTag ? '与组织身份' : ''}永久保留。</span><button class="btn" data-chron-sync="${def.id}" title="付 ${fmt(SYNC_COST)} FP 一键同步：补发本纪未拾取拍的剧情与奖励（不惩罚）">一键同步（${fmt(SYNC_COST)} FP）</button></div>`
-        : '';
-      const eraState = line.era === 'sealed' ? '封存 · 待同步' : line.era === 'synced' ? '已同步 · 可回看' : '进行中';
-      era = `
-      <div class="religion-sec-head"><span>⚔️ ${def.era.name}</span><span class="religion-sec-total">${eraState}</span></div>
-      ${sealBanner}
-      ${stepsHtml}`;
+    if (def.eras && def.eras.length && chainComplete(line, relics.length)) {
+      const curIdx = line.eraIdx || 0;
+      const parts = [];
+      for (let ei = 0; ei < def.eras.length; ei++) {
+        const eraDef = def.eras[ei];
+        if (ei < curIdx) {
+          parts.push(`<div class="off-stat"><span>✓ ${eraDef.name}</span><b style="color:var(--text-3)">已同步 · 回看</b></div>`);
+          continue;
+        }
+        if (ei > curIdx) {
+          parts.push(`<div class="off-stat" style="opacity:.55"><span>▸ ${eraDef.name}</span><b style="color:var(--text-3)">第 ${eraDef.floorCh} 章后开启</b></div>`);
+          continue;
+        }
+        const dict = (line.steps || {})[eraDef.id] || {};
+        const stNow = eraState; // active / dormant / sealed / synced
+        const stepsHtml = (eraDef.steps || []).map(step => {
+          const st = dict[step.id] || 'pending';
+          if (st === 'done') return `<div class="off-stat"><span>✓ ${step.title}（第 ${step.chapter} 章）</span><b style="color:var(--text-3)">已完成</b></div>`;
+          if (stNow === 'synced') return `<div class="off-stat"><span>✓ ${step.title}（第 ${step.chapter} 章）</span><b style="color:var(--text-3)">已同步 · 回看</b></div>`;
+          if (stNow === 'dormant') return `<div class="religion-seal-row" style="opacity:.6"><span>▸ ${step.title}（${fmt(step.cost)} FP · +${fmt(step.epReward)} EP）</span><span class="count">第 ${eraDef.floorCh} 章开拍</span></div>`;
+          if (chapterNumOf(S) < step.chapter) return `<div class="religion-seal-row" style="opacity:.6"><span>▸ ${step.title}</span><span class="count">需第 ${step.chapter} 章</span></div>`;
+          return `<div class="religion-seal-row"><span>▸ ${step.title}（${fmt(step.cost)} FP · +${fmt(step.epReward)} EP）</span><button class="btn" data-chron-step="${def.id}" data-chron-stepid="${step.id}">推进战线</button></div>`;
+        }).join('');
+        const sealBanner = stNow === 'sealed'
+          ? `<div class="religion-seal-row" style="border:1px dashed var(--border,#444);padding:4px 6px"><span>本纪已封存——新拍暂停；已获进度${orgTag ? '与组织身份' : ''}永久保留。</span><button class="btn" data-chron-sync="${def.id}" title="付 ${fmt(SYNC_COST)} FP 一键同步：补发本纪未拾取拍的剧情与奖励（不惩罚）">一键同步（${fmt(SYNC_COST)} FP）</button></div>`
+          : '';
+        const eraStateTxt = stNow === 'sealed' ? '封存 · 待同步'
+          : stNow === 'synced' ? '已同步 · 可回看'
+          : stNow === 'dormant' ? `第 ${eraDef.floorCh} 章开拍` : '进行中';
+        parts.push(`
+        <div class="religion-sec-head"><span>⚔️ ${eraDef.name}</span><span class="religion-sec-total">${eraStateTxt}</span></div>
+        ${sealBanner}
+        ${stepsHtml}`);
+      }
+      era = parts.join('');
     }
-    const chainDone = chainComplete(line)
-      ? `<div class="off-stat"><span>残页 · 已补全（${(def.relics || []).length}/${(def.relics || []).length}）</span><b style="color:var(--text-3)">「${def.name}」战线开放</b></div>`
+    const chainDone = chainComplete(line, relics.length)
+      ? `<div class="off-stat"><span>残页 · 已补全（${relics.length}/${relics.length}）</span><b style="color:var(--text-3)">「${def.name}」战线开放</b></div>`
       : '';
     return `
     <div class="religion-sec-head"><span>${def.icon} ${def.name}</span><span class="religion-sec-total">${orgTag}</span></div>

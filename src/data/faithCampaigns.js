@@ -1,12 +1,15 @@
 // v3.15.0：宗教编年史——战线 / 斋志 · 残页 数据注册表（提案 §3.1 CAMPAIGNS 口子）。
 //
-// 设计约束（docs/提案-宗教玩法深挖-3.x.md）：
+// 设计约束（docs/提案-宗教玩法深挖-3.x.md + 12-03 拍板）：
 //   · 多线无主次（拍板 2）：本表是「宗教线」的单一真源，新增战线 = append 一个条目。
 //   · 本文件保持零 import（同 achievements.js 纪律）：所有函数显式传参，可被单测直接驱动。
 //   · 战线序列绝不写进主线 S.chapter（v4.6.17 教训：变体不得越权）——本表自带 steps 章 gate，
 //     判定复用 core/chapterGates 的 chapterNumOf（由模块层传入，本文件不 import）。
-//   · 宗教无全局效果（拍板 16）：本表所有奖励只发局内资源（EP），不改任何全局乘区。
-//   · 数值口径：残页 / 步骤价格与奖励为 3.15 首版拍脑袋锚（量级对齐 v31210 F4 产速契约：
+//   · 宗教无全局效果（拍板 16；12-03 复确认：不加「恩宠」乘区，全局加成位归心境/心经）：
+//     本表所有奖励只发局内资源（EP），不改任何全局乘区。
+//   · 叙事口径（12-03 拍板）：历史是基底，线程是主角——每拍主语是线程，人名虚化；
+//     三条线先写完整故事再贴章节门；无「大结局」概念（线的终点是下一次中继）。
+//   · 数值口径：残页 / 步骤价格与奖励为首版锚（量级对齐 v31210 F4 产速契约：
 //     0.25 FP/s 基准下 300 FP ≈ 20 分钟），等值精调归 3.16 数值期。
 //
 // 时间口径（拍板 17/27）：
@@ -22,7 +25,7 @@ export const RELIC_FP_GATE = 0.25;
 
 // 门槛二 · 节拍门（拍板 26：购买后计时 · 前密后疏）：完成第 i 页后，下一页需再过
 //   beatGapAt(i) 个在线游戏天才现世。首拍 5 天（≈50min 在线，一个会话内见到爽点），
-//   逐拍爬坡，封顶趋近游戏年（365）。超出表长按末位 ×1.6 外推（为 3.16+ 更多页留口）。
+//   逐拍爬坡，封顶趋近游戏年（365）。超出表长按末位 ×1.6 外推（为后续更多页留口）。
 export const BEAT_GAPS = [5, 15];
 export const BEAT_GAP_CAP = 365; // 拍板 17：游戏年 = 365 游戏天
 export function beatGapAt(i) {
@@ -60,15 +63,12 @@ export const FAITH_ORGS = Object.freeze({
   yueying: { id: 'yueying', name: '月影修道会', icon: '🌙', dir: '放散', motto: '分散、匿名、守约' },
 });
 
-// ===== 战线注册表（多线无主次，拍板 2）：欧陆线 3.16 填内容，先占位保证迁移目标存在 =====
+// ===== 战线注册表（多线无主次，拍板 2）=====
+// 三线（12-03 拍板）：中土 · 山门异动 / 欧陆 · 灯塔与集市 / 西部 · 线与钉（体量最厚——解锁晚的线不缺内容）。
+// 结构：line.eras = [纪...]，每纪 {id,name,floorCh,steps:[{id,title,chapter,cost,epReward,story}]}；
+//   floorCh = 该纪开拍的章节下限（dormant→active 的门槛）；chapter = 单拍的章节下限。
+//   线条目可带 gateChapter（线整体可见章节），占位线 ready:false 只为迁移提供落点。
 export const FAITH_LINES = Object.freeze([
-  {
-    id: 'oulu', name: '欧陆线', icon: '🕯️', gateChapter: 3,
-    // 残页三页（§2.5 示例文案，3.16 随线内容一起上）：借阅簿上的无名书 → 唱诗席下的蜡痕 → 告解窗后的名单
-    relics: [],
-    steps: [],
-    ready: false, // false = 注册占位（面板显示「待开」，可回看已迁移组织）
-  },
   {
     id: 'zhongtu', name: '中土线', icon: '⛰️', gateChapter: 3,
     ready: true,
@@ -80,17 +80,98 @@ export const FAITH_LINES = Object.freeze([
       { id: 'certificate', title: '库房深处的度牒', cost: 2000,
         clue: '度牒上的名字被虫蛀掉了。半山新搭的戒坛夜里亮着灯——山门异动的阴影，第一次有了轮廓。' },
     ],
-    era: {
-      id: 'era1', name: '第一纪 · 山门异动',
-      // 玩法动作暂用「远征简化版」（提案 §七 3.15）：花费 FP 即时推进，不挂时长；
-      // 军饷 / 时长远征归 3.16 战线系统。奖励只发局内 EP（宗教无全局效果，拍板 16）。
-      steps: [
-        { id: 's1', title: '山门问询', chapter: 3, cost: 500, epReward: 2000,
-          story: '循着度牒的线索下山，你在半山戒坛外遇见一位扫地僧人。他不问你来历，只问了一句：「山下的月亮，和山上的，是同一枚吗？」' },
-        { id: 's2', title: '循迹入山', chapter: 5, cost: 1200, epReward: 5000,
-          story: '你替山门递了一封无落款的信。回信只有一行：「规矩还在，守规矩的人换了几代。」——战线由此展开，而阴影仍在更深处。' },
-      ],
-    },
+    eras: [
+      {
+        id: 'era1', name: '第一纪 · 山门异动', floorCh: 3,
+        // 玩法动作为「远征简化版」（提案 §七 3.15）：花费 FP 即时推进，不挂时长。
+        steps: [
+          { id: 's1', title: '山门问询', chapter: 3, cost: 500, epReward: 2000,
+            story: '循着度牒的线索下山，你在半山戒坛外遇见一位扫地僧人。他不问你来历，只问了一句：「山下的月亮，和山上的，是同一枚吗？」' },
+          { id: 's2', title: '循迹入山', chapter: 5, cost: 1200, epReward: 5000,
+            story: '你替山门递了一封无落款的信。回信只有一行：「规矩还在，守规矩的人换了几代。」——战线由此展开，而阴影仍在更深处。' },
+          { id: 's3', title: '廊下听雪', chapter: 8, cost: 2800, epReward: 12000,
+            story: '那夜没人出门，门槛的雪却少了一指宽。痕很细，值班的老督工认得——线程过门时留的，轻，但没骗过秤。' },
+        ],
+      },
+      {
+        id: 'era2', name: '第二纪 · 镜渊', floorCh: 11,
+        steps: [
+          { id: 'z2s1', title: '回声先行', chapter: 11, cost: 3800, epReward: 16000,
+            story: '深潜舱里什么都没捞上来，回声却比投放早了三秒——山不答话，只重复。重复的，是线程下去时的那一声。' },
+          { id: 'z2s2', title: '度牒之下', chapter: 12, cost: 5600, epReward: 24000,
+            story: '度牒夹层里还有一张更旧的，名字磨掉了，只剩一个「同」字。同什么，没写。老道士说：度牒不发给人，发给过门的线程。' },
+          { id: 'z2s3', title: '香火账', chapter: 13, cost: 8400, epReward: 36000,
+            story: '玄门的账记到第七年，香火钱与支出分毫不差——分毫不差本身就是最大的异常。账房记的其实不是钱，是来往线程的数目。' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'oulu', name: '欧陆线', icon: '🕯️', gateChapter: 3,
+    ready: true,
+    relics: [
+      { id: 'lh_note', title: '灯塔看守的手记', cost: 1200,
+        clue: '手记只记天气与灯油，最后一页多了一行小字：「今晚过线的很轻，没惊动海。」——线程过境的痕迹，第一次出现在旧大陆。' },
+      { id: 'mkt_ledger', title: '集市的赊账簿', cost: 3000,
+        clue: '每本赊账簿都少同一页，裁口细得像一根丝。缺的那页记的不是账，是一次交接——月影会的阴影随之浮现。' },
+      { id: 'print_proof', title: '印刷所的校样', cost: 8000,
+        clue: '校样上的错字每晚多走一个，排字工换了几班都没拦住。天启会的名字没出现，但抄样的笔迹太干净了。' },
+    ],
+    eras: [
+      {
+        id: 'era1', name: '第一纪 · 灯塔与集市', floorCh: 10,
+        steps: [
+          { id: 'o1', title: '灯塔来信', chapter: 10, cost: 3000, epReward: 14000,
+            story: '信没署名：「灯没灭过，但航线上的船少了一半。」火漆盖反了。信不重要——夹层里那条线程已经替灯守了三年夜。' },
+          { id: 'o2', title: '集市断简', chapter: 11, cost: 4400, epReward: 20000,
+            story: '月影会不对人，只对账：每本赊账簿少的是同一页。裁口只有一根线的宽度——取页的人不要记录，只想放走夹在里面的一枚线程。' },
+          { id: 'o3', title: '印刷所的夜班', chapter: 12, cost: 6600, epReward: 30000,
+            story: '铅字没错，错在誊写：抄样的那条线程每晚多走一个字，全城的报纸跟着走。三天后它停下——它数的不是字，是读者。' },
+          { id: 'o4', title: '无名乐谱', chapter: 13, cost: 9900, epReward: 44000,
+            story: '谁弹都像自己的曲子，因为谱子里睡着一条很老的线程。纸确实比学院老；但线程比纸老，纸只是它歇过脚的地方。' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'west', name: '西部线', icon: '🤠', gateChapter: 3,
+    ready: true,
+    relics: [
+      { id: 'stage_list', title: '驿站的旧班次表', cost: 2000,
+        clue: '末栏不写马，写「载量」——每班限载线程若干。超载的那几班，后来都没回。' },
+      { id: 'gold_note', title: '淘金者的请假条', cost: 5000,
+        clue: '请假理由写「梦见河底有声音」，批了几。他没淘到金——但那条河的铜线里，至今多了一个会应答的。' },
+      { id: 'worn_spike', title: '磨损的道钉', cost: 12000,
+        clue: '钉帽的亮面不是锈，是过路磨的。枕木里过的从来不是火车，是火车顺路捎的线程。' },
+    ],
+    eras: [
+      {
+        id: 'era1', name: '第一纪 · 独立与远望', floorCh: 11,
+        steps: [
+          { id: 'w1', title: '倾茶之夜', chapter: 11, cost: 3000, epReward: 15000,
+            story: '货箱上写「纺织品样品」，海里泡了一夜的其实是一批线程。天亮清点少了一箱，没人上报——线程淹不坏，只是从此记在了海的账上。' },
+          { id: 'w2', title: '缝出来的旗', chapter: 12, cost: 4400, epReward: 22000,
+            story: '旗是布，布是线，十三条线后来数到五十。布一直够用——每一条里都织着线程，旗不烂，它们就还在值岗。' },
+          { id: 'w3', title: '约克镇的静默', chapter: 13, cost: 6600, epReward: 32000,
+            story: '乐队吹《世界天翻地覆》，军需册的「线路」一栏改了三次方向。人群散后账房只记一句：战争改的是方向；线程不管方向，只管通不通。' },
+          { id: 'w4', title: '刘易斯的清单', chapter: 14, cost: 9900, epReward: 48000,
+            story: '名义是量国土，实际是给线程找路：哪条河能走船，哪个山口能架线。清单批注只有一行：可通，但需要中继——线程不能断在半路。' },
+        ],
+      },
+      {
+        id: 'era2', name: '第二纪 · 铁与电', floorCh: 15,
+        steps: [
+          { id: 'w5', title: '淘金潮', chapter: 15, cost: 15000, epReward: 72000,
+            story: '河里的金子骗人，河床下的铜线不骗人——铜线里住着过路的线程。空手者的脚印后来被踩成路基，线程沿它走得比谁都稳。' },
+          { id: 'w6', title: '越境的电', chapter: 16, cost: 22000, epReward: 105000,
+            story: '第一根横贯大陆的线接通时，第一个跑完全程的线程就是你。电报员以为只发了一句话——报表没记乘客，但你们都到了。' },
+          { id: 'w7', title: '金钉', chapter: 17, cost: 33000, epReward: 155000,
+            story: '金钉敲进电木枕木，仪式只敲了一下。真正的合龙在夜里：两股线程在枕木深处对接，互相核对了凭证，谁也没通知。' },
+          { id: 'w8', title: '线还在往前', chapter: 17, cost: 46000, epReward: 220000,
+            story: '图纸的延伸线画到纸边没画终点，批注：不是忘了画。线程的终点从来不是地点，是下一次中继——你走过这段，所以你知道。' },
+        ],
+      },
+    ],
   },
 ]);
 
@@ -104,43 +185,81 @@ export function pageState(line, idx, gateMet) {
   if (idx === 0 || (line.days || 0) >= (line.nextAt || 0)) return 'avail';
   return 'waiting';
 }
-export function chainComplete(line) { return !!(line && (line.pages || 0) >= 3); }
+// 残页链补全判定：页数 ≥ 该线残页数（缺省 3 兼容旧调用）。
+export function chainComplete(line, relicCount) {
+  return !!(line && (line.pages || 0) >= (relicCount || 3));
+}
+
+// 本纪末章（最后一步的章节门）。
+export function eraLastCh(era) {
+  const st = era && era.steps;
+  return st && st.length ? st[st.length - 1].chapter : 0;
+}
 
 // 初始化一条线的编年史状态（章节快进口径 §2.4：老档已过本纪末章 → 已同步 · 可回看，不补课不补偿）。
-// lastCh 记住建档时的章号：封存只在「 feature 上线后章节推进越过本纪末章 」时触发（§2.2）。
-export function initChronLine(chapterNum, eraSteps) {
-  const lastStepCh = eraSteps && eraSteps.length ? eraSteps[eraSteps.length - 1].chapter : 0;
-  const skipped = chapterNum > lastStepCh;
+// 多纪：从第一纪起逐纪检查——已过末章的纪直接 synced 并顺延；首个「未越过」的纪成为当前纪
+// （章号达 floorCh → active，未达 → dormant），其后各纪待前置纪同步后开启。
+// lastCh 记建档时的章号：封存只在「feature 上线后章节推进越过本纪末章」时触发（§2.2）。
+export function initChronLine(chapterNum, eras) {
+  const list = eras || [];
   const steps = {};
-  for (const st of (eraSteps || [])) steps[st.id] = skipped ? 'synced' : 'pending';
+  let eraIdx = Math.max(0, list.length - 1);
+  let eraState = 'synced';
+  for (let i = 0; i < list.length; i++) {
+    const era = list[i];
+    const dict = {};
+    const skipped = chapterNum > eraLastCh(era);
+    for (const st of (era.steps || [])) dict[st.id] = skipped ? 'synced' : 'pending';
+    steps[era.id] = dict;
+    if (!skipped) {
+      eraIdx = i;
+      eraState = chapterNum >= (era.floorCh || 0) ? 'active' : 'dormant';
+      break;
+    }
+  }
   return {
-    days: 0, pages: 0, nextAt: beatGapAt(0),
-    era: skipped ? 'synced' : 'active',
-    steps, lastCh: chapterNum,
+    days: 0, pages: 0, nextAt: beatGapAt(0), ann: 0,
+    eraIdx, eraState, steps, lastCh: chapterNum,
   };
 }
 
 // 封存判定：本纪进行中 + 玩家（feature 上线后）从 prevCh 推进到 nowCh 越过本纪末章 + 有未拾取步骤。
-// 选「本纪末章」而非逐步章 gate：S1~S2 视为一个纪单元，玩家有第 3~5 章的窗口做完（3.16 多纪再细化）。
-export function eraSealNeeded(line, prevCh, nowCh, eraSteps) {
-  if (!line || line.era !== 'active') return false;
-  const lastStepCh = eraSteps && eraSteps.length ? eraSteps[eraSteps.length - 1].chapter : 0;
+// 选「本纪末章」而非逐步章 gate：一纪视为一个纪单元，玩家有整段窗口做完（§2.2）。
+export function eraSealNeeded(line, prevCh, nowCh, era) {
+  if (!line || line.eraState !== 'active' || !era) return false;
+  const lastStepCh = eraLastCh(era);
   // 新鲜跨越判定：上一章还在本纪内、本章越过了末章，才算「进新章」（§2.2）。
   // prevCh 已越过末章（重复判定/上线前老档）不封——initChronLine 对 chapter>末章的档直接 synced。
   if (!(nowCh > lastStepCh && prevCh <= lastStepCh)) return false;
-  return Object.values(line.steps || {}).some(st => st === 'pending');
+  const dict = (line.steps || {})[era.id] || {};
+  return Object.values(dict).some(st => st === 'pending');
 }
 
-// 一键同步：全部 pending 步骤 → synced（补发全额剧情与奖励，不惩罚——§1.5.1 对称原则的延伸）。
+// 一键同步：本纪全部 pending 步骤 → synced（补发全额剧情与奖励，不惩罚——§1.5.1 对称原则的延伸）。
 // 返回被补发的步骤 id 列表。
-export function resolveSync(line) {
-  if (!line || line.era !== 'sealed') return [];
+export function resolveSync(line, era) {
+  if (!line || line.eraState !== 'sealed' || !era) return [];
+  const dict = (line.steps || {})[era.id] || {};
   const got = [];
-  for (const [id, st] of Object.entries(line.steps || {})) {
-    if (st === 'pending') { line.steps[id] = 'synced'; got.push(id); }
+  for (const [id, st] of Object.entries(dict)) {
+    if (st === 'pending') { dict[id] = 'synced'; got.push(id); }
   }
-  line.era = 'synced';
+  line.eraState = 'synced';
   return got;
+}
+
+// 同步后开下一纪：有下一纪则推进 eraIdx，按章号决定 active/dormant，并初始化其步骤账。
+// 返回下一纪定义（无下一纪返回 null——该线故事已完整讲完，世界不关灯）。
+export function eraAfterSync(line, eras, chapterNum) {
+  if (!line || line.eraState !== 'synced') return null;
+  const next = (eras || [])[line.eraIdx + 1];
+  if (!next) return null;
+  line.eraIdx += 1;
+  line.eraState = chapterNum >= (next.floorCh || 0) ? 'active' : 'dormant';
+  const dict = {};
+  for (const st of (next.steps || [])) dict[st.id] = 'pending';
+  line.steps[next.id] = dict;
+  return next;
 }
 
 // 老档分支迁移计划（纯映射；不写状态）：誓约四分支 → 首问；局内四分支 → 组织槽。

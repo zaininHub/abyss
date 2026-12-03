@@ -99,8 +99,8 @@ export const ACHIEVEMENTS = [
   //   line: 'zhongtu'=中土线 / 'any'=任意战线；domain: 'relic'=残页寻访 / 'campaign'=战线推进 / 'seal'=封存同步 / 'org'=组织）
   { id: 'chron_relic1', name: '残页初现', icon: '📖', desc: '寻访第一枚斋志残页', test: (s, ctx) => Object.values(s.religion?.chron?.lines || {}).some(l => (l?.pages || 0) >= 1), cat: 'religion', line: 'any', domain: 'relic' },
   { id: 'chron_chain',  name: '残页补全', icon: '📖', desc: '补全一条战线的残页链（3/3）', test: (s, ctx) => Object.values(s.religion?.chron?.lines || {}).some(l => (l?.pages || 0) >= 3), cat: 'religion', line: 'any', domain: 'relic' },
-  { id: 'chron_s1',     name: '山门问询', icon: '⚔️', desc: '第一纪第 1 拍「山门问询」完成', test: (s, ctx) => s.religion?.chron?.lines?.zhongtu?.steps?.s1 === 'done', cat: 'religion', line: 'zhongtu', domain: 'campaign' },
-  { id: 'chron_sync',   name: '封存回响', icon: '🔄', desc: '付 FP 同步一条封存的战线（封存环首用）', test: (s, ctx) => Object.values(s.religion?.chron?.lines || {}).some(l => l?.era === 'synced'), cat: 'religion', line: 'any', domain: 'seal' },
+  { id: 'chron_s1',     name: '山门问询', icon: '⚔️', desc: '第一纪第 1 拍「山门问询」完成', test: (s, ctx) => s.religion?.chron?.lines?.zhongtu?.steps?.era1?.s1 === 'done', cat: 'religion', line: 'zhongtu', domain: 'campaign' },
+  { id: 'chron_sync',   name: '封存回响', icon: '🔄', desc: '付 FP 同步一条封存的战线（封存环首用）', test: (s, ctx) => Object.values(s.religion?.chron?.lines || {}).some(l => l?.eraState === 'synced'), cat: 'religion', line: 'any', domain: 'seal' },
   { id: 'temple5',   name: '圣殿巍峨',   icon: '⛩️', desc: '神殿等级达到 Lv.5', test: (s, ctx) => (s.religion?.temple || 0) >= 5, cat: 'religion' },
   { id: 'relbranch', name: '分道扬镳',   icon: '⛪', desc: '选择一条宗教分支（深渊/秩序/混沌）', test: (s, ctx) => !!s.religion?.branch, cat: 'religion' },
   { id: 'oracle3',   name: '神谕低语',   icon: '🔮', desc: '神谕等级达到 Lv.3', test: (s, ctx) => (s.religion?.oracle || 0) >= 3, cat: 'religion' },

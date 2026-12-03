@@ -1,13 +1,17 @@
-// v3.15.0：宗教编年史——斋志 · 残页 / 战线 · 第一纪 / 封存-同步环 / 组织与誓约迁移 / 斋志 feed。
+// v3.15.0：宗教编年史——斋志 · 残页 / 战线多纪 / 封存-同步环 / 组织与誓约迁移 / 斋志 feed。
 // 提案 §七 3.15「斋志与战线」的编排层：纯状态机与数值都在 data/faithCampaigns.js（零副作用），
 // 本模块只做状态落账、资源结算、tick 推进与 feed 通知。
+//
+// 三线多纪（12-03 拍板）：中土 / 欧陆 / 西部，每线 eras[]（纪=有章节下限的完整故事段）。
+// 线状态口径：eraState ∈ active（本纪进行中）/ dormant（下一纪已开但未到章节下限——
+// 残页节拍照走，战线拍等章）/ sealed（封存 · 待同步）/ synced（已同步 · 可回看）/
+// locked（占位线，3.16 前 only）。
 //
 // 时间口径（拍板 27）：节拍钟只累计在线游戏天——挂在 tickReligion 的 S.paused early-return
 // 之后、主循环 dt 钳 10s（gameLoop）天然排除后台挂起；不用 Date.now() 差值，不入
 // ABSOLUTE_CLOCK_PATHS（弹框暂停停循环，本就不再累计）。
 // 转生口径（拍板 21）：编年史整体挂在 S.religion.chron（CROSS_RUN_KEYS 保留 religion）——
-// 故事线进度跨转生保留；FP 本身跨转生保留是现状（'faith' 同在 CROSS_RUN_KEYS），
-// 3.16 数值期如改「宗教局内资源本局制」只动资源键，不动本表。
+// 故事线进度跨转生保留；FP 本身跨转生保留是现状（'faith' 同在 CROSS_RUN_KEYS）。
 import { S, save } from '../state.js';
 import { dirty } from '../core/runtime.js';
 import { fmt, spendRes, buyRes, gainRes, faithTechMult, researchMult, echoLv } from './economy.js';
@@ -18,7 +22,7 @@ import { SEC_PER_DAY } from '../core/time.js';
 import { religionUnlocked, branchOf, templeFaithPerSec, secretSanctumLv } from '../data/religions.js';
 import {
   RELIC_FP_GATE, SYNC_COST, BEAT_GAPS, beatGapAt, chainComplete,
-  FAITH_LINES, FAITH_ORGS, initChronLine, eraSealNeeded, resolveSync, migratePlan,
+  FAITH_LINES, FAITH_ORGS, initChronLine, eraSealNeeded, resolveSync, eraAfterSync, migratePlan,
 } from '../data/faithCampaigns.js';
 
 // 通知注入：religions.js 在模块加载时把自己的 rlog/toastFn 接进来（避免反向 import 成环）。
@@ -28,7 +32,9 @@ function notify(msg, cls, toastText) { if (notifyFn) notifyFn(msg, cls, toastTex
 
 export { RELIC_FP_GATE, SYNC_COST, BEAT_GAPS, beatGapAt, FAITH_LINES, FAITH_ORGS };
 
-// ===== 状态 ensuring（幂等；旧档零迁移——S.religion 已存在，chron 缺了就地补默认）=====
+// ===== 状态 ensuring（幂等；旧 shape 零损迁移）=====
+// 旧 shape（v3.15.0 首日存档）：line.era ∈ 'active'|'sealed'|'synced'|'locked' + steps 平铺——
+// 迁移为 eraIdx:0 + eraState 同名映射 + steps 嵌套进第一纪 id 下；'locked' 旧值直接按当前章重建。
 export function ensureChron() {
   if (!S.religion) S.religion = {};
   const r = S.religion;
@@ -41,12 +47,27 @@ export function ensureChron() {
   if (!chron.lines) chron.lines = {};
   const ch = chapterNumOf(S);
   for (const def of FAITH_LINES) {
-    if (!chron.lines[def.id]) {
-      // ready 线按章节快进初始化（§2.4：老档已过本纪末章 → 已同步·可回看，不补课不补偿）；
-      // 占位线（ready:false，内容 3.16 上）固定 locked——只为组织迁移提供落点。
-      chron.lines[def.id] = def.ready && def.era
-        ? initChronLine(ch, def.era.steps)
-        : { days: 0, pages: 0, nextAt: 0, era: 'locked', steps: {}, lastCh: ch };
+    let line = chron.lines[def.id];
+    if (line && line.eraState === undefined) {
+      // —— 旧 shape 迁移（org 字段等其余键原样保留）——
+      if (line.era === 'locked' || !def.ready || !def.eras) {
+        line = null; // 占位旧档：按新表重建（占位线本来无进度可保）
+      } else {
+        const era0 = def.eras[0];
+        const nested = {};
+        nested[era0.id] = { ...(line.steps || {}) };
+        line.eraIdx = 0;
+        line.eraState = line.era; // active/sealed/synced 三态同名直迁
+        line.steps = nested;
+        delete line.era;
+      }
+    }
+    if (!line) {
+      // ready 线按章节快进初始化（§2.4：老档已过各纪末章 → 已同步·可回看，不补课不补偿）；
+      // 占位线（ready:false）固定 locked——只为组织迁移提供落点。
+      chron.lines[def.id] = def.ready && def.eras && def.eras.length
+        ? initChronLine(ch, def.eras)
+        : { days: 0, pages: 0, nextAt: 0, eraState: 'locked', eraIdx: 0, steps: {}, lastCh: ch };
     }
   }
   return chron;
@@ -108,35 +129,50 @@ export function stepChronicle(dt) {
   // 门槛一 · FP 产出门（带闩）
   if (!chron.gateMet && relicGateRate() >= RELIC_FP_GATE) {
     chron.gateMet = true;
-    chronFeed('斋志有缺页——「书架上积灰的老书」隐约显形（残页链开启）。', '斋志');
+    chronFeed('斋志有缺页——残页的影子开始显形（残页链开启）。', '斋志');
     notify('[宗教] 斋志 · 残页链开启：FP 产速已过门槛', 'good', '📖 斋志有缺页——残页开始显形');
   }
   if (!chron.gateMet) return;
   for (const def of FAITH_LINES) {
     const line = chron.lines[def.id];
-    if (!def.ready || !line || line.era !== 'active') continue; // 封存/已同步/占位线：节拍钟停走（封存只锁新拍）
-    // 门槛二 · 节拍门：在线游戏天累计（1 天 = SEC_PER_DAY 秒）
-    if (!chainComplete(line)) line.days += dt / SEC_PER_DAY;
+    if (!def.ready || !line) continue;
+    const eraState = line.eraState || 'locked';
+    // 门槛二 · 节拍门：在线游戏天累计（1 天 = SEC_PER_DAY 秒）。
+    // 封存停走（封存只锁新拍）；synced/dormant 照走——残页是常驻内容，不等战线开纪。
+    if (eraState !== 'sealed' && eraState !== 'locked' && !chainComplete(line, (def.relics || []).length)) {
+      line.days += dt / SEC_PER_DAY;
+    }
     // 新页现世播报（每页一次：line.ann 记录已播报到的页序）
     const relics = def.relics || [];
-    if (line.pages > 0 && line.pages < relics.length && (line.ann || 0) < line.pages
+    if (relics.length && line.pages > 0 && line.pages < relics.length && (line.ann || 0) < line.pages
       && line.days >= (line.nextAt || 0)) {
       line.ann = line.pages;
       chronFeed(`残页现世：「${relics[line.pages].title}」——斋志可寻访。`, '斋志');
       notify(`[宗教] 斋志 · 残页现世：「${relics[line.pages].title}」`, 'good', `📖 残页现世：「${relics[line.pages].title}」`);
     }
-    // 封存-同步环（§2.2）：进新章且本纪有未拾取拍 → 封存。不要求残页补全——
-    // 未寻访完就跑图的玩家同样封存（残页本身是常驻内容，synced 态仍可寻访）。
-    if (line.era === 'active' && ch !== line.lastCh) {
+    if (eraState === 'locked' || eraState === 'synced') continue; // 这两态没有「本章的事」
+    // 章节变更块（§2.2 封存环 + 多纪 dormant→active 激活）：只在真实跨章时跑一次
+    if (ch !== line.lastCh) {
       const prevCh = line.lastCh;
       line.lastCh = ch;
-      if (eraSealNeeded(line, prevCh, ch, def.era.steps)) {
-        line.era = 'sealed';
-        chronFeed('进入新章——「第一纪」未拾取的拍被封存。已获进度保留；付 FP 可一键同步（补发剧情与奖励）。', '封存');
-        notify('[宗教] 战线 · 第一纪已封存（可付 FP 同步回看）', 'warn', '⚔️ 战线拍被封存——可在宗教面板同步');
+      const eras = def.eras || [];
+      const curEra = eras[line.eraIdx || 0];
+      if (eraState === 'dormant' && curEra && ch >= (curEra.floorCh || 0)) {
+        line.eraState = 'active';
+        chronFeed(`「${eraName(def, line)}」现世——战线开拍。`, '战线');
+        notify(`[宗教] 战线 · ${eraName(def, line)}现世`, 'good', `⚔️ ${eraName(def, line)}——战线开拍`);
+      } else if (eraState === 'active' && eraSealNeeded(line, prevCh, ch, curEra)) {
+        line.eraState = 'sealed';
+        chronFeed(`进入新章——「${eraName(def, line)}」未拾取的拍被封存。已获进度保留；付 FP 可一键同步（补发剧情与奖励）。`, '封存');
+        notify(`[宗教] 战线 · ${eraName(def, line)}已封存（可付 FP 同步回看）`, 'warn', '⚔️ 战线拍被封存——可在宗教面板同步');
       }
     }
   }
+}
+
+function eraName(def, line) {
+  const era = (def.eras || [])[line.eraIdx || 0];
+  return era ? era.name : def.name;
 }
 
 // ===== 玩家动作：寻访残页 / 推进战线 / 一键同步 =====
@@ -147,8 +183,11 @@ export function buyRelicPage(lineId, idx) {
   const chron = ensureChron();
   if (!chron.gateMet) return { ok: false, reason: '残页尚未显形——FP 产速未达门槛' };
   const line = chron.lines[lineId];
-  if (line.era === 'sealed') return { ok: false, reason: '战线已封存——先同步再寻访' };
-  const relic = (def.relics || [])[idx];
+  const eraState = line.eraState || 'locked';
+  if (eraState === 'sealed') return { ok: false, reason: '战线封存中——先同步再寻访' };
+  if (eraState === 'locked') return { ok: false, reason: '该战线尚未开放' };
+  const relics = def.relics || [];
+  const relic = relics[idx];
   if (!relic) return { ok: false, reason: '未知残页' };
   if (idx !== (line.pages || 0)) return { ok: false, reason: '请按顺序寻访残页' };
   if (idx > 0 && line.days < (line.nextAt || 0)) {
@@ -160,37 +199,51 @@ export function buyRelicPage(lineId, idx) {
   line.pages = idx + 1;
   line.nextAt = line.days + beatGapAt(idx); // 购买后计时（拍板 26）：从完成这一页起算下一拍
   chronFeed(`寻访完成：「${relic.title}」——${relic.clue}`, '斋志');
-  let toastText = `📖 残页寻访完成（${line.pages}/3）`;
-  if (line.pages >= 3) {
-    chronFeed(`残页 · 已补全（3/3）——「${def.name}」战线正式开放：第一纪「${def.era.name}」开始。`, '战线');
-    toastText = `⚔️ 残页补全——「${def.name}」战线正式开放`;
+  let toastText = `📖 残页寻访完成（${line.pages}/${relics.length}）`;
+  if (line.pages >= relics.length) {
+    const curEra = (def.eras || [])[line.eraIdx || 0];
+    if (eraState === 'dormant') {
+      chronFeed(`残页 · 已补全（${relics.length}/${relics.length}）——「${def.name}」战线集结完毕，推进至第 ${curEra ? curEra.floorCh : '?'} 章后开纪。`, '战线');
+      toastText = `⚔️ 残页补全——「${def.name}」战线集结完毕`;
+    } else {
+      chronFeed(`残页 · 已补全（${relics.length}/${relics.length}）——「${def.name}」战线正式开放：「${eraName(def, line)}」开始。`, '战线');
+      toastText = `⚔️ 残页补全——「${def.name}」战线正式开放`;
+    }
   }
   save(S);
   dirty.religion = true;
-  notify(`[宗教] ${relic.title}：寻访完成（${line.pages}/3）`, 'good', toastText);
+  notify(`[宗教] ${relic.title}：寻访完成（${line.pages}/${relics.length}）`, 'good', toastText);
   return { ok: true };
 }
 
 export function advanceStep(lineId, stepId) {
   if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
   const def = FAITH_LINES.find(l => l.id === lineId);
-  if (!def || !def.ready || !def.era) return { ok: false, reason: '该战线尚未开放' };
+  if (!def || !def.ready || !def.eras) return { ok: false, reason: '该战线尚未开放' };
   const chron = ensureChron();
   const line = chron.lines[lineId];
-  if (line.era === 'sealed') return { ok: false, reason: '战线已封存——先付 FP 同步' };
-  if (line.era === 'synced') return { ok: false, reason: '本纪已同步（回看态）——不可重复推进' };
-  if (!chainComplete(line)) return { ok: false, reason: '需先补全残页链（3/3）' };
-  const step = def.era.steps.find(st => st.id === stepId);
+  const eraState = line.eraState || 'locked';
+  if (eraState === 'sealed') return { ok: false, reason: '本纪已封存——先付 FP 同步' };
+  if (eraState === 'synced') return { ok: false, reason: '本纪已同步（回看态）——等待下一纪开拍' };
+  if (eraState === 'dormant') {
+    const era = def.eras[line.eraIdx || 0];
+    return { ok: false, reason: `「${era ? era.name : def.name}」需推进至第 ${era ? era.floorCh : '?'} 章后开拍` };
+  }
+  if (eraState !== 'active') return { ok: false, reason: '该战线尚未开放' };
+  if (!chainComplete(line, (def.relics || []).length)) return { ok: false, reason: `需先补全残页链（${(def.relics || []).length}/${(def.relics || []).length}）` };
+  const era = def.eras[line.eraIdx || 0];
+  const step = era && (era.steps || []).find(st => st.id === stepId);
   if (!step) return { ok: false, reason: '未知战线步骤' };
-  if (line.steps[stepId] !== 'pending') return { ok: false, reason: '该拍已完成' };
+  const dict = line.steps[era.id] || (line.steps[era.id] = {});
+  if (dict[stepId] !== 'pending') return { ok: false, reason: '该拍已完成' };
   if (chapterNumOf(S) < step.chapter) return { ok: false, reason: `需推进至第 ${step.chapter} 章` };
   if ((S.faith || 0) < step.cost) return { ok: false, reason: `FP 不足（需 ${fmt(step.cost)}，当前 ${fmt(S.faith || 0)}）` };
   S.faith -= step.cost;
   spendRes('fp', step.cost); buyRes('fp');
   S.ep = (S.ep || 0) + step.epReward;
   gainRes('ep', step.epReward);
-  line.steps[stepId] = 'done';
-  chronFeed(`第一纪 · ${step.title}：${step.story}（+${fmt(step.epReward)} EP）`, '战线');
+  dict[stepId] = 'done';
+  chronFeed(`${era.name} · ${step.title}：${step.story}（+${fmt(step.epReward)} EP）`, '战线');
   save(S);
   dirty.religion = true;
   notify(`[宗教] 战线 · ${step.title} 完成（+${fmt(step.epReward)} EP）`, 'good', `⚔️ ${step.title}：战线推进`);
@@ -203,19 +256,26 @@ export function syncSealed(lineId) {
   if (!def || !def.ready) return { ok: false, reason: '该战线尚未开放' };
   const chron = ensureChron();
   const line = chron.lines[lineId];
-  if (line.era !== 'sealed') return { ok: false, reason: '本纪未处于封存态' };
+  if ((line.eraState || 'locked') !== 'sealed') return { ok: false, reason: '本纪未处于封存态' };
   if ((S.faith || 0) < SYNC_COST) return { ok: false, reason: `FP 不足（需 ${fmt(SYNC_COST)}，当前 ${fmt(S.faith || 0)}）` };
   S.faith -= SYNC_COST;
   spendRes('fp', SYNC_COST); buyRes('fp');
-  const got = resolveSync(line);
+  const curEra = (def.eras || [])[line.eraIdx || 0];
+  const got = resolveSync(line, curEra);
   let ep = 0;
   for (const id of got) {
-    const step = def.era.steps.find(st => st.id === id);
+    const step = curEra && (curEra.steps || []).find(st => st.id === id);
     if (!step) continue;
     ep += step.epReward;
     chronFeed(`已同步 · 回看「${step.title}」：${step.story}（+${fmt(step.epReward)} EP）`, '战线');
   }
   if (ep > 0) { S.ep = (S.ep || 0) + ep; gainRes('ep', ep); }
+  // 同步后开下一纪（多纪推进；无下一纪=本线故事讲完一段，世界不关灯）
+  const next = eraAfterSync(line, def.eras, chapterNumOf(S));
+  if (next) {
+    const reachable = chapterNumOf(S) >= (next.floorCh || 0);
+    chronFeed(`「${next.name}」${reachable ? '现世——战线开拍' : `已排上日程——推进至第 ${next.floorCh} 章后开拍`}。`, '战线');
+  }
   chronFeed(`封存环 · 一键同步完成（补发 ${got.length} 拍${ep ? `，+${fmt(ep)} EP` : ''}）。已获进度与组织身份永久保留。`, '封存');
   save(S);
   dirty.religion = true;
