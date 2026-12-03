@@ -13,9 +13,10 @@ const { BUILDINGS, buildingCost, buildingDays, orgsOfLine, lineByOrg, ORG_UPG, R
 const {
   ensureChron, ensureBuildings, buyBuilding, stepBuildings, upgradeOrg,
   unityOf, powerOf, chipsOf, orgLive, orgSlots, orgEfficiency,
-  relicDiscount, chipMult, lineEpBonus, assignToOrg, advanceStep, buyRelicPage,
+  relicDiscount, chipMult, lineEpBonus, recruitPilgrim, advanceStep, buyRelicPage,
   feedChips, stepRivalry
-} = await import('../src/modules/faithChronicle.js');
+ } =
+  await import('../src/modules/faithChronicle.js');
 const { ledgerFlush } = await import('../src/core/flowEngine.js');
 const { SEC_PER_DAY } = await import('../src/core/time.js');
 const state = await import('../src/state.js');
@@ -68,11 +69,11 @@ test('A1 BUILDINGS 表契约：6 座 / 每线 2 座 / 属性点齐备 / 工期�
   assert.equal(RIVALRY.threshold, 600);
 });
 
-test('A2 buildingCost 曲线：听雪廊 2000×1.9^级', () => {
+test('A2 buildingCost 曲线：听雪廊 2000×1.75^级（v4.6.28 包 A 放宽）', () => {
   const def = BUILDINGS.find(b => b.id === 'xuelang');
   assert.equal(buildingCost(def, 1), 2000);
-  assert.equal(buildingCost(def, 2), Math.round(2000 * 1.9));
-  assert.equal(buildingCost(def, 3), Math.round(2000 * 1.9 * 1.9));
+  assert.equal(buildingCost(def, 2), Math.round(2000 * 1.75));
+  assert.equal(buildingCost(def, 3), Math.round(2000 * 1.75 * 1.75));
 });
 
 // ── B 组：机制流程 ──
@@ -121,25 +122,25 @@ test('B3 upgradeOrg：驻扎门槛 + 工期完工 + 槽位/效率/折扣/筹码�
   buildUp('xuelang', 1);
   assert.ok(orgLive('xuanmen'));
   assert.equal(orgSlots('xuanmen'), 3, '0 级槽位 3');
-  S.cultists = [mkC('a', 2), mkC('b', 2), mkC('c', 2), mkC('d', 2), mkC('e', 2), mkC('f', 2)];
-  assert.equal(assignToOrg('a', 'xuanmen').ok, true, 'orgLive 后可派驻');
-  assert.equal(assignToOrg('b', 'xuanmen').ok, true);
-  assert.equal(upgradeOrg('xuanmen').ok, false, '驻扎 <3 应拒');
-  assert.equal(assignToOrg('c', 'xuanmen').ok, true);
-  assert.equal(assignToOrg('d', 'xuanmen').ok, false, '超出槽位拒'); // 0 级槽位 3 已满
-  assert.equal(upgradeOrg('xuanmen').ok, true, '驻扎 ≥3 可升级'); // startedAt = 0
+  S.ep = 1e9;
+  assert.equal(recruitPilgrim('xuanmen').ok, true, 'orgLive 后可招募');
+  assert.equal(recruitPilgrim('xuanmen').ok, true);
+  assert.equal(upgradeOrg('xuanmen').ok, false, '编制 <3 应拒');
+  assert.equal(recruitPilgrim('xuanmen').ok, true);
+  assert.equal(recruitPilgrim('xuanmen').ok, false, '超出槽位拒'); // 0 级槽位 3 已满
+  assert.equal(upgradeOrg('xuanmen').ok, true, '编制 ≥3 可升级'); // startedAt = 0
   S.religion.duty.days = 5.1;
   stepBuildings(0);
   const o = S.religion.orgs.xuanmen;
   assert.equal(o.lv, 1, '一级完工');
   assert.equal(o.startedAt, null);
   assert.equal(orgSlots('xuanmen'), 6, '一级槽位 3+3');
-  assert.equal(assignToOrg('d', 'xuanmen').ok, true, '扩殿后可续派');
-  assert.equal(assignToOrg('e', 'xuanmen').ok, true);
+  assert.equal(recruitPilgrim('xuanmen').ok, true, '扩殿后可续招');
+  assert.equal(recruitPilgrim('xuanmen').ok, true);
   assert.ok(Math.abs(orgEfficiency('xuanmen') - 1.1) < 1e-9, '效率 +10%');
   assert.ok(Math.abs(relicDiscount('xuanmen') - 0.05) < 1e-9, '寻访折扣 5%');
   assert.ok(Math.abs(chipMult('xuanmen') - 1.25) < 1e-9, '筹码 +25%');
-  assert.equal(upgradeOrg('xuanmen').ok, false, '二级需驻扎 6（现 5）');
+  assert.equal(upgradeOrg('xuanmen').ok, false, '二级需编制 6（现 5）');
 });
 
 test('B4 feedChips：投喂 40FP → 筹码按组织倍率入账', () => {
@@ -167,11 +168,9 @@ test('B5 stepRivalry：ch6 前不动；差值累计+衰减；过阈值对决裁�
   establishLine();
   buildUp('xuelang', 2); // xuanmen 压制
   buildUp('rigui', 1);
-  S.cultists = [];
-  for (let i = 0; i < 5; i++) S.cultists.push(mkC(`a${i}`, 2));
-  for (let i = 0; i < 5; i++) S.cultists.push(mkC(`b${i}`, 2));
-  for (let i = 0; i < 5; i++) assignToOrg(`a${i}`, 'xuanmen');
-  for (let i = 0; i < 5; i++) assignToOrg(`b${i}`, 'riyue');
+  S.ep = 1e9;
+  for (let i = 0; i < 5; i++) recruitPilgrim('xuanmen');
+  for (let i = 0; i < 5; i++) recruitPilgrim('riyue');
   const va = powerOf('xuanmen'), vb = powerOf('riyue');
   assert.ok(va > vb, '夹具不对称');
   stepRivalry(SEC_PER_DAY * 10); // 差值 (va-vb)×10=150 <600 不触发
@@ -183,7 +182,10 @@ test('B5 stepRivalry：ch6 前不动；差值累计+衰减；过阈值对决裁�
   assert.equal((xu.wins || 0) + (ri.wins || 0), 1, '必出一场胜者');
   const totalEp = (xu.epBonus || 0) + (ri.epBonus || 0);
   assert.ok(totalEp > 0, '胜方拿拍点加成');
-  assert.ok(S.cultists.some(c => c._coolUntil !== undefined), '败方线程进冷静期');
+  const losersKicked = (S.cultists.filter(c => c.org === 'riyue').length < 5) || (S.cultists.filter(c => c.org === 'xuanmen').length < 5);
+  assert.ok(losersKicked, '败方朝圣者被解散');
+  const coolOrg = (S.religion.orgs.xuanmen._coolUntil !== undefined) || (S.religion.orgs.riyue._coolUntil !== undefined);
+  assert.ok(coolOrg, '败方组织进冷静期');
   assert.ok(Math.abs((S.religion.rivalry.zhongtu || {}).diff || 0) < 600, '对决后清零');
   assert.ok(S.religion.chron.feed.some(f => f.txt.includes('对决')), '对决播报');
 });

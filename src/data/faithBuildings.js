@@ -9,32 +9,32 @@ export const BUILD_DAYS_BY_LINE = Object.freeze({ zhongtu: 3, oulu: 5, west: 8 }
 export const BUILDINGS = Object.freeze([
   {
     id: 'xuelang', line: 'zhongtu', org: 'xuanmen', name: '听雪廊', icon: '🏮',
-    base: 2000, growth: 1.9, maxLv: 10, trait: 'unity', unityPerLv: 2, chipsPerLv: 1,
+    base: 2000, growth: 1.75, maxLv: 10, trait: 'unity', unityPerLv: 2, chipsPerLv: 1,
     desc: '檐下雪落无声，玄门众灯夜谈——团结为纲。'
   },
   {
     id: 'rigui', line: 'zhongtu', org: 'riyue', name: '日晷台', icon: '📻',
-    base: 6000, growth: 1.9, maxLv: 10, trait: 'siege', unityPerLv: 1, chipsPerLv: 2,
+    base: 6000, growth: 1.75, maxLv: 10, trait: 'siege', unityPerLv: 1, chipsPerLv: 2,
     desc: '晷影随日转，永生日轮数着每一次正午——对抗为纲。'
   },
   {
     id: 'antang', line: 'oulu', org: 'yueying', name: '集市暗堂', icon: '🎭',
-    base: 40000, growth: 1.9, maxLv: 10, trait: 'unity', unityPerLv: 3, chipsPerLv: 1,
+    base: 40000, growth: 1.75, maxLv: 10, trait: 'unity', unityPerLv: 3, chipsPerLv: 1,
     desc: '集市深处有扇不挂牌的门——刺客信条的放散之所。'
   },
   {
     id: 'gongfang', line: 'oulu', org: 'tianqi', name: '圣器工坊', icon: '⚔️',
-    base: 15000, growth: 1.9, maxLv: 10, trait: 'siege', unityPerLv: 1, chipsPerLv: 3,
+    base: 15000, growth: 1.75, maxLv: 10, trait: 'siege', unityPerLv: 1, chipsPerLv: 3,
     desc: '锤声昼夜不歇，圣殿骑士的甲胄在此淬火。'
   },
   {
     id: 'libaitang', line: 'west', org: 'guxing', name: '孤星礼拜堂', icon: '⛪',
-    base: 260000, growth: 1.9, maxLv: 10, trait: 'unity', unityPerLv: 3, chipsPerLv: 1,
+    base: 260000, growth: 1.75, maxLv: 10, trait: 'unity', unityPerLv: 3, chipsPerLv: 1,
     desc: '荒原尽头的白尖顶——孤星圣约堂的钟声为赶路人而鸣。'
   },
   {
     id: 'yizhan', line: 'west', org: 'shangjin', name: '灰谷驿站', icon: '🐎',
-    base: 100000, growth: 1.9, maxLv: 10, trait: 'siege', unityPerLv: 1, chipsPerLv: 3,
+    base: 100000, growth: 1.75, maxLv: 10, trait: 'siege', unityPerLv: 1, chipsPerLv: 3,
     desc: '换马不换人，灰谷赏金行会的告示板从不落灰。'
   }
 ]);

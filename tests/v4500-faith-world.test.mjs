@@ -10,7 +10,7 @@ globalThis.requestAnimationFrame = () => {};
 
 const {
   WORLD_PRODUCERS, worldUnlocked, worldCost, worldRate, buyWorldProducer, stepWorld,
-  recapCost, recapEra, recapThreadGate, ensureChron, ensureBuildings, dutyPool,
+  recapCost, recapEra, recapThreadGate, ensureChron, ensureBuildings, dutyPool, recruitPilgrim, disbandPilgrim,
   advanceStep, buyRelicPage
 } = await import('../src/modules/faithChronicle.js');
 const { RECAP_DAYS, RELIC_FP_GATE, FAITH_LINES } = await import('../src/data/faithCampaigns.js');
@@ -57,15 +57,15 @@ test('A1 WORLD_PRODUCERS 表契约：3 座 / 显形线阶梯 1-2-3 / rate 与成
   assert.equal(WORLD_PRODUCERS[1].needOrgAll, true, '圣座需各线发源地落成');
 });
 
-test('A2 回忆成本契约：RECAP_DAYS=1.5；保底 = 1.5×365×gateRate', () => {
-  assert.equal(RECAP_DAYS, 1.5);
+test('A2 回忆成本契约：RECAP_DAYS=1.0（v4.6.28 包 A）；保底 = 1.0×365×gateRate', () => {
+  assert.equal(RECAP_DAYS, 1.0);
   const gates = { zhongtu: 0.25, oulu: 0.35, west: 0.5 };
   for (const [lineId, g] of Object.entries(gates)) {
     const def = FAITH_LINES.find(l => l.id === lineId);
     assert.equal(def.gateRate, g);
-    assert.equal(recapCost(lineId), Math.ceil(1.5 * 365 * g), `${lineId} 保底成本`);
+    assert.equal(recapCost(lineId), Math.ceil(1.0 * 365 * g), `${lineId} 保底成本`);
   }
-  assert.equal(recapCost('zhongtu'), 137, '中土保底 137 FP；欧陆 192 / 西部 274');
+  assert.equal(recapCost('zhongtu'), 92, '中土保底 92 FP；欧陆 128 / 西部 183');
 });
 
 // ── B 组：机制流程 ──
@@ -131,24 +131,21 @@ test('B3 stepWorld：产 FP（乘区后）+ 满 cap 停 + 不耗 EP', () => {
   assert.equal(S.faith, before, '满仓停');
 });
 
-test('B4 recapCost 随线发展抬升：驻扎线程耗率 > gateRate 时按耗率计', () => {
+test('B4 recapCost 随线发展抬升：朝圣者编制耗率 > gateRate 时按耗率计', () => {
   fresh(9);
   establishLine();
   buildUp('xuelang', 1);
-  // 驻扎 4 个 t2 线程（output 8 → tier 2×0.02×1×orgEff1 = 0.16 FP/s）
-  S.cultists = [];
-  for (let i = 0; i < 6; i++) S.cultists.push(mkC(`c${i}`, 8));
-  for (let i = 0; i < 4; i++) {
-    const r = (dutyPool(S), (S.cultists[i].org = 'xuanmen'));
-    void r;
-  }
-  const rate = 0.02 * 2 * 1 * 4; // 0.16 < 保底 0.25 → 仍走保底
-  assert.equal(recapCost('zhongtu'), 137, 'max(耗率 0.16, 保底 0.25) = 0.25 → 137');
-  // 耗率超过保底：5 个 t3（output 35 → tier 3）→ 0.02×3×5=0.30 > 0.25
-  S.cultists = [];
-  for (let i = 0; i < 6; i++) S.cultists.push(mkC(`d${i}`, 35));
-  for (let i = 0; i < 5; i++) S.cultists[i].org = 'xuanmen';
-  assert.equal(recapCost('zhongtu'), Math.ceil(1.5 * 365 * 0.3), 'max(耗率 0.30, 保底 0.25) = 0.30 → 165');
+  // 招募 2 名朝圣者（output 8 → tier 2）→ 0.03×2×2=0.12 FP/s < 保底 0.25 → 走保底
+  S.ep = 1e9;
+  recruitPilgrim('xuanmen');
+  recruitPilgrim('xuanmen');
+  assert.equal(recapCost('zhongtu'), 92, 'max(耗率 0.12, 保底 0.25) = 0.25 → 92');
+  // 耗率超过保底：5 名朝圣者（0.03×2×5=0.30）> 0.25
+  if (!S.religion.orgs.xuanmen) S.religion.orgs.xuanmen = { lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0 };
+  S.religion.orgs.xuanmen.lv = 1; // 槽 6（效率 1.1）
+  recruitPilgrim('xuanmen'); recruitPilgrim('xuanmen'); recruitPilgrim('xuanmen');
+  const per = 0.03 * 2 * 1.1 * 5; // 0.33 > 保底 0.25
+  assert.equal(recapCost('zhongtu'), Math.ceil(1.0 * 365 * per), 'max(耗率 0.33, 保底 0.25) → 121');
 });
 
 test('B5 recapEra：跳过纪重开（eraIdx 回退 + steps pending + 节拍重置）', () => {
@@ -161,8 +158,8 @@ test('B5 recapEra：跳过纪重开（eraIdx 回退 + steps pending + 节拍重�
     lastCh: 12, gateMet: true, org: 'xuanmen'
   };
   buildUp('xuelang', 1);
-  S.cultists = [];
-  for (let i = 0; i < 4; i++) S.cultists.push(mkC(`e${i}`, 8));
+  S.ep = 1e9;
+  recruitPilgrim('xuanmen'); recruitPilgrim('xuanmen'); // 编制门槛 2
   S.faith = 10000;
   const r = recapEra('zhongtu', 0);
   assert.equal(r.ok, true, r.reason || '');
@@ -185,8 +182,8 @@ test('B6 回忆后推进：本世代首通仍发 EP（跳过纪从未玩过）',
     lastCh: 12, gateMet: true, org: 'xuanmen'
   };
   buildUp('xuelang', 1);
-  S.cultists = [];
-  for (let i = 0; i < 4; i++) S.cultists.push(mkC(`f${i}`, 8));
+  S.ep = 1e9;
+  recruitPilgrim('xuanmen'); recruitPilgrim('xuanmen');
   S.faith = 50000;
   assert.equal(recapEra('zhongtu', 0).ok, true);
   S.ep = 0;
@@ -210,10 +207,10 @@ test('B7 转生重玩：claimed 已登记 → 回忆重开推进不重发 EP', (
   assert.ok(chron.feed.some(f => f.txt.includes('回看')), 'feed 标注回看');
 });
 
-test('B8 recapThreadGate：空闲线程门槛 = ceil(主组织门槛/2) 且 UI 不泄数值', () => {
-  assert.equal(recapThreadGate('zhongtu'), 2, '中土 3/2 → 2');
-  assert.equal(recapThreadGate('oulu'), 3, '欧陆 6/2 → 3');
-  assert.equal(recapThreadGate('west'), 5, '西部 10/2 → 5');
+test('B8 recapThreadGate：编制门槛 = ceil(主组织槽位/2)（0 级槽 3 → 2）', () => {
+  assert.equal(recapThreadGate('zhongtu'), 2, '中土 ceil(3/2) → 2');
+  assert.equal(recapThreadGate('oulu'), 2, '欧陆 ceil(3/2) → 2');
+  assert.equal(recapThreadGate('west'), 2, '西部 ceil(3/2) → 2');
 });
 
 test('B9 recapEra 门槛拒绝：FP 不足 / 空闲线程不足', () => {
@@ -225,10 +222,10 @@ test('B9 recapEra 门槛拒绝：FP 不足 / 空闲线程不足', () => {
   };
   buildUp('xuelang', 1);
   S.faith = 10;
-  S.cultists = [];
-  for (let i = 0; i < 6; i++) S.cultists.push(mkC(`g${i}`, 8));
+  S.ep = 1e9;
+  recruitPilgrim('xuanmen'); recruitPilgrim('xuanmen');
   assert.equal(recapEra('zhongtu', 0).ok, false, 'FP 不足拒');
   S.faith = 100000;
-  S.cultists = [mkC('only', 8)];
-  assert.equal(recapEra('zhongtu', 0).ok, false, '空闲线程不足拒');
+  for (const c of dutyPool()) disbandPilgrim(c.id);
+  assert.equal(recapEra('zhongtu', 0).ok, false, '编制不足拒');
 });

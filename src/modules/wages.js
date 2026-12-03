@@ -163,8 +163,12 @@ export function tickWages(dt, st = S) {
       w.loseTimer += gdt;
       if (w.loseTimer >= W.loseEveryGh) {
         w.loseTimer -= W.loseEveryGh; // 流失后计数重置，下次判定仍在 2.4 游戏时后
-        if (Math.random() < wageLoseChance() && st.cultists.length > 0) {
-          const lost = st.cultists.pop();
+        if (Math.random() < wageLoseChance() && st.cultists.some(c => !c.org)) {
+          // v4.6.28：朝圣者（宗教编制）不参与欠薪流失——断供惩罚走组织死锁，不双罚
+          const victim = [...st.cultists].reverse().find(c => !c.org);
+          if (!victim) return; // 防御：全员朝圣者时跳过（理论上外层 some 已拦）
+          st.cultists.splice(st.cultists.indexOf(victim), 1); // v4.6.28：find 后须显式移除（原 pop() 自带删除）
+          const lost = victim;
           // v4.3.11 反馈③：记录流失名单（本局，尾部最新），供「离职礼盒召回」按名字带回；
           //   run 级数据挂 wageState（本局重置键）不新增顶层字段
           if (!Array.isArray(w.lostLog)) w.lostLog = [];

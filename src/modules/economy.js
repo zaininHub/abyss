@@ -9,7 +9,8 @@ import { BALANCE } from '../data/balance.js';
 import { policyMult, POLICY_KEY_LABEL } from '../data/policies.js';
 import { devotionMult, faithCap } from '../data/religions.js';
 import { faithDrainPerSec } from './religions.js';
-import { dutyEpPerSec } from './faithChronicle.js'; // v4.4.0 P2：驻扎线程 EP 耗速并入顶栏汇总
+import { dutyEpPerSec } from './faithChronicle.js';
+import { orgRecruitDiscount } from '../data/faithCampaigns.js'; // v4.6.28 丁：组织等级反哺招募价 // v4.4.0 P2：驻扎线程 EP 耗速并入顶栏汇总
 import { fxValue, fxBest } from '../core/effectEngine.js';
 import {
   geomCostBase, geomCostRaw, bulkGeomCost, compoundBuff, geomSeriesSum,
@@ -656,7 +657,8 @@ export function techAfford(t, st = S) {
 // ========== 线程相关（v2.0 §1.4：成本/产出/薪资基数由 balance.js 配置） ==========
 export function staffCost(st = S) {
   // v2.8.6 B2a：招募政策——集权指令 -20% / 协作网络 +30%（价格随政策浮动，下限 5）
-  return Math.max(5, Math.ceil(staffCostBase(st) * policyMult('recruit')));
+  // v4.6.28 丁（同步增长）：宗教组织每级 -5%（cap -15%）——宗教繁荣反哺人口
+  return Math.max(5, Math.ceil(staffCostBase(st) * policyMult('recruit') * (1 - orgRecruitDiscount(st))));
 }
 function staffCostBase(st = S) {
   const n = st.cultists.length;
@@ -701,6 +703,8 @@ export function staffSalaryPerSec(st = S) {
 export function staffSalaryWeight(c, st = S) {
   const lv = Math.max(1, leaderLvOf(c, st));
   const levelTax = c.leader ? 1 + (lv - 1) * 0.10 : 1 + (lv - 1) * 0.02;
+  // v4.6.28 朝圣者：组织补贴——薪资权重减半（宗教编制不吃满本职薪级）
+  if (c.org) return 1 * levelTax * 0.5;
   if (c.leader) return 5 * levelTax;
   if (c.boundTo) return 2 * levelTax;
   return levelTax;

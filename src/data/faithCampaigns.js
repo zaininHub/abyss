@@ -44,7 +44,7 @@ export function beatGapAt(i) {
 // 封存-同步环（§2.2）：跨过本纪最后一步的章节而未拾取 → 封存；付 SYNC_COST FP 一键同步（回看）。
 export const SYNC_COST = 600;
 // 回忆门槛（§七）：重推已玩/被跳过纪的权限成本 = 1.5 游戏天 × max(线 FP 耗率, 显形门槛)。
-export const RECAP_DAYS = 1.5;
+export const RECAP_DAYS = 1.0; // v4.6.28 包 A：回忆门槛 1.5→1.0 游戏天
 
 // v4.2.0 组织时代：OATH_FIRST（誓约首问）与 LEGACY_BRANCH_MAP（旧分支→组织槽迁移）
 // 随八分支退役删除（docs/提案-宗教玩法v2-组织时代.md §九）。组织归属改由残页补全时
@@ -274,22 +274,31 @@ export function eraAfterSync(line, eras, chapterNum) {
 
 // ===== v4.4.0 P2 宗教线程（§4.1 占用型：EP→FP 转换器） =====
 // 锚点：信使驻扎 ≈ 神殿 lv2 产出；触须驻扎 ≈ 神殿 lv16——单位效率略低于神殿，但线程可堆积/可叛离/有玩法深度。
+// v4.6.28 拍板 m05007「线程宗教同步改造」：朝圣者编制制——
+//   宗教线程不再从本职池派驻（零和挤出），改为各组织**自行招募**专属「朝圣者」：
+//   EP 计价、独立编制（槽 = 组织升级扩容）、薪资 50%（组织补贴）、不占本职产出。
 export const DUTY = Object.freeze({
-  epPerSec: 2,          // 每线程基准耗 EP/s（真实秒，走薪资同款流水）
-  fpPerSec: 0.02,       // 每线程基准产 FP/s（10:1）
-  tierMult: [1, 2, 4, 8], // 线程阶数倍率：信使×1 / 执行者×2 / 架构师×4 / 触须×8
+  epPerSec: 2,          // 每朝圣者基准耗 EP/s（真实秒，走流水）
+  fpPerSec: 0.03,       // 每朝圣者基准产 FP/s（放宽：原 0.02，包 A +50%）
+  tierMult: [1, 2, 4, 8], // 阶数倍率（保留兼容；朝圣者统一 output=8 → tier 2）
+  pilgrimOutput: 8,     // 朝圣者本职产出档（执行者档 → tier 2：EP 4/s、FP 0.06/s 基准）
   debtGraceGh: 8,       // 欠 EP 宽限（游戏时）→ 死锁（FP 停产、心境跌落）
-  coolDays: 5,          // 叛离冷静期（游戏天，只许空闲）
+  coolDays: 5,          // 对决败方组织冷静期（游戏天，拒招募）
   warnGh: 1.2,          // 欠 EP 黄线（对齐 wages 口径）
   recoverGh: 2.4,       // 恢复线（游戏时池耗）
+  recruitBase: 300,     // 朝圣者招募价：300 × 1.35^已招数（EP，一次性）
+  recruitGrowth: 1.35,
 });
-// 组织解锁的空闲线程门槛（§5.1「空闲线程达标」；游戏内不显示数值——拍板 m03329 同口径）
-export const ORG_THREAD_GATE = Object.freeze({
-  xuanmen: 3, riyue: 3, tianqi: 6, yueying: 6, shangjin: 10, guxing: 10,
-});
-export const ORG_SLOT_BASE = 3; // 组织线程槽：初始 3，组织升级扩槽（P3）
+export const ORG_SLOT_BASE = 3; // 组织编制槽：初始 3，组织升级扩槽（+2/级）
 // 线程阶数（1~4）：按本职产出档位判（信使2/执行者8/架构师35/触须150）
 export function dutyTierOf(c) {
   const o = (c && c.output) || 2;
   return o >= 150 ? 4 : o >= 35 ? 3 : o >= 8 ? 2 : 1;
+}
+// v4.6.28 丁（同步增长）：组织等级反哺主线——普通线程招募价 -5%/最高组织级
+export function orgRecruitDiscount(st) {
+  const orgs = (st && st.religion && st.religion.orgs) || {};
+  let maxLv = 0;
+  for (const k in orgs) maxLv = Math.max(maxLv, (orgs[k] && orgs[k].lv) || 0);
+  return Math.min(0.15, 0.05 * maxLv);
 }

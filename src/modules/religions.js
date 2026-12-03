@@ -20,7 +20,7 @@ import { FP_BALANCE } from '../data/balance.js'; // v3.12.18：初誓赠礼数�
 import {
   setChronNotify, ensureChron, stepChronicle, stepDuty,
   buyRelicPage, advanceStep, syncSealed, SYNC_COST,
-  dutyPool, idleCount, orgGateMet, orgSlots, assignToOrg, recallFromOrg,
+  dutyPool, orgSlots, recruitPilgrim, disbandPilgrim, pilgrimCost,
   orgLineOf, buyBuilding, upgradeOrg, feedChips, stepBuildings, stepRivalry,
   orgLive, lineEpBonus, ensureBuildings, dutyDays, relicDiscount,
   WORLD_PRODUCERS, worldUnlocked, worldCost, worldRate, buyWorldProducer, stepWorld,
@@ -389,19 +389,15 @@ export function refreshReligionAffordability() {
     if (!line || !step) continue;
     setD(b, !(line.eraState === 'active' && (line.steps[era.id] || {})[step.id] === 'pending' && chapterNumOf(S) >= step.chapter && (S.faith || 0) >= step.cost));
   }
-  // v4.4.0 P2：宗教线程按钮态（供能开关恒可点，派驻看空闲，召回看驻扎）
+  // v4.6.28：朝圣者编制按钮态（招募看 EP/槽位/冷静期，供能恒可点）
   const duty = S.religion && S.religion.duty;
   if (duty) {
-    const idleN = idleCount();
-    for (const b of document.querySelectorAll('[data-duty-assign]')) {
-      const orgId = b.dataset.dutyAssign;
+    for (const b of document.querySelectorAll('[data-duty-recruit]')) {
+      const orgId = b.dataset.dutyRecruit;
       const n = dutyPool().filter(c => c.org === orgId).length;
-      setD(b, !(!duty.off[orgId] && idleN > 0 && n < orgSlots(orgId) && orgLive(orgId) && duty.state !== 'dead' && (n > 0 || orgGateMet(orgId))));
+      setD(b, !(!duty.off[orgId] && n < orgSlots(orgId) && orgLive(orgId) && duty.state !== 'dead' && (S.ep || 0) >= pilgrimCost(orgId)));
     }
     for (const b of document.querySelectorAll('[data-duty-off]')) setD(b, false);
-    for (const b of document.querySelectorAll('[data-duty-recall]')) {
-      setD(b, dutyPool().filter(c => c.org === b.dataset.dutyRecall).length === 0);
-    }
     // v4.4.0 P3：建筑开工 / 组织扩充 / 筹码投喂——FP 灰显 + 营建倒计时每秒刷新
     ensureBuildings();
     for (const b of document.querySelectorAll('[data-building-build]')) {
@@ -437,7 +433,7 @@ export function refreshReligionAffordability() {
   }
   for (const b of document.querySelectorAll('[data-chron-recap]')) {
     const line = chron.lines[b.dataset.chronRecap];
-    setD(b, !line || !line.gateMet || (S.faith || 0) < (recapCost(b.dataset.chronRecap) || Infinity) || idleCount() < recapThreadGate(b.dataset.chronRecap));
+    setD(b, !line || !line.gateMet || (S.faith || 0) < (recapCost(b.dataset.chronRecap) || Infinity) || dutyPool().length < recapThreadGate(b.dataset.chronRecap));
   }
 }
 
@@ -572,8 +568,8 @@ function dutyHtml(lineId) {
     const n = dutyPool().filter(c => c.org === o.id).length;
     const slots = orgSlots(o.id);
     const off = duty.off && duty.off[o.id];
-    const idle = idleCount();
     const names = dutyPool().filter(c => c.org === o.id).map(c => c.name || c.id).join('、');
+    const cost = pilgrimCost(o.id);
     const live = orgLive(o.id);
     const oRec2 = (S.religion && S.religion.orgs && S.religion.orgs[o.id]) || { lv: 0, startedAt: null };
     const upgDef = ORG_UPG[oRec2.lv];
@@ -581,15 +577,15 @@ function dutyHtml(lineId) {
     const upgRemain = upgBuilding && upgDef ? Math.max(1, Math.ceil(oRec2.startedAt + upgDef.days - ((S.religion.duty && S.religion.duty.days) || 0))) : 0;
     const nextUpg = upgDef ? `堂口 ${oRec2.lv}→${upgDef.lv}（${upgDef.days} 游戏天完工）` : '已是最高堂口';
     return `<div class="religion-seal-row">
-      <span>${o.icon} ${o.name} · 驻扎 ${n}/${slots} · 堂口 ${oRec2.lv}${live ? '' : ' · 发源地未落成'}${off ? ' <span class="religion-sec-off">· 已停供</span>' : ''}
+      <span>${o.icon} ${o.name} · 编制 ${n}/${slots} · 堂口 ${oRec2.lv}${live ? '' : ' · 发源地未落成'}${off ? ' <span class="religion-sec-off">· 已停供</span>' : ''}
         ${names ? `<div style="font-size:11px;color:var(--text-2)">${names}</div>` : ''}
         ${upgDef && !upgBuilding ? `<div style="font-size:11px;color:var(--text-3)">整肃扩充：${nextUpg} · 效率+10%/级 · 寻访折扣-5%/级 · 筹码+25%/级</div>` : ''}
         ${upgBuilding ? `<div style="font-size:11px;color:var(--warn,#e0a800)">整肃中——约 ${upgRemain} 游戏天后成事</div>` : ''}
       </span>
       <span>
         <button class="btn ${off ? '' : 'disabled'}" data-duty-off="${o.id}" title="停供：不吃 EP 不产 FP（可随时恢复）">${off ? '恢复供能' : '供能中'}</button>
-        <button class="btn ${!off && idle > 0 && n < slots && live && (n > 0 || orgGateMet(o.id)) ? '' : 'disabled'}" data-duty-assign="${o.id}" title="派驻一个空闲线程（发源地落成后组织对空闲人手有要求）">派驻</button>
-        <button class="btn ${n > 0 ? '' : 'disabled'}" data-duty-recall="${o.id}" title="召回全部驻扎线程（进冷静期，期间只能空闲）">召回</button>
+        <button class="btn ${!off && n < slots && live && (S.ep || 0) >= cost ? '' : 'disabled'}" data-duty-recruit="${o.id}" title="招募一名朝圣者（${cost} EP · 薪资减半 · 不占本职班组）">招募 ${cost}</button>
+        <button class="btn ${n > 0 ? '' : 'disabled'}" data-duty-recall="${o.id}" title="解散全部朝圣者（无返还）">解散</button>
         <button class="btn ${live && !upgBuilding && upgDef ? '' : 'disabled'}" data-org-upg="${o.id}" title="${live ? nextUpg : '发源地尚未落成'}">扩充</button>
         <button class="btn ${live ? '' : 'disabled'}" data-org-feed="${o.id}" title="投喂对抗筹码：${RIVALRY.chipPerFeed} FP → +${RIVALRY.chipPerFeed} 对抗值（堂口加成）">投喂筹码</button>
       </span>
@@ -870,12 +866,10 @@ export function bindReligionPanel(container) {
       renderReligionPanel(container);
       return;
     }
-    // v4.4.0 P2：宗教线程派驻 / 停供 / 召回
-    const asgEl = e.target.closest('[data-duty-assign]');
+    // v4.6.28：朝圣者招募 / 停供 / 解散
+    const asgEl = e.target.closest('[data-duty-recruit]');
     if (asgEl) {
-      const orgId = asgEl.dataset.dutyAssign;
-      const idle = (S.cultists || []).find(c => !c.leader && !c.boundTo && !c.org);
-      const r = idle ? assignToOrg(idle.id, orgId) : { ok: false, reason: '没有空闲线程可派驻' };
+      const r = recruitPilgrim(asgEl.dataset.dutyRecruit);
       if (!r.ok && toastFn) toastFn(r.reason);
       renderReligionPanel(container);
       return;
@@ -893,8 +887,7 @@ export function bindReligionPanel(container) {
     }
     const rcEl = e.target.closest('[data-duty-recall]');
     if (rcEl) {
-      const orgId = rcEl.dataset.dutyRecall;
-      for (const c of dutyPool().filter(x => x.org === orgId)) recallFromOrg(c.id);
+      for (const c of dutyPool().filter(x => x.org === rcEl.dataset.dutyRecall)) disbandPilgrim(c.id);
       renderReligionPanel(container);
       return;
     }

@@ -4,7 +4,14 @@
 // v3.7.2 反馈③：卡面不再展示共事时长（信息噪音，且与岗位调度无关）。
 // 流水 st.crewFeed 持久化（cap 40，随存档落盘），跨刷新保留——流失的线程不会被遗忘。
 import { S } from '../state.js';
-import { fmtMultDelta } from '../core/format.js'; // v3.12.0 反馈⑮：倍率 → 带符号百分比
+import { fmtMultDelta } from '../core/format.js';
+import { dutyPool, orgSlots, pilgrimCost, recruitPilgrim, disbandPilgrim, orgLive, orgLineOf } from './faithChronicle.js'; // v4.6.28：宗教编制子页（朝圣者招募/管理）
+import { religionUnlocked } from '../data/religions.js'; // v4.6.28：宗教子 tab 显隐
+import { FAITH_ORGS, FAITH_LINES } from '../data/faithCampaigns.js'; // v4.6.28：组织/战线清单
+import { ensureChron } from './faithChronicle.js'; // v4.6.28：编制子页账本
+import { save } from '../state.js';
+import { dirty } from '../core/runtime.js';
+// v4.6.28：宗教编制失败提示走 crewPush（班组流水，crew 自有日志，不引 toast 防模块环） // v3.12.0 反馈⑮：倍率 → 带符号百分比
 import { fmt, isLazy, staffSalaryFor, threadOutMult } from './economy.js'; // v4.2.7：个人消耗显示复用薪资真源（函数提升使 crew↔economy 循环 import 安全）；v4.3.18 反馈②：产线乘数补齐卡面产出口径；v4.3.23 反馈①：领导津贴下线
 import { moodMultFor, CONVERTERS, HYPER_CONVERTER_ID } from '../data/threads.js';
 import { BALANCE } from '../data/balance.js';
@@ -27,6 +34,8 @@ const STATE_META = {
 const PAGE_SIZE = 6; // v3.2.3 反馈①：班组档案卡分页浏览；v3.12.13 反馈#172：一页 5 条；v4.0.1 反馈③：一页 6 条
 let crewPage = 1; // v4.3.6b：语义 = 已展示 chunk 数（累积加载，非翻页替换，1 起步）——已展示 = crewPage * PAGE_SIZE 条
 let crewFilter = ''; // v3.4.6 反馈⑥：岗位筛选（'' = 全部；'free' = 空闲；其余 = converter id）——会话级，不落盘
+// v4.6.28：线程管理平级子 tab——'crew'（班组，原样）| 'faith'（宗教编制）。会话级，不落盘。
+let crewSubTab = 'crew';
 
 // 班组流水：cap 40 滚动窗口，随存档持久化
 export function crewPush(msg, cls = '', st = S) {
@@ -52,13 +61,94 @@ export function crewStateMeta(st = S) {
   return STATE_META[(st.wageState || {}).state] || STATE_META.ok;
 }
 
+// v4.6.28 宗教编制子页：各组织朝圣者招募/供能/解散——与班组平级，互不干扰。
+//   操作委托挂容器（data-pilgrim-recruit / data-pilgrim-disband / data-pilgrim-off），
+//   与 main.js 的 crew 委托区同宿主 #crew-panel。
+function renderFaithSub(container, st = S) {
+  const chron = ensureChron();
+  const duty = (st.religion && st.religion.duty) || { state: 'ok', off: {} };
+  const orgs = Object.values(FAITH_ORGS)
+    .map(o => ({ def: o, line: orgLineOf(o.id) ? chron.lines[orgLineOf(o.id).id] : null }))
+    .filter(x => x.line && (x.line.org === x.def.id || orgLive(x.def.id)));
+  const rows = orgs.map(({ def: o }) => {
+    const pool = dutyPool().filter(c => c.org === o.id);
+    const n = pool.length;
+    const slots = orgSlots(o.id);
+    const off = duty.off && duty.off[o.id];
+    const live = orgLive(o.id);
+    const cost = pilgrimCost(o.id);
+    const names = pool.map(c => `${c.name || c.id}<i style="font-size:11px;color:var(--text-2)">（${c.mood || '正常'}）</i>`).join('、');
+    return `<div class="religion-seal-row" style="align-items:flex-start">
+      <span>${o.icon} <b>${o.name}</b> · 编制 <b class="pil-n">${n}/${slots}</b> · 堂口 ${((st.religion.orgs && st.religion.orgs[o.id]) || {}).lv || 0}${live ? '' : ' · 发源地未落成'}${off ? ' <span class="religion-sec-off">· 已停供</span>' : ''}
+        ${names ? `<div style="font-size:12px;color:var(--text-2);margin-top:2px">${names}</div>` : '<div style="font-size:11px;color:var(--text-3)">尚无朝圣者</div>'}
+        <div style="font-size:11px;color:var(--text-3)">EP 供给换 FP 香火 · 薪资减半 · 不占本职班组</div>
+      </span>
+      <span>
+        <button class="btn ${off ? '' : 'disabled'}" data-pilgrim-off="${o.id}" title="停供：不吃 EP 不产 FP（可随时恢复）">${off ? '恢复供能' : '供能中'}</button>
+        <button class="btn ${!off && n < slots && live && (st.ep || 0) >= cost ? '' : 'disabled'}" data-pilgrim-recruit="${o.id}" title="招募一名朝圣者（${cost} EP）">招募 ${cost}</button>
+        <button class="btn ${n > 0 ? '' : 'disabled'}" data-pilgrim-disband="${o.id}" title="解散全部朝圣者（无返还）">解散</button>
+      </span>
+    </div>`;
+  }).join('');
+  const deadTip = duty.state === 'dead' ? `<div style="font-size:12px;color:var(--bad,#f85149);margin:6px 0">⚠️ 组织供能中断——全部编制停产，补足 EP 自动恢复</div>` : '';
+  container.innerHTML = `
+    <div class="orch-block-title crew-block-title"><span style="opacity:.85">🧵 线程</span>
+      <span style="margin-left:10px;display:inline-flex;gap:4px">
+        <button class="btn" data-sub-tab="crew" style="padding:2px 10px">班组</button>
+        <button class="btn" data-sub-tab="faith" style="padding:2px 10px;background:var(--bg-3,#21262d)">宗教</button>
+      </span>
+    </div>
+    ${orgs.length === 0 ? '<div style="color:var(--text-3);font-size:12px;padding:8px 0">宗教编制尚未开启——在宗教面板确立组织后，此处可招募朝圣者。</div>'
+      : `${deadTip}<div>${rows}</div>`}`;
+  if (!container._pilgrimDelegated) {
+    container._pilgrimDelegated = true;
+    container.addEventListener('click', (ev) => {
+      const tab = ev.target.closest && ev.target.closest('[data-sub-tab]');
+      if (tab) {
+        crewSubTab = tab.dataset.subTab === 'faith' ? 'faith' : 'crew';
+        renderCrewPanel(container, st);
+        return;
+      }
+      const rec = ev.target.closest && ev.target.closest('[data-pilgrim-recruit]');
+      if (rec) {
+        const r = recruitPilgrim(rec.dataset.pilgrimRecruit);
+        if (!r.ok) crewPush(`组织摇了摇头：${r.reason}`, '');
+        renderCrewPanel(container, st);
+        return;
+      }
+      const offB = ev.target.closest && ev.target.closest('[data-pilgrim-off]');
+      if (offB) {
+        const d = st.religion && st.religion.duty;
+        if (d) {
+          const id = offB.dataset.pilgrimOff;
+          d.off[id] = !d.off[id];
+          save(st); dirty.religion = true;
+        }
+        renderCrewPanel(container, st);
+        return;
+      }
+      const dis = ev.target.closest && ev.target.closest('[data-pilgrim-disband]');
+      if (dis) {
+        for (const c of dutyPool().filter(x => x.org === dis.dataset.pilgrimDisband)) disbandPilgrim(c.id);
+        renderCrewPanel(container, st);
+        return;
+      }
+    });
+  }
+}
+
 export function renderCrewPanel(container, st = S) {
   if (!container) return;
+  // v4.6.28：平级子 tab——宗教觉醒后显示「宗教」页（朝圣者编制管理）；未觉醒只渲染班组，零新增。
+  const faithTab = religionUnlocked();
+  if (!faithTab) crewSubTab = 'crew';
+  if (crewSubTab === 'faith' && faithTab) { renderFaithSub(container, st); return; }
   // v3.6.3 反馈③：只展示已解锁岗位（超线程恒解锁）；筛选目标若是已隐藏的旧岗位则回到「全部」
   const visibleTypes = unlockedConverterIds();
   if (crewFilter && crewFilter !== 'free' && !visibleTypes.includes(crewFilter)) crewFilter = '';
   // v3.4.6 反馈⑥：岗位筛选——先过滤再分页（'' 全部 / 'free' 空闲 / converter id）
-  const all = st.cultists;
+  // v4.6.28：朝圣者（c.org）不在班组页显示——编制管理在「宗教」子页
+  const all = st.cultists.filter(c => !c.org);
   const filtered = !crewFilter ? all : all.filter(c => crewFilter === 'free' ? !c.boundTo : c.boundTo === crewFilter);
   const n = filtered.length;
   const nTotal = all.length;
@@ -178,7 +268,12 @@ export function renderCrewPanel(container, st = S) {
   //   产出/薪资仍是真实玩法数值，只是不在班组卡头重复；数字仍在顶栏 h-ep/h-salary 实时显示。
   const foldArrow = container.dataset.crewFold === '1' ? '▶' : '▼';
   container.innerHTML = `
-    <div class="orch-block-title crew-block-title" data-crew-fold role="button" tabindex="0" aria-expanded="${container.dataset.crewFold === '1' ? 'false' : 'true'}"><span class="rp-fold-arrow">${foldArrow}</span> 班组</div>
+    <div class="orch-block-title crew-block-title"><span data-crew-fold role="button" tabindex="0" aria-expanded="${container.dataset.crewFold === '1' ? 'false' : 'true'}"><span class="rp-fold-arrow">${foldArrow}</span> 班组</span>
+      ${faithTab ? `<span style="margin-left:10px;display:inline-flex;gap:4px">
+        <button class="btn" data-sub-tab="crew" style="padding:2px 10px;background:var(--bg-3,#21262d)">班组</button>
+        <button class="btn" data-sub-tab="faith" style="padding:2px 10px">宗教</button>
+      </span>` : ''}
+    </div>
     <div class="crew-fold-body" style="${container.dataset.crewFold === '1' ? 'display:none' : ''}">
     <div class="crew-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
       <button class="btn" data-autobind="1" ${(st.cultists || []).some(c => isLeader(c)) ? '' : 'disabled'} title="${(st.cultists || []).some(c => isLeader(c)) ? '按设施容量分配：先把所有已解锁且开启的资源岗位按容量填满，放不下的才转入超线程；优先安排空闲线程，再纠正错位岗位；原本手动设定的超线程也会被拉回来优先补资源岗位' : '需先晋升一名领导（★）——领导是全局加成位、恒空闲，没有领导时全班组都在岗位上，没有可调配的全局位'}">智能分配</button>

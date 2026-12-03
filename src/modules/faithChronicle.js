@@ -31,7 +31,7 @@ import {
   RELIC_FP_GATE, SYNC_COST, BEAT_GAPS, beatGapAt, chainComplete,
   FAITH_LINES, FAITH_ORGS, initChronLine, eraSealNeeded, resolveSync, eraAfterSync,
   GATE_PROGRESS, DEFAULT_ORG_BY_LINE,
-  DUTY, ORG_THREAD_GATE, ORG_SLOT_BASE, dutyTierOf, RECAP_DAYS,
+  DUTY, ORG_SLOT_BASE, dutyTierOf, RECAP_DAYS,
 } from '../data/faithCampaigns.js';
 
 // 通知注入：religions.js 在模块加载时把自己的 rlog/toastFn 接进来（避免反向 import 成环）。
@@ -423,7 +423,7 @@ export function stepRivalry(dt, st = S) {
       const wo = st.religion.orgs[winner] || (st.religion.orgs[winner] = { lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0 });
       wo.wins = (wo.wins || 0) + 1;
       wo.epBonus = (wo.epBonus || 0) + RIVALRY.winEpMult;
-      // 败方随机逐出 1~2 线程（进冷静期）——洗牌取样，保证足额踢出
+      // v4.6.28 编制制：败方随机解散 1~2 名朝圣者 + 组织进冷静期（招募价 ×1.5、coolDays 内拒新招募）
       const kicked = Math.round(RIVALRY.loserKick[0] + Math.random() * (RIVALRY.loserKick[1] - RIVALRY.loserKick[0]));
       const pool = dutyPool(st).filter(c => c.org === loser);
       for (let i = pool.length - 1; i > 0; i--) {
@@ -434,15 +434,15 @@ export function stepRivalry(dt, st = S) {
       const duty = st.religion.duty;
       for (const c of pool) {
         if (kickedN >= Math.min(kicked, pool.length)) break;
-        if (!c || !c.org) continue;
-        c.org = null;
-        c._coolUntil = (duty ? duty.days : 0) + DUTY.coolDays;
-        c.mood = '正常';
+        const idx = (st.cultists || []).indexOf(c);
+        if (idx >= 0) st.cultists.splice(idx, 1);
         kickedN++;
       }
+      const lo = st.religion.orgs[loser] || (st.religion.orgs[loser] = { lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0 });
+      lo._coolUntil = (duty ? duty.days : 0) + DUTY.coolDays;
       const wn = (FAITH_ORGS[winner] || {}).name || winner;
       const ln = (FAITH_ORGS[loser] || {}).name || loser;
-      chronFeed(`对决！${wn} 压过 ${ln}——胜方声势大涨（拍点奖励 +${Math.round(RIVALRY.winEpMult * 100)}%），败方 ${Math.min(kicked, pool.length)} 线程出走`, '对决');
+      chronFeed(`对决！${wn} 压过 ${ln}——胜方声势大涨（拍点奖励 +${Math.round(RIVALRY.winEpMult * 100)}%），败方 ${Math.min(kicked, pool.length)} 名朝圣者离散`, '对决');
       r.diff = 0; // 对决后清账：此消彼长可逆，无终局
       save(S); dirty.religion = true;
     }
@@ -563,14 +563,8 @@ export function dutyPool(st = S) {
   return (st.cultists || []).filter(c => c.org);
 }
 
-export function idleCount(st = S) {
-  return (st.cultists || []).filter(c => !c.leader && !c.boundTo && !c.org).length;
-}
-
-// 组织门槛（空闲线程数）。UI 不显示具体数值（只说「人手不足」），防泄漏玩法开关。
-export function orgGateMet(orgId, st = S) {
-  return idleCount(st) >= (ORG_THREAD_GATE[orgId] || 3);
-}
+// v4.6.28 朝圣者编制制：空闲线程门槛（idleCount/orgGateMet）随派驻制一并下线——
+//   编制靠 EP 招募，与本职池彻底解耦。
 
 export function orgSlots(orgId, st = S) {
   const o = st.religion && st.religion.orgs && st.religion.orgs[orgId];
@@ -605,40 +599,59 @@ export function dutyEpPerSec(st = S) {
   return s;
 }
 
-export function assignToOrg(threadId, orgId, st = S) {
-  if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
-  const lineDef = orgLineOf(orgId);
-  if (!lineDef) return { ok: false, reason: '该组织尚未开放驻扎' };
-  ensureChron();
-  const c = (st.cultists || []).find(x => x.id === threadId);
-  if (!c) return { ok: false, reason: '没有这个线程' };
-  if (c.leader) return { ok: false, reason: '主脑线程不可驻扎' };
-  if (c.boundTo) return { ok: false, reason: '线程正在班组岗位——先召回' };
-  if (c.org) return { ok: false, reason: '已在组织中' };
-  if (c._coolUntil !== undefined && ((S.religion && S.religion.duty && S.religion.duty.days) || 0) < c._coolUntil) {
-    return { ok: false, reason: '冷静期中——叛离后需静观几天' };
-  }
-  // 门槛（空闲线程数）只在组织首次开启驻扎时查；已开驻扎后填槽只看殿位（设计稿 §4.1「解锁」语义）。
-  if (!orgLive(orgId, st)) return { ok: false, reason: '发源地尚未落成——先营建组织的安身之所' };
-  const dutyNow = S.religion && S.religion.duty;
-  if (dutyNow && dutyNow.state === 'dead') return { ok: false, reason: '组织供能中断——补足 EP 后再派驻' };
-  const n = dutyPool(st).filter(x => x.org === orgId).length;
-  if (n === 0 && !orgGateMet(orgId, st)) return { ok: false, reason: '组织嫌人手太薄——再攒些空闲线程' };
-  if (n >= orgSlots(orgId, st)) return { ok: false, reason: '组织殿位已满' };
-  c.org = orgId;
-  c.mood = c.mood || '正常';
-  save(S);
-  dirty.religion = true;
-  return { ok: true };
+// 朝圣者招募价：300 × 1.35^编制数（组织冷静期 ×1.5）。
+export function pilgrimCost(orgId, st = S) {
+  const n = dutyPool(st).filter(c => c.org === orgId).length;
+  const o = st.religion && st.religion.orgs && st.religion.orgs[orgId];
+  const cool = o && o._coolUntil !== undefined && ((st.religion && st.religion.duty && st.religion.duty.days) || 0) < o._coolUntil;
+  return Math.ceil(DUTY.recruitBase * Math.pow(DUTY.recruitGrowth, n) * (cool ? 1.5 : 1));
 }
 
-export function recallFromOrg(threadId, st = S) {
-  const c = (st.cultists || []).find(x => x.id === threadId);
-  if (!c || !c.org) return { ok: false, reason: '未驻扎' };
-  const duty = S.religion && S.religion.duty;
-  c.org = null;
-  c._coolUntil = (duty ? duty.days : 0) + DUTY.coolDays;
-  c.mood = '正常';
+// v4.6.28 朝圣者招募（替代旧派驻）：EP 计价新建编制线程，与本职池解耦。
+export function recruitPilgrim(orgId, st = S) {
+  if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
+  const lineDef = orgLineOf(orgId);
+  if (!lineDef) return { ok: false, reason: '该组织尚未开放' };
+  ensureChron();
+  if (!orgLive(orgId, st)) return { ok: false, reason: '发源地尚未落成——先营建组织的安身之所' };
+  const dutyNow = S.religion && S.religion.duty;
+  if (dutyNow && dutyNow.state === 'dead') return { ok: false, reason: '组织供能中断——补足 EP 后再招募' };
+  const o = st.religion && st.religion.orgs && st.religion.orgs[orgId];
+  if (o && o._coolUntil !== undefined && ((dutyNow && dutyNow.days) || 0) < o._coolUntil) {
+    return { ok: false, reason: '对决失利的阴霾未散——组织冷静几日再议' };
+  }
+  const n = dutyPool(st).filter(x => x.org === orgId).length;
+  if (n >= orgSlots(orgId, st)) return { ok: false, reason: '组织编制已满（扩充组织可加席）' };
+  const cost = pilgrimCost(orgId, st);
+  if ((S.ep || 0) < cost) return { ok: false, reason: 'EP 不足' };
+  S.ep -= cost; spendRes('ep', cost); buyRes('ep');
+  // 名字池独立于班组（香客气质），id 与普通线程同构
+  const PILGRIM_NAMES = ['香客','巡礼者','提灯人','执烛者','诵经者','守夜人','远行者','叩门者','持杖者','望乡人'];
+  const name = PILGRIM_NAMES[Math.floor(Math.random() * PILGRIM_NAMES.length)] + '·' + (Math.floor(Math.random() * 90) + 10);
+  const newcomer = {
+    id: Date.now() + Math.random(),
+    name,
+    profession: null,          // 朝圣者不履职守（无岗位绑定语义）
+    level: 1, xp: 0,
+    leader: false, boundTo: null,
+    output: DUTY.pilgrimOutput, // 执行者档 → tier 2
+    mood: '正常',
+    moodTimer: 30 + Math.random() * 60,
+    hiredAt: Date.now(),
+    earned: 0,
+    org: orgId,                // 编制标记（班组页按此过滤）
+  };
+  st.cultists.push(newcomer);
+  save(S);
+  dirty.religion = true;
+  return { ok: true, cost };
+}
+
+// 朝圣者离编（解散）：直接移除，无线程级冷静期；对决败方的组织级冷静期在 stepRivalry 落账。
+export function disbandPilgrim(threadId, st = S) {
+  const idx = (st.cultists || []).findIndex(x => x.id === threadId && x.org);
+  if (idx < 0) return { ok: false, reason: '未在编制中' };
+  st.cultists.splice(idx, 1);
   save(S);
   dirty.religion = true;
   return { ok: true };
@@ -831,7 +844,7 @@ export function recapCost(lineId, st = S) {
 export function recapThreadGate(lineId, st = S) {
   const def = FAITH_LINES.find(l => l.id === lineId);
   const mainOrg = def && def.ready ? (DEFAULT_ORG_BY_LINE[lineId] || (orgsOfLine(lineId)[0])) : null;
-  return Math.ceil((ORG_THREAD_GATE[mainOrg] || 3) / 2);
+  return Math.ceil(orgSlots(mainOrg, st) / 2); // 朝圣者编制的一半（lv0=2、lv3 起 5+）
 }
 
 // 回忆：把「跳过的纪（过去纪 steps 有 pending）」或「玩完的当前纪（eraState synced）」重开为可推进态。
@@ -844,7 +857,7 @@ export function recapEra(lineId, eraIdx = null, st = S) {
   const line = chron.lines[lineId];
   if (!line || !line.gateMet) return { ok: false, reason: '残页尚未显形' };
   if (chapterNumOf(S) < (def.gateChapter || 0)) return { ok: false, reason: '该战线尚未显现' };
-  if (idleCount(st) < recapThreadGate(lineId, st)) return { ok: false, reason: '人手不足——先腾出些空闲线程' };
+  if (dutyPool(st).length < recapThreadGate(lineId, st)) return { ok: false, reason: '编制不足——先招募些朝圣者' };
   const cost = recapCost(lineId, st);
   if ((S.faith || 0) < cost) return { ok: false, reason: `FP 不足（需 ${fmt(cost)}）` };
 
