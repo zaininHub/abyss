@@ -43,6 +43,8 @@ export function beatGapAt(i) {
 
 // 封存-同步环（§2.2）：跨过本纪最后一步的章节而未拾取 → 封存；付 SYNC_COST FP 一键同步（回看）。
 export const SYNC_COST = 600;
+// 回忆门槛（§七）：重推已玩/被跳过纪的权限成本 = 1.5 游戏天 × max(线 FP 耗率, 显形门槛)。
+export const RECAP_DAYS = 1.5;
 
 // v4.2.0 组织时代：OATH_FIRST（誓约首问）与 LEGACY_BRANCH_MAP（旧分支→组织槽迁移）
 // 随八分支退役删除（docs/提案-宗教玩法v2-组织时代.md §九）。组织归属改由残页补全时
@@ -213,7 +215,9 @@ export function initChronLine(chapterNum, eras) {
     const era = list[i];
     const dict = {};
     const skipped = chapterNum > eraLastCh(era);
-    for (const st of (era.steps || [])) dict[st.id] = skipped ? 'synced' : 'pending';
+    // v4.4.0 P4（§七）：被跳过的纪不再免费 synced——steps 保持 pending（=可回忆态），
+    // 由「eraIdx 游标之后且 steps 有 pending」天然区分「跳过未玩」与「玩完 synced」。
+    for (const st of (era.steps || [])) dict[st.id] = 'pending';
     steps[era.id] = dict;
     if (!skipped) {
       eraIdx = i;

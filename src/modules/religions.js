@@ -22,8 +22,10 @@ import {
   buyRelicPage, advanceStep, syncSealed, SYNC_COST,
   dutyPool, idleCount, orgGateMet, orgSlots, assignToOrg, recallFromOrg,
   orgLineOf, buyBuilding, upgradeOrg, feedChips, stepBuildings, stepRivalry,
-  orgLive, lineEpBonus, ensureBuildings, dutyDays
-} from './faithChronicle.js'; // v3.15.0 编年史 + v4.4.0 P2 宗教线程 + P3 建筑/组织/对抗
+  orgLive, lineEpBonus, ensureBuildings, dutyDays,
+  WORLD_PRODUCERS, worldUnlocked, worldCost, worldRate, buyWorldProducer, stepWorld,
+  recapCost, recapEra, recapThreadGate
+} from './faithChronicle.js'; // v3.15.0 编年史 + v4.4.0 P2~P4 宗教线程/建筑组织对抗/大世界产线+回忆
 import { FAITH_LINES, FAITH_ORGS, pageState, chainComplete } from '../data/faithCampaigns.js'; // v3.15.0：编年史纯状态机（零副作用）
 import { BUILDINGS, buildingCost, buildingDays } from '../data/faithBuildings.js'; // v4.4.0 P3：发源地建筑
 import { tickShapes } from './shapes.js'; // v4.1.0：异形（组织常驻）维持节拍
@@ -273,6 +275,7 @@ export function tickReligion(dt) {
   stepDuty(dt); // v4.4.0 P2：宗教线程驻扎（EP→FP 占用型；同在线口径，不随圣所开关停走）
   stepBuildings(dt); // v4.4.0 P3：建筑/组织升级完工（在线游戏天节拍钟）
   stepRivalry(dt); // v4.4.0 P3：线内对抗差值累计与对决（ch6 起）
+  stepWorld(dt); // v4.4.0 P4：大世界 FP 产线（独立于圣所转化器——不耗 EP、不受圣所开关影响）
   S._templeStalled = false; // v4.6.52：每帧重置，仅 EP 欠供分支置 true（资源气泡定性标注用）
   const r = templeFaithPerSec();
   if (r > 0) {
@@ -427,6 +430,15 @@ export function refreshReligionAffordability() {
     const line = chron.lines[b.dataset.chronSync];
     setD(b, !line || line.eraState !== 'sealed' || (S.faith || 0) < SYNC_COST);
   }
+  for (const b of document.querySelectorAll('[data-world-buy]')) {
+    const w = WORLD_PRODUCERS.find(x => x.id === b.dataset.worldBuy);
+    const lv = w && S.religion.world ? (S.religion.world[w.id] || 0) : 0;
+    setD(b, !w || !worldUnlocked(w.id) || lv >= w.cap || S.ep < (worldCost(w.id) || Infinity));
+  }
+  for (const b of document.querySelectorAll('[data-chron-recap]')) {
+    const line = chron.lines[b.dataset.chronRecap];
+    setD(b, !line || !line.gateMet || (S.faith || 0) < (recapCost(b.dataset.chronRecap) || Infinity) || idleCount() < recapThreadGate(b.dataset.chronRecap));
+  }
 }
 
 // v3.15.0：斋志 · 残页 / 战线 · 第一纪渲染。提案 §2.5 约束：机制散文零散落 UI——只展示状态与数值
@@ -473,7 +485,11 @@ function chronicleHtml(lineId) {
       for (let ei = 0; ei < def.eras.length; ei++) {
         const eraDef = def.eras[ei];
         if (ei < curIdx) {
-          parts.push(`<div class="off-stat"><span>✓ ${eraDef.name}</span><b style="color:var(--text-3)">已同步 · 回看</b></div>`);
+          const pastDict = (line.steps || {})[eraDef.id] || {};
+          const skippedAny = (eraDef.steps || []).some(st => (pastDict[st.id] || 'pending') === 'pending');
+          parts.push(skippedAny
+            ? `<div class="off-stat"><span>🔒 ${eraDef.name}</span><button class="btn" data-chron-recap="${def.id}" data-chron-era="${ei}" title="回忆：重开此纪按节拍推进（拍点奖励不再重发；${fmt(recapCost(def.id))} FP）">回忆（${fmt(recapCost(def.id))} FP）</button></div>`
+            : `<div class="off-stat"><span>✓ ${eraDef.name}</span><b style="color:var(--text-3)">已同步 · 回看</b></div>`);
           continue;
         }
         if (ei > curIdx) {
@@ -490,9 +506,12 @@ function chronicleHtml(lineId) {
           if (chapterNumOf(S) < step.chapter) return `<div class="religion-seal-row" style="opacity:.6"><span>▸ ${step.title}</span><span class="count">需第 ${step.chapter} 章</span></div>`;
           return `<div class="religion-seal-row"><span>▸ ${step.title}（${fmt(step.cost)} FP · +${fmt(step.epReward)} EP）</span><button class="btn" data-chron-step="${def.id}" data-chron-stepid="${step.id}">推进战线</button></div>`;
         }).join('');
+        const recapBanner = stNow === 'synced'
+          ? `<div class="religion-seal-row" style="border:1px dashed var(--border,#444);padding:4px 6px"><span>本纪已同步——回忆可重开节拍（拍点奖励不再重发）。</span><button class="btn" data-chron-recap="${def.id}" title="付 ${fmt(recapCost(def.id))} FP 回忆重开本纪；需空闲线程 ≥ ${recapThreadGate(def.id)}">回忆（${fmt(recapCost(def.id))} FP）</button></div>`
+          : '';
         const sealBanner = stNow === 'sealed'
           ? `<div class="religion-seal-row" style="border:1px dashed var(--border,#444);padding:4px 6px"><span>本纪已封存——新拍暂停；已获进度${orgTag ? '与组织身份' : ''}永久保留。</span><button class="btn" data-chron-sync="${def.id}" title="付 ${fmt(SYNC_COST)} FP 一键同步：补发本纪未拾取拍的剧情与奖励（不惩罚）">一键同步（${fmt(SYNC_COST)} FP）</button></div>`
-          : '';
+          : recapBanner;
         const eraStateTxt = stNow === 'sealed' ? '封存 · 待同步'
           : stNow === 'synced' ? '已同步 · 可回看'
           : stNow === 'dormant' ? `第 ${eraDef.floorCh} 章开拍` : '进行中';
@@ -612,6 +631,31 @@ function fpEconomyHtml() {
       <button class="btn ${S.ep < vCost ? 'disabled' : ''}" data-religion-vault="1"
         title="EP 扩容 FP 上限（自商店资源仓库区收拢至此）">${`扩容（${fmt(vCost)} EP）`}</button>
     </div>
+    ${(() => {
+      const s2 = SECRET_SANCTUMS.find(x => x.id === 'void_altar');
+      if (!s2 || transcendLevel() < s2.needTranscend) return '';
+      const vaLv = secretSanctumLv('void_altar');
+      const vaCost = secretSanctumCost('void_altar');
+      const vaOk = transcendLevel() >= s2.needTranscend && (S.devotion || 0) >= s2.devGate && (S.riftEmber || 0) >= vaCost;
+      return `<div class="religion-seal-row">
+        <span>🌀 虚空祭坛 ×${vaLv}（容量 ×1.5/座；${s2.desc}）</span>
+        <button class="btn ${vaOk ? '' : 'disabled'}" data-religion-sanctum="void_altar"
+          title="${s2.desc}">${vaLv > 0 ? `扩建（${fmt(vaCost)} 余烬）` : `建造（${fmt(vaCost)} 余烬）`}</button>
+      </div>`;
+    })()}
+    <div class="religion-sec-head"><span>大世界设施（一次性 EP 购建，不耗 EP 运行）</span><span class="religion-sec-total" data-world-total>产线 +${worldRate().toFixed(2)} FP/s（乘区前）</span></div>
+    ${WORLD_PRODUCERS.map(w => {
+      const lv = (S.religion && S.religion.world && S.religion.world[w.id]) || 0;
+      const unl = worldUnlocked(w.id);
+      const cost = worldCost(w.id);
+      const maxed = lv >= w.cap;
+      const cond = unl ? '' : ` · <span class="religion-gated">需 ${w.needLines} 条战线显形${w.needOrgAll ? ' + 各线发源地落成' : ''}</span>`;
+      return `<div class="religion-seal-row">
+        <span>${w.icon} ${w.name} ×${lv}/${w.cap}（+${w.rate} FP/s/座）${cond}</span>
+        <button class="btn ${unl && !maxed && S.ep >= cost ? '' : 'disabled'}" data-world-buy="${w.id}"
+          title="${w.desc}">${maxed ? '已满规模' : `扩建（${fmt(cost)} EP）`}</button>
+      </div>`;
+    }).join('')}
     <div class="religion-sec-head"><span>圣印（全局产出 +8%/级）</span></div>
     <div class="religion-seal-row">
       <span>Lv.${seal}/${sealMax}${capHint(cost)}</span>
@@ -657,7 +701,7 @@ function fpEconomyHtml() {
     <div class="religion-sec-head"><span>隐密圣学</span><span class="religion-gated">第 6 章「神格」解锁</span></div>` : ''}
     ${transcendLevel() >= 1 && transcendUnlocked() ? `
     <div class="religion-sec-head"><span>隐密圣学</span></div>
-    ${SECRET_SANCTUMS.map(s2 => {
+    ${SECRET_SANCTUMS.filter(s2 => s2.id !== 'void_altar').map(s2 => {
       const lv = secretSanctumLv(s2.id);
       const cost = secretSanctumCost(s2.id);
       const canBuy = transcendLevel() >= s2.needTranscend && (S.devotion || 0) >= s2.devGate && (S.riftEmber || 0) >= cost;
@@ -872,6 +916,21 @@ export function bindReligionPanel(container) {
     const syEl = e.target.closest('[data-chron-sync]');
     if (syEl) {
       const r = syncSealed(syEl.dataset.chronSync);
+      if (!r.ok && toastFn) toastFn(r.reason);
+      renderReligionPanel(container);
+      return;
+    }
+    const rpEl = e.target.closest('[data-chron-recap]');
+    if (rpEl) {
+      const eraAttr = rpEl.dataset.chronEra;
+      const r = recapEra(rpEl.dataset.chronRecap, eraAttr !== undefined ? parseInt(eraAttr, 10) : null);
+      if (!r.ok && toastFn) toastFn(r.reason);
+      renderReligionPanel(container);
+      return;
+    }
+    const wbEl = e.target.closest('[data-world-buy]');
+    if (wbEl) {
+      const r = buyWorldProducer(wbEl.dataset.worldBuy);
       if (!r.ok && toastFn) toastFn(r.reason);
       renderReligionPanel(container);
       return;

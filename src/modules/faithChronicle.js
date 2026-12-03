@@ -31,7 +31,7 @@ import {
   RELIC_FP_GATE, SYNC_COST, BEAT_GAPS, beatGapAt, chainComplete,
   FAITH_LINES, FAITH_ORGS, initChronLine, eraSealNeeded, resolveSync, eraAfterSync,
   GATE_PROGRESS, DEFAULT_ORG_BY_LINE,
-  DUTY, ORG_THREAD_GATE, ORG_SLOT_BASE, dutyTierOf,
+  DUTY, ORG_THREAD_GATE, ORG_SLOT_BASE, dutyTierOf, RECAP_DAYS,
 } from '../data/faithCampaigns.js';
 
 // 通知注入：religions.js 在模块加载时把自己的 rlog/toastFn 接进来（避免反向 import 成环）。
@@ -483,16 +483,21 @@ export function advanceStep(lineId, stepId) {
   if (chapterNumOf(S) < step.chapter) return { ok: false, reason: `需推进至第 ${step.chapter} 章` };
   if ((S.faith || 0) < step.cost) return { ok: false, reason: `FP 不足（需 ${fmt(step.cost)}，当前 ${fmt(S.faith || 0)}）` };
   const bonus = lineEpBonus(lineId); // §5.2：胜场累计的线内拍点加成（+20%/场）
-  const epGot = Math.round(step.epReward * (1 + bonus));
+  // §七：拍点 EP 奖励每内容首通一次——回忆/转生重玩只回看剧情不重发（claimed 跨转生保留）。
+  line.claimed = line.claimed || {};
+  const cDict = line.claimed[era.id] || (line.claimed[era.id] = {});
+  const firstTime = !cDict[stepId];
+  const epGot = firstTime ? Math.round(step.epReward * (1 + bonus)) : 0;
   S.faith -= step.cost;
   spendRes('fp', step.cost); buyRes('fp');
   S.ep = (S.ep || 0) + epGot;
-  gainRes('ep', epGot);
+  if (epGot > 0) gainRes('ep', epGot);
   dict[stepId] = 'done';
-  chronFeed(`${era.name} · ${step.title}：${step.story}（+${fmt(epGot)} EP${bonus > 0 ? `，含对决声势 +${Math.round(bonus * 100)}%` : ''}）`, '战线');
+  cDict[stepId] = true;
+  chronFeed(`${era.name} · ${step.title}：${step.story}${firstTime ? `（+${fmt(epGot)} EP${bonus > 0 ? `，含对决声势 +${Math.round(bonus * 100)}%` : ''}）` : '（回看）'}`, '战线');
   save(S);
   dirty.religion = true;
-  notify(`[宗教] 战线 · ${step.title} 完成（+${fmt(epGot)} EP）`, 'good', `⚔️ ${step.title}：战线推进`);
+  notify(firstTime ? `[宗教] 战线 · ${step.title} 完成（+${fmt(epGot)} EP）` : `[宗教] 战线 · ${step.title} 回看完成`, 'good', `⚔️ ${step.title}：战线推进`);
   return { ok: true };
 }
 
@@ -679,4 +684,177 @@ export function stepDuty(dt, st = S) {
     }
     if (fp > 0) S.faith = Math.min(faithCap(), (S.faith || 0) + fp * dt);
   }
+}
+
+// ===== v4.4.0 P4：大世界 FP 产线（§六）——分支乘区退役后的可持续补偿口 =====
+// 世界侧设施（挂宗教面板 FP 经济区），运行时不耗 EP（一次性 EP 购建）；解锁门在宗教侧（显形线数+组织发展度）。
+export const WORLD_PRODUCERS = [
+  { id: 'workshop', icon: '⚒️', name: '修道工坊', desc: '各战线信众的工坊网络，为世界侧稳定锻造信仰。',
+    needLines: 1, needOrgAny: true, needOrgAll: false, rate: 0.05, cap: 25, base: 2e6, growth: 1.65 },
+  { id: 'holysee', icon: '⛪', name: '圣座', desc: '两线信众共尊的圣座，把信仰锻造抬上新台阶。',
+    needLines: 2, needOrgAll: true, rate: 0.15, cap: 25, base: 4e7, growth: 1.68 },
+  { id: 'holycity', icon: '🌆', name: '万线圣城', desc: '三线交汇处拔地而起的圣城——信仰锻造的终点形态。',
+    needLines: 3, needOrgAll: false, rate: 0.5, cap: 25, base: 1e9, growth: 1.7 },
+];
+
+function worldRec(id, st = S) {
+  return (st.religion && st.religion.world && st.religion.world[id]) || 0;
+}
+
+function visibleGateMetCount(st = S) {
+  return FAITH_LINES.filter(l => l.ready && st.religion && st.religion.chron && st.religion.chron.lines[l.id] && st.religion.chron.lines[l.id].gateMet).length;
+}
+
+export function worldUnlocked(id, st = S) {
+  const def = WORLD_PRODUCERS.find(w => w.id === id);
+  if (!def) return false;
+  if (visibleGateMetCount(st) < def.needLines) return false;
+  if (def.needOrgAny) {
+    // 「任一组织建成」：任意一条显形线的发源地落成即可
+    const anyBuilt = FAITH_LINES.some(l => {
+      const rec = st.religion && st.religion.chron && st.religion.chron.lines[l.id];
+      return l.ready && rec && rec.gateMet && orgsOfLine(l.id).some(o => orgLive(o, st));
+    });
+    if (!anyBuilt) return false;
+  }
+  if (def.needOrgAll) {
+    // 「对应组织建成」：每条已显形线的发源地都已落成
+    for (const l of FAITH_LINES) {
+      const rec = st.religion && st.religion.chron && st.religion.chron.lines[l.id];
+      if (!l.ready || !rec || !rec.gateMet) continue;
+      const built = orgsOfLine(l.id).some(o => orgLive(o, st));
+      if (!built) return false;
+    }
+  }
+  return true;
+}
+
+export function worldCost(id, st = S) {
+  const def = WORLD_PRODUCERS.find(w => w.id === id);
+  if (!def) return null;
+  const lv = worldRec(id, st);
+  return Math.round(def.base * Math.pow(def.growth, lv));
+}
+
+export function buyWorldProducer(id, st = S) {
+  if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
+  const def = WORLD_PRODUCERS.find(w => w.id === id);
+  if (!def) return { ok: false, reason: '未知设施' };
+  if (!worldUnlocked(id, st)) return { ok: false, reason: '信仰版图尚不足以支撑此设施' };
+  if (worldRec(id, st) >= def.cap) return { ok: false, reason: '已到规模上限' };
+  const cost = worldCost(id, st);
+  if ((S.ep || 0) < cost) return { ok: false, reason: `EP 不足（需 ${fmt(cost)}）` };
+  S.ep -= cost;
+  spendRes('ep', cost); buyRes('ep');
+  st.religion.world = st.religion.world || {};
+  st.religion.world[id] = (st.religion.world[id] || 0) + 1;
+  save(S); dirty.religion = true;
+  chronFeed(`${def.icon} ${def.name} 扩建至 ${st.religion.world[id]} 座——世界侧信仰锻造 +${(def.rate * st.religion.world[id]).toFixed(2)} FP/s`, '设施');
+  if (notifyFn) notifyFn(`[宗教] ${def.name} ×${st.religion.world[id]}`, 'good', '⚙️ 大世界设施');
+  return { ok: true, level: st.religion.world[id] };
+}
+
+// 产线总产出（基础率）；乘区与圣所同链（无 EP 消耗——一次性购建的世界设施）。
+export function worldRate(st = S) {
+  let rate = 0;
+  for (const def of WORLD_PRODUCERS) rate += def.rate * worldRec(def.id, st);
+  return rate;
+}
+
+// 每帧产线产出（独立于圣所转化器：不耗 EP、不受圣所开关影响、满仓自然停）。
+export function stepWorld(dt, st = S) {
+  if (!religionUnlocked()) return;
+  const r = worldRate(st);
+  if (r <= 0) return;
+  let mult = faithTechMult() * (1 + 0.5 * (echoLv('echo_faith') || 0));
+  mult *= policyMult('faith');
+  mult *= (1 + 0.10 * secretSanctumLv('star_hall'));
+  mult *= researchMult('faith');
+  if (S.storyline === 'line_faith') mult *= 2;
+  mult *= leaderGlobalMult();
+  const cap = faithCap();
+  if ((S.faith || 0) >= cap - 1e-9) return;
+  const _bf = S.faith || 0;
+  S.faith = Math.min(cap, _bf + r * dt * mult);
+  gainRes('fp', Math.max(0, S.faith - _bf));
+  dirty.religion = true;
+}
+
+// ===== v4.4.0 P4：回忆门槛（§七）——重推已玩/被跳过纪的权限 =====
+// 该线驻扎线程的 FP 耗率（回忆成本按「发展越高回忆越贵」计——无发展线按显形门槛保底）。
+export function dutyFpPerSec(lineId, st = S) {
+  const pool = dutyPool(st).filter(c => orgLineOf2(c.org, st) === lineId);
+  let s = 0;
+  for (const c of pool) {
+    const duty = st.religion && st.religion.duty;
+    if (duty && duty.off[c.org]) continue;
+    s += DUTY.fpPerSec * dutyTierOf(c) * orgEfficiency(c.org);
+  }
+  return s;
+}
+
+// 兼容层：orgLineOf 依赖 FAITH_LINES 查找，这里直接用建筑表反查线 id（避免二次包装差异）。
+function orgLineOf2(orgId, st = S) {
+  if (!orgId) return null;
+  const def = FAITH_LINES.find(l => l.ready && (DEFAULT_ORG_BY_LINE[l.id] === orgId || orgsOfLine(l.id).includes(orgId)));
+  return def ? def.id : null;
+}
+
+export function recapCost(lineId, st = S) {
+  const def = FAITH_LINES.find(l => l.id === lineId);
+  if (!def) return null;
+  const perSec = Math.max(dutyFpPerSec(lineId, st), def.gateRate || RELIC_FP_GATE);
+  return Math.ceil(RECAP_DAYS * 365 * perSec);
+}
+
+// 回忆线程门槛：空闲线程 ≥ ceil(组织门槛/2)（§七；UI 不显示数值）。
+export function recapThreadGate(lineId, st = S) {
+  const def = FAITH_LINES.find(l => l.id === lineId);
+  const mainOrg = def && def.ready ? (DEFAULT_ORG_BY_LINE[lineId] || (orgsOfLine(lineId)[0])) : null;
+  return Math.ceil((ORG_THREAD_GATE[mainOrg] || 3) / 2);
+}
+
+// 回忆：把「跳过的纪（过去纪 steps 有 pending）」或「玩完的当前纪（eraState synced）」重开为可推进态。
+// 拍点 EP 奖励按 claimed 首通登记不重发（转生重玩=回看剧情+重开驻扎/寻访）。
+export function recapEra(lineId, eraIdx = null, st = S) {
+  if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
+  const def = FAITH_LINES.find(l => l.id === lineId);
+  if (!def || !def.ready || !def.eras) return { ok: false, reason: '该战线尚未开放' };
+  const chron = ensureChron();
+  const line = chron.lines[lineId];
+  if (!line || !line.gateMet) return { ok: false, reason: '残页尚未显形' };
+  if (chapterNumOf(S) < (def.gateChapter || 0)) return { ok: false, reason: '该战线尚未显现' };
+  if (idleCount(st) < recapThreadGate(lineId, st)) return { ok: false, reason: '人手不足——先腾出些空闲线程' };
+  const cost = recapCost(lineId, st);
+  if ((S.faith || 0) < cost) return { ok: false, reason: `FP 不足（需 ${fmt(cost)}）` };
+
+  let target = eraIdx;
+  let isCurSynced = false;
+  if (target == null) {
+    // 默认：重开已同步的当前纪（末纪玩完后的回忆入口）
+    if (line.eraState !== 'synced') return { ok: false, reason: '该纪仍在推进中' };
+    target = line.eraIdx || 0;
+    isCurSynced = true;
+  } else {
+    if (eraIdx >= (line.eraIdx || 0)) return { ok: false, reason: '只能回忆已跳过的纪' };
+    if (eraIdx < 0 || eraIdx >= def.eras.length) return { ok: false, reason: '未知纪' };
+  }
+  const era = def.eras[target];
+  const dict = line.steps[era.id] || (line.steps[era.id] = {});
+  if (!isCurSynced && !Object.values(dict).some(v => v === 'pending')) {
+    return { ok: false, reason: '该纪已经玩过（回看即可）' };
+  }
+
+  S.faith -= cost;
+  spendRes('fp', cost); buyRes('fp');
+  line.eraIdx = target;
+  line.eraState = chapterNumOf(S) >= (era.floorCh || 0) ? 'active' : 'dormant';
+  for (const st2 of (era.steps || [])) dict[st2.id] = 'pending';
+  line.days = 0;
+  line.nextAt = beatGapAt(0);
+  line.ann = 0;
+  chronFeed(`回忆 ·「${era.name}」重开——旧事重演，按节拍推进（拍点奖励不再重发）`, '斋志');
+  save(S); dirty.religion = true;
+  if (notifyFn) notifyFn(`[宗教] 「${era.name}」已回忆重开`, 'good', '📖 斋志');
+  return { ok: true };
 }

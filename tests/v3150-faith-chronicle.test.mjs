@@ -111,13 +111,15 @@ test('A4 多纪章节快进（§2.4）：逐纪判越过，首个未越过纪按
   assert.equal(at6.eraState, 'active', 'ch6 < 一纪末章 8 → 一纪进行中（s3 廊下听雪窗口仍开）');
   assert.equal(at6.pages, 0, '残页链不快进——常驻寻访内容，synced 态照常可玩');
   const at12 = initChronLine(12, ztDef().eras);
-  assert.equal(at12.eraIdx, 1, 'ch12 > 一纪末章 8 → 一纪已同步，二纪为当前纪');
+  assert.equal(at12.eraIdx, 1, 'ch12 > 一纪末章 8 → 一纪跳过（可回忆），二纪为当前纪');
   assert.equal(at12.eraState, 'active', 'ch12 ≥ 二纪 floorCh 12 → active（错峰：镜渊窗口 = 造物/契约章）');
-  assert.equal(at12.steps.era1.s1, 'synced', '一纪拍全部标已同步（不补发不补偿）');
+  assert.equal(at12.pages, 0, '残页链不快进——常驻寻访内容，synced 态照常可玩');
+  assert.equal(at12.steps.era1.s1, 'pending', 'v4.4.0 P4（§七）：跳过纪不再免费 synced——标 pending（可回忆态）');
   assert.equal(at12.steps.era2.z2s1, 'pending', '二纪拍 pending');
   const at20 = initChronLine(20, ztDef().eras);
   assert.equal(at20.eraIdx, 1);
   assert.equal(at20.eraState, 'synced', 'ch20 > 二纪末章 13 → 全线已同步（回看态）');
+  assert.equal(at20.steps.era2.z2s1, 'pending', '二纪拍 pending（可回忆重开）');
   // 欧陆：一纪 floorCh 10
   const oulu8 = initChronLine(8, ouluDef().eras);
   assert.equal(oulu8.eraState, 'dormant', 'ch8 < 欧陆 floorCh 10 → 纪待章开拍');
