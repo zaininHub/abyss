@@ -9,6 +9,7 @@ import { BALANCE } from '../data/balance.js';
 import { policyMult, POLICY_KEY_LABEL } from '../data/policies.js';
 import { devotionMult, faithCap } from '../data/religions.js';
 import { faithDrainPerSec } from './religions.js';
+import { dutyEpPerSec } from './faithChronicle.js'; // v4.4.0 P2：驻扎线程 EP 耗速并入顶栏汇总
 import { fxValue, fxBest } from '../core/effectEngine.js';
 import {
   geomCostBase, geomCostRaw, bulkGeomCost, compoundBuff, geomSeriesSum,
@@ -770,7 +771,9 @@ function staffOutputParts(st = S) {
     const one = (c.output || 3) * 0.8 * mood * outMult * lvMult;
     const oneSal = (c.output || 3) * 0.8 * mood * salaryOutMult * lvMult;
     const factor = isLead ? 1 : threadBindOutputFactor(c);
-    total += isLead ? 0 : one * factor;
+    // v4.4.0 P2（设计稿 §4.1）：驻扎线程被组织占用——本职产出归零（改由 stepDuty 产 FP），
+    // 薪资照付（组织替玩家发饷的 EP 就是这笔：占用不是白嫖）。
+    total += (isLead || c.org) ? 0 : one * factor;
     salaryBase += oneSal * (c.boundTo === HYPER_CONVERTER_ID ? 1 : factor);
   }
   // v4.3.14 反馈⑥：专注份额单独核算——产出悬浮窗把「线程裸产出」与「专注增量」拆成两行，
@@ -1101,7 +1104,16 @@ export function displayedSalaryDrainPerSec(st = S) {
 //   消耗侧照显名义需求速率，与产出速率在顶栏同口径比较（净流为负一眼可见）。
 //   「实际扣款」不再有第二套口径：欠供时实扣=余额钳制后的吸收量（≈0），显示照旧报需求。
 export function displayedDrainPerSec(st = S) {
-  return displayedSalaryDrainPerSec(st) + probeDrainPerSec(st) + faithDrainNow(st) + hatchDrainPerSec(st) + atriumDrainPerSec(st);
+  return displayedSalaryDrainPerSec(st) + probeDrainPerSec(st) + faithDrainNow(st) + hatchDrainPerSec(st) + atriumDrainPerSec(st)
+    + dutyDrainNow(st); // v4.4.0 P2：驻扎线程供能（死锁/停供时不计，与 stepDuty 实扣同口径）
+}
+
+// 驻扎线程 EP 应付耗速：死锁中不扣（stepDuty 只在非 dead 态扣）、per-org 停供不计。
+// 循环 import 安全：faithChronicle 顶层只声明常量，函数体内才引用 economy 符号。
+export function dutyDrainNow(st = S) {
+  const duty = st.religion && st.religion.duty;
+  if (!duty || duty.state === 'dead') return 0;
+  return dutyEpPerSec(st);
 }
 export function displayedDrainBreakdown(st = S) {
   const parts = [];
@@ -1116,6 +1128,8 @@ export function displayedDrainBreakdown(st = S) {
   if (hatch > 0.005) parts.push(`异兽孵化 -${fmt(hatch)}/s`); // v4.6.28：维持改耗粮食，孵化只反映玩家主动买 PT 商品的回填
   const atrium = atriumDrainPerSec(st); // v3.3.2 反馈③：灵感工坊蒸馏 EP 扣减计入消耗值
   if (atrium > 0.005) parts.push(`灵感工坊 -${fmt(atrium)}/s`);
+  const duty = dutyDrainNow(st); // v4.4.0 P2：驻扎线程供能
+  if (duty > 0.005) parts.push(`宗教线程 -${fmt(duty)}/s`);
   // v4.6.27：RP 满仓即停（旧涓流已删）——工坊开着但不消耗，明细单独说明。
   if ((st.upgrades && st.upgrades.atrium) > 0 && (st.rp || 0) >= rpCap(st)
     && st.atriumOn !== false && !(st.converterOn && st.converterOn.atrium === false)) {

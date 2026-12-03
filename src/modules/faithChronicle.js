@@ -498,6 +498,19 @@ export function advanceStep(lineId, stepId) {
   save(S);
   dirty.religion = true;
   notify(firstTime ? `[宗教] 战线 · ${step.title} 完成（+${fmt(epGot)} EP）` : `[宗教] 战线 · ${step.title} 回看完成`, 'good', `⚔️ ${step.title}：战线推进`);
+  // 本纪全部拍点亲手完成 → 直接「已同步」（内容都看过，无需付 FP 封存回看）→ eraAfterSync 推进下一纪。
+  // 同理覆盖回忆重放（A4）：回滚的纪重玩全 done 后经同一条路把游标推回原进度。
+  if (line.eraState === 'active' && (era.steps || []).every(st2 => dict[st2.id] === 'done')) {
+    line.eraState = 'synced';
+    const chNow = chapterNumOf(S);
+    const nextEra = eraAfterSync(line, def.eras, chNow);
+    if (nextEra) {
+      chronFeed(`「${era.name}」内容齐备——「${nextEra.name}」${chNow >= nextEra.floorCh ? '开拍' : `排上日程（第 ${nextEra.floorCh} 章后开拍）`}。`, '战线');
+      notify(`[宗教] 战线 · 「${nextEra.name}」${chNow >= nextEra.floorCh ? '开拍' : '排上日程'}`, 'good', `⚔️ ${nextEra.name}`);
+    } else {
+      chronFeed(`「${era.name}」内容齐备——「${def.name}」的故事仍在续写。`, '战线');
+    }
+  }
   return { ok: true };
 }
 
@@ -607,6 +620,8 @@ export function assignToOrg(threadId, orgId, st = S) {
   }
   // 门槛（空闲线程数）只在组织首次开启驻扎时查；已开驻扎后填槽只看殿位（设计稿 §4.1「解锁」语义）。
   if (!orgLive(orgId, st)) return { ok: false, reason: '发源地尚未落成——先营建组织的安身之所' };
+  const dutyNow = S.religion && S.religion.duty;
+  if (dutyNow && dutyNow.state === 'dead') return { ok: false, reason: '组织供能中断——补足 EP 后再派驻' };
   const n = dutyPool(st).filter(x => x.org === orgId).length;
   if (n === 0 && !orgGateMet(orgId, st)) return { ok: false, reason: '组织嫌人手太薄——再攒些空闲线程' };
   if (n >= orgSlots(orgId, st)) return { ok: false, reason: '组织殿位已满' };
@@ -635,7 +650,7 @@ export function stepDuty(dt, st = S) {
   if (!duty) return;
   duty.days += dt / SEC_PER_DAY;
   const pool = dutyPool(st);
-  if (pool.length === 0) { duty.state = 'ok'; duty.debtGh = 0; return; }
+  if (pool.length === 0) { duty.state = 'ok'; duty.debtGh = 0; duty.supplyDays = 0; return; }
 
   const gdt = dt / SEC_PER_GAMEHOUR;
   const rateEp = dutyEpPerSec(st);          // 每真实秒 EP 消耗
@@ -654,6 +669,7 @@ export function stepDuty(dt, st = S) {
     if (epNow >= recoverLine) {
       duty.state = 'ok';
       duty.debtGh = 0;
+      for (const c of pool) c.mood = '正常'; // 恢复即复位：不再滞留死锁 0.4× 产出等随机游走
       chronFeed('组织供能恢复——驻扎线程重新点亮。', '线程');
       notify('[宗教] 组织供能恢复', 'good', '🔌 宗教线程');
     }
@@ -682,7 +698,11 @@ export function stepDuty(dt, st = S) {
       if (duty.off[c.org]) continue;
       fp += DUTY.fpPerSec * dutyTierOf(c) * orgEfficiency(c.org) * moodMultFor(c);
     }
-    if (fp > 0) S.faith = Math.min(faithCap(), (S.faith || 0) + fp * dt);
+    if (fp > 0) {
+      const beforeFp = S.faith || 0;
+      S.faith = Math.min(faithCap(), beforeFp + fp * dt);
+      if (S.faith > beforeFp) gainRes('fp', S.faith - beforeFp); // 累计获得 FP 统计不漏驻扎产出
+    }
   }
 }
 
@@ -690,11 +710,11 @@ export function stepDuty(dt, st = S) {
 // 世界侧设施（挂宗教面板 FP 经济区），运行时不耗 EP（一次性 EP 购建）；解锁门在宗教侧（显形线数+组织发展度）。
 export const WORLD_PRODUCERS = [
   { id: 'workshop', icon: '⚒️', name: '修道工坊', desc: '各战线信众的工坊网络，为世界侧稳定锻造信仰。',
-    needLines: 1, needOrgAny: true, needOrgAll: false, rate: 0.05, cap: 25, base: 2e6, growth: 1.65 },
+    needLines: 1, needOrgAny: true, needOrgAll: false, rate: 0.05, cap: 25, base: 2e6, growth: 1.85 },
   { id: 'holysee', icon: '⛪', name: '圣座', desc: '两线信众共尊的圣座，把信仰锻造抬上新台阶。',
-    needLines: 2, needOrgAll: true, rate: 0.15, cap: 25, base: 4e7, growth: 1.68 },
+    needLines: 2, needOrgAll: true, rate: 0.15, cap: 25, base: 4e7, growth: 2.15 },
   { id: 'holycity', icon: '🌆', name: '万线圣城', desc: '三线交汇处拔地而起的圣城——信仰锻造的终点形态。',
-    needLines: 3, needOrgAll: false, rate: 0.5, cap: 25, base: 1e9, growth: 1.7 },
+    needLines: 3, needOrgAll: false, rate: 0.5, cap: 25, base: 1e9, growth: 2.25 },
 ];
 
 function worldRec(id, st = S) {
@@ -852,7 +872,7 @@ export function recapEra(lineId, eraIdx = null, st = S) {
   for (const st2 of (era.steps || [])) dict[st2.id] = 'pending';
   line.days = 0;
   line.nextAt = beatGapAt(0);
-  line.ann = 0;
+  // ann 不重置：残页「现世」播报是历史事件，回忆重开不该重播
   chronFeed(`回忆 ·「${era.name}」重开——旧事重演，按节拍推进（拍点奖励不再重发）`, '斋志');
   save(S); dirty.religion = true;
   if (notifyFn) notifyFn(`[宗教] 「${era.name}」已回忆重开`, 'good', '📖 斋志');

@@ -20,6 +20,7 @@ import {
   hasTech, rpCap, rpEffScale, ptCap, researchMult, gainRes, spendRes,
 } from '../modules/economy.js';
 import { converterEnabled, converterThreadBoost, leaderGlobalMult } from '../modules/threadBinding.js';
+import { faithCap } from '../data/religions.js';
 import { petEatingUpkeepPerSec, petStarving } from '../modules/pets.js';
 
 const { EP_PRODUCE, EP_AUX, PRODUCERS, CONVERTERS } = P;
@@ -190,9 +191,11 @@ registerFlow({
         ptIn += (S.pt || 0) - before;
       } else if (p.type === 'fa_chance') {
         if (Math.random() < p.rate * n * dt) {
-          S.faith = (S.faith || 0) + 1;
-          gainRes('fp', 1);
-          faithIn += 1;
+          const beforeF = S.faith || 0;
+          S.faith = Math.min(faithCap(), beforeF + 1); // v4.4.0：钳帽（溢出帧短暂 +1 修复）
+          const gotF = S.faith - beforeF;
+          if (gotF > 0) gainRes('fp', gotF);
+          faithIn += gotF;
           if (log) log('神龛显灵：+1 FP', 'good');
         }
       }

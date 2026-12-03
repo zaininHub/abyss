@@ -820,18 +820,27 @@ export function playerInit(cfg = {}) {
           if (w && !w.disabled && !w.classList.contains('disabled')) { w.click(); st.chapBuys++; st.religionWake = true; }
           q.sim.switchTab('shop');
         }
-      } else if (!S.religion.branch) {
-        // 信奉：选面板第一可见分支（sun 恒可见；改宗锁死不影响首次选择）
-        q.sim.switchTab('religion'); q.sim.render();
-        const b = document.querySelector('#religion-panel [data-religion-branch]:not(.disabled)');
-        if (b) { b.click(); st.chapBuys++; st.religionBranch = b.dataset.religionBranch; }
-        q.sim.switchTab('shop');
       } else if ((S.religion.temple || 0) < 8 && S.ep > q.epStorageCap() * 0.5) {
         // 圣所升级（信仰唯一稳定产能 0.01/lv/s × 乘区）：目标 8 级（faith 60/90 需要稳定流；
         // 首级 5e5 EP ×1.7/级，EP 水位守卫与 rp_vault 同口径）
         q.sim.switchTab('religion'); q.sim.render();
         const t = document.querySelector('[data-religion-temple]');
         if (t && !t.disabled && !t.classList.contains('disabled')) { t.click(); st.chapBuys++; st.templeBuys = (st.templeBuys || 0) + 1; }
+        q.sim.switchTab('shop');
+      } else {
+        // v4.4.0 组织时代：分支信奉已退役——自动玩家改走内容主链（残页寻访 → 派驻 → 建筑开工），
+        // 覆盖 FP 侧消费与组织玩法（旧 data-religion-branch 选择器已随八分支下线）。
+        q.sim.switchTab('religion'); q.sim.render();
+        const relic = document.querySelector('#religion-panel [data-chron-relic]:not(.disabled)');
+        if (relic) { relic.click(); st.chapBuys++; st.relicBuys = (st.relicBuys || 0) + 1; }
+        else {
+          const assign = document.querySelector('#religion-panel [data-duty-assign]:not(.disabled)');
+          if (assign) { assign.click(); st.chapBuys++; st.dutyAssigns = (st.dutyAssigns || 0) + 1; }
+          else {
+            const bld = document.querySelector('#religion-panel [data-building-build]:not(.disabled)');
+            if (bld) { bld.click(); st.chapBuys++; st.buildStarts = (st.buildStarts || 0) + 1; }
+          }
+        }
         q.sim.switchTab('shop');
       }
     } catch (e) { if (st.errors.length < 12) st.errors.push('chapReligion:' + e.message); }

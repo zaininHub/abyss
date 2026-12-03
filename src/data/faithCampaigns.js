@@ -72,7 +72,9 @@ export const FAITH_ORGS = Object.freeze({
 // 结构：line.eras = [纪...]，每纪 {id,name,floorCh,steps:[{id,title,chapter,cost,epReward,story}]}；
 //   floorCh = 该纪开拍的章节下限（dormant→active 的门槛）；chapter = 单拍的章节下限。
 //   gateChapter = 线级解锁章门（12-03 拍板分批解锁：中土 ch3 / 欧陆 ch6 / 西部 ch9）；
-//   gateRate = 残页显形产出门，逐线抬升（12-03 拍板：显形要求越来越高）；游戏内不显示该条件，
+//   gateRate = 残页显形产出门，逐线抬升（12-03 拍板）。稳健玩家（乘区≈1.56：policy+rp_faith）
+//   达标圣所等级：0.25→lv17（ch5 前后）/ 0.35→lv23（ch7 前后）/ 0.5→lv33（ch9 前后）；
+//   信仰线满配玩家（乘区 20+）章门一到即显形（gateChapter 是硬底）。游戏内不显示该条件，
 //   未到章不建账（渲染出预告行），跨章建账+播报；旧档已有账不回删。占位线 ready:false 只为迁移提供落点。
 export const FAITH_LINES = Object.freeze([
   {
@@ -113,7 +115,7 @@ export const FAITH_LINES = Object.freeze([
     ],
   },
   {
-    id: 'oulu', name: '欧陆线', icon: '🕯️', gateChapter: 6, gateRate: 1,
+    id: 'oulu', name: '欧陆线', icon: '🕯️', gateChapter: 6, gateRate: 0.35,
     ready: true,
     relics: [
       { id: 'lh_note', title: '灯塔看守的手记', cost: 1200,
@@ -140,7 +142,7 @@ export const FAITH_LINES = Object.freeze([
     ],
   },
   {
-    id: 'west', name: '西部线', icon: '🤠', gateChapter: 9, gateRate: 4,
+    id: 'west', name: '西部线', icon: '🤠', gateChapter: 9, gateRate: 0.5,
     ready: true,
     relics: [
       { id: 'stage_list', title: '驿站的旧班次表', cost: 2000,
@@ -264,8 +266,8 @@ export function eraAfterSync(line, eras, chapterNum) {
   if (!next) return null;
   line.eraIdx += 1;
   line.eraState = chapterNum >= (next.floorCh || 0) ? 'active' : 'dormant';
-  const dict = {};
-  for (const st of (next.steps || [])) dict[st.id] = 'pending';
+  const dict = line.steps[next.id] || {};
+  for (const st of (next.steps || [])) if (!dict[st.id]) dict[st.id] = 'pending'; // 空档才置 pending；回忆推回时已玩（synced/done）账保留
   line.steps[next.id] = dict;
   return next;
 }

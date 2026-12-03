@@ -64,7 +64,7 @@ test('A1 三线多纪契约：中土 2 纪 / 欧陆 1 纪 / 西部 2 级（最�
   assert.equal(west.eras[1].steps.length, 4);
   assert.deepEqual(west.relics.map(r => r.cost), [2000, 5000, 12000], '西部残页高开一档（2k/5k/12k）');
   assert.deepEqual([zt, oulu, west].map(d => d.gateChapter), [3, 6, 9], '线级解锁章门：ch3 中土 / ch6 欧陆 / ch9 西部（12-03 拍板分批解锁）');
-  assert.deepEqual([zt, oulu, west].map(d => d.gateRate), [0.25, 1, 4], '显形产出门逐线抬升（12-03 拍板：要求越来越高）');
+  assert.deepEqual([zt, oulu, west].map(d => d.gateRate), [0.25, 0.35, 0.5], '显形产出门逐线抬升（12-03 拍板：要求越来越高）');
   assert.deepEqual([...GATE_PROGRESS], [0.6, 0.7, 0.8, 0.9], '进度暗线四档 60/70/80/90%');
   for (const def of [zt, oulu, west]) {
     assert.ok(def.eras[0].floorCh >= def.gateChapter, `${def.id} 首纪 floorCh 不得早于线解锁章`);
@@ -300,14 +300,14 @@ test('B2 显形产出门：逐线抬升 + 60/70/80/90% 暗线日志（不点破�
   assert.ok(/中土线/.test(rumor[4].txt) && /显形/.test(rumor[4].txt), '显形播报带线名');
   stepChronicle(600);
   assert.equal(chron.feed.filter(f => f.tag === '斋志').length, 5, '闩后不重复');
-  // 欧陆 1.0：同产速不显形；跨过章门后逐线判定
+  // 欧陆 0.35：同产速不显形；跨过章门后逐线判定
   S.chapter = '6';
-  S.religion.temple = 40; // 0.4 < 1.0
+  S.religion.temple = 30; // 0.30 < 0.35
   stepChronicle(600);
-  assert.equal(chron.lines.oulu.gateMet, false, '欧陆门槛 1.0：0.4 不显形');
-  S.religion.temple = 120;
+  assert.equal(chron.lines.oulu.gateMet, false, '欧陆门槛 0.35：0.30 不显形');
+  S.religion.temple = 40;
   stepChronicle(600);
-  assert.equal(chron.lines.oulu.gateMet, true, '欧陆 1.2 ≥ 1.0 显形');
+  assert.equal(chron.lines.oulu.gateMet, true, '欧陆 0.40 ≥ 0.35 显形');
 });
 
 test('B3 节拍钟：600s=1 天；sealed 停走、dormant/synced 照走（残页常驻）、补全后停走', () => {
@@ -457,6 +457,55 @@ test('B6 封存-同步环全流程：进新章封存 → 同步补发 → 开下
   syncSealed('zhongtu');
   assert.equal(zt.eraState, 'synced', '末纪同步 → 全线回看态（无大结局，故事讲完一段）');
   assert.equal(zt.eraIdx, 1, '无下一纪，eraIdx 停在末纪');
+});
+
+test('B6b 纪内全拍亲手完成 → 直接已同步（无需封存付款）→ 下一纪按章开拍（A1）', () => {
+  fresh();
+  const chron = ensureChron();
+  const zt = chron.lines.zhongtu;
+  zt.gateMet = true; zt.pages = 3;
+  zt.steps.era1 = { s1: 'pending', s2: 'pending', s3: 'pending' };
+  S.chapter = '8'; S.faith = 1e6;
+  assert.equal(advanceStep('zhongtu', 's1').ok, true);
+  assert.equal(advanceStep('zhongtu', 's2').ok, true);
+  assert.equal(zt.eraState, 'active', '未打完仍 active');
+  const r = advanceStep('zhongtu', 's3');
+  assert.equal(r.ok, true);
+  // 全拍亲手完成 → 不经封存付款直接开下一纪（eraAfterSync：ch8 < era2 floorCh 12 → dormant 待章）
+  assert.equal(zt.eraState, 'dormant', '全 done 免封存费开二纪；ch8 < 12 → 待章');
+  assert.equal(zt.eraIdx, 1, 'eraAfterSync 已推进游标');
+  assert.equal(zt.steps.era2.z2s1, 'pending', '二纪账就绪');
+  assert.ok(chron.feed.some(f => /内容齐备/.test(f.txt) && /镜渊/.test(f.txt)), '齐备播报点名下一纪');
+  assert.equal(syncSealed('zhongtu').ok, false, '非封存态拒同步');
+  S.chapter = '12';
+  stepChronicle(600);
+  assert.equal(zt.eraState, 'active', 'ch12 达 floorCh → 二纪激活');
+  // 二纪全打完（末纪）→ synced 且游标停住（z2s2/z2s3 章门 13）
+  S.faith = 1e6;
+  advanceStep('zhongtu', 'z2s1');
+  S.chapter = '13';
+  advanceStep('zhongtu', 'z2s2'); advanceStep('zhongtu', 'z2s3');
+  assert.equal(zt.eraState, 'synced', '末纪全完成 → synced');
+  assert.equal(zt.eraIdx, 1, '无下一纪，游标停住');
+});
+
+test('B6c 回忆回滚的纪重玩全 done → 游标推回原进度（A4 死锁修复）', () => {
+  fresh();
+  S.chapter = '20';
+  const chron = ensureChron(); // 快进：两纪全 synced
+  const zt = chron.lines.zhongtu;
+  assert.equal(zt.eraState, 'synced');
+  assert.equal(zt.eraIdx, 1);
+  // 回滚一纪重玩（pages=3 过 chainComplete 前置）
+  zt.pages = 3;
+  S.faith = 1e6;
+  zt.steps = { era1: { s1: 'pending', s2: 'pending', s3: 'pending' }, era2: { z2s1: 'synced', z2s2: 'synced', z2s3: 'synced' } };
+  zt.eraIdx = 0; zt.eraState = 'active'; // 模拟 recapEra 回滚后的账面（recapEra 自身行为已在 v4500 B5 验证）
+  S.faith = 1e6;
+  advanceStep('zhongtu', 's1'); advanceStep('zhongtu', 's2'); advanceStep('zhongtu', 's3');
+  assert.equal(zt.eraState, 'active', '重放全 done → 游标推回 era2（ch20 ≥ floorCh 11 → active）');
+  assert.equal(zt.eraIdx, 1, 'eraAfterSync 把游标推回原进度');
+  assert.equal(zt.steps.era2.z2s1, 'synced', 'era2 原账保留');
 });
 
 test('B7 组织身份落账（v4.2.0 分支退役）：残页链补全时按 DEFAULT_ORG_BY_LINE 指派组织槽', () => {

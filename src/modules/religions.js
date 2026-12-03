@@ -22,12 +22,12 @@ import {
   buyRelicPage, advanceStep, syncSealed, SYNC_COST,
   dutyPool, idleCount, orgGateMet, orgSlots, assignToOrg, recallFromOrg,
   orgLineOf, buyBuilding, upgradeOrg, feedChips, stepBuildings, stepRivalry,
-  orgLive, lineEpBonus, ensureBuildings, dutyDays,
+  orgLive, lineEpBonus, ensureBuildings, dutyDays, relicDiscount,
   WORLD_PRODUCERS, worldUnlocked, worldCost, worldRate, buyWorldProducer, stepWorld,
   recapCost, recapEra, recapThreadGate
 } from './faithChronicle.js'; // v3.15.0 编年史 + v4.4.0 P2~P4 宗教线程/建筑组织对抗/大世界产线+回忆
 import { FAITH_LINES, FAITH_ORGS, pageState, chainComplete } from '../data/faithCampaigns.js'; // v3.15.0：编年史纯状态机（零副作用）
-import { BUILDINGS, buildingCost, buildingDays } from '../data/faithBuildings.js'; // v4.4.0 P3：发源地建筑
+import { BUILDINGS, buildingCost, buildingDays, ORG_UPG, RIVALRY } from '../data/faithBuildings.js'; // v4.4.0 P3：发源地建筑
 import { tickShapes } from './shapes.js'; // v4.1.0：异形（组织常驻）维持节拍
 
 let logFn = null;
@@ -379,7 +379,7 @@ export function refreshReligionAffordability() {
     const def = FAITH_LINES.find(x => x.id === b.dataset.chronRelic);
     const relic = def && def.relics ? def.relics[Number(b.dataset.chronIdx)] : null;
     if (!line || !relic) continue;
-    setD(b, !(pageState(line, Number(b.dataset.chronIdx), !!line.gateMet) === 'avail' && (S.faith || 0) >= relic.cost));
+    setD(b, !(pageState(line, Number(b.dataset.chronIdx), !!line.gateMet) === 'avail' && (S.faith || 0) >= relic.cost * (1 - relicDiscount(line.org))));
   }
   for (const b of document.querySelectorAll('[data-chron-step]')) {
     const line = chron.lines[b.dataset.chronStep];
@@ -396,7 +396,7 @@ export function refreshReligionAffordability() {
     for (const b of document.querySelectorAll('[data-duty-assign]')) {
       const orgId = b.dataset.dutyAssign;
       const n = dutyPool().filter(c => c.org === orgId).length;
-      setD(b, !(!duty.off[orgId] && idleN > 0 && n < orgSlots(orgId) && (n > 0 || orgGateMet(orgId))));
+      setD(b, !(!duty.off[orgId] && idleN > 0 && n < orgSlots(orgId) && orgLive(orgId) && duty.state !== 'dead' && (n > 0 || orgGateMet(orgId))));
     }
     for (const b of document.querySelectorAll('[data-duty-off]')) setD(b, false);
     for (const b of document.querySelectorAll('[data-duty-recall]')) {
@@ -418,12 +418,12 @@ export function refreshReligionAffordability() {
     for (const b of document.querySelectorAll('[data-org-upg]')) {
       const orgId = b.dataset.orgUpg;
       const o = (S.religion.orgs && S.religion.orgs[orgId]) || { lv: 0, startedAt: null };
-      const next = [null, { lv: 1, days: 5 }, { lv: 2, days: 8 }, { lv: 3, days: 12 }][o.lv + 1];
+      const next = ORG_UPG[o.lv]; // lv0→升1 查 [0]
       const n = dutyPool().filter(c => c.org === orgId).length;
       setD(b, !orgLive(orgId) || o.startedAt !== null || !next || n < next.needDuty);
     }
     for (const b of document.querySelectorAll('[data-org-feed]')) {
-      setD(b, !orgLive(b.dataset.orgFeed) || (S.faith || 0) < 40);
+      setD(b, !orgLive(b.dataset.orgFeed) || (S.faith || 0) < RIVALRY.chipPerFeed);
     }
   }
   for (const b of document.querySelectorAll('[data-chron-sync]')) {
@@ -469,7 +469,7 @@ function chronicleHtml(lineId) {
     let chain = '';
     if (!chainComplete(line, relics.length)) {
       chain = relics.map((relic, i) => {
-        const st = pageState(line, i, chron.gateMet);
+        const st = pageState(line, i, !!line.gateMet);
         if (st === 'done') return `<div class="off-stat"><span>✓ ${relic.title}</span><b style="color:var(--text-3)">已寻访</b></div>`;
         if (st === 'avail') return `<div class="religion-seal-row"><span>📖 ${relic.title}（${fmt(relic.cost)} FP）</span><button class="btn" data-chron-relic="${def.id}" data-chron-idx="${i}">寻访残页</button></div>`;
         if (st === 'waiting') return `<div class="religion-seal-row"><span>📖 下一残页（还需 <span data-chron-wait="${def.id}">${Math.max(0, Math.ceil((line.nextAt || 0) - line.days))}</span> 游戏天 · 在线节拍，攒资源快不了）</span><span class="count">未现世</span></div>`;
@@ -561,7 +561,7 @@ function dutyHtml(lineId) {
   const chron = ensureChron();
   const orgs = Object.values(FAITH_ORGS)
     .map(o => ({ def: o, line: orgLineOf(o.id) ? chron.lines[orgLineOf(o.id).id] : null }))
-    .filter(x => x.line && x.line.org === x.def.id)
+    .filter(x => x.line && (x.line.org === x.def.id || orgLive(x.def.id)))
     .filter(x => !lineId || (orgLineOf(x.def.id) || {}).id === lineId);
   if (orgs.length === 0) return '';
   const duty = (S.religion && S.religion.duty) || { state: 'ok', off: {} };
@@ -576,7 +576,7 @@ function dutyHtml(lineId) {
     const names = dutyPool().filter(c => c.org === o.id).map(c => c.name || c.id).join('、');
     const live = orgLive(o.id);
     const oRec2 = (S.religion && S.religion.orgs && S.religion.orgs[o.id]) || { lv: 0, startedAt: null };
-    const upgDef = [null, { lv: 1, days: 5 }, { lv: 2, days: 8 }, { lv: 3, days: 12 }][oRec2.lv + 1];
+    const upgDef = ORG_UPG[oRec2.lv];
     const upgBuilding = oRec2.startedAt !== null;
     const upgRemain = upgBuilding && upgDef ? Math.max(1, Math.ceil(oRec2.startedAt + upgDef.days - ((S.religion.duty && S.religion.duty.days) || 0))) : 0;
     const nextUpg = upgDef ? `堂口 ${oRec2.lv}→${upgDef.lv}（${upgDef.days} 游戏天完工）` : '已是最高堂口';
@@ -588,10 +588,10 @@ function dutyHtml(lineId) {
       </span>
       <span>
         <button class="btn ${off ? '' : 'disabled'}" data-duty-off="${o.id}" title="停供：不吃 EP 不产 FP（可随时恢复）">${off ? '恢复供能' : '供能中'}</button>
-        <button class="btn ${!off && idle > 0 && n < slots && (n > 0 || true) ? '' : 'disabled'}" data-duty-assign="${o.id}" title="派驻一个空闲线程（发源地落成后组织对空闲人手有要求）">派驻</button>
+        <button class="btn ${!off && idle > 0 && n < slots && live && (n > 0 || orgGateMet(o.id)) ? '' : 'disabled'}" data-duty-assign="${o.id}" title="派驻一个空闲线程（发源地落成后组织对空闲人手有要求）">派驻</button>
         <button class="btn ${n > 0 ? '' : 'disabled'}" data-duty-recall="${o.id}" title="召回全部驻扎线程（进冷静期，期间只能空闲）">召回</button>
         <button class="btn ${live && !upgBuilding && upgDef ? '' : 'disabled'}" data-org-upg="${o.id}" title="${live ? nextUpg : '发源地尚未落成'}">扩充</button>
-        <button class="btn ${live ? '' : 'disabled'}" data-org-feed="${o.id}" title="投喂对抗筹码：40 FP → +40 对抗值（堂口加成）">投喂筹码</button>
+        <button class="btn ${live ? '' : 'disabled'}" data-org-feed="${o.id}" title="投喂对抗筹码：${RIVALRY.chipPerFeed} FP → +${RIVALRY.chipPerFeed} 对抗值（堂口加成）">投喂筹码</button>
       </span>
     </div>`;
   }).join('');

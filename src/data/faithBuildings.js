@@ -60,13 +60,13 @@ export function orgsOfLine(lineId) {
 export const ORG_UPG = Object.freeze([
   { lv: 1, needDuty: 3, days: 5 },
   { lv: 2, needDuty: 6, days: 8 },
-  { lv: 3, needDuty: 10, days: 12 }
+  { lv: 3, needDuty: 9, days: 12 }
 ]);
 export const ORG_UPG_FP_EFF = 0.10;     // +10%/级 宗教线程 FP 效率
 export const ORG_UPG_RELIC_DISCOUNT = 0.05; // -5%/级 寻访折扣，cap -15%
 export const ORG_UPG_RELIC_DISCOUNT_CAP = 0.15;
 export const ORG_UPG_CHIP_MULT = 0.25;  // +25%/级 筹码获取
-export const ORG_UPG_SLOT = 2;          // 每级 +2 槽（3→5→7→9）
+export const ORG_UPG_SLOT = 3;          // 每级 +3 槽（3→6→9→12）；needDuty 3/6/9 ≤ 槽位，升级链无死锁
 export const ORG_UPG_BASE_FP = 0;       // 升级免 FP（门槛=驻扎数，工期即成本）——定稿口径
 
 // ── 对抗（§5.2）：ch6 起，线内差值累计 → 对决 ──

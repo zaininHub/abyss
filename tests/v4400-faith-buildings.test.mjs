@@ -62,7 +62,7 @@ test('A1 BUILDINGS 表契约：6 座 / 每线 2 座 / 属性点齐备 / 工期�
     assert.equal(lineByOrg(b.org), b.line, `${b.org} 反查一致`);
   }
   assert.equal(ORG_UPG.length, 3);
-  assert.deepEqual(ORG_UPG.map(u => u.needDuty), [3, 6, 10], '驻扎门槛 3/6/10');
+  assert.deepEqual(ORG_UPG.map(u => u.needDuty), [3, 6, 9], '驻扎门槛 3/6/9（≤槽位 3/6/9，升级链无死锁）');
   assert.deepEqual(ORG_UPG.map(u => u.days), [5, 8, 12], '工期 5/8/12');
   assert.equal(RIVALRY.winEpMult, 0.20, '胜方拍点 +20%');
   assert.equal(RIVALRY.threshold, 600);
@@ -133,7 +133,7 @@ test('B3 upgradeOrg：驻扎门槛 + 工期完工 + 槽位/效率/折扣/筹码�
   const o = S.religion.orgs.xuanmen;
   assert.equal(o.lv, 1, '一级完工');
   assert.equal(o.startedAt, null);
-  assert.equal(orgSlots('xuanmen'), 5, '一级槽位 3+2');
+  assert.equal(orgSlots('xuanmen'), 6, '一级槽位 3+3');
   assert.equal(assignToOrg('d', 'xuanmen').ok, true, '扩殿后可续派');
   assert.equal(assignToOrg('e', 'xuanmen').ok, true);
   assert.ok(Math.abs(orgEfficiency('xuanmen') - 1.1) < 1e-9, '效率 +10%');

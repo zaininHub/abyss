@@ -27,7 +27,8 @@ test('R1a economy.staffOutputParts：领导产出 0、薪资同口径计入（v4
   const m = eco.match(/const\s+lvMult\s*=\s*threadLevelMult\(threadLevel\(c\)\);[\s\S]{0,200}?const\s+one\s*=\s*\(c\.output\s*\|\|\s*3\)\s*\*\s*0\.8\s*\*\s*mood\s*\*\s*outMult\s*\*\s*lvMult;/);
   assert.ok(m, 'one 应为统一 lvMult 口径（v4.3.23 领导等级统一）');
   // 产出：领导 0（total 累加跳过）；薪资：领导按 oneSal 计入（factor 恒 1，boundTo 恒 null）
-  assert.ok(/total\s*\+=\s*isLead\s*\?\s*0\s*:\s*one\s*\*\s*factor;/.test(eco), '领导个人产出应跳过');
+  // v4.4.0 P2：驻扎线程（c.org）本职产出同跳（组织占用，改由 stepDuty 产 FP）
+  assert.ok(/total\s*\+=\s*\(isLead\s*\|\|\s*c\.org\)\s*\?\s*0\s*:\s*one\s*\*\s*factor;/.test(eco), '领导与驻扎线程个人产出应跳过');
   assert.ok(/salaryBase\s*\+=\s*oneSal\s*\*\s*\(c\.boundTo\s*===\s*HYPER_CONVERTER_ID\s*\?\s*1\s*:\s*factor\);/.test(eco), '薪资基数应计入领导份额');
 });
 

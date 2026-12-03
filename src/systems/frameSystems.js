@@ -18,6 +18,7 @@ import { computeCps, staffOutputPerSec, addRp, hasTech, tickCorruption, purgeCos
 import { tickWages } from '../modules/wages.js';
 import { tickThreads } from '../modules/threadBinding.js';
 import { tickReligion, refreshReligionAffordability } from '../modules/religions.js';
+import { moodMultFor } from '../data/threads.js';
 import { tickDelve, delveUnlocked } from '../modules/delve.js';
 import { tickBazaar, bazaarUnlocked } from '../modules/bazaar.js';
 import { tickRift, riftEtaSec, fmtEta, riftUpgradeLevel,
@@ -44,7 +45,6 @@ import { refreshTechState } from '../modules/tech.js';
 import { refreshRelicAffordability } from '../modules/relics.js';
 import { crewShown, renderCrewPanel } from '../modules/crew.js';
 import { RELICS, relicsUnlocked, relicLevel } from '../data/relics.js';
-import { MOOD_MULT } from '../data/threads.js';
 import { BALANCE } from '../data/balance.js';
 import { UPGRADES } from '../data/upgrades.js';
 
@@ -83,7 +83,7 @@ export function registerFrameSystems(deps = {}) {
           for (const c of S.cultists) {
             // v4.3.14 反馈②：领导零个人产出，不参与贡献分摊（避免零产出线程仍积累贡献进度）
             if (c.leader === true) continue;
-            const nom = (c.output || 3) * 0.8 * (MOOD_MULT[c.mood] || 1);
+            const nom = (c.output || 3) * 0.8 * moodMultFor(c, S); // v4.4.0：普通线程心境拉平后与产出同口径
             c.earned = (c.earned || 0) + credited * (nom / totalNominal);
           }
         }

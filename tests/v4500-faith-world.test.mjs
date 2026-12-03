@@ -59,13 +59,13 @@ test('A1 WORLD_PRODUCERS 表契约：3 座 / 显形线阶梯 1-2-3 / rate 与成
 
 test('A2 回忆成本契约：RECAP_DAYS=1.5；保底 = 1.5×365×gateRate', () => {
   assert.equal(RECAP_DAYS, 1.5);
-  const gates = { zhongtu: 0.25, oulu: 1, west: 4 };
+  const gates = { zhongtu: 0.25, oulu: 0.35, west: 0.5 };
   for (const [lineId, g] of Object.entries(gates)) {
     const def = FAITH_LINES.find(l => l.id === lineId);
     assert.equal(def.gateRate, g);
     assert.equal(recapCost(lineId), Math.ceil(1.5 * 365 * g), `${lineId} 保底成本`);
   }
-  assert.equal(recapCost('zhongtu'), 137, '中土保底 137 FP');
+  assert.equal(recapCost('zhongtu'), 137, '中土保底 137 FP；欧陆 192 / 西部 274');
 });
 
 // ── B 组：机制流程 ──
