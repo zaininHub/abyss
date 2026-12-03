@@ -40,7 +40,7 @@ test('C2 每条成就必须带合法 cat（无缺、无未知），id 仍唯一'
     assert.ok(!ids.has(a.id), `成就 id 重复：${a.id}`);
     ids.add(a.id);
   }
-  assert.equal(ACHIEVEMENTS.length, 143, 'v3.14.0 定稿 139 条 + v3.15.0 编年史 4 条；扩充成就请同步更新本数与 v3100 计数');
+  assert.equal(ACHIEVEMENTS.length, 139, 'v3.14.0 定稿 139 条；扩充成就请同步更新本数与 index.html 静态计数');
 });
 
 test('C3 每类非空，各类条数守恒（求和 == 总数）', () => {
