@@ -23,7 +23,10 @@ export const GALAXIES = [
   //   原 rp:1e5/pt:8e4 与 ch4 差两个数量级，星图解锁后仍无法派出任何远征 → ch5 条件 expeditionsDone>=8 永不可达。
   //   EP 1e6 不动（数量级链 1e6→1e11 保持，v360 单测零改）；后续星系成本不变，仅首站门槛对齐。
   // v4.4.0：ch4 只开月球一站（1/6≈17%）；PT 约 300/2 日，8 趟 = 800 RP/2400 PT，按 ch4 经济重标。
-  { id: 'moon',      name: '月球基地',   icon: '🌙', group: 'g6', durDays: 1,  cpsReq: 0,    minChapter: 4, cost: { ep: 1e6,  rp: 100,  pt: 300 },   cps: 2,    res: ['stardust', 'exo'],     resBase: 20,   colonyCps: 200,   colonyRp: 0.1,  desc: '近地深空前哨' },
+  // v4.6.28 压章门（实测 ch4 驻留 321 天的元凶）：首支远征启动成本对齐 ch4 早期产能——
+  //   原 pt:300 在早期 PT 产率下要攒 ~250 天（AI day570 才派出第一支远征），整个远征资源链
+  //   被首站门槛卡死。ep 1e6→3e5 / rp 100→50 / pt 300→120；durDays/产出不动，中后期无感。
+  { id: 'moon',      name: '月球基地',   icon: '🌙', group: 'g6', durDays: 1,  cpsReq: 0,    minChapter: 4, cost: { ep: 3e5,  rp: 50,   pt: 120 },   cps: 2,    res: ['stardust', 'exo'],     resBase: 20,   colonyCps: 200,   colonyRp: 0.1,  desc: '近地深空前哨' },
   { id: 'mars',      name: '火星前哨',   icon: '🔴', group: 'g1', durDays: 2,  cpsReq: 100,  minChapter: 5, cost: { ep: 1e7,  rp: 1e6,  pt: 8e5 },   cps: 10,   res: ['stardust', 'voidmite'], resBase: 60, colonyCps: 1500,  colonyRp: 0.5,  desc: '红色行星采样' },
   { id: 'jupiter',   name: '木星轨道',   icon: '🪐', group: 'g4', durDays: 4,  cpsReq: 1e3,  minChapter: 5, cost: { ep: 1e8,  rp: 1e7,  pt: 8e6 },   cps: 40,   res: ['voidmite', 'dmite'],  resBase: 200, colonyCps: 1.2e4, colonyRp: 2,    desc: '气态巨行星勘探' },
   { id: 'centauri',  name: '半人马座',   icon: '⭐', group: 'g2', durDays: 7,  cpsReq: 1e5,  minChapter: 6, cost: { ep: 1e9,  rp: 1e8,  pt: 8e7 },   cps: 200,  res: ['dmite', 'plasma'],   resBase: 600, colonyCps: 1e5,   colonyRp: 10,   desc: '恒星际远航' },

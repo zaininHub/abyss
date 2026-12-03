@@ -1,7 +1,9 @@
 // v4.6.1：经济曲线常量的单一真源。
 //   以前 economy.js 与 devCheat.js 各写一份 9e6 / 1.12，靠注释约定同步（v4337 只能事后兜底）。
 //   现在两边都从这里取——改一次全站生效，新增曲线参数也放这里。
-export const PRESTIGE_NEED_BASE = 9e6;
+// v4.6.28 调晋升曲线（用户拍板）：BASE 9e6→6e6——主线每章「至少晋升一次」的门槛降 1/3，
+//   低 prestige 段（ch3~6 各只晋升 1 次）感知最明显；GROWTH 1.12 不动，后期由指数项主导不失控。
+export const PRESTIGE_NEED_BASE = 6e6;
 export const PRESTIGE_NEED_GROWTH = 1.12;
 // v4.6.17：终局封顶。1.12^p 在 p≈310 时把门槛推到 1.5e22，而第 18 章的产量天花板是
 //   e22 量级——再往上只剩数值噪声，转生链会永久卡死（自动玩家 500 天 0 次晋升）。

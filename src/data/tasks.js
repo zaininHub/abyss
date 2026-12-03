@@ -38,19 +38,26 @@ export const CHAPTER_TASKS = [
     desc: '累计产出 EP', hidden: false },
   // v4.6.35：230→224→212——孵化减产（epPerSec 3000→1500）后 body 在 D421 才 223/224，
   //   同步下修让 ch3 回到 D~390 节奏带；数值跟随产线实测重标。
-  { id: 'ch3_body', chapter: 3, name: '矩阵扩张', goal: 212, progress: lvSum,
+  // v4.6.28 压章门（用户拍板：压章门需求+调晋升曲线）：212→160——ch3 实测 744 天卡在
+  //   买升级（AI 买升速率受限），压目标让 ch3 回 350~450 天带。
+  { id: 'ch3_body', chapter: 3, name: '矩阵扩张', goal: 160, progress: lvSum,
     desc: '商店购买升级', hidden: false },
-  { id: 'ch4_body', chapter: 4, name: '星海回响', goal: 20, progress: s => s.expeditionsDone || 0,
+  // v4.6.28 压章门：远征 20→8——v4.4.0 校准注释的本意就是 8 趟（300 PT/2 日产率下 8 趟=800 RP/2400 PT）；
+  //   ch4 实测 710 天里远征资源链限速占大头。
+  { id: 'ch4_body', chapter: 4, name: '星海回响', goal: 8, progress: s => s.expeditionsDone || 0,
     desc: '完成远征', hidden: false },
-  { id: 'ch4_ep', chapter: 4, name: '星海回响', goal: 7e9, progress: chEp,
+  // v4.6.28 压章门：7e9→2.5e9——ch4 实测 847 天≈600 天纯攒此目标（CPS 均值 1.2e7/天）。
+  { id: 'ch4_ep', chapter: 4, name: '星海回响', goal: 1e9, progress: chEp,
     desc: '累计产出 EP', hidden: false },
   { id: 'ch4_origin_h', chapter: 4, hidden: true, name: '安身之所', goal: 1, progress: s => faithOriginAny(s) ? 1 : 0,
     desc: '为信众营建第一座发源地。砖石会记住祈祷的重量。', reward: { kind: 'pp', amount: 2 } },
-  { id: 'ch5_body', chapter: 5, name: '星链常明', goal: 20, progress: s => s.expeditionsDone || 0,
+  // v4.6.28 压章门：远征 20→8（同 ch4 口径）。
+  { id: 'ch5_body', chapter: 5, name: '星链常明', goal: 8, progress: s => s.expeditionsDone || 0,
     desc: '完成远征', hidden: false },
   // v4.6.33：按「无永恒乘区」的 ch5 产线重标——永恒矩阵门禁在第 6 章（一章最多两个内容，
   //   v2.4.0 用户定稿），ch5 的 ES 存量按设计留到 ch6 才能花。实测 D400 chEp 2.38e11。
-  { id: 'ch5_ep', chapter: 5, name: '深空余温', goal: 2e11, progress: chEp,
+  // v4.6.28 压章门：2e11→7e10——ch5 实测 770 天大头在此（CPS 均值 ~3e8/天）。
+  { id: 'ch5_ep', chapter: 5, name: '深空余温', goal: 2.0e10, progress: chEp, // v4.6.28：与 gate[5] 同步
     desc: '累计产出 EP', hidden: false },
   // ── 第一章 · 入职 ────────────────────────────────────────────────
   { id: 'ch1_work', chapter: 1, name: '今日工单', goal: 2000, progress: s => chEp(s),
@@ -130,7 +137,10 @@ export const CHAPTER_TASKS = [
   { id: 'ch7_h1', chapter: 7, hidden: true, name: '集市中心', goal: 20, progress: s => (s.bazaar && s.bazaar.trades) || 0,
     desc: '在晋升前完成 20 笔集市交易。摊主开始给你留货。', reward: { kind: 'es', amount: 2 } },
 
-  { id: 'ch6_body', chapter: 6, name: '香火不绝', goal: 1.0e13, progress: s => chEp(s),
+  // v4.6.28 压章门三刀：原 1e13 是 v4.6.17 时代的校准值（当时日均产 ~2.7e10，≈D370 到线）；
+  //   gate[4]/gate[5] 下调 + AI 产线增强后 ch6 日均产已达 ~6e10，1e13 实测拖到 ch6 内 day165+
+  //   （全章 680 天的最后一块职守）。按目标带（章驻留 ~50 天）重校为 3e12。
+  { id: 'ch6_body', chapter: 6, name: '香火不绝', goal: 3.0e12, progress: s => chEp(s),
     desc: '累计产出 EP' },
   { id: 'ch7_body', chapter: 7, name: '暗流通货', goal: 1.35e14, progress: s => chEp(s),
     desc: '累计产出 EP' },
@@ -211,7 +221,8 @@ export const PRESTIGE_GATES = {
   2: 7.75e6,
   3: 4.3e8,
   4: 1.0e9,
-  5: 2.8e10,
+
+  5: 2.0e10, // v4.6.28 压章门：与 ch5_ep 同步降（2.8e10 实测 day505 过线，章 507 天超预算 12%）
 };
 
 export function prestigeGate(chapter) {

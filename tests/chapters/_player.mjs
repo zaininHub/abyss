@@ -279,9 +279,13 @@ export function playerInit(cfg = {}) {
             }
           } catch (e) { /* 条件求值失败按「不需要晋升」处理 */ }
           const gateNeedsMorePrestige = !condNow && condAfterPrestige;
+          // v4.6.28 修复：condNow 已满足时不得 hold——晋升正是「打开下一章的那一下」
+          //   （v4.5.0 注释本意）。原逻辑在「职守清+已晋升+cond 真」时仍 hold，推章只在
+          //   晋升瞬间发生 → AI 死锁到 stalled 300 游戏天兜底（ch4 实测 688 天=晋升+300）。
+          //   加 !condNow：条件已真时放行晋升，晋升瞬间即推章。
           const holdForGate = window.__playerCfg.holdPrestigeUntilAdvanced
             && !goalReached && !gateNeedsPrestige && !contentGate && !stalled
-            && dutiesReady && prestigedThisChapter && !gateNeedsMorePrestige;
+            && dutiesReady && prestigedThisChapter && !gateNeedsMorePrestige && !condNow;
           if (window.__playerCfg.__pcProbe && window.__tickCount % 600 === 0) {
             try {
               const __st = (window.__stats = window.__stats || {});
@@ -713,7 +717,12 @@ export function playerInit(cfg = {}) {
         const cpsNow2 = q.computeCps ? q.computeCps() : 0;
         const ptNow = S.pt || 0;
         const epNow2 = S.ep || 0;
-        const wantDistillOn = ptNow < RES_PT && cpsNow2 > 25000; // 25k cps 时孵化只吃 12k/s，净收入仍为正
+        // v4.6.28 压章门：25k 门槛让 ch4 早期（cps 几百）PT 恒 0、首支远征拖到 day500+。
+        //   补「首票专用档」：船票钱（moon ep）已在手且 PT 未达标时，允许占空比孵化——
+        //   EP>3 万开、<1.5 万关，烧 EP 存量换 PT（hatch 3000 EP/s→0.5 PT/s，120 PT≈满 EP 烧 40s）。
+        const moonTicket = 3e5; // 与 expedition.js moon.cost.ep 对齐
+        const wantDistillOn = ptNow < RES_PT && (cpsNow2 > 25000
+          || (ptNow < 130 && (S.ep || 0) > Math.min(moonTicket, q.epStorageCap() * 0.5) && (S.ep || 0) > 3e4));
         window.__setHatch(wantDistillOn);
       } else if (S.ptAutoHatch && q.computeCps() < 30000) {
         window.__setHatch(false);
