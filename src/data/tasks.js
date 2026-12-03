@@ -64,7 +64,7 @@ export const CHAPTER_TASKS = [
     desc: '在晋升前攒到 100 PT。孵化器一直响着，你没关。', reward: { kind: 'es', amount: 1 } },
 
   // ── 第三章 · 矩阵 ────────────────────────────────────────────────
-  { id: 'ch3_religion', chapter: 3, name: '第一次祈祷', goal: 1, progress: s => (s.religion && s.religion.branch) ? 1 : 0,
+  { id: 'ch3_religion', chapter: 3, name: '第一次祈祷', goal: 1, progress: s => (s.religion && s.religion.unlocked) ? 1 : 0, // v4.2.0 组织时代：分支选择退役，唤醒即完成
     desc: '选定宗教分支' },
   { id: 'ch3_policy', chapter: 3, name: '立一条规矩', goal: 1, progress: s => Object.keys(s.policies || {}).length,
     desc: '选定周期政策' },

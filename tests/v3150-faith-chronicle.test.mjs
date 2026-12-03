@@ -11,12 +11,13 @@ global.window = { addEventListener() {} };
 
 const { S, defaultState } = await import('../src/state.js');
 const {
-  RELIC_FP_GATE, SYNC_COST, BEAT_GAPS, beatGapAt, OATH_FIRST,
+  RELIC_FP_GATE, SYNC_COST, BEAT_GAPS, beatGapAt,
   FAITH_LINES, FAITH_ORGS, initChronLine, pageState, chainComplete,
-  eraSealNeeded, resolveSync, eraAfterSync, migratePlan, eraLastCh, GATE_PROGRESS,
+  eraSealNeeded, resolveSync, eraAfterSync, eraLastCh, GATE_PROGRESS,
+  DEFAULT_ORG_BY_LINE,
 } = await import('../src/data/faithCampaigns.js');
 const {
-  ensureChron, migrateLegacyBranch, chronFeed,
+  ensureChron, chronFeed,
   stepChronicle, buyRelicPage, advanceStep, syncSealed,
 } = await import('../src/modules/faithChronicle.js');
 const { ACHIEVEMENTS } = await import('../src/data/achievements.js');
@@ -152,18 +153,13 @@ test('A5 封存判定与同步解析（嵌套 steps）：只封未拾取拍；re
   assert.deepEqual(resolveSync(allDone, era1), [], '全拾取无回看项');
 });
 
-test('A6 迁移映射（§1.5）：中土组织归玄门/日轮，欧陆归天启/月影，誓约四问 + 未知分支 null', () => {
-  assert.deepEqual(
-    [migratePlan('nature'), migratePlan('immortal'), migratePlan('reveal'), migratePlan('moon')]
-      .map(p => `${p.line}:${p.org}`),
-    ['zhongtu:xuanmen', 'zhongtu:riyue', 'oulu:tianqi', 'oulu:yueying']);
-  for (const b of ['sun', 'genesis', 'omnipot', 'abyss']) {
-    const p = migratePlan(b);
-    assert.ok(p.oath && !p.org && !p.line, `${b} → 仅誓约首问（不占组织槽）`);
-    assert.ok(Object.values(OATH_FIRST).includes(p.oath), '誓约答句必须出自 OATH_FIRST 四问');
+test('A6 组织时代映射（v4.2.0 分支退役）：默认组织按线指派，FAITH_ORGS 覆盖三线', () => {
+  assert.deepEqual(DEFAULT_ORG_BY_LINE, { zhongtu: 'xuanmen', oulu: 'tianqi', west: 'shangjin' });
+  for (const [lineId, orgId] of Object.entries(DEFAULT_ORG_BY_LINE)) {
+    const line = FAITH_LINES.find(l => l.id === lineId);
+    assert.ok(line, `线 ${lineId} 存在`);
+    assert.ok(FAITH_ORGS[orgId], `线 ${lineId} 的默认组织 ${orgId} 在 FAITH_ORGS 中`);
   }
-  assert.equal(migratePlan('nature').oath, null, '映射系无首问');
-  assert.equal(migratePlan('nope'), null, '未知分支不迁移');
 });
 
 test('A7 eraAfterSync：同步后开下一纪（按章定 active/dormant），末纪返回 null', () => {
@@ -461,31 +457,23 @@ test('B6 封存-同步环全流程：进新章封存 → 同步补发 → 开下
   assert.equal(zt.eraIdx, 1, '无下一纪，eraIdx 停在末纪');
 });
 
-test('B7 迁移落账：旧分支 → 组织槽（映射系）/ 誓约首问（誓约系），一次性幂等', () => {
-  // 映射系：nature → 中土线 + 玄门组织槽，无首问
+test('B7 组织身份落账（v4.2.0 分支退役）：残页链补全时按 DEFAULT_ORG_BY_LINE 指派组织槽', () => {
+  // buyRelicPage 3/3 时 line.org 为空 → 指派该线默认组织（组织时代：身份由战线确立）
   fresh();
-  S.religion.branch = 'nature';
-  S.religion.nature = true;
-  migrateLegacyBranch();
-  let chron = ensureChron();
-  assert.equal(chron.lines.zhongtu.org, 'xuanmen', '自然亲和 → 玄门');
-  assert.equal(chron.oath.history.length, 0, '映射系不产生誓约首问（§1.5：首问仅誓约四分支）');
-  assert.ok(chron.feed.some(f => f.tag === '组织'), '组织入 feed');
-  migrateLegacyBranch();
-  assert.equal(chron.lines.zhongtu.org, 'xuanmen', '幂等：不重复迁移');
-
-  // 誓约系：sun → 首问入史，无组织槽
-  fresh();
-  S.religion.branch = 'sun';
-  S.religion.sun = true;
-  migrateLegacyBranch();
-  chron = ensureChron();
-  assert.equal(chron.oath.history.length, 1, '誓约首问入史');
-  assert.equal(chron.oath.history[0].a, '光值得被计算', 'sun 首问立场文本（q 为「首问」——旧档只记立场）');
-  assert.ok(chron.feed.some(f => f.tag === '誓约'), '首问入 feed');
-  assert.equal(chron.lines.zhongtu.org || null, null, '誓约系无组织槽');
-  migrateLegacyBranch();
-  assert.equal(chron.oath.history.length, 1, '幂等：不重复入史');
+  S.chapter = '3';
+  const chron0 = ensureChron();
+  const zt = chron0.lines.zhongtu;
+  zt.gateMet = true; // 中土显形门槛最低，直接放行
+  S.faith = 3200;
+  for (let i = 0; i < 3; i++) {
+    if (i > 0) zt.days = 1000 * i; // 快进节拍（购买后计时）
+    const r = buyRelicPage('zhongtu', i);
+    assert.ok(r.ok, `寻访第 ${i + 1} 页应成功：${r.reason || ''}`);
+  }
+  const line = chron0.lines.zhongtu;
+  assert.equal(line.pages, 3, '残页链 3/3');
+  assert.equal(line.org, DEFAULT_ORG_BY_LINE.zhongtu, '玄门组织槽已指派（DEFAULT_ORG_BY_LINE.zhongtu）');
+  assert.ok(chron0.feed.some(f => f.tag === '组织'), '组织确立入 feed');
 });
 
 test('B8 feed 全量持久化（不设 cap）', () => {

@@ -95,7 +95,7 @@ function shapeCard(def, rec, gateOpen, st) {
     return `<div class="pet-card cant" data-shape-locked="${def.org}">
       <div class="icon">${def.icon}</div><div class="n">???</div>
       <div class="lv" style="color:var(--text-3)">${orgTag} · 常驻</div>
-      <div style="font-size:11px;color:var(--text-3);margin-top:2px">完成本战线「斋志 · 残页链」后可显形</div>
+      <div style="font-size:11px;color:var(--text-3);margin-top:2px">为该组织派驻线程后可显形</div>
     </div>`;
   }
   if (!owned) {

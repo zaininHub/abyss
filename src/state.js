@@ -104,7 +104,7 @@ export function defaultState() {
     // v2.0 矩阵腐化
     corruption: 0,
     // v1.3 模块 C：线程薪资四态状态机（替代 staffUnhappy；旧字段保留读兼容）
-    wageState: { state: 'ok', debtSec: 0, dormantSec: 0, bufferSec: 0, loseTimer: 0 },
+    wageState: { state: 'ok', debtSec: 0, dormantSec: 0, bufferSec: 0, loseTimer: 0, _gh: 2 }, // v4.4.0：计时字段游戏时口径（_gh=2 迁移闩）
     // v1.3 模块 B：功能建筑持有等级
     buildings: {},
     // v3.3.0 线程绑定系统：转化器开关（关闭→释放绑定→线程消耗恢复、EP 产出恢复）

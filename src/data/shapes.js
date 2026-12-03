@@ -10,7 +10,8 @@
 // 组织改名（12-03 用户修正）：欧陆线 = 圣殿骑士（原天启密会）/ 刺客（原月影修道会），
 //   内部 id（tianqi/yueying）不变以保旧档；西线补齐两组织（3 线 × 每线 2 组织），
 //   西线组织暂无分支迁移映射（LEGACY_BRANCH_MAP 待西线分支落地时扩展）。
-import { chainComplete, FAITH_LINES } from './faithCampaigns.js';
+
+import { BUILDINGS } from './faithBuildings.js';
 
 export const SHAPE_BUY_COST = 1500;   // 显形（购买）FP
 export const SHAPE_UPG_BASE = 600;    // 精进（升级）基础 FP，600×2^(lv-1)
@@ -57,12 +58,13 @@ export function shapeUpkeepPerSec(lv) {
 // 组织任务口径（用户拍板）：本组织所在战线的斋志残页链补全（按该线残页总数）。
 // 注意：FAITH_LINES 是数组（条目 {id, relics[], …}），按 id 查找，不能下标直取。
 export function shapeGateOpen(st, def) {
-  const chron = st && st.religion && st.religion.chron;
-  const line = chron && chron.lines && chron.lines[def.line];
-  if (!line || line.org !== def.org) return false;
-  const lineDef = FAITH_LINES.find(l => l.id === def.line);
-  const relics = (lineDef && lineDef.relics) || [];
-  return chainComplete(line, relics.length);
+  // v4.4.0 P3：组织解锁=发源地建成（§3「建造即解锁组织」——line.org 只是战线初始阵营叙事）。
+  const rec = st && st.religion && st.religion.buildings;
+  const bDef = BUILDINGS && BUILDINGS.find ? BUILDINGS.find(b => b.org === def.org) : null;
+  const built = !!(bDef && rec && rec[bDef.id] && rec[bDef.id].lv >= 1);
+  if (!built) return false;
+  // 拍板⑤：异形解锁还要求对应组织有驻扎线程。
+  return (st.cultists || []).some(c => c.org === def.org);
 }
 
 // 模块解锁谓词：任一异形所在战线已归槽组织（规格 1「首次解锁组织后解锁该模块」）。

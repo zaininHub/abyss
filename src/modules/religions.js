@@ -1,15 +1,13 @@
-// v2.5.7：宗教系统模块——解锁（仓库有库存）/ 分支选择 / 圣印升级 / 圣所产出 / 面板渲染
+// v4.2.0：宗教系统模块（组织时代）——解锁 / 圣印升级 / 圣所产出 / 誓约圣龛 / 面板渲染（八分支已退役，组织身份由编年史战线确立）
 import { S, save } from '../state.js';
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块
-import { fmtMultDelta } from '../core/format.js'; // v3.12.0 反馈⑮：倍率 → 带符号百分比
-import { epStorageCap, fmt, echoLv, faithTechMult, researchMult, spendRes, gainRes, buyRes, costMult } from './economy.js';
+import { fmt, echoLv, faithTechMult, researchMult, spendRes, gainRes, buyRes, costMult } from './economy.js';
 import { converterEnabled, converterThreadBoost, setConverterEnabled, leaderGlobalMult } from './threadBinding.js'; // v3.3.3 反馈⑦：圣所接入线程绑定（统一开关口径） // v4.3.20 反馈②：圣所关闭线程下岗 // v4.3.25 反馈④：领导全局加成接入 FP
 import {
-  RELIGIONS, sealMaxLevel, sealUpgradeCost, TEMPLE, templeCost, templeFaithPerSec,
-  religionUnlocked, branchOf, sealLevel, visibleReligions,
-  ORACLE, CRUSADE, oracleLevel, crusadeLevel, oracleCost, crusadeCost,
-  PRAISE, SECRET_SANCTUMS, devotion, transcendLevel, secretSanctumLv, secretSanctumCost,
-  praiseRate, faithCap, devotionMult, transcendCost, vaultLvFor,
+  sealMaxLevel, sealUpgradeCost, TEMPLE, templeCost, templeFaithPerSec,
+  religionUnlocked, sealLevel,
+  PRAISE, SECRET_SANCTUMS, transcendLevel, secretSanctumLv, secretSanctumCost,
+  praiseRate, faithCap, devotionMult, transcendCost, vaultLvFor
 } from '../data/religions.js';
 import { UPGRADES } from '../data/upgrades.js'; // v3.12.18 反馈②：圣龛卡定价参数（提示用）
 import { bulkGeomCost } from '../core/pricing.js'; // v3.12.18 反馈②：与商店同源的逐级定价原语
@@ -20,10 +18,14 @@ import { gateOpen, CHAPTER_GATES, chapterNumOf } from '../core/chapterGates.js';
 import { accessCheck, accessReason } from '../core/access.js'; // v2.3.0：宗教唤醒权限走访问层（章节 + 粮仓 + RP）
 import { FP_BALANCE } from '../data/balance.js'; // v3.12.18：初誓赠礼数值真源
 import {
-  setChronNotify, ensureChron, migrateLegacyBranch, stepChronicle,
+  setChronNotify, ensureChron, stepChronicle, stepDuty,
   buyRelicPage, advanceStep, syncSealed, SYNC_COST,
-} from './faithChronicle.js'; // v3.15.0：斋志 · 残页 / 战线 · 第一纪 / 封存-同步环
+  dutyPool, idleCount, orgGateMet, orgSlots, assignToOrg, recallFromOrg,
+  orgLineOf, buyBuilding, upgradeOrg, feedChips, stepBuildings, stepRivalry,
+  orgLive, lineEpBonus, ensureBuildings, dutyDays
+} from './faithChronicle.js'; // v3.15.0 编年史 + v4.4.0 P2 宗教线程 + P3 建筑/组织/对抗
 import { FAITH_LINES, FAITH_ORGS, pageState, chainComplete } from '../data/faithCampaigns.js'; // v3.15.0：编年史纯状态机（零副作用）
+import { BUILDINGS, buildingCost, buildingDays } from '../data/faithBuildings.js'; // v4.4.0 P3：发源地建筑
 import { tickShapes } from './shapes.js'; // v4.1.0：异形（组织常驻）维持节拍
 
 let logFn = null;
@@ -73,7 +75,7 @@ export function unlockReligion() {
   S.religion = S.religion || {};
   S.religion.unlocked = true;
   if (S.resDiscovered) S.resDiscovered.faith = true;
-  migrateLegacyBranch(); // v3.15.0：老档旧分支 → 战线组织槽 + 誓约首问（一次性，幂等）
+  // v4.2.0 组织时代：八分支退役——唤醒后直接进入组织时代玩法（组织归属由残页补全/发源地建筑决定）
   // v3.12.18：初誓赠礼——容量 +vowGrant 并盛满（20 万 EP 的唤醒价实质买断首枚圣印的 FP，
   //   否则解锁期产速要在 100 上限内攒 4000，圣印线对新手直接死锁）。
   S.faith = Math.max(S.faith || 0, faithCap());
@@ -83,24 +85,11 @@ export function unlockReligion() {
   return { ok: true };
 }
 
-// 选择分支（选一锁定；跨转生保留）
-export function selectBranch(id) {
-  if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
-  const r = RELIGIONS.find(x => x.id === id);
-  if (!r || !r.gate()) return { ok: false, reason: '该分支尚未解锁（进度不足）' };
-  if (branchOf() && branchOf() !== id) return { ok: false, reason: '已信奉其他分支（改宗不可用）' };
-  S.religion.branch = id;
-  S.religion[id] = true;
-  migrateLegacyBranch(); // v3.15.0：选定分支即归入对应战线的组织槽并记入誓约首问（新档与老档同一口径）
-  save(S);
-  rlog(`信奉「${r.name}」：${r.effect}`, 'good');
-  if (toastFn) toastFn(`${r.icon} 已信奉 ${r.name}：${r.effect}`);
-  return { ok: true };
-}
+// v4.2.0 组织时代：selectBranch 已随八分支退役删除——唤醒即入组织时代。
 
 // 圣印升级（消耗信仰；等级上限随进度解锁）
 export function upgradeSeal() {
-  if (!religionUnlocked() || !branchOf()) return { ok: false, reason: '需先信奉一个分支' };
+  if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
   const lv = sealLevel();
   if (lv >= sealMaxLevel()) return { ok: false, reason: `圣印已达当前进度上限（Lv.${sealMaxLevel()}，解锁更多资源点可提升）` };
   const cost = sealUpgradeCost(lv);
@@ -109,6 +98,27 @@ export function upgradeSeal() {
   spendRes('fp', cost); buyRes('fp');
   S.religion.seal = lv + 1;
   save(S);
+  return { ok: true, level: lv + 1 };
+}
+
+// v4.2.0 组织时代：誓约圣龛（FP 容量）购买入口自商店收拢——定价与商店同源（bulkGeomCost + costMult）。
+export function faithVaultNextCost() {
+  const card = UPGRADES.find(u => u.id === 'faith_vault');
+  if (!card) return Infinity;
+  const lv = (S.upgrades && S.upgrades.faith_vault) || 0;
+  return bulkGeomCost({ base: card.base, growth: card.growth, owned: lv, qty: 1, mult: costMult(S) });
+}
+export function buyFaithVault() {
+  if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
+  const lv = (S.upgrades && S.upgrades.faith_vault) || 0;
+  const cost = faithVaultNextCost();
+  if (!isFinite(cost)) return { ok: false, reason: '誓约圣龛定义缺失' };
+  if ((S.ep || 0) < cost) return { ok: false, reason: `EP 不足（需 ${fmt(cost)}）` };
+  S.ep -= cost;
+  S.upgrades = S.upgrades || {};
+  S.upgrades.faith_vault = lv + 1;
+  save(S);
+  rlog(`誓约圣龛升至 Lv.${lv + 1}：FP 容量 ${fmt(faithCap())}`, 'good');
   return { ok: true, level: lv + 1 };
 }
 
@@ -160,40 +170,12 @@ export function toggleTemple() {
   return { ok: true };
 }
 
-// v2.6.4 ⑤：神谕塔升级（消耗信仰，后期信仰深耕）
-export function buyOracle() {
-  if (!religionUnlocked() || !branchOf()) return { ok: false, reason: '需先信奉一个分支' };
-  const lv = oracleLevel();
-  if (lv >= ORACLE.cap) return { ok: false, reason: '神谕塔已满级' };
-  if (sealLevel() < 3) return { ok: false, reason: '神谕塔需圣印 ≥3 级（信仰深耕前置）' };
-  const cost = oracleCost();
-  if ((S.faith || 0) < cost) return { ok: false, reason: `FP 不足（需 ${fmt(cost)}，当前 ${(S.faith || 0).toFixed(2)}）` };
-  S.faith -= cost;
-  spendRes('fp', cost); buyRes('fp');
-  S.religion.oracle = lv + 1;
-  save(S);
-  return { ok: true, level: lv + 1 };
-}
-
-// v2.6.4 ⑤：圣战军升级（消耗信仰，终局全局军势）
-export function buyCrusade() {
-  if (!religionUnlocked() || !branchOf()) return { ok: false, reason: '需先信奉一个分支' };
-  const lv = crusadeLevel();
-  if (lv >= CRUSADE.cap) return { ok: false, reason: '圣战军已满级' };
-  if (((S.religion && S.religion.temple) || 0) < 5) return { ok: false, reason: '圣战军需信仰圣所 ≥5 级（信仰根基前置）' };
-  const cost = crusadeCost();
-  if ((S.faith || 0) < cost) return { ok: false, reason: `FP 不足（需 ${fmt(cost)}，当前 ${(S.faith || 0).toFixed(2)}）` };
-  S.faith -= cost;
-  spendRes('fp', cost); buyRes('fp');
-  S.religion.crusade = lv + 1;
-  save(S);
-  return { ok: true, level: lv + 1 };
-}
+// v4.2.0 组织时代：神谕塔/圣战军已退役（功能并入 P3 对抗 / P4 产线）。
 
 // ===== v2.8.6 B1a：赞颂 / 超验 / 隐密圣学（KG 四层转化链） =====
 // 赞颂：信仰 ≥ 容量 80% → 消耗全部信仰 → 虔诚 += ⌊信仰 × 转化率⌋（永久跨周期）
 export function praiseSun() {
-  if (!religionUnlocked() || !branchOf()) return { ok: false, reason: '需先信奉一个分支' };
+  if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
   if (!transcendUnlocked()) return { ok: false, reason: `赞颂与超验需推进至第 ${CHAPTER_GATES.transcend} 章解锁` }; // v2.3.0：章号取门禁表，不再写死
   const f = S.faith || 0;
   if (f < faithCap() * PRAISE.thresholdRatio) return { ok: false, reason: `FP 未满 ${Math.round(PRAISE.thresholdRatio * 100)}%（当前 ${f.toFixed(2)} / 需 ${Math.round(faithCap() * PRAISE.thresholdRatio)}）` };
@@ -288,6 +270,9 @@ export function tickReligion(dt) {
   stepChronicle(dt); // v3.15.0：斋志编年史（在线游戏天节拍钟；paused 已排除、后台 dt 钳 10s 天然排除挂起；
                      // 挂在圣所开关/满仓早退之前——节拍钟是「在线时间」，不随圣所停产停走）
   tickShapes(dt); // v4.1.0：异形维持（同在线时间口径——圣所停产/FP 满仓不影响异形吃 FP；断供→隐没，恢复→自动显形）
+  stepDuty(dt); // v4.4.0 P2：宗教线程驻扎（EP→FP 占用型；同在线口径，不随圣所开关停走）
+  stepBuildings(dt); // v4.4.0 P3：建筑/组织升级完工（在线游戏天节拍钟）
+  stepRivalry(dt); // v4.4.0 P3：线内对抗差值累计与对决（ch6 起）
   S._templeStalled = false; // v4.6.52：每帧重置，仅 EP 欠供分支置 true（资源气泡定性标注用）
   const r = templeFaithPerSec();
   if (r > 0) {
@@ -355,13 +340,12 @@ export function refreshReligionAffordability() {
   // v2.8.30 ⑦：唤醒按钮（未解锁态）EP 不足实时灰显
   const w = document.querySelector('[data-religion-unlock]');
   if (w) { w.disabled = !canUnlockReligion() || (S.ep || 0) < religionWakeCost(); w.classList.toggle('disabled', w.disabled); }
-  if (!religionUnlocked() || !branchOf()) return;
+  if (!religionUnlocked()) return;
   const seal = sealLevel(), sealMax = sealMaxLevel();
   const sealCost = seal >= sealMax ? null : sealUpgradeCost(seal);
   const setD = (b, x) => { b.disabled = x; b.classList.toggle('disabled', x); };
   const b1 = document.querySelector('[data-religion-seal]');
   if (b1) setD(b1, sealCost === null || (S.faith || 0) < sealCost);
-  const templeLv = (S.religion && S.religion.temple) || 0;
   const tCost = templeCost(); // v3.4.7 反馈③：圣所无上限，永远可买（EP 不足自动禁用）
   const b2 = document.querySelector('[data-religion-temple]');
   if (b2) setD(b2, S.ep < tCost);
@@ -375,10 +359,12 @@ export function refreshReligionAffordability() {
     const cost = secretSanctumCost(s2.id);
     setD(b, transcendLevel() < s2.needTranscend || (S.devotion || 0) < s2.devGate || (S.riftEmber || 0) < cost);
   }
-  const b5 = document.querySelector('[data-religion-oracle]');
-  if (b5) setD(b5, oracleLevel() >= ORACLE.cap || (S.faith || 0) < oracleCost());
-  const b6 = document.querySelector('[data-religion-crusade]');
-  if (b6) setD(b6, crusadeLevel() >= CRUSADE.cap || (S.faith || 0) < crusadeCost());
+  // v4.2.0 组织时代：誓约圣龛（FP 容量）购买入口从商店收拢进宗教面板
+  const bV = document.querySelector('[data-religion-vault]');
+  if (bV) {
+    const vCost = faithVaultNextCost();
+    setD(bV, (S.ep || 0) < vCost);
+  }
   // v3.15.0：斋志节拍倒计时与编年史按钮可购态每秒同步（残页现世/战线推进/封存同步）
   const chron = ensureChron();
   for (const wEl of document.querySelectorAll('[data-chron-wait]')) {
@@ -400,6 +386,43 @@ export function refreshReligionAffordability() {
     if (!line || !step) continue;
     setD(b, !(line.eraState === 'active' && (line.steps[era.id] || {})[step.id] === 'pending' && chapterNumOf(S) >= step.chapter && (S.faith || 0) >= step.cost));
   }
+  // v4.4.0 P2：宗教线程按钮态（供能开关恒可点，派驻看空闲，召回看驻扎）
+  const duty = S.religion && S.religion.duty;
+  if (duty) {
+    const idleN = idleCount();
+    for (const b of document.querySelectorAll('[data-duty-assign]')) {
+      const orgId = b.dataset.dutyAssign;
+      const n = dutyPool().filter(c => c.org === orgId).length;
+      setD(b, !(!duty.off[orgId] && idleN > 0 && n < orgSlots(orgId) && (n > 0 || orgGateMet(orgId))));
+    }
+    for (const b of document.querySelectorAll('[data-duty-off]')) setD(b, false);
+    for (const b of document.querySelectorAll('[data-duty-recall]')) {
+      setD(b, dutyPool().filter(c => c.org === b.dataset.dutyRecall).length === 0);
+    }
+    // v4.4.0 P3：建筑开工 / 组织扩充 / 筹码投喂——FP 灰显 + 营建倒计时每秒刷新
+    ensureBuildings();
+    for (const b of document.querySelectorAll('[data-building-build]')) {
+      const def = BUILDINGS.find(x => x.id === b.dataset.buildingBuild);
+      const rec = def && S.religion.buildings[def.id];
+      if (!def || !rec) continue;
+      if (rec.startedAt !== null) {
+        const remain = Math.max(1, Math.ceil(rec.startedAt + buildingDays(def.line) - ((S.religion.duty && S.religion.duty.days) || 0)));
+        const hint = b.querySelector('.b-remain');
+        if (hint) hint.textContent = `约 ${remain} 游戏天后落成`;
+      }
+      setD(b, rec.startedAt !== null || rec.lv >= def.maxLv || (S.faith || 0) < buildingCost(def, rec.lv + 1));
+    }
+    for (const b of document.querySelectorAll('[data-org-upg]')) {
+      const orgId = b.dataset.orgUpg;
+      const o = (S.religion.orgs && S.religion.orgs[orgId]) || { lv: 0, startedAt: null };
+      const next = [null, { lv: 1, days: 5 }, { lv: 2, days: 8 }, { lv: 3, days: 12 }][o.lv + 1];
+      const n = dutyPool().filter(c => c.org === orgId).length;
+      setD(b, !orgLive(orgId) || o.startedAt !== null || !next || n < next.needDuty);
+    }
+    for (const b of document.querySelectorAll('[data-org-feed]')) {
+      setD(b, !orgLive(b.dataset.orgFeed) || (S.faith || 0) < 40);
+    }
+  }
   for (const b of document.querySelectorAll('[data-chron-sync]')) {
     const line = chron.lines[b.dataset.chronSync];
     setD(b, !line || line.eraState !== 'sealed' || (S.faith || 0) < SYNC_COST);
@@ -408,11 +431,12 @@ export function refreshReligionAffordability() {
 
 // v3.15.0：斋志 · 残页 / 战线 · 第一纪渲染。提案 §2.5 约束：机制散文零散落 UI——只展示状态与数值
 // （进行中 / 封存 · 待同步 / 已同步 · 可回看），残页链补全后收起为一行完成标注；feed 全量持久化、渲染最近 30 条。
-function chronicleHtml() {
-  if (!branchOf()) return '';
+function chronicleHtml(lineId) {
+  if (!religionUnlocked()) return '';
   ensureChronNotify(); // v3.15.0：惰性注入（首次渲染也要装，防只点按钮不 tick 的边角）
   const chron = ensureChron();
-  const lines = FAITH_LINES.map(def => {
+  const defs = lineId ? FAITH_LINES.filter(d => d.id === lineId) : FAITH_LINES;
+  const lines = defs.map(def => {
     const line = chron.lines[def.id];
     const eraState = line ? (line.eraState || 'locked') : 'locked';
     if (!line || eraState === 'locked') {
@@ -495,72 +519,99 @@ function chronicleHtml() {
   const feedHtml = feed.length
     ? `<div class="religion-sec-head"><span>📖 斋志</span><span class="religion-sec-total">${feed.length} 则</span></div>${recent}${older}`
     : '';
+  if (lineId) return lines; // 线页签：只渲染本线编年史（斋志 feed 是全局流，放总览）
   return `${lines}
     ${feedHtml}`;
 }
 
-export function renderReligionPanel(container) {
-  if (!container) return;
-  if (!religionUnlocked()) {
-    const ok = canUnlockReligion();
-    // v3.4.6 反馈⑫：前置文案「存储节点」→「备用粮仓」（曲线对调后粮仓是前期关键件）
-    const granaryLv = Math.max(S.upgrades.reserve_bin || 0, S.upgrades.storage || 0);
-    container.innerHTML = `
-      <div class="religion-desc">矩阵底层潜伏着更古老的信仰……备用粮仓 ≥3 级且 RP 已觉醒后，需消耗大量 EP 唤醒。</div>
-      <div style="font-size:12px;line-height:1.9;color:var(--text-2)">
-        备用粮仓：${granaryLv}/3 级 ${granaryLv >= 3 ? '✓' : '（未达标）'}<br>
-        RP 觉醒：${(S.resDiscovered && S.resDiscovered.rp) ? '✓' : '（未觉醒）'}<br>
-        唤醒消耗：${fmt(religionWakeCost())} EP
-      </div>
-      <button class="btn ${ok && (S.ep || 0) >= religionWakeCost() ? '' : 'disabled'}" data-religion-unlock="1" ${ok && (S.ep || 0) >= religionWakeCost() ? '' : 'disabled'} title="${ok ? (S.ep || 0) >= religionWakeCost() ? '唤醒信仰（消耗大量 EP）' : 'EP 不足' : '前置未达标'}">唤醒信仰</button>
-      <div style="font-size:11px;color:var(--text-2);margin-top:6px">唤醒前提：备用粮仓 ≥3 级、RP 已觉醒、EP ≥ 唤醒消耗。条件未达成时入口保持可见。</div>`;
-    return;
+// 斋志 feed 单独出口（总览页）
+function chronFeedHtml() {
+  if (!religionUnlocked()) return '';
+  const chron = ensureChron();
+  const feed = chron.feed || [];
+  if (!feed.length) return '';
+  const recent = feed.slice(-30).reverse().map(f =>
+    `<div style="font-size:11px;color:var(--text-2);line-height:1.7">· ${f.tag ? `<b>[${f.tag}]</b> ` : ''}${f.txt}</div>`).join('');
+  const older = feed.length > 30 ? `<div style="font-size:11px;color:var(--text-3);margin-top:2px">……更早 ${feed.length - 30} 则（已持久化）</div>` : '';
+  return `<div class="religion-sec-head"><span>📖 斋志</span><span class="religion-sec-total">${feed.length} 则</span></div>${recent}${older}`;
+}
+
+// v4.4.0 P2：宗教线程（驻扎）区块——每确立组织一行：驻扎数/槽位 + 供能状态 + 派驻/停供/召回。
+// 门槛（空闲线程数）不显示数值（设计稿 §4.1：玩法开关不泄漏），人手不足只出定性提示。
+function dutyHtml(lineId) {
+  const chron = ensureChron();
+  const orgs = Object.values(FAITH_ORGS)
+    .map(o => ({ def: o, line: orgLineOf(o.id) ? chron.lines[orgLineOf(o.id).id] : null }))
+    .filter(x => x.line && x.line.org === x.def.id)
+    .filter(x => !lineId || (orgLineOf(x.def.id) || {}).id === lineId);
+  if (orgs.length === 0) return '';
+  const duty = (S.religion && S.religion.duty) || { state: 'ok', off: {} };
+  const stateBadge = duty.state === 'dead'
+    ? '<span class="religion-sec-off"> · 供能中断（停产）</span>'
+    : '<span style="color:var(--good)"> · 供能中</span>';
+  const rows = orgs.map(({ def: o, line }) => {
+    const n = dutyPool().filter(c => c.org === o.id).length;
+    const slots = orgSlots(o.id);
+    const off = duty.off && duty.off[o.id];
+    const idle = idleCount();
+    const names = dutyPool().filter(c => c.org === o.id).map(c => c.name || c.id).join('、');
+    const live = orgLive(o.id);
+    const oRec2 = (S.religion && S.religion.orgs && S.religion.orgs[o.id]) || { lv: 0, startedAt: null };
+    const upgDef = [null, { lv: 1, days: 5 }, { lv: 2, days: 8 }, { lv: 3, days: 12 }][oRec2.lv + 1];
+    const upgBuilding = oRec2.startedAt !== null;
+    const upgRemain = upgBuilding && upgDef ? Math.max(1, Math.ceil(oRec2.startedAt + upgDef.days - ((S.religion.duty && S.religion.duty.days) || 0))) : 0;
+    const nextUpg = upgDef ? `堂口 ${oRec2.lv}→${upgDef.lv}（${upgDef.days} 游戏天完工）` : '已是最高堂口';
+    return `<div class="religion-seal-row">
+      <span>${o.icon} ${o.name} · 驻扎 ${n}/${slots} · 堂口 ${oRec2.lv}${live ? '' : ' · 发源地未落成'}${off ? ' <span class="religion-sec-off">· 已停供</span>' : ''}
+        ${names ? `<div style="font-size:11px;color:var(--text-2)">${names}</div>` : ''}
+        ${upgDef && !upgBuilding ? `<div style="font-size:11px;color:var(--text-3)">整肃扩充：${nextUpg} · 效率+10%/级 · 寻访折扣-5%/级 · 筹码+25%/级</div>` : ''}
+        ${upgBuilding ? `<div style="font-size:11px;color:var(--warn,#e0a800)">整肃中——约 ${upgRemain} 游戏天后成事</div>` : ''}
+      </span>
+      <span>
+        <button class="btn ${off ? '' : 'disabled'}" data-duty-off="${o.id}" title="停供：不吃 EP 不产 FP（可随时恢复）">${off ? '恢复供能' : '供能中'}</button>
+        <button class="btn ${!off && idle > 0 && n < slots && (n > 0 || true) ? '' : 'disabled'}" data-duty-assign="${o.id}" title="派驻一个空闲线程（发源地落成后组织对空闲人手有要求）">派驻</button>
+        <button class="btn ${n > 0 ? '' : 'disabled'}" data-duty-recall="${o.id}" title="召回全部驻扎线程（进冷静期，期间只能空闲）">召回</button>
+        <button class="btn ${live && !upgBuilding && upgDef ? '' : 'disabled'}" data-org-upg="${o.id}" title="${live ? nextUpg : '发源地尚未落成'}">扩充</button>
+        <button class="btn ${live ? '' : 'disabled'}" data-org-feed="${o.id}" title="投喂对抗筹码：40 FP → +40 对抗值（堂口加成）">投喂筹码</button>
+      </span>
+    </div>`;
+  }).join('');
+  // 对抗（§5.2，ch6 起）：线内差值 vs 阈值（不泄数值——只给方向感）
+  let rivalryHtml = '';
+  const rid = lineId && orgs.length >= 1 ? orgLineOf(orgs[0].def.id) : null;
+  if (lineId && rid) {
+    const lv = lineEpBonus(lineId) || 0;
+    const winsA = (S.religion.orgs[orgs[0].def.id] || {}).wins || 0;
+    const winsB = (S.religion.orgs[orgs[1] && orgs[1].def.id] || {}).wins || 0;
+    const r = (S.religion.rivalry || {})[lineId] || { diff: 0 };
+    const d = Math.abs(r.diff || 0);
+    const moodTxt = d < 150 ? '表面平静' : d < 400 ? '暗流涌动' : d < 600 ? '剑拔弩张' : '一触即发';
+    rivalryHtml = `<div class="religion-sec-head"><span>线内对抗</span><span class="religion-sec-total">${moodTxt}</span></div>
+    <div style="font-size:11px;color:var(--text-2);line-height:1.7">胜场 ${orgs[0].def.name} ×${winsA} / ${orgs[1] ? orgs[1].def.name : '—'} ×${winsB}${lv > 0 ? ` · 拍点奖励 +${Math.round(lv * 100)}%` : ''}。投喂筹码、抬高团结度，为自家组织挣声势——对决输赢各有机会。</div>`;
   }
-  const branch = branchOf();
-  if (!branch) {
-    // v2.8.30 review：信仰分支按进度分组展示——锁定分支显示解锁条件（gate 逻辑不变，仅渲染层分类）
-    const gateHint = (id) => {
-      if (id === 'moon' || id === 'reveal' || id === 'nature') return '需发现研究点（RP）';
-      if (id === 'immortal') return '需发现暗物质（DM）';
-      if (id === 'omnipot') return '需转生获得永恒精粹（ES ≥ 1）';
-      return '';
-    };
-    const groups = [
-      { title: '基础信仰', hint: '开局即解锁', ids: ['sun', 'genesis'] },
-      { title: '启示信仰', hint: '发现 RP 后解锁', ids: ['moon', 'reveal', 'nature'] },
-      { title: '终极信仰', hint: 'DM / ES 解锁', ids: ['immortal', 'omnipot'] },
-    ];
-    const list = groups.map(g => `
-      <div style="margin:10px 0 4px;font-size:11px;color:var(--text-2)"><b>${g.title}</b><span style="opacity:.7"> · ${g.hint}</span></div>
-      ${g.ids.map(id => {
-        const r = RELIGIONS.find(x => x.id === id);
-        if (!r) return '';
-        const ok = r.gate();
-        return ok
-          ? `<div class="item religion-opt" data-religion-branch="${r.id}">
-              <div class="name"><span>${r.icon} ${r.name}</span><span class="count">${r.effect}</span></div>
-              <div class="desc">${r.desc}</div>
-            </div>`
-          : `<div class="item cant" style="opacity:.55;cursor:not-allowed">
-              <div class="name"><span>🔒 ${r.icon} ${r.name}</span><span class="count">未解锁</span></div>
-              <div class="desc">${r.desc}<br><span style="color:var(--red,#f85149);font-size:10px">${gateHint(id)}</span></div>
-            </div>`;
-      }).join('')}`).join('');
-    const unlockedN = RELIGIONS.filter(r => r.gate()).length;
-    container.innerHTML = `
-      <div class="religion-desc">选择你的信仰（选一锁定，跨转生保留）。随游戏进度解锁更多分支。</div>
-      ${list || '<div style="color:var(--text-3);font-size:12px">暂无可用分支</div>'}
-      <div style="font-size:11px;color:var(--text-2);margin-top:6px">已解锁分支：${unlockedN}/${RELIGIONS.length}</div>`;
-    return;
-  }
-  const r = RELIGIONS.find(x => x.id === branch);
+  return `
+    <div class="religion-sec-head"><span>宗教线程（驻扎：EP → FP）</span><span class="religion-sec-total">池 ${dutyPool().length}${stateBadge}</span></div>
+    ${rows}
+    ${rivalryHtml}`;
+}
+
+
+// v4.4.0 P3+P4（§8）：总览页的 FP 经济区（誓约圣龛/圣印/神殿/赞颂超验/隐密圣学）
+function fpEconomyHtml() {
   const seal = sealLevel();
   const sealMax = sealMaxLevel();
   const cost = seal >= sealMax ? null : sealUpgradeCost(seal);
   const templeLv = (S.religion && S.religion.temple) || 0;
-  const tCost = templeCost(); // v3.4.7 反馈③：圣所无上限
-  container.innerHTML = `
-    <div class="religion-desc">${r.icon} 已信奉 <b>${r.name}</b>：${r.effect}（+圣印全局产出）</div>
+  const tCost = templeCost();
+  const vLv = (S.upgrades && S.upgrades.faith_vault) || 0;
+  const vCost = faithVaultNextCost();
+  return `
+    <div class="religion-sec-head"><span>誓约圣龛（FP 容量，EP 购买）</span><span class="religion-sec-total">容量 ${fmt(faithCap())}</span></div>
+    <div class="religion-seal-row">
+      <span>Lv.${vLv}</span>
+      <button class="btn ${S.ep < vCost ? 'disabled' : ''}" data-religion-vault="1"
+        title="EP 扩容 FP 上限（自商店资源仓库区收拢至此）">${`扩容（${fmt(vCost)} EP）`}</button>
+    </div>
     <div class="religion-sec-head"><span>圣印（全局产出 +8%/级）</span></div>
     <div class="religion-seal-row">
       <span>Lv.${seal}/${sealMax}${capHint(cost)}</span>
@@ -617,23 +668,79 @@ export function renderReligionPanel(container) {
       </div>`;
     }).join('')}
     ` : ''}
-    ${sealLevel() >= 3 || ((S.religion && S.religion.temple) || 0) >= 5 ? `
-    <div class="religion-sec-head"><span>神谕塔与圣战军</span></div>
-    ${sealLevel() >= 3 ? `
-    <div class="religion-seal-row">
-      <span>神谕塔 Lv.${oracleLevel()}/${ORACLE.cap}（FP 产出 ${fmtMultDelta(1 + ORACLE.effect * oracleLevel())}）${capHint(oracleCost())}</span>
-      <button class="btn ${oracleLevel() >= ORACLE.cap || (S.faith || 0) < oracleCost() ? 'disabled' : ''}" data-religion-oracle="1"
-        title="需圣印 ≥3 级；${ORACLE.desc}">${oracleLevel() >= ORACLE.cap ? '满级' : `升级（${oracleCost()} FP）`}</button>
-    </div>` : ''}
-    ${((S.religion && S.religion.temple) || 0) >= 5 ? `
-    <div class="religion-seal-row">
-      <span>圣战军 Lv.${crusadeLevel()}/${CRUSADE.cap}（全局 ${fmtMultDelta(1 + CRUSADE.effect * crusadeLevel())}）${capHint(crusadeCost())}</span>
-      <button class="btn ${crusadeLevel() >= CRUSADE.cap || (S.faith || 0) < crusadeCost() ? 'disabled' : ''}" data-religion-crusade="1"
-        title="需信仰圣所 ≥5 级；${CRUSADE.desc}">${crusadeLevel() >= CRUSADE.cap ? '满级' : `升级（${crusadeCost()} FP）`}</button>
-    </div>` : ''}
-    ` : ''}
-    ${chronicleHtml()}
   `;
+}
+
+export function renderReligionPanel(container) {
+  if (!container) return;
+  if (!religionUnlocked()) {
+    const ok = canUnlockReligion();
+    // v3.4.6 反馈⑫：前置文案「存储节点」→「备用粮仓」（曲线对调后粮仓是前期关键件）
+    const granaryLv = Math.max(S.upgrades.reserve_bin || 0, S.upgrades.storage || 0);
+    container.innerHTML = `
+      <div class="religion-desc">矩阵底层潜伏着更古老的信仰……备用粮仓 ≥3 级且 RP 已觉醒后，需消耗大量 EP 唤醒。</div>
+      <div style="font-size:12px;line-height:1.9;color:var(--text-2)">
+        备用粮仓：${granaryLv}/3 级 ${granaryLv >= 3 ? '✓' : '（未达标）'}<br>
+        RP 觉醒：${(S.resDiscovered && S.resDiscovered.rp) ? '✓' : '（未觉醒）'}<br>
+        唤醒消耗：${fmt(religionWakeCost())} EP
+      </div>
+      <button class="btn ${ok && (S.ep || 0) >= religionWakeCost() ? '' : 'disabled'}" data-religion-unlock="1" ${ok && (S.ep || 0) >= religionWakeCost() ? '' : 'disabled'} title="${ok ? (S.ep || 0) >= religionWakeCost() ? '唤醒信仰（消耗大量 EP）' : 'EP 不足' : '前置未达标'}">唤醒信仰</button>
+      <div style="font-size:11px;color:var(--text-2);margin-top:6px">唤醒前提：备用粮仓 ≥3 级、RP 已觉醒、EP ≥ 唤醒消耗。条件未达成时入口保持可见。</div>`;
+    return;
+  }
+  container.innerHTML = `
+    <div class="religion-desc">信仰已觉醒（组织时代）——圣印与圣所构成信仰经济，战线与组织在各线页签。</div>
+    ${lineTabsHtml()}
+  `;
+}
+
+// v4.4.0 P3+P4（§8）：宗教面板四子 tab——总览（FP 经济）/ 中土 / 欧陆 / 西部。面板内局部切换，不动全局 tabRouter。
+function lineTabsHtml() {
+  const cur = (S.religion && S.religion._tab) || 'overview';
+  const tabs = [
+    { id: 'overview', label: '总览' },
+    { id: 'zhongtu', label: '中土' },
+    { id: 'oulu', label: '欧陆' },
+    { id: 'west', label: '西部' }
+  ];
+  const head = `<div class="religion-tabs" style="display:flex;gap:6px;margin:10px 0 6px;flex-wrap:wrap">${tabs.map(t => {
+    const active = t.id === cur;
+    return `<button class="btn ${active ? '' : 'disabled'}" data-religion-tab="${t.id}" style="padding:4px 10px;font-size:12px">${t.label}</button>`;
+  }).join('')}</div>`;
+  if (cur === 'overview') return head + overviewHtml();
+  const def = FAITH_LINES.find(l => l.id === cur);
+  if (!def) return head + overviewHtml();
+  return head + `<div class="religion-line-tab">${buildingsHtml(cur)}${dutyHtml(cur)}${chronicleHtml(cur)}</div>`;
+}
+
+function overviewHtml() {
+  return `
+    <div class="religion-desc" style="font-size:12px">组织时代的信仰经济：神殿产 FP、圣印与誓约圣龛扩容、隐密圣学深研。战线内容在各线页签。</div>
+    ${fpEconomyHtml()}
+    ${chronFeedHtml()}`;
+}
+
+// v4.4.0 P3：发源地建筑区块（开工-完工制；团结/对抗属性线内生效）
+function buildingsHtml(lineId) {
+  ensureBuildings();
+  const rows = BUILDINGS.filter(b => b.line === lineId).map(b => {
+    const rec = S.religion.buildings[b.id];
+    const building = rec.startedAt !== null;
+    const days = buildingDays(b.line);
+    const remain = building ? Math.max(1, Math.ceil(rec.startedAt + days - dutyDays())) : 0;
+    const cost = buildingCost(b, rec.lv + 1);
+    const maxed = rec.lv >= b.maxLv;
+    const org = FAITH_ORGS[b.org] || { name: b.org, icon: '' };
+    return `<div class="religion-seal-row">
+      <span>${b.icon} ${b.name} · ${org.name} Lv.${rec.lv}/${b.maxLv}
+        <div style="font-size:11px;color:var(--text-2)">${b.desc}<br>团结 +${b.unityPerLv}/级 · 对抗筹码 +${b.chipsPerLv}/级</div>
+        ${building ? `<div style="font-size:11px;color:var(--warn,#e0a800)">营建中——<span class="b-remain">约 ${remain} 游戏天后落成</span></div>` : ''}
+      </span>
+      <button class="btn ${building || maxed ? 'disabled' : ''}" data-building-build="${b.id}"
+        title="${maxed ? '已达最高规模' : building ? '已在营建中' : `支付 ${fmt(cost)} FP 开工，${days} 游戏天完工`}">${maxed ? '满级' : building ? '营建中' : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
+    </div>`;
+  }).join('');
+  return `<div class="religion-sec-head"><span>发源地建筑（团结度/对抗筹码，线内效果）</span></div>${rows}`;
 }
 
 export function bindReligionPanel(container) {
@@ -646,23 +753,38 @@ export function bindReligionPanel(container) {
       renderReligionPanel(container);
       return;
     }
-    const bEl = e.target.closest('[data-religion-branch]');
+    // v4.4.0 P3：面板内子 tab 切换（S.religion._tab 记忆）
+    const tabEl = e.target.closest('[data-religion-tab]');
+    if (tabEl) {
+      if (S.religion) S.religion._tab = tabEl.getAttribute('data-religion-tab');
+      renderReligionPanel(container);
+      return;
+    }
+    const bEl = e.target.closest('[data-building-build]');
     if (bEl) {
-      const r = selectBranch(bEl.dataset.religionBranch);
+      const r = buyBuilding(bEl.getAttribute('data-building-build'));
       if (!r.ok && toastFn) toastFn(r.reason);
       renderReligionPanel(container);
       return;
     }
-    const oEl = e.target.closest('[data-religion-oracle]');
-    if (oEl) {
-      const r = buyOracle();
+    const uEl = e.target.closest('[data-org-upg]');
+    if (uEl) {
+      const r = upgradeOrg(uEl.getAttribute('data-org-upg'));
       if (!r.ok && toastFn) toastFn(r.reason);
       renderReligionPanel(container);
       return;
     }
-    const cEl = e.target.closest('[data-religion-crusade]');
-    if (cEl) {
-      const r = buyCrusade();
+    const fEl = e.target.closest('[data-org-feed]');
+    if (fEl) {
+      const r = feedChips(fEl.getAttribute('data-org-feed'), 1);
+      if (!r.ok && toastFn) toastFn(r.reason);
+      renderReligionPanel(container);
+      return;
+    }
+    // v4.2.0 组织时代：誓约圣龛扩容（FP 容量，自商店收拢）
+    const vEl = e.target.closest('[data-religion-vault]');
+    if (vEl) {
+      const r = buyFaithVault();
       if (!r.ok && toastFn) toastFn(r.reason);
       renderReligionPanel(container);
       return;
@@ -701,6 +823,34 @@ export function bindReligionPanel(container) {
     if (sEl) {
       const r = buySecretSanctum(sEl.dataset.religionSanctum);
       if (!r.ok && toastFn) toastFn(r.reason);
+      renderReligionPanel(container);
+      return;
+    }
+    // v4.4.0 P2：宗教线程派驻 / 停供 / 召回
+    const asgEl = e.target.closest('[data-duty-assign]');
+    if (asgEl) {
+      const orgId = asgEl.dataset.dutyAssign;
+      const idle = (S.cultists || []).find(c => !c.leader && !c.boundTo && !c.org);
+      const r = idle ? assignToOrg(idle.id, orgId) : { ok: false, reason: '没有空闲线程可派驻' };
+      if (!r.ok && toastFn) toastFn(r.reason);
+      renderReligionPanel(container);
+      return;
+    }
+    const offEl = e.target.closest('[data-duty-off]');
+    if (offEl) {
+      const duty = S.religion && S.religion.duty;
+      if (duty) {
+        const orgId = offEl.dataset.dutyOff;
+        duty.off[orgId] = !duty.off[orgId];
+        save(S); dirty.religion = true;
+      }
+      renderReligionPanel(container);
+      return;
+    }
+    const rcEl = e.target.closest('[data-duty-recall]');
+    if (rcEl) {
+      const orgId = rcEl.dataset.dutyRecall;
+      for (const c of dutyPool().filter(x => x.org === orgId)) recallFromOrg(c.id);
       renderReligionPanel(container);
       return;
     }

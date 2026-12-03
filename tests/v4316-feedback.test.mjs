@@ -49,7 +49,7 @@ test('R3 crew 卡面产出行与 staffOutputParts 同口径（outMult 放大）'
   const crew = stripComments(read('src/modules/crew.js'));
   // refreshCrewDyn 产出行应乘 threadOutMult()（与 economy 真源同式）
   assert.ok(/threadOutMult\(\)/.test(crew), '卡面产出行应补产线乘数 threadOutMult');
-  const m = crew.match(/const\s+out\s*=\s*\(c\.output\s*\|\|\s*3\)\s*\*\s*0\.8\s*\*\s*\(MOOD_MULT\[c\.mood\]\s*\|\|\s*1\)\s*\*\s*outLine\s*\*\s*threadLevelMult\(threadLevel\(c\)\)\s*\*\s*threadBindOutputFactor\(c\);/);
+  const m = crew.match(/const\s+out\s*=\s*\(c\.output\s*\|\|\s*3\)\s*\*\s*0\.8\s*\*\s*moodMultFor\(c, st\)\s*\*\s*outLine\s*\*\s*threadLevelMult\(threadLevel\(c\)\)\s*\*\s*threadBindOutputFactor\(c\);/); // v4.4.0 moodMultFor
   assert.ok(m, '产出行应含 mood×outMult×等级×岗位全乘区');
   // economy 侧 threadOutMult 真源存在且 staffOutputParts 复用同一真源
   // v4.3.21 反转：staffOutputParts 改用 threadOutMultParts()（focus/rest 拆分），outMult = focus × rest

@@ -281,6 +281,7 @@ export function autoAssignThreads(only = null, st = S) {
   const pool = [];
   for (const c of cultists) {
     if (isLeader(c)) continue;           // 恒跳过：不参与重排、不占容量、不进超线程
+    if (c.org) continue;                 // v4.4.0 P2：组织驻扎线程不参与岗位编排（拍板③）
     const b = c.boundTo;
     if (!movableSet.has(c)) {
       if (b && types.includes(b)) load[b] += 1; // 增量安置时：其余线程固定占坑

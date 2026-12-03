@@ -12,6 +12,7 @@ globalThis.requestAnimationFrame = () => 0;
 
 const { S, defaultState } = await import('../src/state.js');
 const { SHAPES, SHAPE_BUY_COST, SHAPE_MAX_LV, shapeUpgradeCost, shapeUpkeepPerSec, shapeGateOpen, shapesUnlocked, shapeMoodPlan, MOOD_RANK } = await import('../src/data/shapes.js');
+const { BUILDINGS } = await import('../src/data/faithBuildings.js');
 const SH = await import('../src/modules/shapes.js');
 const { FAITH_ORGS, FAITH_LINES } = await import('../src/data/faithCampaigns.js');
 const { readFileSync } = await import('fs');
@@ -23,7 +24,12 @@ function base() {
 // 给 S 造一条已归槽的战线 chron（不经 faithChronicle 迁移，直接摆状态机字段）
 function withOrg(lineId, orgId, pages = 0) {
   base();
-  S.religion.chron = { migrated: true, lines: { [lineId]: { days: 10, pages, nextAt: 0, org: orgId, steps: {}, eraState: 'active' } } };
+  S.religion.chron = { migrated: true, lines: { [lineId]: { days: 10, pages, nextAt: 0, org: orgId, steps: {}, eraState: 'active', gateMet: true } } };
+  // v4.4.0 P3：异形解锁=发源地建成+有驻扎——夹具同步盖楼（orgId→建筑 id 反查）
+  if (!S.religion.buildings) S.religion.buildings = {};
+  const bDef = BUILDINGS.find(b => b.org === orgId);
+  if (bDef) S.religion.buildings[bDef.id] = { lv: 3, startedAt: null, startLv: 2 };
+  S.cultists = [{ id: 'duty-' + orgId, output: 2, mood: '正常', org: orgId }];
 }
 
 test('S1 数据形状：六组织各一异形，机制各异且字段完备', () => {
@@ -73,17 +79,18 @@ test('S3 规格①：首次解锁组织后模块解锁（无组织=锁，任一�
   assert.equal(shapesUnlocked(S), false, '仅誓约（无组织槽）不解锁——规格字面口径');
 });
 
-test('S4 规格③：组织任务=本战线斋志残页链补全（chainComplete 口径，按该线残页总数）', () => {
-  withOrg('zhongtu', 'xuanmen', 2);
+test('S4 拍板⑤：异形解锁谓词=对应组织有驻扎线程（v4.4.0 P2c 迁移）', () => {
+  withOrg('zhongtu', 'xuanmen', 3);
   const def = SHAPES.find(s => s.org === 'xuanmen');
-  assert.equal(shapeGateOpen(S, def), false, '中土线 3 页残页，2 页未补全');
-  S.religion.chron.lines.zhongtu.pages = 3;
-  assert.equal(shapeGateOpen(S, def), true, '补满 3 页即开');
-  withOrg('oulu', 'yueying', 2);
+  assert.equal(shapeGateOpen(S, def), true, '夹具默认有驻扎——组织身份已确立即有资格');
+  S.cultists = [];
+  assert.equal(shapeGateOpen(S, def), false, '撤走全部驻扎后新显形关闭');
+  withOrg('oulu', 'yueying', 3);
   const y = SHAPES.find(s => s.org === 'yueying');
-  assert.equal(shapeGateOpen(S, y), false, '欧陆线 3 页残页，2 页未补全（口径按线，不写死）');
-  S.religion.chron.lines.oulu.pages = 3;
-  assert.equal(shapeGateOpen(S, y), true);
+  S.cultists = [{ id: 'c1', output: 2, mood: '正常', org: 'xuanmen' }];
+  assert.equal(shapeGateOpen(S, y), false, '驻扎在 xuanmen 不为 yueying 开门');
+  S.cultists = [{ id: 'c2', output: 2, mood: '正常', org: 'yueying' }];
+  assert.equal(shapeGateOpen(S, y), true, 'yueying 有驻扎即开');
 });
 
 test('S5 规格④：显形扣 FP、写档、可再购拦截', () => {
@@ -94,8 +101,9 @@ test('S5 规格④：显形扣 FP、写档、可再购拦截', () => {
   assert.equal(S.religion.shapes.xuanmen.lv, 1);
   assert.equal(S.religion.shapes.xuanmen.dormant, false);
   assert.equal(SH.buyShape('xuanmen'), false, '已显形不可重复购买');
-  // 未完成残页链：余额再足也不卖
-  withOrg('zhongtu', 'xuanmen', 2);
+  // 无驻扎线程（拍板⑤谓词）：余额再足也不卖
+  withOrg('zhongtu', 'xuanmen', 3);
+  S.cultists = [];
   S.faith = 99999;
   assert.equal(SH.buyShape('xuanmen'), false);
   assert.equal(S.faith, 99999, '未解锁不扣费');
@@ -191,12 +199,13 @@ test('S10 渲染：未解锁「??？」图标正常；可显形/在册/隐没三
     get innerHTML() { return this._html || ''; },
     querySelectorAll: () => [],
   };
+  S.cultists = []; // 拍板⑤：无驻扎=锁定
   SH.renderShapeGrid(fake, S);
   assert.ok(/<div class="icon">🍃<\/div>/.test(cards[0]), '锁定卡图标正常显示');
   assert.ok(cards[0].includes('<div class="n">???</div>'), '锁定卡名称为 ???');
-  assert.ok(!cards[0].includes('拂泽'), '未补残页链不剧透异形名');
-  assert.ok(cards[0].includes('斋志 · 残页链'), '锁定卡给出口径提示');
-  S.religion.chron.lines.zhongtu.pages = 3;
+  assert.ok(!cards[0].includes('拂泽'), '无驻扎不剧透异形名');
+  assert.ok(cards[0].includes('派驻线程后可显形'), '锁定卡给出口径提示');
+  S.cultists = [{ id: 'duty-xuanmen', output: 2, mood: '正常', org: 'xuanmen' }];
   SH.renderShapeGrid(fake, S);
   assert.ok(cards[0].includes('拂泽'), '补全后显示真名');
   assert.ok(cards[0].includes('data-shape-buy="xuanmen"'), '出现显形按钮');
@@ -231,7 +240,7 @@ test('S11 接线源码级： Religions tick / frameSystems 快刷 / index.html �
   assert.ok(schema.includes("'religion'"), 'religion 在 CROSS_RUN_KEYS（异形随 religion 跨晋升保留）');
 });
 
-test('S12 心境作用点：economy 产出式读 c.mood（异形改 mood 即改产出，间接生效）', () => {
+test('S12 心境作用点：economy 产出式读 c.mood（异形改 mood 即改产出，间接生效；v4.4.0 走 moodMultFor）', () => {
   const eco = readFileSync(new URL('../src/modules/economy.js', import.meta.url), 'utf8');
-  assert.ok(/MOOD_MULT\[c\.mood\]/.test(eco), '产出乘区包含线程心境');
+  assert.ok(/moodMultFor\(c, st\)/.test(eco), '产出乘区包含线程心境（moodMultFor：宗教线程全表/普通线程拉平）');
 });

@@ -855,11 +855,11 @@ function renderWageTipPop({ txt, detail, W, salary }) {
   //   （维修坞免疫、EP 跌 0 解除等），且 .wage-tip-pop 缺 white-space:pre-line 导致 \n 全折叠成
   //   一大段（「字数多又重复」的真因）。现在只留「当前状态」+ 四态一行结论 + 恢复线。
   const html = `<b>当前：<span class="${WAGE_TIP_CLS[txt] || 'w-dim'}">${txt}</span>${detail ? ' · ' + detail : ''}</b>\n`
-    + `<span class="w-dim">满薪：EP ≥ ${W.warnSec}s 薪资，无惩罚</span>\n`
-    + `<span class="w-warn">欠薪：产出 ${fmtMultDelta(wageDebtMult(), { digits: 1 })}，持续 ${W.dormantAfterSec}s 转休眠</span>\n`
+    + `<span class="w-dim">满薪：EP ≥ ${W.warnGh} 游戏时薪资，无惩罚</span>\n`
+    + `<span class="w-warn">欠薪：产出 ${fmtMultDelta(wageDebtMult(), { digits: 1 })}，持续 ${W.dormantAfterGh} 游戏时转休眠</span>\n`
     + `<span class="w-orange">休眠：产出归零，只扣保底；久拖会流失线程</span>\n`
     + `<span class="w-warn">怠工（满仓 ${BALANCE.lazy.afterSec}s）：产出 ${fmtMultDelta(BALANCE.lazy.prodMult, { digits: 1 })}、消耗 ${fmtMultDelta(BALANCE.lazy.costMult, { digits: 1 })}</span>\n`
-    + `<span class="w-good">恢复：EP 回到 ${W.recoverSec}s 薪资（${fmt(salary * W.recoverSec)} EP）</span>`;
+    + `<span class="w-good">恢复：EP 回到 ${W.recoverGh} 游戏时薪资（${fmt(salary * W.recoverGh * 25)} EP）</span>`;
   if (pop._tipSig !== html) {
     pop._tipSig = html;
     pop.innerHTML = html;
@@ -1126,7 +1126,7 @@ function resMultRows(kind) {
     mul('回响·裂隙共鸣', 1 + (echoLv('echo_rift') || 0));
     mul('研究·裂隙', researchMult('rift'));
     mul('余烬井喷', 1 + 0.12 * riftUpgradeLevel('wellspring'));
-    if (S.religion && S.religion.abyss) rows.push('深渊教派 ×2.00');
+    // v4.2.0 组织时代：深渊崇拜分支战报行已退役
     rows.push('注：余烬来自裂隙事件（封印/拥抱/深入），乘区作用于事件产出');
   } else if (kind === 'vs') {
     mul('遗物·烙印', relicMult('brand'));
@@ -1388,14 +1388,14 @@ function renderHero() {
     else if (w.state === 'debt') {
       txt = '欠薪'; color = 'var(--warn)';
       detail = (w.bufferSec || 0) > 0
-        ? `恢复缓冲 ${Math.ceil(w.bufferSec)}s`
-        : `休眠还剩 ${Math.ceil(Math.max(0, W.dormantAfterSec - (w.debtSec || 0)))}s`;
+        ? `恢复缓冲 ${Math.ceil(w.bufferSec * 25)}s`
+        : `休眠还剩 ${Math.ceil(Math.max(0, W.dormantAfterGh - (w.debtSec || 0)) * 25)}s`;
     } else if (w.state === 'dormant') {
       txt = '休眠'; color = '#ff9800';
-      detail = `流失还剩 ${Math.ceil(Math.max(0, W.loseAfterSec - (w.dormantSec || 0)))}s`;
+      detail = `流失还剩 ${Math.ceil(Math.max(0, W.loseAfterGh - (w.dormantSec || 0)) * 25)}s`;
     } else if (w.state === 'losing') {
       txt = '流失预警'; color = 'var(--bad)';
-      detail = `下次判定 ${Math.ceil(Math.max(0, 60 - (w.loseTimer || 0)))}s`;
+      detail = `下次判定 ${Math.ceil(Math.max(0, W.loseEveryGh - (w.loseTimer || 0)) * 25)}s`;
     } else if (lazyPendSec() !== null) {
       // v4.6.53 反馈①：将怠工——EP ≥98% 上限、afterSec 倒计时中的「静默期」不再无提示。
       //   排在四态之后：欠薪/休眠/流失是正在生效的惩罚，优先展示；倒计时只是预告。
@@ -1952,11 +1952,11 @@ function bindEvents() {
     if (e.target.closest('#hire-btn')) return;
     const W = BALANCE.thread.wages;
     askConfirm('线程薪资 · 四态说明', `当前：${(S.wageState || {}).state || 'ok'}\n` +
-      `满薪：EP ≥ ${W.warnSec}s 薪资，无惩罚\n` +
-      `欠薪：产出 ${fmtMultDelta(wageDebtMult(), { digits: 1 })}，持续 ${W.dormantAfterSec}s 转休眠\n` +
+      `满薪：EP ≥ ${W.warnGh} 游戏时薪资，无惩罚\n` +
+      `欠薪：产出 ${fmtMultDelta(wageDebtMult(), { digits: 1 })}，持续 ${W.dormantAfterGh} 游戏时转休眠\n` +
       `休眠：产出归零，只扣保底；久拖会流失线程\n` +
       `怠工（满仓 ${BALANCE.lazy.afterSec}s）：产出 ${fmtMultDelta(BALANCE.lazy.prodMult, { digits: 1 })}、消耗 ${fmtMultDelta(BALANCE.lazy.costMult, { digits: 1 })}\n` +
-      `恢复：EP 回到 ${W.recoverSec}s 薪资即可`, () => {});
+      `恢复：EP 回到 ${W.recoverGh} 游戏时薪资即可`, () => {});
   });
   // v4.0.3 反馈③：悬浮说明按本行 rect 实时定位（position:fixed + 上下自动翻转 + 左右钳制）。
   //   原先 absolute 定位在祖先 overflow 容器里会被裁剪，首屏这一行的说明首段整段看不见。

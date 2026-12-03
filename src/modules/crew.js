@@ -6,7 +6,7 @@
 import { S } from '../state.js';
 import { fmtMultDelta } from '../core/format.js'; // v3.12.0 反馈⑮：倍率 → 带符号百分比
 import { fmt, isLazy, staffSalaryFor, threadOutMult } from './economy.js'; // v4.2.7：个人消耗显示复用薪资真源（函数提升使 crew↔economy 循环 import 安全）；v4.3.18 反馈②：产线乘数补齐卡面产出口径；v4.3.23 反馈①：领导津贴下线
-import { MOOD_MULT, CONVERTERS, HYPER_CONVERTER_ID } from '../data/threads.js';
+import { moodMultFor, CONVERTERS, HYPER_CONVERTER_ID } from '../data/threads.js';
 import { BALANCE } from '../data/balance.js';
 import {
   threadProfession, isLeader, isLazyProfession, threadLevel,
@@ -401,7 +401,7 @@ function refreshCrewDyn(container, start = 0, pageCultists = null, st = S) {
     //   动态刷新只跳产出行；普通线程产出行照刷（同 staffOutputParts 口径）。
     if (c.leader !== true) {
       // v4.3.18 反馈②：与 staffOutputParts 的 one×factor 同式（outMult 口径对齐），显示=实扣
-      const out = (c.output || 3) * 0.8 * (MOOD_MULT[c.mood] || 1) * outLine * threadLevelMult(threadLevel(c)) * threadBindOutputFactor(c);
+      const out = (c.output || 3) * 0.8 * moodMultFor(c, st) * outLine * threadLevelMult(threadLevel(c)) * threadBindOutputFactor(c); // v4.4.0 P2 心境迁移
       outEls[i].textContent = fmt(out);
     }
     // 个人消耗与 economy.staffSalaryPerSec 的同一权重算法对齐（空闲1 / 上岗2 / 领导5）。

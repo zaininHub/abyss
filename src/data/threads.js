@@ -10,6 +10,15 @@ export const MOOD_MULT = {
   '超频': 3, '优化': 2, '高效': 1.5, '正常': 1, '阻塞': 0.7, '死锁': 0.4
 };
 
+// v4.4.0 P2 心境迁移（拍板④/设计稿 §4.2）：普通线程失去心境增益（高效/优化/超频一律 ×1），
+//   保留阻塞/死锁惩罚；完整 MOOD_MULT 只对宗教线程（c.org 驻扎组织者）生效。
+export const MOOD_MULT_PLAIN = {
+  '超频': 1, '优化': 1, '高效': 1, '正常': 1, '阻塞': 0.7, '死锁': 0.4
+};
+export function moodMultFor(c) {
+  return ((c && c.org) ? MOOD_MULT : MOOD_MULT_PLAIN)[c && c.mood] || 1;
+}
+
 export function threadCost(count) {
   return Math.floor(15 * Math.pow(1.5, count));
 }

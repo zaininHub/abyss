@@ -1,33 +1,11 @@
-// v2.5.7：宗教系统数据——多种分支（按游戏进度解锁），产出信仰，仓库有库存后解锁
-// 分支倍率钩子已在 economy.js/pets.js 消费（sun/genesis/moon/reveal/nature/immortal/omnipot），
-// 本表补 UI 元数据 + 进度门控 + 圣印（升级点）/圣所（信仰产出）数值。
-// 全流程衔接：新手期仓库解锁 → 中期 RP 解锁更多分支 → 后期 DM 解锁 → 终局 ES 解锁最强分支；
+// v2.5.7：宗教系统数据——圣印（升级点）/圣所（信仰产出）/赞颂-超验-隐密圣学转化链/FP 容量。
+// v4.2.0（组织时代）：八分支一次性退役（全局乘区钩子全部摘除，见 docs/提案-宗教玩法v2-组织时代.md §九）；
+// 身份=组织（发源地建筑，P3 接入）；本表只剩圣印/圣所/转化链数值。
 // 章节 6「神格」条件（faith≥1 或 religion 非空）与 line_faith 故事线直接沿用。
 import { S } from '../state.js';
 import { relicMult } from './relics.js'; // v2.7.0：永暗祷文——信仰产出乘区
 import { FP_BALANCE } from './balance.js'; // v3.12.10 ③：FP 节奏基准（产出 / 上限同源）
 import { geomSeriesSum } from '../core/pricing.js'; // 仓库逐级增量统一走几何级数原语
-
-// 分支定义（可见性随进度；选一锁定，跨转生保留——crossRun 含 religion）
-export const RELIGIONS = [
-  { id: 'sun',      name: '日耀议会',   icon: '☀️', desc: '全局产出 +100%',          effect: '全局产出 +100%',          gate: () => true,
-    hook: (s) => (s.religion && s.religion.sun) ? 2 : 1 },
-  { id: 'genesis',  name: '创世枢机',   icon: '⚙️', desc: '所有成本 -20%',          effect: '所有成本 -20%',        gate: () => true,
-    hook: (s) => (s.religion && s.religion.genesis) ? 0.8 : 1 },
-  { id: 'moon',     name: '刺客',       icon: '🗡️', desc: '离线效率 +50%',          effect: '离线效率 +50%',        gate: () => !!(S.resDiscovered && S.resDiscovered.rp),
-    hook: (s) => (s.religion && s.religion.moon) ? 1.5 : 1 },
-  { id: 'reveal',   name: '圣殿骑士',   icon: '🛡️', desc: '项目奖励 +100%',            effect: '项目奖励 +100%',          gate: () => !!(S.resDiscovered && S.resDiscovered.rp),
-    hook: (s) => (s.religion && s.religion.reveal) ? 2 : 1 },
-  { id: 'nature',   name: '自然亲和',   icon: '🌿', desc: '异兽加成 +100%',            effect: '异兽加成 +100%',          gate: () => !!(S.resDiscovered && S.resDiscovered.rp),
-    hook: (s) => (s.religion && s.religion.nature) ? 2 : 1 },
-  { id: 'immortal', name: '永生日轮',   icon: '♾️', desc: '转生 ES 获得 +100%',        effect: 'ES 获得 +100%',           gate: () => !!(S.resDiscovered && S.resDiscovered.dm),
-    hook: (s) => (s.religion && s.religion.immortal) ? 2 : 1 },
-  { id: 'omnipot',  name: '全知教团',   icon: '🔱', desc: '全局产出 +900%',         effect: '全局产出 +900%',         gate: () => (S.es || 0) >= 1,
-    hook: (s) => (s.religion && s.religion.omnipot) ? 10 : 1 },
-  // v3.6.0 方向④：宗教↔裂隙联动分支
-  { id: 'abyss',    name: '深渊崇拜',   icon: '🌑', desc: '裂隙余烬产出 +100%',      effect: '裂隙余烬产出 +100%',      gate: () => !!(S.resDiscovered && S.resDiscovered.dm),
-    hook: (s) => (s.religion && s.religion.abyss) ? 2 : 1 },
-];
 
 // 圣印（升级点）：随进度解锁等级上限——基础 3 / RP 后 5 / DM 后 8 / ES 后 10
 export function sealMaxLevel() {
@@ -61,9 +39,6 @@ export function templeFaithPerSec() {
   let r = TEMPLE.faithPerSec * ((S.religion && S.religion.temple) || 0);
   // v2.6.0 深潜：深渊共鸣——信仰产出 ×1.5/级
   if (S.delve && S.delve.up && S.delve.up.resonance > 0) r *= Math.pow(1.5, S.delve.up.resonance);
-  // v2.6.4 ⑤：神谕塔——信仰产出 ×1.15/级（超长线后期升级，消耗信仰）
-  const olv = oracleLevel();
-  if (olv > 0) r *= Math.pow(1 + ORACLE.effect, olv);
   // v2.7.0 遗物：永暗祷文——信仰产出 +15%/级（DM 超长线消费）
   r *= relicMult('prayer');
   // v2.8.25 ②：圣颂研究（研究点）——信仰产出 +10%/级（内联读取，避免 religions→economy 循环依赖）
@@ -72,14 +47,7 @@ export function templeFaithPerSec() {
   return r;
 }
 
-// ===== v2.6.4 ⑤ 信仰超长线：神谕塔 / 圣战军（消耗信仰的后期升级点） =====
-export const ORACLE = { id: 'oracle', name: '神谕塔', base: 2500, growth: 2.6, cap: 5, effect: 0.15, desc: '信仰产出 +15%/级' }; // v3.0.3 后续反馈⑦：600×2.2 // v3.3.7 反馈⑤：过于便宜 → 2500×2.6（到满级总投入 ×9.7）
-
-export const CRUSADE = { id: 'crusade', name: '圣战军', base: 5000, growth: 2.7, cap: 5, effect: 0.12, desc: '全局产出 +12%/级' }; // v3.0.3 后续反馈⑦：1000×2.3 // v3.3.7 反馈⑤：过于便宜 → 5000×2.7（到满级总投入 ×8.6）
-export function oracleLevel() { return (S.religion && S.religion.oracle) || 0; }
-export function crusadeLevel() { return (S.religion && S.religion.crusade) || 0; }
-export function oracleCost() { const lv = oracleLevel(); return Math.round(ORACLE.base * Math.pow(ORACLE.growth, lv)); }
-export function crusadeCost() { const lv = crusadeLevel(); return Math.round(CRUSADE.base * Math.pow(CRUSADE.growth, lv)); }
+// ===== v4.2.0 组织时代：神谕塔/圣战军已随八分支一同退役（功能并入 P3 对抗 / P4 产线） =====
 
 export function religionUnlocked() { return !!(S.religion && S.religion.unlocked); }
 
@@ -169,7 +137,4 @@ export function transcendCost() {
   const t = transcendLevel();
   return Math.round(PRAISE.transcendBase * Math.pow(PRAISE.transcendGrowth, t));
 }
-export function branchOf() { return S.religion && S.religion.branch ? S.religion.branch : null; }
 export function sealLevel() { return (S.religion && S.religion.seal) || 0; }
-
-export function visibleReligions() { return RELIGIONS.filter(r => r.gate()); }

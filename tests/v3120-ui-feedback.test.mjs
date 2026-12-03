@@ -94,11 +94,11 @@ test('B3 卡面渲染接入 signedDesc 兜底单一真源', () => {
   assert.ok(shop.includes('signedDesc(storageDesc(u))'), '动态描述应过带符号兜底');
 });
 
-test('B4 各模块倍率文案统一消费 fmtMultDelta', () => {
+test('B4 各模块倍率文案统一消费 fmtMultDelta（v4.2.0 组织时代：religions.js 分支退役后无倍率文案，移出名单）', () => {
   const files = [
     'src/modules/bazaar.js', 'src/modules/cosmos.js', 'src/modules/crew.js',
     'src/modules/relics.js', 'src/modules/expedition.js',
-    'src/modules/religions.js', 'src/main.js',
+    'src/main.js',
   ];
   for (const f of files) assert.ok(src(f).includes('fmtMultDelta'), `${f} 应使用带符号倍率格式化`);
 });

@@ -356,25 +356,25 @@ function wageSetup(ep) {
   S.tidePhase = 1; S.tideTimer = 150;
   S.cultists = [{ id: 1, name: '测试线程', output: 3, mood: '正常', moodTimer: 60 }];
   S.ep = ep;
-  S.wageState = { state: 'ok', debtSec: 0, dormantSec: 0, bufferSec: 0, loseTimer: 0 };
+  S.wageState = { state: 'ok', debtSec: 0, dormantSec: 0, bufferSec: 0, loseTimer: 0, _gh: 2 };
   return staffSalaryPerSec();
 }
 
-t('C1：EP < 10s 薪资 → 5s 过渡后欠薪降效 ×0.7（v2.8.7 状态转换需时间）', () => {
+t('C1：EP < 1.2 游戏时薪资 → 0.2 游戏时过渡后欠薪降效 ×0.7（v4.4.0 游戏时口径）', () => {
   const salary = wageSetup(0);
   assert.ok(salary > 0, '薪资应为正');
   tickWages(1);
-  assert.equal(S.wageState.state, 'ok', 'v2.8.7：EP 跌破黄线后需 5s 过渡才进入欠薪');
+  assert.equal(S.wageState.state, 'ok', 'v4.4.0：EP 跌破黄线后需 0.2 游戏时过渡才进入欠薪');
   tickWages(5);
   assert.equal(S.wageState.state, 'debt', '过渡结束应迁移到欠薪');
   assert.ok(Math.abs(wageOutputMult() - 0.7) < 1e-9, `欠薪产出系数应为 0.7，实际 ${wageOutputMult()}`);
   assert.equal(S.ep, 0, '欠薪扣薪按余额比例扣（可扣至 0）');
 });
-t('C2（v2.8.1）：连续欠薪 60s → 强制休眠 ×0.3，保命成本 = 0.3×薪资（数值）', () => {
+t('C2（v4.4.0 游戏时口径）：连续欠薪 2.4 游戏时 → 强制休眠 ×0.3，保命成本 = 0.3×薪资（数值）', () => {
   const salary = wageSetup(1);
-  S.wageState = { state: 'debt', debtSec: 59.9, dormantSec: 0, bufferSec: 0, loseTimer: 0 };
+  S.wageState = { state: 'debt', debtSec: 2.395, dormantSec: 0, bufferSec: 0, loseTimer: 0, _gh: 2 };
   tickWages(0.2);
-  assert.equal(S.wageState.state, 'dormant', 'debtSec≥60 应迁移到休眠');
+  assert.equal(S.wageState.state, 'dormant', 'debtSec≥2.4 游戏时应迁移到休眠');
   assert.equal(wageOutputMult(), 0.3, '休眠产出 ×0.3（v2.5.3 温和产出）');
   const ep0 = S.ep;
   const tookBefore = ledgerPeek('ep');
@@ -386,14 +386,14 @@ t('C2（v2.8.1）：连续欠薪 60s → 强制休眠 ×0.3，保命成本 = 0.3
   const took = ledgerPeek('ep') - tookBefore;
   assert.ok(Math.abs(-took - salNow * 0.3) < 1e-6, `保命成本应 = 0.3×当前薪资（${salNow * 0.3}），流水增量实扣 ${-took}，余额差 ${ep0 - S.ep}`);
 });
-t('C3（v2.8.1）：休眠 1800s → 流失预警，每 60s roll 流失；维修坞免疫（数值）', () => {
+t('C3（v4.4.0 游戏时口径）：休眠 72 游戏时 → 流失预警，每 2.4 游戏时 roll 流失；维修坞免疫（数值）', () => {
   wageSetup(0);
-  S.wageState = { state: 'dormant', debtSec: 0, dormantSec: 1799.9, bufferSec: 0, loseTimer: 0 };
+  S.wageState = { state: 'dormant', debtSec: 0, dormantSec: 71.995, bufferSec: 0, loseTimer: 0, _gh: 2 };
   tickWages(0.2);
-  assert.equal(S.wageState.state, 'losing', 'dormantSec≥1800 应迁移到流失预警');
-  assert.equal(wageLoseChance(), 0.1, '无维修坞流失概率 10%/min');
+  assert.equal(S.wageState.state, 'losing', 'dormantSec≥72 游戏时应迁移到流失预警');
+  assert.equal(wageLoseChance(), 0.1, '无维修坞流失概率 10%/判定');
   // 强制命中 roll：Math.random → 0（< 0.1）
-  S.wageState.loseTimer = 60;
+  S.wageState.loseTimer = 2.4;
   const origRandom = Math.random; Math.random = () => 0;
   tickWages(0.1);
   Math.random = origRandom;
@@ -409,12 +409,12 @@ t('C3（v2.8.1）：休眠 1800s → 流失预警，每 60s roll 流失；维修
   assert.equal(S.cultists.length, 0, '维修坞下命中 roll 仍会流失（v2.8.3 移除免疫）');
   S.buildings = {};
 });
-t('C4：休眠恢复经 30s 缓冲回到满薪（数值）', () => {
+t('C4（v4.4.0 游戏时口径）：休眠恢复经 0.6 游戏时缓冲回到满薪（数值）', () => {
   const salary = wageSetup(1e9);
-  S.wageState = { state: 'dormant', debtSec: 0, dormantSec: 400, bufferSec: 0, loseTimer: 0 };
+  S.wageState = { state: 'dormant', debtSec: 0, dormantSec: 3, bufferSec: 0, loseTimer: 0, _gh: 2 };
   tickWages(0.1);
-  assert.equal(S.wageState.state, 'debt', 'EP≥60s薪资 应先回到欠薪（缓冲）');
-  assert.ok(Math.abs(S.wageState.bufferSec - 15) < 0.1, `缓冲应为 15s（v2.8.10，原 60s 过长），实际 ${S.wageState.bufferSec}`);
+  assert.equal(S.wageState.state, 'debt', 'EP≥2.4 游戏时薪资 应先回到欠薪（缓冲）');
+  assert.ok(Math.abs(S.wageState.bufferSec - 0.6) < 0.01, `缓冲应为 0.6 游戏时，实际 ${S.wageState.bufferSec}`);
   tickWages(5);
   assert.equal(S.wageState.state, 'debt', '缓冲期内不应直接满薪');
   tickWages(12);

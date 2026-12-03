@@ -3,6 +3,9 @@
 export const MS_PER_SEC = 1000;
 export const SEC_PER_DAY = 10 * 60;
 export const MS_PER_DAY = MS_PER_SEC * SEC_PER_DAY; // 600000；1 小时 = 6 天，300 天 = 1 年
+// v4.4.0 P2 游戏天化：1 游戏天 = 24 游戏时 = 600s → 1 游戏时 = 25s 真实（状态机/节拍统一口径）
+//   （拍板 17 定稿游戏年=365 潮汐天后，time.js 旧注释「300 天=1 年」仅作历史口径存档，新代码以 FAITH 常量为准）
+export const SEC_PER_GAMEHOUR = SEC_PER_DAY / 24;
 
 /** 从绝对时间戳距今过了多少天（非法/未来时间按 0）。 */
 export function daysSince(ts, now = Date.now()) {

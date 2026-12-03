@@ -5,7 +5,7 @@ import { fmtRate } from '../core/format.js'; // v4.6.48 反馈①：DM/s 极小�
 import { geomCostBase } from '../core/pricing.js'; // v4.6.2：价格公式收口到纯函数层
 import { levelCountText, lockedItemHtml, itemHtml, maxedItemHtml } from '../ui/shopItemView.js'; // v4.6.2：单卡 HTML 片段
 import { createShopDesc, stripPct } from '../ui/shopDesc.js'; // v4.6.2：卡面描述（依赖注入）
-import { faithCap, religionUnlocked } from '../data/religions.js'; // v3.5.0 ②：FP 上限建筑（誓约圣龛）
+import { faithCap } from '../data/religions.js'; // v4.2.0：仅顶栏 FP 容量显示；圣龛购买已收拢进宗教面板
 import { UPGRADES } from '../data/upgrades.js';
 import { OFF_UPGRADES } from '../data/offlineUpgrades.js';
 import { CROSSROAD_BUILDINGS, buildingCost, buildingLevel, buildingMaxed, V21_BUILDINGS, v21Level, v21Maxed, unlockRpV21, unlockMilestoneV21, capOf, crossroadById, crossroadOwned } from '../data/buildings.js';
@@ -87,11 +87,10 @@ function bindDelegate(container, onBuy) {
 // ========== 渲染：主商店（可叠加项：永留可购区，成本升序 + ??? 最后） ==========
 // v2.8.28 修复：资源仓库建筑按对应解锁链门控——EP 首次溢出前不显示「矩阵存储库」；
 // DM 解锁（首辆载具）前不显示「星尘金库」；宠物乐园购入前不显示「饵料仓库」；已购/已解锁不受影响。
-const VAULT_IDS = ['rp_vault', 'dm_vault', 'pt_vault', 'faith_vault']; // v3.5.0 ②：FP 上限（誓约圣龛）同列
+const VAULT_IDS = ['rp_vault', 'dm_vault', 'pt_vault']; // v4.2.0 组织时代：faith_vault（誓约圣龛）收拢进宗教面板
 function vaultAnchorReady(u) {
   if (u.id === 'rp_vault') return !!(S._rpOverflowSeen || (S.resDiscovered && S.resDiscovered.rp));
   if (u.id === 'dm_vault') return !!((S.upgrades && S.upgrades.scooter) || (S.resDiscovered && S.resDiscovered.dm));
-  if (u.id === 'faith_vault') return religionUnlocked(); // v3.5.0 ②：宗教解锁后才需要 FP 上限
   // v2.3.0：原 `parseInt(S.chapter,10)>=2` 的字面章号收进 CHAPTER_GATES.pets（章节真源单一）
   if (u.id === 'pt_vault') return gateOpen('pets', S) || (S.resDiscovered && S.resDiscovered.pt) || (S.upgrades && S.upgrades.petland); // v3.1.1 反馈⑦：饵料仓库 = PT 解锁入口（矩阵存储库→RP 同构）；v3.12.11 反馈①：提前到第 2 章开放（增加第 2 章 EP 消耗口）；旧档标记兼容
   return false;
@@ -139,6 +138,7 @@ export function renderShop(container) {
   // v2.8.2 反馈④：RP 相关升级（组 F 加成 + 灵感蒸馏塔）移入研究点 tab，主商店不再渲染
   const RP_FAMILY_IDS = ['exp_bench', 'rp_distiller', 'deep_lab', 'theory_desk', 'legend_institute', 'rp_distill'];
   const items = UPGRADES.filter(u => !VEHICLE_IDS.includes(u.id) && !DM_SKIP.includes(u.id) && !THREAD_IDS.includes(u.id) && !RP_FAMILY_IDS.includes(u.id)
+    && u.id !== 'faith_vault' // v4.2.0 组织时代：誓约圣龛收拢进宗教面板（FP 经济区），商店不再渲染
     && u.cat !== 'purifier' && u.id !== 'atrium' // v2.8.30 ⑤：灵感工坊移入研究点（自动蒸馏）（v2.8.22 移遗物后 filter 仍保留有熵减协议时渲染 → 兜底组「存储与资源建筑」重复出现）
     && (u.cat !== 'bazaar' || !!(S.bazaar && S.bazaar.unlocked))); // v3.12.3 反馈②：回响账簿只在集市开张后出现在升级商店
   // v2.3.1 缺陷⑦修复：链序改定义序（与 eternal v2.3 修复同口径）。

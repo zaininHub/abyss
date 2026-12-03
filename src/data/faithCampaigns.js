@@ -44,23 +44,13 @@ export function beatGapAt(i) {
 // 封存-同步环（§2.2）：跨过本纪最后一步的章节而未拾取 → 封存；付 SYNC_COST FP 一键同步（回看）。
 export const SYNC_COST = 600;
 
-// ===== 誓约首问（§1.5：老档四全局分支 → 首问纯叙事迁移；拍板 16 纯叙事零效果）=====
-export const OATH_FIRST = Object.freeze({
-  sun: '光值得被计算',
-  genesis: '造物即是答案',
-  omnipot: '记住即抵抗',
-  abyss: '遗忘也是记忆',
-});
-
-// ===== 旧分支 → 组织槽迁移映射（§1.5；誓约四分支不进组织槽）=====
-// 立场标注遵守双向对称原则（§1.5.1）：只用「收拢 / 放散」方向词，不用正反派字样。
-export const LEGACY_BRANCH_MAP = Object.freeze({
-  nature: { line: 'zhongtu', org: 'xuanmen' },  // 自然亲和 → 中土线 · 玄门（顺应 · 放散）
-  immortal: { line: 'zhongtu', org: 'riyue' },  // 永生日轮 → 中土线 · 永生日轮（夺舍 · 收拢）
-  reveal: { line: 'oulu', org: 'tianqi' },      // 圣殿骑士 → 欧陆线 · 圣殿骑士（控制 · 收拢）
-  moon: { line: 'oulu', org: 'yueying' },       // 刺客 → 欧陆线 · 刺客（分散 · 放散）
-  // 西线两组织（v4.1.0 补齐「每线 2 组织」）：暂无分支迁移映射——
-  // 西线尚未开放分支选择，LEGACY_BRANCH_MAP 待西线分支落地时按同格式扩展。
+// v4.2.0 组织时代：OATH_FIRST（誓约首问）与 LEGACY_BRANCH_MAP（旧分支→组织槽迁移）
+// 随八分支退役删除（docs/提案-宗教玩法v2-组织时代.md §九）。组织归属改由残页补全时
+// 指派默认组织（P3 起改由发源地建筑决定）。
+export const DEFAULT_ORG_BY_LINE = Object.freeze({
+  zhongtu: 'xuanmen', // 玄门（放散）
+  oulu: 'tianqi',     // 圣殿骑士（收拢）
+  west: 'shangjin',   // 灰谷赏金行会（放散）
 });
 
 // 组织元数据（3.15 仅记录身份 + 展示；局内数值等值补偿与显圣/潜修形态归 3.16 数值期）。
@@ -276,10 +266,24 @@ export function eraAfterSync(line, eras, chapterNum) {
   return next;
 }
 
-// 老档分支迁移计划（纯映射；不写状态）：誓约四分支 → 首问；局内四分支 → 组织槽。
-export function migratePlan(branchId) {
-  if (OATH_FIRST[branchId]) return { line: null, org: null, oath: OATH_FIRST[branchId] };
-  const m = LEGACY_BRANCH_MAP[branchId];
-  if (m) return { line: m.line, org: m.org, oath: null };
-  return null;
+// ===== v4.4.0 P2 宗教线程（§4.1 占用型：EP→FP 转换器） =====
+// 锚点：信使驻扎 ≈ 神殿 lv2 产出；触须驻扎 ≈ 神殿 lv16——单位效率略低于神殿，但线程可堆积/可叛离/有玩法深度。
+export const DUTY = Object.freeze({
+  epPerSec: 2,          // 每线程基准耗 EP/s（真实秒，走薪资同款流水）
+  fpPerSec: 0.02,       // 每线程基准产 FP/s（10:1）
+  tierMult: [1, 2, 4, 8], // 线程阶数倍率：信使×1 / 执行者×2 / 架构师×4 / 触须×8
+  debtGraceGh: 8,       // 欠 EP 宽限（游戏时）→ 死锁（FP 停产、心境跌落）
+  coolDays: 5,          // 叛离冷静期（游戏天，只许空闲）
+  warnGh: 1.2,          // 欠 EP 黄线（对齐 wages 口径）
+  recoverGh: 2.4,       // 恢复线（游戏时池耗）
+});
+// 组织解锁的空闲线程门槛（§5.1「空闲线程达标」；游戏内不显示数值——拍板 m03329 同口径）
+export const ORG_THREAD_GATE = Object.freeze({
+  xuanmen: 3, riyue: 3, tianqi: 6, yueying: 6, shangjin: 10, guxing: 10,
+});
+export const ORG_SLOT_BASE = 3; // 组织线程槽：初始 3，组织升级扩槽（P3）
+// 线程阶数（1~4）：按本职产出档位判（信使2/执行者8/架构师35/触须150）
+export function dutyTierOf(c) {
+  const o = (c && c.output) || 2;
+  return o >= 150 ? 4 : o >= 35 ? 3 : o >= 8 ? 2 : 1;
 }

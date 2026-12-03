@@ -6,7 +6,8 @@
 import { S } from '../state.js';
 import { BALANCE, FP_BALANCE } from './balance.js';
 import { MOOD_MULT } from './threads.js';
-import { PRAISE, SECRET_SANCTUMS, RELIGIONS, faithCap } from './religions.js';
+import { PRAISE, SECRET_SANCTUMS, faithCap } from './religions.js';
+import { FAITH_ORGS } from './faithCampaigns.js'; // v4.2.0 组织时代：组织名录真源
 import { POLICY_GROUPS, policyGroupAvailable } from './policies.js'; // v2.9.0：组章节下限参与可见性判定
 import { chapterTasks, PRESTIGE_GATES } from './tasks.js'; // v4.5.0：章节职守（晋升前置）
 import { BAZAAR, QUALITY, RES_LABEL } from './bazaar.js';
@@ -129,7 +130,7 @@ export const WIKI_SECTIONS = [
     <h4>新手建议</h4>
     <ul>
       <li><b>先抬上限，再加产能。</b>EP 满仓后多出来的产出直接蒸发；备用粮仓 +4,000/级（20 级封顶）是最早的性价比件，后期换存储节点（+12,000/级，无限级）。</li>
-      <li><b>别把 EP 花到见底。</b>EP 低于 ${D.thread.wages.warnSec} 秒薪资就欠薪（产出 ×${D.thread.wages.debtMult}），连续 ${D.thread.wages.dormantAfterSec} 秒转休眠（×0.3），再撑 ${D.thread.wages.loseAfterSec/60|0} 分钟开始流失线程。留一层缓冲。</li>
+      <li><b>别把 EP 花到见底。</b>EP 低于 ${D.thread.wages.warnGh} 游戏时薪资就欠薪（产出 ×${D.thread.wages.debtMult}），连续 ${D.thread.wages.dormantAfterGh} 游戏时转休眠（×0.3），再撑 ${D.thread.wages.loseAfterGh} 游戏时（3 游戏天）开始流失线程。留一层缓冲。</li>
       <li><b>线程先填资源岗位。</b>岗位容量等于对应设施数量；填满后剩下的线程才进超线程（自由产出 ×${D.thread.binding.hyperOutputMult}、薪资 ×${D.thread.binding.hyperSalaryMult}）。</li>
       <li><b>前期别招太多人。</b>招募成本 ×1.25^线程数、薪资随人数指数涨；产出没跟上时，人多就是负循环。</li>
       <li><b>RP 别断档。</b>手动蒸馏用 EP 换 RP；RP 到上限就停止蒸馏，先去扩矩阵存储库。科技树先点产能，再点能开新系统的钥匙。</li>
@@ -356,10 +357,10 @@ export const WIKI_SECTIONS = [
   { id: 'thread', name: '线程与薪资', unlock: null, related: ['rift', 'delve', 'auto'], body: () => `
     <h4>线程四态薪资状态机</h4>
     <table class="wiki-tbl"><tr><th>状态</th><th>条件</th><th>效果</th></tr>
-      <tr><td>🟢 满薪</td><td>EP ≥ ${D.thread.wages.warnSec}s 薪资</td><td>无惩罚</td></tr>
-      <tr><td>🟡 欠薪降效</td><td>EP < ${D.thread.wages.warnSec}s 薪资</td><td>产出 ×${D.thread.wages.debtMult}（食堂逐级缓解至 0.95）</td></tr>
-      <tr><td>🟠 强制休眠</td><td>连续欠薪 ${D.thread.wages.dormantAfterSec}s</td><td>产出 ×0.3（休眠舱保命成本 ×0.15）</td></tr>
-      <tr><td>🔴 流失预警</td><td>休眠 ${D.thread.wages.loseAfterSec/60|0} 分钟</td><td>每 60s ${Math.round(D.thread.wages.loseChancePerMin*100)}% 流失 1 线程（维修坞 -50%）</td></tr>
+      <tr><td>🟢 满薪</td><td>EP ≥ ${D.thread.wages.warnGh} 游戏时薪资</td><td>无惩罚</td></tr>
+      <tr><td>🟡 欠薪降效</td><td>EP < ${D.thread.wages.warnGh} 游戏时薪资</td><td>产出 ×${D.thread.wages.debtMult}（食堂逐级缓解至 0.95）</td></tr>
+      <tr><td>🟠 强制休眠</td><td>连续欠薪 ${D.thread.wages.dormantAfterGh} 游戏时</td><td>产出 ×0.3（休眠舱保命成本 ×0.15）</td></tr>
+      <tr><td>🔴 流失预警</td><td>休眠 ${D.thread.wages.loseAfterGh} 游戏时</td><td>每 ${D.thread.wages.loseEveryGh} 游戏时 ${Math.round(D.thread.wages.loseChancePerGh*100)}% 流失 1 线程（维修坞 -50%）</td></tr>
     </table>
     <h4>心情（与薪资正交叠加）</h4>
     <p>${Object.entries(MOOD_MULT).map(([m, v]) => `${m} ×${v}`).join(' / ')}</p>
@@ -412,8 +413,12 @@ export const WIKI_SECTIONS = [
     <p class="wiki-hint">腐化满额或吞噬倒计时期间不会触发新裂隙（走吞噬路径，避免机制叠加）。想刷余烬就反复 Lv1 封印；想要高阶奖励再升裂隙等级。</p>
   ` },
   { id: 'religion', name: '宗教与虔诚', unlock: 'faith', body: () => `
-    <h4>宗教分支（选一锁定，跨转生保留）</h4>
-    <p>${RELIGIONS.map(r => `${r.name}（${r.effect}）`).join(' / ')}。</p>
+    <h4>组织时代</h4>
+    <p>宗教没有开局身份。唤醒信仰后，各条<b>战线</b>随章节逐条显现（第 ${CHAPTER_GATES.religion} 章起）；每条战线有发源地建筑与两个组织，建造发源地即确立组织归属。组织名录：${Object.values(FAITH_ORGS).map(o => `${o.icon} ${o.name}`).join(' / ')}。</p>
+    <h4>驻扎：宗教线程</h4>
+    <p>线程可派驻组织（不再做本职、改由组织供给 EP 并产出 FP）。组织给养断供会陷入死锁，叛离的线程要过一段冷静期。组织按「驻扎人手 + 团结度 + 筹码」积蓄对抗力量。</p>
+    <h4>线内对抗</h4>
+    <p>同一条战线上的两个组织此消彼长；差距拉到临界便有一场对决——胜方声势大涨（战线拍点奖励永久提升），败方出走若干线程。此消彼长、可逆、无终局。</p>
     <h4>赞颂 → 虔诚 → 超验</h4>
     <p><b>FP</b> 由圣所产出 → 达到容量 ${PRAISE.thresholdRatio*100}% 可<b>赞颂</b>，转化出跨轮保留的<b>虔诚</b> → 消耗虔诚<b>超验</b>提升层级（成本 ${PRAISE.transcendBase}×${PRAISE.transcendGrowth}^级）。</p>
     <ul>
@@ -425,7 +430,7 @@ export const WIKI_SECTIONS = [
     <h4>隐密圣学（跨周期保留，解锁科技每轮重研）</h4>
     ${SECRET_SANCTUMS.map(s => `<p>· <b>${s.name}</b>（超验 ≥${s.needTranscend}，虔诚门槛 ${s.devGate}）：${s.desc}</p>`).join('')}
     <h4>解锁链</h4>
-    <p>仓库解锁 → 分支选择（RP/DM/ES 逐级开放）→ 圣印首次升级后出现「赞颂 / 超验」→ 首次超验后出现「隐密圣学」→ 圣印 ≥3 出神谕塔、圣所 ≥5 出圣战军 → 章节「神格」与终局共振。</p>
+    <p>仓库解锁 → 唤醒信仰（第 ${CHAPTER_GATES.religion} 章）→ 战线随章节显现、残页显形 → 营建发源地确立组织 → 派驻线程 → 线内对抗（第 6 章起暗流涌动）→ 章节「神格」与终局共振。</p>
     <p>圣所不设等级上限，价格随等级递增；关闭圣所会暂停 FP 产出与 EP 消耗，但损失 30% FP + 15% 虔诚。</p>
   ` },
   { id: 'policy', name: '周期政策', unlock: 'policy', body: () => `

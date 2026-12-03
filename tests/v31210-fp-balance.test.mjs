@@ -12,7 +12,7 @@ const { S, defaultState } = await import('../src/state.js');
 const { FP_BALANCE } = await import('../src/data/balance.js');
 const {
   TEMPLE, templeFaithPerSec, faithCap, faithVaultBonus, fpCapFillSec,
-  sealUpgradeCost, oracleCost, crusadeCost,
+  sealUpgradeCost,
 } = await import('../src/data/religions.js');
 const { UPGRADES } = await import('../src/data/upgrades.js');
 
@@ -89,16 +89,10 @@ test('F3 同等级 1 小时口径：n=1..12、中盘乘区 5~8× 时满仓落在
   assert.ok(newHours > oldHours * 8, `满仓时间应显著拉长：旧 ${oldHours.toFixed(2)}h → 新 ${newHours.toFixed(2)}h`);
 });
 
-test('F4 购买价格需要累计：FP 升级首价至少攒 20 分钟，且上限够得着', () => {
+test('F4 购买价格需要累计：圣印首价至少攒 20 分钟（v4.2.0 组织时代：神谕塔/圣战军退役，FP 购买仅剩圣印）', () => {
   atLevel(5);
   const rate = effectiveRate(5, FP_BALANCE.referenceRateMult);
   assert.ok(sealUpgradeCost(0) / rate >= 1200, '圣印首价需累计 ≥20 分钟');
-  assert.ok(oracleCost() / rate >= 3600, '神谕塔首价需累计 ≥1 小时');
-  assert.ok(crusadeCost() / rate >= 3600, '圣战军首价需累计 ≥1 小时');
-  // 旧上限曲线在 Lv.8 仍装不下神谕塔首价（786 < 2500）；新曲线 Lv.8 即够
-  atLevel(8);
-  assert.ok(earnedCap() >= oracleCost(), `Lv.8 earned 上限 ${earnedCap()} 应覆盖神谕塔首价 ${oracleCost()}`);
-  assert.ok(oldCap(8) < oracleCost(), '旧曲线确实够不着，回归有对照');
 });
 
 test('F5 单位 FP 的 EP 成本为阶梯基价 7200：只放慢时间，不偷偷改购买代价', () => {
