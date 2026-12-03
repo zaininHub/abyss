@@ -13,10 +13,10 @@ const { S, defaultState } = await import('../src/state.js');
 const {
   RELIC_FP_GATE, SYNC_COST, BEAT_GAPS, beatGapAt, OATH_FIRST,
   FAITH_LINES, FAITH_ORGS, initChronLine, pageState, chainComplete,
-  eraSealNeeded, resolveSync, eraAfterSync, migratePlan, eraLastCh,
+  eraSealNeeded, resolveSync, eraAfterSync, migratePlan, eraLastCh, GATE_PROGRESS,
 } = await import('../src/data/faithCampaigns.js');
 const {
-  ensureChron, migrateLegacyBranch, chronFeed, relicGateRate,
+  ensureChron, migrateLegacyBranch, chronFeed,
   stepChronicle, buyRelicPage, advanceStep, syncSealed,
 } = await import('../src/modules/faithChronicle.js');
 const { ACHIEVEMENTS } = await import('../src/data/achievements.js');
@@ -63,6 +63,8 @@ test('A1 三线多纪契约：中土 2 纪 / 欧陆 1 纪 / 西部 2 级（最�
   assert.equal(west.eras[1].steps.length, 4);
   assert.deepEqual(west.relics.map(r => r.cost), [2000, 5000, 12000], '西部残页高开一档（2k/5k/12k）');
   assert.deepEqual([zt, oulu, west].map(d => d.gateChapter), [3, 6, 9], '线级解锁章门：ch3 中土 / ch6 欧陆 / ch9 西部（12-03 拍板分批解锁）');
+  assert.deepEqual([zt, oulu, west].map(d => d.gateRate), [0.25, 1, 4], '显形产出门逐线抬升（12-03 拍板：要求越来越高）');
+  assert.deepEqual([...GATE_PROGRESS], [0.6, 0.7, 0.8, 0.9], '进度暗线四档 60/70/80/90%');
   for (const def of [zt, oulu, west]) {
     assert.ok(def.eras[0].floorCh >= def.gateChapter, `${def.id} 首纪 floorCh 不得早于线解锁章`);
   }
@@ -221,10 +223,10 @@ test('B1 ensureChron：线级章门建账 + 章节快进 + 幂等', () => {
   assert.equal(c1.lines.zhongtu.eraState, 'active', 'ch6：中土一纪进行中（s3@8 窗口仍开）');
   assert.equal(c1.lines.oulu.eraState, 'dormant', 'ch6：欧陆显现（章门 6）但 < floorCh 10 → 待章');
   assert.ok(!c1.lines.west, 'ch6 < 西部章门 9 → 未建账');
-  c1.gateMet = true;
+  c1.lines.zhongtu.gateMet = true;
   const c2 = ensureChron();
   assert.equal(c2, c1, '幂等：重复调用不重建');
-  assert.equal(c2.gateMet, true, '手动状态不被重置');
+  assert.equal(c2.lines.zhongtu.gateMet, true, '手动状态不被重置');
 });
 
 test('B1c 线级章门跨章显现：ch9 建西部线 + 播报一次（不依赖 FP 产出门、老档静默）', () => {
@@ -262,6 +264,8 @@ test('B1b 旧 shape 迁移：era 字符串 + 平铺 steps → eraState + 嵌套�
   assert.deepEqual(zt.steps, { era1: { s1: 'done', s2: 'pending' } }, '平铺 steps 嵌套进第一纪 id');
   assert.equal(zt.org, 'xuanmen', '组织字段零损保留');
   assert.equal(zt.days, 50, '节拍进度零损');
+  assert.equal(zt.gateMet, true, '旧档 pages>0 → 显形闩视为已开');
+  assert.equal(zt.gateAnn, 1, '旧档不补发暗线日志');
   assert.equal(zt.era, undefined, '旧字段清除');
   // locked 旧值 → 清除；过线级章门后按新表重建
   chron.lines.oulu = { days: 0, pages: 0, nextAt: 0, era: 'locked', steps: {}, lastCh: 3 };
@@ -272,29 +276,46 @@ test('B1b 旧 shape 迁移：era 字符串 + 平铺 steps → eraState + 嵌套�
   assert.equal(c4.lines.oulu.eraState, 'dormant', 'ch6 过章门：按新表重建为合法态');
 });
 
-test('B2 产出门闩：产速不足不显形，达标后置闩不再回落', () => {
+test('B2 显形产出门：逐线抬升 + 60/70/80/90% 暗线日志（不点破条件）+ 闩', () => {
   fresh();
   stepChronicle(600);
-  assert.equal(ensureChron().gateMet, false, 'temple 0 级 → 产速 0 < 0.25');
-  S.religion.temple = 10; // 10 × 0.01 = 0.1 FP/s < 门槛
+  const chron = ensureChron();
+  const zt = chron.lines.zhongtu;
+  assert.equal(zt.gateMet, false, '产速不足不显形');
+  S.religion.temple = 16; // 0.16/s = 64%
   stepChronicle(600);
-  assert.equal(ensureChron().gateMet, false);
-  S.religion.temple = 30; // 30 × 0.01 = 0.3 FP/s ≥ 门槛（留浮点余量）
-  assert.ok(relicGateRate() >= RELIC_FP_GATE);
+  let rumor = chron.feed.filter(f => f.tag === '斋志');
+  assert.equal(rumor.length, 1, '60% 一条暗线');
+  assert.ok(!/产速|FP|0\.25|门槛|条件/.test(rumor[0].txt), '暗线不点破条件');
+  assert.equal(zt.gateMet, false);
+  S.religion.temple = 23; // 0.23/s = 92%
   stepChronicle(600);
-  assert.equal(ensureChron().gateMet, true, '产出门置闩');
-  S.religion.templeOff = true; // 关圣所产速归 0
-  assert.equal(relicGateRate(), 0);
-  const feedLen = ensureChron().feed.length;
+  rumor = chron.feed.filter(f => f.tag === '斋志');
+  assert.equal(rumor.length, 4, '60/70/80/90% 各一条');
+  assert.ok(rumor.every(f => !/产速|FP|0\.25|门槛|条件/.test(f.txt)), '全暗线不点破');
+  assert.equal(zt.gateMet, false, '90% 仍未显形');
+  S.religion.temple = 25; // 0.25/s 达中土线门槛
   stepChronicle(600);
-  assert.equal(ensureChron().gateMet, true, '闩后即使产速归零也不回退');
-  assert.equal(ensureChron().feed.length, feedLen, '闩后不重复播报');
+  assert.equal(zt.gateMet, true, '达标显形');
+  rumor = chron.feed.filter(f => f.tag === '斋志');
+  assert.equal(rumor.length, 5);
+  assert.ok(/中土线/.test(rumor[4].txt) && /显形/.test(rumor[4].txt), '显形播报带线名');
+  stepChronicle(600);
+  assert.equal(chron.feed.filter(f => f.tag === '斋志').length, 5, '闩后不重复');
+  // 欧陆 1.0：同产速不显形；跨过章门后逐线判定
+  S.chapter = '6';
+  S.religion.temple = 40; // 0.4 < 1.0
+  stepChronicle(600);
+  assert.equal(chron.lines.oulu.gateMet, false, '欧陆门槛 1.0：0.4 不显形');
+  S.religion.temple = 120;
+  stepChronicle(600);
+  assert.equal(chron.lines.oulu.gateMet, true, '欧陆 1.2 ≥ 1.0 显形');
 });
 
 test('B3 节拍钟：600s=1 天；sealed 停走、dormant/synced 照走（残页常驻）、补全后停走', () => {
   fresh();
   const chron = ensureChron();
-  chron.gateMet = true;
+  chron.lines.zhongtu.gateMet = true;
   const zt = chron.lines.zhongtu;
   stepChronicle(600);
   assert.ok(Math.abs(zt.days - 1) < 1e-9, '600 秒 = 1 游戏天');
@@ -313,6 +334,7 @@ test('B3 节拍钟：600s=1 天；sealed 停走、dormant/synced 照走（残页
   S.chapter = '9';
   ensureChron();
   const west = chron.lines.west; // ch9 刚过线章门：dormant 建账
+  west.gateMet = true;
   const w0 = west.days;
   stepChronicle(600);
   assert.ok(west.days > w0, 'dormant 线残页节拍照走（解锁晚的线不缺预热）');
@@ -321,7 +343,7 @@ test('B3 节拍钟：600s=1 天；sealed 停走、dormant/synced 照走（残页
 test('B4 寻访残页：扣 FP、记 nextAt=days+节拍、顺序门、战线开放播报（按 eraState 分支）', () => {
   fresh();
   const chron = ensureChron();
-  chron.gateMet = true;
+  chron.lines.zhongtu.gateMet = true;
   const zt = chron.lines.zhongtu;
   S.faith = 100;
   assert.equal(buyRelicPage('zhongtu', 0).ok, false, 'FP 不足拒购');
@@ -354,7 +376,7 @@ test('B4 寻访残页：扣 FP、记 nextAt=days+节拍、顺序门、战线开�
 test('B5 推进战线：章节门、纪门（dormant）、FP 门、EP 奖励、封存/回看态拒推进', () => {
   fresh();
   const chron = ensureChron();
-  chron.gateMet = true;
+  chron.lines.zhongtu.gateMet = true;
   const zt = chron.lines.zhongtu;
   zt.pages = 3;
   S.faith = 5000;
@@ -393,7 +415,7 @@ test('B5 推进战线：章节门、纪门（dormant）、FP 门、EP 奖励、�
 test('B6 封存-同步环全流程：进新章封存 → 同步补发 → 开下一纪 → dormant 激活 → 推进二纪', () => {
   fresh();
   const chron = ensureChron();
-  chron.gateMet = true;
+  chron.lines.zhongtu.gateMet = true;
   const zt = chron.lines.zhongtu;
   zt.pages = 3;
   zt.steps.era1.s1 = 'done';
@@ -469,7 +491,7 @@ test('B7 迁移落账：旧分支 → 组织槽（映射系）/ 誓约首问（�
 test('B8 feed 全量持久化（不设 cap）', () => {
   fresh();
   const chron = ensureChron();
-  chron.gateMet = true;
+  chron.lines.zhongtu.gateMet = true;
   for (let i = 0; i < 50; i++) chronFeed(`条目 ${i}`, '战线');
   assert.equal(chron.feed.length, 50, 'feed 不截断（渲染层才取最近 30 条）');
 });

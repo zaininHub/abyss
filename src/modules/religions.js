@@ -21,7 +21,7 @@ import { accessCheck, accessReason } from '../core/access.js'; // v2.3.0：宗�
 import { FP_BALANCE } from '../data/balance.js'; // v3.12.18：初誓赠礼数值真源
 import {
   setChronNotify, ensureChron, migrateLegacyBranch, stepChronicle,
-  buyRelicPage, advanceStep, syncSealed, relicGateRate, RELIC_FP_GATE, SYNC_COST,
+  buyRelicPage, advanceStep, syncSealed, SYNC_COST,
 } from './faithChronicle.js'; // v3.15.0：斋志 · 残页 / 战线 · 第一纪 / 封存-同步环
 import { FAITH_LINES, FAITH_ORGS, pageState, chainComplete } from '../data/faithCampaigns.js'; // v3.15.0：编年史纯状态机（零副作用）
 
@@ -388,7 +388,7 @@ export function refreshReligionAffordability() {
     const def = FAITH_LINES.find(x => x.id === b.dataset.chronRelic);
     const relic = def && def.relics ? def.relics[Number(b.dataset.chronIdx)] : null;
     if (!line || !relic) continue;
-    setD(b, !(pageState(line, Number(b.dataset.chronIdx), chron.gateMet) === 'avail' && (S.faith || 0) >= relic.cost));
+    setD(b, !(pageState(line, Number(b.dataset.chronIdx), !!line.gateMet) === 'avail' && (S.faith || 0) >= relic.cost));
   }
   for (const b of document.querySelectorAll('[data-chron-step]')) {
     const line = chron.lines[b.dataset.chronStep];
@@ -410,10 +410,6 @@ function chronicleHtml() {
   if (!branchOf()) return '';
   ensureChronNotify(); // v3.15.0：惰性注入（首次渲染也要装，防只点按钮不 tick 的边角）
   const chron = ensureChron();
-  // 产出门未达：只给一行门槛提示，残页内容隐藏不预告（产出没起来就不引战线）
-  if (!chron.gateMet) {
-    return `<div class="religion-sec-head"><span>📖 斋志</span><span class="religion-gated">FP 产速 ${relicGateRate().toFixed(3)}/s · 达 ${fmt(RELIC_FP_GATE)}/s 后残页开始显形</span></div>`;
-  }
   const lines = FAITH_LINES.map(def => {
     const line = chron.lines[def.id];
     const eraState = line ? (line.eraState || 'locked') : 'locked';
@@ -423,6 +419,10 @@ function chronicleHtml() {
         ? `🔒 ${def.name}（第 ${g} 章后显现）`
         : `⚔️ ${def.name}（筹备中——下一战线）`;
       return `<div class="religion-seal-row" style="opacity:.45"><span>${txt}</span><span class="count">未启</span></div>`;
+    }
+    if (!line.gateMet) {
+      // 显形门未达：不显示条件，只给感应暗示（进度暗线看斋志日志）
+      return `<div class="religion-seal-row" style="opacity:.55"><span>📖 ${def.name} · 斋志微动——残页尚未显形</span><span class="count">感应中</span></div>`;
     }
     const relics = def.relics || [];
     const org = FAITH_ORGS[line.org];

@@ -23,6 +23,7 @@ import { religionUnlocked, branchOf, templeFaithPerSec, secretSanctumLv } from '
 import {
   RELIC_FP_GATE, SYNC_COST, BEAT_GAPS, beatGapAt, chainComplete,
   FAITH_LINES, FAITH_ORGS, initChronLine, eraSealNeeded, resolveSync, eraAfterSync, migratePlan,
+  GATE_PROGRESS,
 } from '../data/faithCampaigns.js';
 
 // 通知注入：religions.js 在模块加载时把自己的 rlog/toastFn 接进来（避免反向 import 成环）。
@@ -33,13 +34,21 @@ function notify(msg, cls, toastText) { if (notifyFn) notifyFn(msg, cls, toastTex
 export { RELIC_FP_GATE, SYNC_COST, BEAT_GAPS, beatGapAt, FAITH_LINES, FAITH_ORGS };
 
 // ===== 状态 ensuring（幂等；旧 shape 零损迁移）=====
+// 显形进度暗线文案（60/70/80/90% 各一条）：只留氛围，不点破条件（12-03 拍板：游戏内不显示解锁条件）。
+const GATE_RUMORS = [
+  '斋志的纸页偶尔自行翻动——像有风，又不像风。',
+  '香灰落在缺页处，隐约拼出半个残字。',
+  '夜里能听见库房深处传来纸页摩擦的轻响。',
+  '指尖抚过空白页，墨香若有若无——快了。',
+];
+
 // 旧 shape（v3.15.0 首日存档）：line.era ∈ 'active'|'sealed'|'synced'|'locked' + steps 平铺——
 // 迁移为 eraIdx:0 + eraState 同名映射 + steps 嵌套进第一纪 id 下；'locked' 旧值直接按当前章重建。
 export function ensureChron() {
   if (!S.religion) S.religion = {};
   const r = S.religion;
   if (!r.chron) {
-    r.chron = { gateMet: false, migrated: false, oath: { history: [] }, feed: [], lines: {} };
+    r.chron = { migrated: false, oath: { history: [] }, feed: [], lines: {} };
   }
   const chron = r.chron;
   if (!chron.oath) chron.oath = { history: [] };
@@ -67,12 +76,19 @@ export function ensureChron() {
         delete line.era;
       }
     }
+    if (line && line.gateMet === undefined) {
+      // 旧档无 per-line 显形闩：全局闩或已有残页进度 → 视为已显形（不回退进度）。
+      line.gateMet = !!(chron.gateMet || (line.pages || 0) > 0);
+      line.gateAnn = line.gateMet ? 1 : 0;
+    }
     if (!line) {
       if (def.ready && def.eras && def.eras.length) {
         // 线级章门（12-03 拍板分批解锁）：未到显现章不建账（渲染出预告行）；旧档已有账不回删。
         if (ch < (def.gateChapter || 0)) continue;
         // §2.4：老档已过各纪末章 → 已同步·可回看，不补课不补偿。
-        chron.lines[def.id] = initChronLine(ch, def.eras);
+        const nl = initChronLine(ch, def.eras);
+        nl.gateMet = false; nl.gateAnn = 0;
+        chron.lines[def.id] = nl;
         if (crossed) {
           chronFeed(`新战线显现：「${def.name}」——斋志添了新的残页。`, '战线');
           notify(`[宗教] 战线 · ${def.name}显现`, 'good', `⚔️ 新战线显现：${def.name}`);
@@ -139,16 +155,25 @@ export function stepChronicle(dt) {
   if (!religionUnlocked()) return;
   const chron = ensureChron();
   const ch = chapterNumOf(S);
-  // 门槛一 · FP 产出门（带闩）
-  if (!chron.gateMet && relicGateRate() >= RELIC_FP_GATE) {
-    chron.gateMet = true;
-    chronFeed('斋志有缺页——残页的影子开始显形（残页链开启）。', '斋志');
-    notify('[宗教] 斋志 · 残页链开启：FP 产速已过门槛', 'good', '📖 斋志有缺页——残页开始显形');
-  }
-  if (!chron.gateMet) return;
   for (const def of FAITH_LINES) {
     const line = chron.lines[def.id];
     if (!def.ready || !line) continue;
+    // 门槛一 · 显形产出门（逐线抬升 gateRate，带闩）。进度暗线只进斋志，不点破条件（12-03 拍板）。
+    if (!line.gateMet) {
+      const frac = relicGateRate() / (def.gateRate || RELIC_FP_GATE);
+      GATE_PROGRESS.forEach((t, i) => {
+        if (frac >= t && (line.gateAnn || 0) < t) {
+          line.gateAnn = t;
+          chronFeed(GATE_RUMORS[i], '斋志');
+        }
+      });
+      if (frac >= 1) {
+        line.gateMet = true;
+        chronFeed(`斋志有缺页——「${def.name}」的残页开始显形（残页链开启）。`, '斋志');
+        notify(`[宗教] 斋志 · ${def.name} 残页链开启`, 'good', `📖 「${def.name}」的残页开始显形`);
+      }
+      continue; // 未显形：这线的节拍/播报/章变更都不走
+    }
     const eraState = line.eraState || 'locked';
     // 门槛二 · 节拍门：在线游戏天累计（1 天 = SEC_PER_DAY 秒）。
     // 封存停走（封存只锁新拍）；synced/dormant 照走——残页是常驻内容，不等战线开纪。
@@ -194,8 +219,9 @@ export function buyRelicPage(lineId, idx) {
   const def = FAITH_LINES.find(l => l.id === lineId);
   if (!def || !def.ready) return { ok: false, reason: '该战线尚未开放' };
   const chron = ensureChron();
-  if (!chron.gateMet) return { ok: false, reason: '残页尚未显形——FP 产速未达门槛' };
   const line = chron.lines[lineId];
+  if (!line) return { ok: false, reason: '该战线尚未开放' };
+  if (!line.gateMet) return { ok: false, reason: '残页尚未显形——斋志仍在感应' };
   const eraState = line.eraState || 'locked';
   if (eraState === 'sealed') return { ok: false, reason: '战线封存中——先同步再寻访' };
   if (eraState === 'locked') return { ok: false, reason: '该战线尚未开放' };

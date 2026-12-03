@@ -26,6 +26,8 @@
 // 门槛一 · FP 产出门：0.25 FP/s = 圣所 Lv5 × ratePerTempleLv(0.01) × referenceRateMult(5)，
 //   与 v31210 F4 的产速锚同源（评审 P2：阈值锚定已验证产速契约）。
 export const RELIC_FP_GATE = 0.25;
+// 显形进度暗线档位：达线门槛的 60/70/80/90% 时斋志各留一条不点破条件的日志（12-03 拍板）。
+export const GATE_PROGRESS = Object.freeze([0.6, 0.7, 0.8, 0.9]);
 
 // 门槛二 · 节拍门（拍板 26：购买后计时 · 前密后疏）：完成第 i 页后，下一页需再过
 //   beatGapAt(i) 个在线游戏天才现世。首拍 5 天（≈50min 在线，一个会话内见到爽点），
@@ -72,10 +74,11 @@ export const FAITH_ORGS = Object.freeze({
 // 结构：line.eras = [纪...]，每纪 {id,name,floorCh,steps:[{id,title,chapter,cost,epReward,story}]}；
 //   floorCh = 该纪开拍的章节下限（dormant→active 的门槛）；chapter = 单拍的章节下限。
 //   gateChapter = 线级解锁章门（12-03 拍板分批解锁：中土 ch3 / 欧陆 ch6 / 西部 ch9）；
+//   gateRate = 残页显形产出门，逐线抬升（12-03 拍板：显形要求越来越高）；游戏内不显示该条件，
 //   未到章不建账（渲染出预告行），跨章建账+播报；旧档已有账不回删。占位线 ready:false 只为迁移提供落点。
 export const FAITH_LINES = Object.freeze([
   {
-    id: 'zhongtu', name: '中土线', icon: '⛰️', gateChapter: 3,
+    id: 'zhongtu', name: '中土线', icon: '⛰️', gateChapter: 3, gateRate: 0.25,
     ready: true,
     relics: [
       { id: 'oldbook', title: '书架上积灰的老书', cost: 300,
@@ -112,7 +115,7 @@ export const FAITH_LINES = Object.freeze([
     ],
   },
   {
-    id: 'oulu', name: '欧陆线', icon: '🕯️', gateChapter: 6,
+    id: 'oulu', name: '欧陆线', icon: '🕯️', gateChapter: 6, gateRate: 1,
     ready: true,
     relics: [
       { id: 'lh_note', title: '灯塔看守的手记', cost: 1200,
@@ -139,7 +142,7 @@ export const FAITH_LINES = Object.freeze([
     ],
   },
   {
-    id: 'west', name: '西部线', icon: '🤠', gateChapter: 9,
+    id: 'west', name: '西部线', icon: '🤠', gateChapter: 9, gateRate: 4,
     ready: true,
     relics: [
       { id: 'stage_list', title: '驿站的旧班次表', cost: 2000,
