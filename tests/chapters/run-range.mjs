@@ -67,7 +67,8 @@ async function readChapterState(page) {
       'riftLevelTech','_religionHintSeen','relics','bazaar','abyssGazeUnlocked',
       'moduleUnlocks','_purifierSeen','mirror',
       'prestige','chapter','chapterEnteredAt','expeditions','expeditionsDone',
-      'milesDone','projectsDone','totalBuys','totalClicks'];
+      'milesDone','projectsDone','totalBuys','totalClicks',
+      'upgrades','tech','policies','cultists','wageState','ep']; // v4.4.0 诊断扩展：职守/经济窒息取证
     for (const k of KEYS) {
       if (S[k] === undefined) continue;
       const v = S[k];

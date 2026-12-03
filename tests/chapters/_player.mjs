@@ -282,6 +282,19 @@ export function playerInit(cfg = {}) {
           const holdForGate = window.__playerCfg.holdPrestigeUntilAdvanced
             && !goalReached && !gateNeedsPrestige && !contentGate && !stalled
             && dutiesReady && prestigedThisChapter && !gateNeedsMorePrestige;
+          if (window.__playerCfg.__pcProbe && window.__tickCount % 600 === 0) {
+            try {
+              const __st = (window.__stats = window.__stats || {});
+              __st.pcProbe = __st.pcProbe || [];
+              __st.pcProbe.push({ t: window.__tickCount,
+                can: !!q.canPrestige(), hold: !!holdForGate, gap,
+                duty: q.prestigeTasksReady ? !!q.prestigeTasksReady() : null,
+                gate: q.prestigeGateOpen ? !!q.prestigeGateOpen() : null,
+                gain: q.prestigeGain ? q.prestigeGain() : null,
+                prestige: S.prestige || 0, cpa: S.chapterPrestigeAt || 0,
+                chap: String(S.chapter || ''), collapsed: !!(S.collapsed || S._collapseAt || S._collapseChoicePending) });
+            } catch (e) { /* probe */ }
+          }
           if (q.canPrestige() && !rushHoldForResidency && !holdForGate
             && window.__tickCount - window.__lastPrestigeTick >= gap) {
             const esBefore = q.esGain ? q.esGain() : 0; // 本章该次晋升的 ES 奖励（esGain 为纯读函数）
@@ -820,9 +833,13 @@ export function playerInit(cfg = {}) {
           if (w && !w.disabled && !w.classList.contains('disabled')) { w.click(); st.chapBuys++; st.religionWake = true; }
           q.sim.switchTab('shop');
         }
-      } else if ((S.religion.temple || 0) < 8 && S.ep > q.epStorageCap() * 0.5) {
-        // 圣所升级（信仰唯一稳定产能 0.01/lv/s × 乘区）：目标 8 级（faith 60/90 需要稳定流；
-        // 首级 5e5 EP ×1.7/级，EP 水位守卫与 rp_vault 同口径）
+      } else if ((S.religion.temple || 0) < 8
+        && S.ep > Math.max(q.epStorageCap() * 0.25, 5e5 * Math.pow(1.7, S.religion.temple || 0) * 1.5)) {
+        // 圣所升级（信仰唯一稳定产能 0.01/lv/s × 乘区）：目标 8 级（faith 60/90 需要稳定流）。
+        // v4.6.25 复盘：原水位 cap×0.5 在心境拉平（产出减半）后永不可达——主购买循环在 EP≥cap×0.9
+        //   时持续买 storage 抬高 cap，EP 恒卡水下（ch6 900 天实测 EP 1.74e11 < cap/2 1.93e11，
+        //   ch6_temple「立起圣所3」职守永不清 → 章推进死锁）。改为 max(cap×0.25, 下级价×1.5)：
+        //   圣所是产线投资，按「下级价 1.5 倍现金冗余」判断，而非按总仓水位。
         q.sim.switchTab('religion'); q.sim.render();
         const t = document.querySelector('[data-religion-temple]');
         if (t && !t.disabled && !t.classList.contains('disabled')) { t.click(); st.chapBuys++; st.templeBuys = (st.templeBuys || 0) + 1; }
@@ -830,18 +847,23 @@ export function playerInit(cfg = {}) {
       } else {
         // v4.4.0 组织时代：分支信奉已退役——自动玩家改走内容主链（残页寻访 → 派驻 → 建筑开工），
         // 覆盖 FP 侧消费与组织玩法（旧 data-religion-branch 选择器已随八分支下线）。
-        q.sim.switchTab('religion'); q.sim.render();
-        const relic = document.querySelector('#religion-panel [data-chron-relic]:not(.disabled)');
-        if (relic) { relic.click(); st.chapBuys++; st.relicBuys = (st.relicBuys || 0) + 1; }
-        else {
-          const assign = document.querySelector('#religion-panel [data-duty-assign]:not(.disabled)');
-          if (assign) { assign.click(); st.chapBuys++; st.dutyAssigns = (st.dutyAssigns || 0) + 1; }
+        // 节流：无可点按钮时每 36 tick（≈6 游戏天）才重试一次——链尾每 tick 双 tab 切换+全量渲染会把
+        // 模拟墙钟拖慢 2.4×（ch3 实测 480 天跑不完 111s 上限 → 假超时）。
+        if (window.__tickCount - (st._lastChronTry ?? -99) >= 36) {
+          st._lastChronTry = window.__tickCount;
+          q.sim.switchTab('religion'); q.sim.render();
+          const relic = document.querySelector('#religion-panel [data-chron-relic]:not(.disabled)');
+          if (relic) { relic.click(); st.chapBuys++; st.relicBuys = (st.relicBuys || 0) + 1; }
           else {
-            const bld = document.querySelector('#religion-panel [data-building-build]:not(.disabled)');
-            if (bld) { bld.click(); st.chapBuys++; st.buildStarts = (st.buildStarts || 0) + 1; }
+            const assign = document.querySelector('#religion-panel [data-duty-assign]:not(.disabled)');
+            if (assign) { assign.click(); st.chapBuys++; st.dutyAssigns = (st.dutyAssigns || 0) + 1; }
+            else {
+              const bld = document.querySelector('#religion-panel [data-building-build]:not(.disabled)');
+              if (bld) { bld.click(); st.chapBuys++; st.buildStarts = (st.buildStarts || 0) + 1; }
+            }
           }
+          q.sim.switchTab('shop');
         }
-        q.sim.switchTab('shop');
       }
     } catch (e) { if (st.errors.length < 12) st.errors.push('chapReligion:' + e.message); }
     // ④ 永恒矩阵：ES 闲着就是浪费——链式推演的 carry ES 必须被真实消费才能复利到 CPS

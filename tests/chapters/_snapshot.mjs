@@ -24,6 +24,7 @@ export const PROGRESS_KEYS = Object.freeze([
   'expeditions', 'expeditionsDone',
   'milesDone', 'projectsDone',
   'totalBuys', 'totalClicks',
+  'upgrades', 'tech', 'policies', 'cultists', 'wageState', 'ep', // v4.4.0 诊断扩展：职守/经济窒息取证（与 run-range 内联 KEYS 同步）
 ]);
 
 /** 全部快照键（CROSS_RUN_KEYS ∪ PROGRESS_KEYS，去重保序）。 */

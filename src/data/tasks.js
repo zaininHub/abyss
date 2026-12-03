@@ -68,8 +68,8 @@ export const CHAPTER_TASKS = [
     desc: '选定宗教分支' },
   { id: 'ch3_policy', chapter: 3, name: '立一条规矩', goal: 1, progress: s => Object.keys(s.policies || {}).length,
     desc: '选定周期政策' },
-  { id: 'ch3_matrix', chapter: 3, name: '矩阵的钥匙', goal: 7, progress: s => techCount(s),
-    desc: '解锁科技与建筑' },
+  { id: 'ch3_matrix', chapter: 3, name: '矩阵的钥匙', goal: 5, progress: s => techCount(s),
+    desc: '解锁科技与建筑' }, // v4.6.26：goal 7→5——v4.6.24 章节门禁（deep_space minChapter:4 / auto_tech minChapter:5）后 ch3 可见科技上限=5，goal 7 数学不可达 → 章推进死锁（ch3 900 天实测晋升停滞）
   { id: 'ch3_h1', chapter: 3, hidden: true, name: '三线并进', goal: 12, progress: s => techCount(s),
     desc: '把钥匙凑到 12 项。多出来的那几把，暂时没有门可以开。', reward: { kind: 'pp', amount: 3 } },
 
