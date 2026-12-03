@@ -721,13 +721,16 @@ export function stepDuty(dt, st = S) {
 
 // ===== v4.4.0 P4：大世界 FP 产线（§六）——分支乘区退役后的可持续补偿口 =====
 // 世界侧设施（挂宗教面板 FP 经济区），运行时不耗 EP（一次性 EP 购建）；解锁门在宗教侧（显形线数+组织发展度）。
+// v4.6.28 拍板（用户：大世界玩法 EP 曲线调整）——购建成本对照主线 EP 规模重校（AI 实测锚点：
+//   ch11 chEp≈8e17 / ch13≈4e19 / ch15≈5.6e19 / ch17≈1e21）。定位=宗教玩家的 EP 大出口：
+//   首购约占对应章 EP 累积的 25~40%，成长曲线让高等级成为长线目标。
 export const WORLD_PRODUCERS = [
   { id: 'workshop', icon: '⚒️', name: '修道工坊', desc: '各战线信众的工坊网络，为世界侧稳定锻造信仰。',
-    needLines: 1, needOrgAny: true, needOrgAll: false, rate: 0.05, cap: 25, base: 2e6, growth: 1.85 },
+    needLines: 1, needOrgAny: true, needOrgAll: false, rate: 0.05, cap: 25, base: 3e17, growth: 1.85 },
   { id: 'holysee', icon: '⛪', name: '圣座', desc: '两线信众共尊的圣座，把信仰锻造抬上新台阶。',
-    needLines: 2, needOrgAll: true, rate: 0.15, cap: 25, base: 4e7, growth: 2.15 },
+    needLines: 2, needOrgAll: true, rate: 0.15, cap: 25, base: 1.5e19, growth: 2.15 },
   { id: 'holycity', icon: '🌆', name: '万线圣城', desc: '三线交汇处拔地而起的圣城——信仰锻造的终点形态。',
-    needLines: 3, needOrgAll: false, rate: 0.5, cap: 25, base: 1e9, growth: 2.25 },
+    needLines: 3, needOrgAll: false, rate: 0.5, cap: 25, base: 2e20, growth: 2.25 },
 ];
 
 function worldRec(id, st = S) {

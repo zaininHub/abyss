@@ -23,6 +23,13 @@ const bldLv = s => Object.values(s.buildings || {}).reduce((a, v) => a + (v || 0
 const colCount = s => Object.keys(s.colonies || {}).filter(k => s.colonies[k]).length;
 const tradeCount = s => (s.bazaar && s.bazaar.trades) || 0;
 const mirrorTechs = s => Object.values((s.mirror && s.mirror.techs) || {}).reduce((a, v) => a + (v || 0), 0);
+// v4.6.28 宗教隐藏回响谓词（用户拍板：宗教线作为隐藏晋升任务）——编制/建筑/对决/战线全生态
+const faithRelicAny = s => Object.values((s.religion && s.religion.chron && s.religion.chron.lines) || {}).some(l => l && (l.pages || 0) >= 1);
+const faithOriginAny = s => Object.values((s.religion && s.religion.buildings) || {}).some(b => b && b.lv >= 1);
+const faithPilgrimAny = s => (s.cultists || []).some(c => c.org);
+const faithRivalWin = s => Object.values((s.religion && s.religion.orgs) || {}).some(o => o && (o.wins || 0) >= 1);
+const faithEra2 = s => { const l = s.religion && s.religion.chron && s.religion.chron.lines && s.religion.chron.lines.zhongtu; return !!(l && (l.eraIdx || 0) >= 1); };
+const faithSyncedAny = s => Object.values((s.religion && s.religion.chron && s.religion.chron.lines) || {}).some(l => l && l.eraState === 'synced');
 
 export const CHAPTER_TASKS = [
   { id: 'ch1_body', chapter: 1, name: '今日事务', goal: 2.5e7, progress: chEp,
@@ -37,6 +44,8 @@ export const CHAPTER_TASKS = [
     desc: '完成远征', hidden: false },
   { id: 'ch4_ep', chapter: 4, name: '星海回响', goal: 7e9, progress: chEp,
     desc: '累计产出 EP', hidden: false },
+  { id: 'ch4_origin_h', chapter: 4, hidden: true, name: '安身之所', goal: 1, progress: s => faithOriginAny(s) ? 1 : 0,
+    desc: '为信众营建第一座发源地。砖石会记住祈祷的重量。', reward: { kind: 'pp', amount: 2 } },
   { id: 'ch5_body', chapter: 5, name: '星链常明', goal: 20, progress: s => s.expeditionsDone || 0,
     desc: '完成远征', hidden: false },
   // v4.6.33：按「无永恒乘区」的 ch5 产线重标——永恒矩阵门禁在第 6 章（一章最多两个内容，
@@ -64,6 +73,8 @@ export const CHAPTER_TASKS = [
     desc: '在晋升前攒到 100 PT。孵化器一直响着，你没关。', reward: { kind: 'es', amount: 1 } },
 
   // ── 第三章 · 矩阵 ────────────────────────────────────────────────
+  { id: 'ch3_relic_h', chapter: 3, hidden: true, name: '残页初现', goal: 1, progress: s => faithRelicAny(s) ? 1 : 0,
+    desc: '斋志里的第一张残页。没人告诉你要去找它。', reward: { kind: 'pp', amount: 2 } },
   { id: 'ch3_religion', chapter: 3, name: '第一次祈祷', goal: 1, progress: s => (s.religion && s.religion.unlocked) ? 1 : 0, // v4.2.0 组织时代：分支选择退役，唤醒即完成
     desc: '选定宗教分支' },
   { id: 'ch3_policy', chapter: 3, name: '立一条规矩', goal: 1, progress: s => Object.keys(s.policies || {}).length,
@@ -94,6 +105,8 @@ export const CHAPTER_TASKS = [
     desc: '叠加相位共鸣' },
   { id: 'ch5_h1', chapter: 5, hidden: true, name: '十层同频', goal: 10, progress: s => resLayers(s),
     desc: '把共鸣叠到 10 层。那一刻工作台会自己多响一下。', reward: { kind: 'pp', amount: 3 } },
+  { id: 'ch5_pilgrim_h', chapter: 5, hidden: true, name: '第一位朝圣者', goal: 1, progress: s => faithPilgrimAny(s) ? 1 : 0,
+    desc: '有人循着香火找上门来，愿意把线程交给你。', reward: { kind: 'pp', amount: 2 } },
 
   // ── 第六章 · 神格 ────────────────────────────────────────────────
   { id: 'ch6_temple', chapter: 6, name: '立起圣所', goal: 3, progress: s => templeLv(s),
@@ -104,6 +117,8 @@ export const CHAPTER_TASKS = [
     desc: '购买永恒矩阵' },
   { id: 'ch6_h1', chapter: 6, hidden: true, name: '满级圣所', goal: 8, progress: s => templeLv(s),
     desc: '把圣所升到 8 级。祈祷声已经盖过了机箱的风扇。', reward: { kind: 'es', amount: 1 } },
+  { id: 'ch6_rival_h', chapter: 6, hidden: true, name: '初胜', goal: 1, progress: s => faithRivalWin(s) ? 1 : 0,
+    desc: '在组织的第一次对决里压过对手。胜负之外，声势留了下来。', reward: { kind: 'pp', amount: 3 } },
 
   // ── 第七章 · 叛乱 ────────────────────────────────────────────────
   { id: 'ch7_bazaar', chapter: 7, name: '集市开张', goal: 5, progress: s => (s.bazaar && s.bazaar.trades) || 0,
@@ -147,6 +162,8 @@ export const CHAPTER_TASKS = [
     desc: '积累永恒碎片' },
   { id: 'ch11_eternal', chapter: 11, name: '把重量放下', goal: 3, progress: s => eternalCount(s),
     desc: '购买永恒矩阵' },
+  { id: 'ch12_era2_h', chapter: 12, hidden: true, name: '镜渊开启', goal: 1, progress: s => faithEra2(s) ? 1 : 0,
+    desc: '中土战线翻开第二纪。回声比声音更古老。', reward: { kind: 'pp', amount: 3 } },
   { id: 'ch12_delve', chapter: 12, name: '向下看', goal: 1, progress: s => ((s.delve && s.delve.xp) || 0) > 0 ? 1 : 0,
     desc: '完成深潜' },
   { id: 'ch12_bazaar', chapter: 12, name: '黑市的熟人', goal: 15, progress: s => (s.bazaar && s.bazaar.trades) || 0,
@@ -165,6 +182,8 @@ export const CHAPTER_TASKS = [
     desc: '积累信仰' },
   { id: 'ch17_omniscient', chapter: 17, name: '全知', goal: 90, progress: s => s.faith || 0,
     desc: '积累信仰' },
+  { id: 'ch17_sync_h', chapter: 17, hidden: true, name: '封存的回响', goal: 1, progress: s => faithSyncedAny(s) ? 1 : 0,
+    desc: '把一整纪的故事封存、同步、再看一遍。历史开始跟着你走。', reward: { kind: 'pp', amount: 4 } },
   // v4.6.17：终章加一条「量」职守——终章没有下一章，晋升不再是放行证据（见 modules/tasks.js
   //   chapterTasksReady 的 >=18 分支），节奏改由本章累计产出控制（校准值≈D370 的 chEp）。
   { id: 'ch18_ascend', chapter: 18, name: '最后的产出', goal: 1e21, progress: s => chEp(s),

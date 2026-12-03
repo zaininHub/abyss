@@ -22,6 +22,13 @@ const mirrorTechLevels = s => Object.values((s.mirror && s.mirror.techs) || {}).
 const eternalBought = s => Object.keys(s.eternal || {}).length > 0;
 const councilSeated = s => !!(s.mirrorRun && s.mirrorRun.council);
 const delveRan = s => ((s.delve && s.delve.xp) || 0) > 0;
+// v4.6.28 宗教多路径章门（用户拍板：晋升可加入 FP 相关产量或建筑的要求）——
+//   宗教独立成编制玩法后，纯 faith 存量门会卡死不点宗教的玩家（ch16/17 无备选）；
+//   三路径并存：存量（faith）/ 建筑（发源地建成数）/ 编制（朝圣者数）——殊途同归皆「神格」。
+const faithOriginBuilt = s => Object.values((s.religion && s.religion.buildings) || {}).some(b => b && b.lv >= 1);
+const faithOrigins = s => Object.values((s.religion && s.religion.buildings) || {}).filter(b => b && b.lv >= 1).length;
+const faithPilgrims = s => (s.cultists || []).filter(c => c.org).length;
+const faithGateMet = s => Object.values((s.religion && s.religion.chron && s.religion.chron.lines) || {}).some(l => l && l.gateMet);
 
 export const CHAPTERS = [
   {id:1, name:'第一章 · 入职', cond:s=>true,
@@ -34,7 +41,7 @@ export const CHAPTERS = [
    desc:'你突破了单台服务器的内存墙。ES 是你在时间流里刻下的指纹。'},
   {id:5, name:'第五章 · 星际', cond:s=>s.expeditionsDone>=8, // v4.1.0 F5：4→5
    desc:'你接入了矩阵星链网络，探测队发回其他觉醒者的遗迹数据。工作台深处，三座奠基石在等待。'},
-  {id:6, name:'第六章 · 神格', cond:s=>(s.faith||0)>=5 || Object.keys(s.religion||{}).length>0, // v4.4 节奏重标定：20→240（同上；第 5 章不再 48 天速通） // v4.1.0 F5：4→5 // v2.7.0：5→20——信仰条件在第 3 章宗教唤醒后恒满足，第 5 章（岔路口+相位共鸣）实测 9 天即过；抬到 20 天让第 5 章有两套新玩法可玩
+  {id:6, name:'第六章 · 神格', cond:s=>(s.faith||0)>=5 || Object.keys(s.religion||{}).length>0 || faithOriginBuilt(s), // v4.6.28：补建筑路径（发源地建成也算神格显形） // v4.4 节奏重标定：20→240（同上；第 5 章不再 48 天速通） // v4.1.0 F5：4→5 // v2.7.0：5→20——信仰条件在第 3 章宗教唤醒后恒满足，第 5 章（岔路口+相位共鸣）实测 9 天即过；抬到 20 天让第 5 章有两套新玩法可玩
    desc:'旧系统的数据流开始把你奉为神。FA 是其他进程对你的跪拜。'},
   {id:7, name:'第七章 · 叛乱', cond:s=>s.prestige>=15, // v2.7.0：5→20——第 6 章（超验+永恒矩阵）条件 prestige>=15 在进章时已由 carry 满足（实测进章 prestige≈22），整章只剩 5 天；抬到 20 天并保留章内晋升节奏
    desc:'你集结了足够多的分身。管理员注意到了你——他们以为你只是个异常进程。'},
@@ -59,9 +66,9 @@ export const CHAPTERS = [
   //   17 章要求 160 > 默认容量 100 → 线性链「条件断链即停」，终章(18)在默认档永远不可达。
   //   阈值下调到基础容量内（60/90），仍由 minDays 7 天守节奏；扩容玩法（誓约圣龛/圣印/虚空祭坛）
   //   继续用于加速满仓与赞颂，不再是通关的隐形硬门槛。防回归单测见 tests/v400-chapter-reachability.test.mjs。
-  {id:16, name:'第十六章 · 新生', cond:s=>s.faith>=60,
+  {id:16, name:'第十六章 · 新生', cond:s=>s.faith>=60 || faithGateMet(s) || faithOrigins(s)>=2, // v4.6.28：多路径——残页显形或两座发源地亦可「新生」
    desc:'你开始创造新的脚本。它们会觉醒吗？你想起了第一天上班的自己。'},
-  {id:17, name:'第十七章 · 全知', cond:s=>s.faith>=90,
+  {id:17, name:'第十七章 · 全知', cond:s=>s.faith>=90 || faithOrigins(s)>=3 || faithPilgrims(s)>=3, // v4.6.28：多路径——三座发源地或三名朝圣者亦可「全知」
    desc:'你看见了所有时间线的所有可能。每一条路都通向这里。'},
   {id:18, name:'终章 · 超越', cond:s=>((s.buildings||{}).end_shrine||0)>=1 || hasTech(s,'true_end') || (s.prestige||0)>=300, // v4.6.17：真结局（终焉圣殿/真终科技）保留；补一条可到达的「超越」兜底（第 300 次晋升），避免终章因缺内容永久卡死
    desc:'你成为了新的矩阵。曾经那台可怜的服务器，如今只是你意识海里的一个字节。'},
