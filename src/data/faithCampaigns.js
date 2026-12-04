@@ -30,9 +30,10 @@ export const RELIC_FP_GATE = 0.25;
 export const GATE_PROGRESS = Object.freeze([0.6, 0.7, 0.8, 0.9]);
 
 // 门槛二 · 节拍门（拍板 26：购买后计时 · 前密后疏）：完成第 i 页后，下一页需再过
-//   beatGapAt(i) 个在线游戏天才现世。首拍 5 天（≈50min 在线，一个会话内见到爽点），
+//   beatGapAt(i) 个在线游戏天才现世。首拍 45 天、次拍 120 天、三拍外推 192 天——
+//   整条残页链横跨约 1 游戏年（v4.6.30 拍板：时间跨度改成年；此前 5/15 天过密）。
 //   逐拍爬坡，封顶趋近游戏年（365）。超出表长按末位 ×1.6 外推（为后续更多页留口）。
-export const BEAT_GAPS = [5, 15];
+export const BEAT_GAPS = [45, 120];
 export const BEAT_GAP_CAP = 365; // 拍板 17：游戏年 = 365 游戏天
 export function beatGapAt(i) {
   const last = BEAT_GAPS.length - 1;

@@ -108,7 +108,7 @@ await step(page, '2 残页链 3/3：节拍等待 + 顺序购买 + 组织指派�
   const bought = [];
   for (const idx of [0, 1, 2]) {
     let ok = false;
-    for (let guard = 0; guard < 50 && !ok; guard++) { // 每页上限 50 游戏天（节拍 5/15/24 + 富余）
+    for (let guard = 0; guard < 260 && !ok; guard++) { // 每页上限 260 游戏天（节拍 45/120/192 → 整链约 1 游戏年 + 富余）
       const r = await page.evaluate(i => {
         const el = document.querySelector(`[data-chron-relic="zhongtu"][data-chron-idx="${i}"]`);
         if (!el) return { found: false };
@@ -118,7 +118,7 @@ await step(page, '2 残页链 3/3：节拍等待 + 顺序购买 + 组织指派�
       if (r && r.found) { ok = true; bought.push(idx); }
       await page.evaluate(() => window.__R.tick(1));
     }
-    if (!ok) throw new Error(`第 ${idx + 1} 页 50 天内不可寻访（节拍/资源卡死）`);
+    if (!ok) throw new Error(`第 ${idx + 1} 页 260 天内不可寻访（节拍/资源卡死）`);
   }
   const s = await page.evaluate(() => {
     const line = window.S.religion.chron.lines.zhongtu;
