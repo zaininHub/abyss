@@ -83,8 +83,9 @@ const topTests = readdirSync(__dirname)
 test('A1 归档目录内全部文件统一加 .legacy 后缀，不再被常规单测通配命中', () => {
   assert.ok(legacyFiles.length >= 60, `归档数量异常：${legacyFiles.length}`);
   // 验收脚本为 *.legacy.mjs；历史报告 / 结果为 *.legacy.json。
-  // 两者都不能是 *.test.mjs 或任何未加后缀的文件。
-  const bad = legacyFiles.filter((f) => !/\.legacy\.(mjs|json)$/.test(f));
+  // 引用已退役 API 的死件以 .disabled 收尾（v4.6.28 review：RELIGIONS/ORACLE 引用件停用保留）。
+  // 三者都不能是 *.test.mjs 或任何未加后缀的文件。
+  const bad = legacyFiles.filter((f) => !/\.legacy\.(mjs|json)(\.disabled)?$/.test(f));
   assert.deepEqual(bad, [], '归档目录内不得残留未加 .legacy 后缀的文件（尤其 *.test.mjs）');
 });
 

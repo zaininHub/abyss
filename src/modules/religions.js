@@ -503,7 +503,7 @@ function chronicleHtml(lineId) {
           return `<div class="religion-seal-row"><span>▸ ${step.title}（${fmt(step.cost)} FP · +${fmt(step.epReward)} EP）</span><button class="btn" data-chron-step="${def.id}" data-chron-stepid="${step.id}">推进战线</button></div>`;
         }).join('');
         const recapBanner = stNow === 'synced'
-          ? `<div class="religion-seal-row" style="border:1px dashed var(--border,#444);padding:4px 6px"><span>本纪已同步——回忆可重开节拍（拍点奖励不再重发）。</span><button class="btn" data-chron-recap="${def.id}" title="付 ${fmt(recapCost(def.id))} FP 回忆重开本纪；需空闲线程 ≥ ${recapThreadGate(def.id)}">回忆（${fmt(recapCost(def.id))} FP）</button></div>`
+          ? `<div class="religion-seal-row" style="border:1px dashed var(--border,#444);padding:4px 6px"><span>本纪已同步——回忆可重开节拍（拍点奖励不再重发）。</span><button class="btn" data-chron-recap="${def.id}" title="付 ${fmt(recapCost(def.id))} FP 回忆重开本纪；需朝圣者编制 ≥ ${recapThreadGate(def.id)}">回忆（${fmt(recapCost(def.id))} FP）</button></div>`
           : '';
         const sealBanner = stNow === 'sealed'
           ? `<div class="religion-seal-row" style="border:1px dashed var(--border,#444);padding:4px 6px"><span>本纪已封存——新拍暂停；已获进度${orgTag ? '与组织身份' : ''}永久保留。</span><button class="btn" data-chron-sync="${def.id}" title="付 ${fmt(SYNC_COST)} FP 一键同步：补发本纪未拾取拍的剧情与奖励（不惩罚）">一键同步（${fmt(SYNC_COST)} FP）</button></div>`
@@ -645,7 +645,7 @@ function fpEconomyHtml() {
       const unl = worldUnlocked(w.id);
       const cost = worldCost(w.id);
       const maxed = lv >= w.cap;
-      const cond = unl ? '' : ` · <span class="religion-gated">需 ${w.needLines} 条战线显形${w.needOrgAll ? ' + 各线发源地落成' : ''}</span>`;
+      const cond = unl ? '' : ` · <span class="religion-gated">需 ${w.needLines} 条战线显形${w.needOrgAny ? ' + 任一组织落成' : w.needOrgAll ? ' + 各线发源地落成' : ''}</span>`;
       return `<div class="religion-seal-row">
         <span>${w.icon} ${w.name} ×${lv}/${w.cap}（+${w.rate} FP/s/座）${cond}</span>
         <button class="btn ${unl && !maxed && S.ep >= cost ? '' : 'disabled'}" data-world-buy="${w.id}"

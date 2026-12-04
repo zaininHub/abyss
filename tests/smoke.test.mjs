@@ -420,6 +420,19 @@ t('C4（v4.4.0 游戏时口径）：休眠恢复经 0.6 游戏时缓冲回到满
   tickWages(12);
   assert.equal(S.wageState.state, 'ok', '缓冲结束应回到满薪');
 });
+t('C5（v4.6.28 迁移覆盖）：旧秒值档（无 _gh 字段）首次 tick 自动 ÷25 游戏时化', () => {
+  const salary = wageSetup(0);
+  // v3.x 老档：秒值口径 + 无 _gh 闩——休眠已 60s（=2.4 Gh）、流失计时 300s（=12 Gh）
+  S.wageState = { state: 'dormant', debtSec: 0, dormantSec: 60, bufferSec: 0, loseTimer: 300 };
+  tickWages(0.1);
+  assert.equal(S.wageState._gh, 2, '首次 tick 应写 _gh 闩');
+  assert.ok(Math.abs(S.wageState.dormantSec - 2.4) < 0.05, `dormantSec 应迁移为 2.4 Gh，实际 ${S.wageState.dormantSec}`);
+  assert.ok(Math.abs(S.wageState.loseTimer - 12) < 0.05, `loseTimer 应迁移为 12 Gh，实际 ${S.wageState.loseTimer}`);
+  assert.equal(S.wageState.state, 'dormant', '迁移后状态保持休眠');
+  // 迁移只发生一次：再 tick 25s 按 Gh 口径应 +1 Gh（25/25），二次 ÷25 则只 +0.04
+  tickWages(25);
+  assert.ok(Math.abs(S.wageState.dormantSec - 3.4) < 0.05, `二次 tick 应按 Gh 累进（≈3.4），实际 ${S.wageState.dormantSec}`);
+});
 t('C-UI：四态徽章 + 倒计时 + tooltip 全覆盖（源码断言）', () => {
   const src = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   // v3.12.0 反馈⑮⑯：薪资倍率改带符号百分比、说明改整块 [data-tip] 触发，

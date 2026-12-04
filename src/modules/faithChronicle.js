@@ -79,7 +79,7 @@ export function ensureChron() {
         const nested = {};
         nested[era0.id] = { ...(line.steps || {}) };
         line.eraIdx = 0;
-        line.eraState = line.era; // active/sealed/synced 三态同名直迁
+        line.eraState = line.era || 'locked'; // 三态同名直迁；损坏档（era 缺省）落 locked 不悬空
         line.steps = nested;
         delete line.era;
       }
@@ -122,6 +122,7 @@ export function ensureChron() {
 export function chronFeed(txt, tag) {
   const chron = ensureChron();
   chron.feed.push({ t: Date.now(), txt, tag: tag || '' });
+  if (chron.feed.length > 200) chron.feed.splice(0, chron.feed.length - 200); // 存档防膨胀：全量持久化但封顶 200 条
   dirty.religion = true; // feed 变化必须立刻重渲面板，否则条目要等下一次交互才出现
 }
 
@@ -568,7 +569,7 @@ export function dutyPool(st = S) {
 
 export function orgSlots(orgId, st = S) {
   const o = st.religion && st.religion.orgs && st.religion.orgs[orgId];
-  return ORG_SLOT_BASE + ORG_UPG_SLOT * ((o && o.lv) || 0); // 组织升级「宽殿」每级 +2
+  return ORG_SLOT_BASE + ORG_UPG_SLOT * ((o && o.lv) || 0); // 组织升级「宽殿」每级 +3（3/6/9/12）
 }
 
 // 组织效率（§5.1）：+10%/级
@@ -813,8 +814,12 @@ export function stepWorld(dt, st = S) {
   const _bf = S.faith || 0;
   S.faith = Math.min(cap, _bf + r * dt * mult);
   gainRes('fp', Math.max(0, S.faith - _bf));
-  dirty.religion = true;
+  // 置脏节流（review 🟡）：产线运转时每帧置脏会让宗教面板逐帧全量重建；
+  //   FP 跨整数才置脏（产 0.05~6 FP/s → 0.2s~20s 一次），面板内倒计时由每秒 refresh 兜底。
+  if ((S.faith | 0) !== (_worldLastFaithInt | 0)) { _worldLastFaithInt = S.faith | 0; dirty.religion = true; }
 }
+
+let _worldLastFaithInt = -1;
 
 // ===== v4.4.0 P4：回忆门槛（§七）——重推已玩/被跳过纪的权限 =====
 // 该线驻扎线程的 FP 耗率（回忆成本按「发展越高回忆越贵」计——无发展线按显形门槛保底）。

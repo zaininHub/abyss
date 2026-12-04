@@ -46,7 +46,7 @@ export const CHAPTER_TASKS = [
   //   ch4 实测 710 天里远征资源链限速占大头。
   { id: 'ch4_body', chapter: 4, name: '星海回响', goal: 8, progress: s => s.expeditionsDone || 0,
     desc: '完成远征', hidden: false },
-  // v4.6.28 压章门：7e9→2.5e9——ch4 实测 847 天≈600 天纯攒此目标（CPS 均值 1.2e7/天）。
+  // v4.6.28 压章门：7e9→1e9——对齐 PRESTIGE_GATES[4]，职守与经济准入同线（ch4 攒门从 ~600 天缩到 ~190 天）。
   { id: 'ch4_ep', chapter: 4, name: '星海回响', goal: 1e9, progress: chEp,
     desc: '累计产出 EP', hidden: false },
   { id: 'ch4_origin_h', chapter: 4, hidden: true, name: '安身之所', goal: 1, progress: s => faithOriginAny(s) ? 1 : 0,
@@ -56,7 +56,7 @@ export const CHAPTER_TASKS = [
     desc: '完成远征', hidden: false },
   // v4.6.33：按「无永恒乘区」的 ch5 产线重标——永恒矩阵门禁在第 6 章（一章最多两个内容，
   //   v2.4.0 用户定稿），ch5 的 ES 存量按设计留到 ch6 才能花。实测 D400 chEp 2.38e11。
-  // v4.6.28 压章门：2e11→7e10——ch5 实测 770 天大头在此（CPS 均值 ~3e8/天）。
+  // v4.6.28 压章门：2e11→2e10——对齐 PRESTIGE_GATES[5] 同步降档（首版 7e10 仍使章长 507 天超带）。
   { id: 'ch5_ep', chapter: 5, name: '深空余温', goal: 2.0e10, progress: chEp, // v4.6.28：与 gate[5] 同步
     desc: '累计产出 EP', hidden: false },
   // ── 第一章 · 入职 ────────────────────────────────────────────────
