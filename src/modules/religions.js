@@ -616,7 +616,7 @@ function fpEconomyHtml() {
   const vLv = (S.upgrades && S.upgrades.faith_vault) || 0;
   const vCost = faithVaultNextCost();
   return `
-    <div class="religion-sec-head"><span>誓约圣龛（FP 容量，EP 购买）</span><span class="religion-sec-total">容量 ${fmt(faithCap())}</span></div>
+    <div class="religion-sec-head"><span>誓约圣龛</span><span class="religion-sec-total">容量 ${fmt(faithCap())}</span></div>
     <div class="religion-seal-row">
       <span>Lv.${vLv}</span>
       <button class="btn ${S.ep < vCost ? 'disabled' : ''}" data-religion-vault="1"
@@ -634,7 +634,7 @@ function fpEconomyHtml() {
           title="${s2.desc}">${vaLv > 0 ? `扩建（${fmt(vaCost)} 余烬）` : `建造（${fmt(vaCost)} 余烬）`}</button>
       </div>`;
     })()}
-    <div class="religion-sec-head"><span>大世界设施（一次性 EP 购建，不耗 EP 运行）</span><span class="religion-sec-total" data-world-total>产线 +${worldRate().toFixed(2)} FP/s（乘区前）</span></div>
+    <div class="religion-sec-head"><span>灯塔</span><span class="religion-sec-total" data-world-total>产线 +${worldRate().toFixed(2)} FP/s（乘区前）</span></div>
     ${WORLD_PRODUCERS.map(w => {
       const lv = (S.religion && S.religion.world && S.religion.world[w.id]) || 0;
       const unl = worldUnlocked(w.id);
@@ -647,18 +647,18 @@ function fpEconomyHtml() {
           title="${w.desc}">${maxed ? '已满规模' : `扩建（${fmt(cost)} EP）`}</button>
       </div>`;
     }).join('')}
-    <div class="religion-sec-head"><span>圣印（全局产出 +8%/级）</span></div>
+    <div class="religion-sec-head"><span>圣印</span></div>
     <div class="religion-seal-row">
-      <span>Lv.${seal}/${sealMax}${capHint(cost)}</span>
+      <span>Lv.${seal}/${sealMax} · 全局产出 +8%/级${capHint(cost)}</span>
       <button class="btn ${cost === null || (S.faith || 0) < cost ? 'disabled' : ''}" data-religion-seal="1"
         title="消耗 FP 升级；等级上限随资源点解锁提升">${cost === null ? `已达上限（解锁更多资源点）` : `升级（${fmt(cost)} FP）`}</button>
     </div>
     <div class="religion-sec-head">
-      <span>信仰圣所（下一级 +${templeMarginalNext().fp.toFixed(3)} FP/s -${fmt(templeMarginalNext().ep)} EP/s）${(S.religion && S.religion.templeOff) ? `<span class="religion-sec-off"> · 已关闭（停止产出/不消耗 EP）</span>` : ''}</span>
+      <span>信仰圣所</span>
       <span class="religion-sec-total" data-religion-total>总计 +${templeFaithPerSec().toFixed(3)} FP/s -${fmt(faithDrainPerSec())} EP/s</span>
     </div>
     <div class="religion-seal-row">
-      <span>Lv.${templeLv}</span>
+      <span>Lv.${templeLv} · 下一级 +${templeMarginalNext().fp.toFixed(3)} FP/s -${fmt(templeMarginalNext().ep)} EP/s</span>
       <button class="btn ${S.ep < tCost ? 'disabled' : ''}" data-religion-temple="1"
         title="EP 购买，持续产出信仰；等级不设上限，消耗随等级递增">${`建造 / 升级（${fmt(tCost)} EP）`}</button>
       ${templeLv >= 1 ? switchHtml({
@@ -734,7 +734,9 @@ function lineTabsHtml() {
   // v4.6.30：线页签按章自然出现——未到章/未建账的线不显示，不再有「第 N 章后显现」预告
   const cur = (S.religion && S.religion._tab) || 'overview';
   const chron = ensureChron();
-  const shown = FAITH_LINES.filter(d => chron.lines && chron.lines[d.id]);
+  // 旧档可能留有未到章的账（旧版本全建账）——显示以章门为准，未到章不显示
+  const chNow = chapterNumOf(S);
+  const shown = FAITH_LINES.filter(d => chron.lines && chron.lines[d.id] && chNow >= (d.gateChapter || 0));
   const tabs = [{ id: 'overview', label: '总览' }].concat(shown.map(d => ({ id: d.id, label: (d.name || d.id).replace(/线$/, '') })));
   const curOk = tabs.some(t => t.id === cur);
   const head = `<div class="religion-tabs" style="display:flex;gap:6px;margin:10px 0 6px;flex-wrap:wrap">${tabs.map(t => {
