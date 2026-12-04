@@ -226,7 +226,7 @@ export function buySecretSanctum(id) {
 // 压制中期信仰泛滥（产出与消耗同步增长，但高等级圣所 EP 压力显著增大）
 export function templeEpPerUnit() {
   const lv = (S.religion && S.religion.temple) || 0;
-  const g = TEMPLE.epPerUnitGrowth != null ? TEMPLE.epPerUnitGrowth : 0.35; // v3.4.8 反馈②：0.2→0.35（消耗曲线同步变陡）
+  const g = TEMPLE.epPerUnitGrowth; // v4.6.28 拍板：0.35→0.25（v3.4.8 曾 0.2→0.35）
   return TEMPLE.faithEpPerUnit * (1 + g * Math.max(0, lv - 1));
 }
 export function faithDrainPerSec() {
@@ -552,7 +552,7 @@ function chronFeedHtml() {
 }
 
 // v4.4.0 P2：宗教线程（驻扎）区块——每确立组织一行：驻扎数/槽位 + 供能状态 + 派驻/停供/召回。
-// 门槛（空闲线程数）不显示数值（设计稿 §4.1：玩法开关不泄漏），人手不足只出定性提示。
+// 门槛（朝圣者编制数）不显示数值（设计稿 §4.1：玩法开关不泄漏），人手不足只出定性提示。
 function dutyHtml(lineId) {
   const chron = ensureChron();
   const orgs = Object.values(FAITH_ORGS)
@@ -600,7 +600,8 @@ function dutyHtml(lineId) {
     const winsB = (S.religion.orgs[orgs[1] && orgs[1].def.id] || {}).wins || 0;
     const r = (S.religion.rivalry || {})[lineId] || { diff: 0 };
     const d = Math.abs(r.diff || 0);
-    const moodTxt = d < 150 ? '表面平静' : d < 400 ? '暗流涌动' : d < 600 ? '剑拔弩张' : '一触即发';
+    // v4.6.28 review 三：阈值 600→300 后按比例下调条带（旧 150/400/600 在 300 触发下「剑拔弩张/一触即发」不可达）
+    const moodTxt = d < 75 ? '表面平静' : d < 150 ? '暗流涌动' : d < 280 ? '剑拔弩张' : '一触即发';
     rivalryHtml = `<div class="religion-sec-head"><span>线内对抗</span><span class="religion-sec-total">${moodTxt}</span></div>
     <div style="font-size:11px;color:var(--text-2);line-height:1.7">胜场 ${orgs[0].def.name} ×${winsA} / ${orgs[1] ? orgs[1].def.name : '—'} ×${winsB}${lv > 0 ? ` · 拍点奖励 +${Math.round(lv * 100)}%` : ''}。投喂筹码、抬高团结度，为自家组织挣声势——对决输赢各有机会。</div>`;
   }

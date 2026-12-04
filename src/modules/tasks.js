@@ -84,7 +84,9 @@ export function syncTasks(s = S) {
     s.chEsAwarded = 0;
   }
   if (typeof s.chEpStart !== 'number') s.chEpStart = 0;
-  if (typeof s.chExpStart !== 'number') s.chExpStart = 0;
+  // v4.6.28 review 三：v4.5.0~v4.6.27 中途升级档已持久化 _taskChapter，不会命中章切换基线块——
+  //   兜底必须与章切换语义一致（当前终身值即本章起点），写 0 会让 ch5_body/ch5_exp 按终身远征数即刻完成
+  if (typeof s.chExpStart !== 'number') s.chExpStart = Number(s.expeditionsDone) || 0;
   if (typeof s.chapterPrestigeAt !== 'number') s.chapterPrestigeAt = Number(s.prestige) || 0;
 
   for (const t of tasksFor(ch)) {

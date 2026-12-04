@@ -409,6 +409,9 @@ export function stepRivalry(dt, st = S) {
     const orgs = orgsOfLine(lineId);
     if (orgs.length < 2) continue;
     const [a, b] = orgs;
+    const chipsA = a.chips || 0;
+    const chipsB = b.chips || 0;
+    // va/vb = 团结×编制 + 筹码（全权重，用于胜负 roll）；diff 累计里筹码单独降权（见下方注释）
     const va = powerOf(a, st);
     const vb = powerOf(b, st);
     if (va === 0 && vb === 0) continue;
@@ -418,7 +421,10 @@ export function stepRivalry(dt, st = S) {
       r.diff = (r.diff || 0) - (r.diff || 0) * RIVALRY.decayPerDay * (dt / SEC_PER_DAY);
       continue;
     }
-    r.diff = (r.diff || 0) + (va - vb) * (dt / SEC_PER_DAY);
+    // v4.6.28 review 三 🟡-1：diff 累计里筹码降权 ×0.1（胜负 roll 仍用全权重 powerOf——
+    //   投喂提升胜率的设计保留；不降权时 600 筹码=600/天速率，烧除只拉长间隔、永远形不成硬墙，
+    //   3 场 22 天摸封顶，违背「投喂是加速器不是开关」）
+    r.diff = (r.diff || 0) + (va - vb + (chipsA - chipsB) * 0.9) * (dt / SEC_PER_DAY);
     r.diff -= (r.diff || 0) * RIVALRY.decayPerDay * (dt / SEC_PER_DAY); // 自然衰减：无终局、可逆
     if (Math.abs(r.diff) >= RIVALRY.threshold) {
       // 对决：胜负 = 对抗值 + 随机项（randomShare 权重）
@@ -469,7 +475,6 @@ export function lineEpBonus(lineId) {
     if (o) bonus += o.epBonus || 0;
   }
   return Math.min(bonus, 0.6); // v4.6.28 review 组合拳①：封顶 +60%（3 场有效），防无限叠成拍点印钞机
-  return bonus;
 }
 
 export function advanceStep(lineId, stepId) {
@@ -865,7 +870,7 @@ export function recapCost(lineId, st = S) {
   return Math.ceil(RECAP_DAYS * 365 * perSec);
 }
 
-// 回忆线程门槛：空闲线程 ≥ ceil(组织门槛/2)（§七；UI 不显示数值）。
+// 回忆线程门槛：朝圣者编制 ≥ ceil(组织槽位/2)（§七；UI 不显示数值）。
 export function recapThreadGate(lineId, st = S) {
   const def = FAITH_LINES.find(l => l.id === lineId);
   const mainOrg = def && def.ready ? (DEFAULT_ORG_BY_LINE[lineId] || (orgsOfLine(lineId)[0])) : null;
