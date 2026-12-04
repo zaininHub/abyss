@@ -51,9 +51,10 @@ export const CHAPTER_TASKS = [
     desc: '累计产出 EP', hidden: false },
   { id: 'ch4_origin_h', chapter: 4, hidden: true, name: '安身之所', goal: 1, progress: s => faithOriginAny(s) ? 1 : 0,
     desc: '为信众营建第一座发源地。砖石会记住祈祷的重量。', reward: { kind: 'pp', amount: 2 } },
-  // v4.6.28 压章门：远征 20→8（同 ch4 口径）。
-  { id: 'ch5_body', chapter: 5, name: '星链常明', goal: 8, progress: s => s.expeditionsDone || 0,
-    desc: '完成远征', hidden: false },
+  // v4.6.28 压章门 + review 🔴-2：远征职守改「章内增量」（chEpStart 同款入章基线）——
+  //   原用终身计数，ch4 末已攒 8 次 → 入 ch5 即刻完成，火星/木星内容整章空转。
+  { id: 'ch5_body', chapter: 5, name: '星链常明', goal: 6, progress: s => Math.max(0, (s.expeditionsDone || 0) - (s.chExpStart || 0)),
+    desc: '本章完成远征', hidden: false },
   // v4.6.33：按「无永恒乘区」的 ch5 产线重标——永恒矩阵门禁在第 6 章（一章最多两个内容，
   //   v2.4.0 用户定稿），ch5 的 ES 存量按设计留到 ch6 才能花。实测 D400 chEp 2.38e11。
   // v4.6.28 压章门：2e11→2e10——对齐 PRESTIGE_GATES[5] 同步降档（首版 7e10 仍使章长 507 天超带）。
@@ -106,7 +107,7 @@ export const CHAPTER_TASKS = [
     desc: '选定岔路' },
   { id: 'ch5_res', chapter: 5, name: '同频', goal: 1, progress: s => (s.resonance && s.resonance.enabled) ? 1 : 0,
     desc: '激活相位共鸣' },
-  { id: 'ch5_exp', chapter: 5, name: '星链', goal: 12, progress: s => s.expeditionsDone || 0,
+  { id: 'ch5_exp', chapter: 5, name: '星链', goal: 8, progress: s => Math.max(0, (s.expeditionsDone || 0) - (s.chExpStart || 0)),
     desc: '完成远征' },
   { id: 'ch5_layers', chapter: 5, name: '同频加深', goal: 8, progress: s => resLayers(s),
     desc: '叠加相位共鸣' },

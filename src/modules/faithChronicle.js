@@ -413,6 +413,11 @@ export function stepRivalry(dt, st = S) {
     const vb = powerOf(b, st);
     if (va === 0 && vb === 0) continue;
     const r = st.religion.rivalry[lineId] || (st.religion.rivalry[lineId] = { diff: 0 });
+    // v4.6.28 review 组合拳③：对决后 10 游戏天冷却——期间 diff 不累计（只衰减），杜绝连场刷拍
+    if ((r.coolUntil || 0) > (st.religion.duty ? st.religion.duty.days : 0)) {
+      r.diff = (r.diff || 0) - (r.diff || 0) * RIVALRY.decayPerDay * (dt / SEC_PER_DAY);
+      continue;
+    }
     r.diff = (r.diff || 0) + (va - vb) * (dt / SEC_PER_DAY);
     r.diff -= (r.diff || 0) * RIVALRY.decayPerDay * (dt / SEC_PER_DAY); // 自然衰减：无终局、可逆
     if (Math.abs(r.diff) >= RIVALRY.threshold) {
@@ -439,8 +444,13 @@ export function stepRivalry(dt, st = S) {
         if (idx >= 0) st.cultists.splice(idx, 1);
         kickedN++;
       }
+      // v4.6.28 review 组合拳②④：对决烧筹码（双方各 25%——投喂是加速器不是开关）；
+      //   败方无朝圣者可踢时改没收 50% 筹码（攻防必须有代价，空池不再零成本）
+      wo.chips = Math.max(0, (wo.chips || 0) * 0.75);
       const lo = st.religion.orgs[loser] || (st.religion.orgs[loser] = { lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0 });
+      lo.chips = Math.max(0, (lo.chips || 0) * (kickedN > 0 ? 0.75 : 0.5));
       lo._coolUntil = (duty ? duty.days : 0) + DUTY.coolDays;
+      r.coolUntil = (duty ? duty.days : 0) + RIVALRY.coolDays;
       const wn = (FAITH_ORGS[winner] || {}).name || winner;
       const ln = (FAITH_ORGS[loser] || {}).name || loser;
       chronFeed(`对决！${wn} 压过 ${ln}——胜方声势大涨（拍点奖励 +${Math.round(RIVALRY.winEpMult * 100)}%），败方 ${Math.min(kicked, pool.length)} 名朝圣者离散`, '对决');
@@ -458,6 +468,7 @@ export function lineEpBonus(lineId) {
     const o = oRec(orgId);
     if (o) bonus += o.epBonus || 0;
   }
+  return Math.min(bonus, 0.6); // v4.6.28 review 组合拳①：封顶 +60%（3 场有效），防无限叠成拍点印钞机
   return bonus;
 }
 
@@ -727,11 +738,12 @@ export function stepDuty(dt, st = S) {
 //   首购约占对应章 EP 累积的 25~40%，成长曲线让高等级成为长线目标。
 export const WORLD_PRODUCERS = [
   { id: 'workshop', icon: '⚒️', name: '修道工坊', desc: '各战线信众的工坊网络，为世界侧稳定锻造信仰。',
-    needLines: 1, needOrgAny: true, needOrgAll: false, rate: 0.05, cap: 25, base: 3e17, growth: 1.85 },
+    // v4.6.28 review 降价：3e17=ch11 存量 12 倍买不起 → 1e17（=4×存量，ch11 后半可达成）
+    needLines: 1, needOrgAny: true, needOrgAll: false, rate: 0.05, cap: 25, base: 1e17, growth: 1.85 },
   { id: 'holysee', icon: '⛪', name: '圣座', desc: '两线信众共尊的圣座，把信仰锻造抬上新台阶。',
-    needLines: 2, needOrgAll: true, rate: 0.15, cap: 25, base: 1.5e19, growth: 2.15 },
+    needLines: 2, needOrgAll: true, rate: 0.15, cap: 25, base: 7e18, growth: 2.15 },
   { id: 'holycity', icon: '🌆', name: '万线圣城', desc: '三线交汇处拔地而起的圣城——信仰锻造的终点形态。',
-    needLines: 3, needOrgAll: false, rate: 0.5, cap: 25, base: 2e20, growth: 2.25 },
+    needLines: 3, needOrgAll: false, rate: 0.5, cap: 25, base: 5e19, growth: 2.25 },
 ];
 
 function worldRec(id, st = S) {

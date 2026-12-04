@@ -283,7 +283,7 @@ export const DUTY = Object.freeze({
   tierMult: [1, 2, 4, 8], // 阶数倍率（保留兼容；朝圣者统一 output=8 → tier 2）
   pilgrimOutput: 8,     // 朝圣者本职产出档（执行者档 → tier 2：EP 4/s、FP 0.06/s 基准）
   debtGraceGh: 8,       // 欠 EP 宽限（游戏时）→ 死锁（FP 停产、心境跌落）
-  coolDays: 5,          // 对决败方组织冷静期（游戏天，拒招募）
+  coolDays: 8,          // 对决败方组织冷静期（游戏天，拒招募）——v4.6.28 review：5 天=50 真实分钟太轻
   warnGh: 1.2,          // 欠 EP 黄线（对齐 wages 口径）
   recoverGh: 2.4,       // 恢复线（游戏时池耗）
   recruitBase: 300,     // 朝圣者招募价：300 × 1.35^已招数（EP，一次性）

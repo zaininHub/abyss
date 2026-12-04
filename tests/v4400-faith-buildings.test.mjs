@@ -66,7 +66,7 @@ test('A1 BUILDINGS 表契约：6 座 / 每线 2 座 / 属性点齐备 / 工期�
   assert.deepEqual(ORG_UPG.map(u => u.needDuty), [3, 6, 9], '驻扎门槛 3/6/9（≤槽位 3/6/9，升级链无死锁）');
   assert.deepEqual(ORG_UPG.map(u => u.days), [5, 8, 12], '工期 5/8/12');
   assert.equal(RIVALRY.winEpMult, 0.20, '胜方拍点 +20%');
-  assert.equal(RIVALRY.threshold, 600);
+  assert.equal(RIVALRY.threshold, 300); // v4.6.28 review：自然首场 3~5h
 });
 
 test('A2 buildingCost 曲线：听雪廊 2000×1.75^级（v4.6.28 包 A 放宽）', () => {
@@ -173,11 +173,11 @@ test('B5 stepRivalry：ch6 前不动；差值累计+衰减；过阈值对决裁�
   for (let i = 0; i < 5; i++) recruitPilgrim('riyue');
   const va = powerOf('xuanmen'), vb = powerOf('riyue');
   assert.ok(va > vb, '夹具不对称');
-  stepRivalry(SEC_PER_DAY * 10); // 差值 (va-vb)×10=150 <600 不触发
+  stepRivalry(SEC_PER_DAY * 10); // 差值 (va-vb)×10=150 <300 不触发
   assert.ok((S.religion.rivalry.zhongtu.diff || 0) > 0, '差值累计中');
-  assert.ok(Math.abs(S.religion.rivalry.zhongtu.diff) < 600, '未过阈值不对决');
+  assert.ok(Math.abs(S.religion.rivalry.zhongtu.diff) < 300, '未过阈值不对决');
   S.religion.rivalry.zhongtu.diff = 599; // 贴线
-  stepRivalry(SEC_PER_DAY); // +15 -衰减 ≈ 609 ≥ 600 触发对决
+  stepRivalry(SEC_PER_DAY); // +15 -衰减 ≈ 309 ≥ 300 触发对决
   const xu = S.religion.orgs.xuanmen || {}, ri = S.religion.orgs.riyue || {};
   assert.equal((xu.wins || 0) + (ri.wins || 0), 1, '必出一场胜者');
   const totalEp = (xu.epBonus || 0) + (ri.epBonus || 0);
@@ -186,8 +186,52 @@ test('B5 stepRivalry：ch6 前不动；差值累计+衰减；过阈值对决裁�
   assert.ok(losersKicked, '败方朝圣者被解散');
   const coolOrg = (S.religion.orgs.xuanmen._coolUntil !== undefined) || (S.religion.orgs.riyue._coolUntil !== undefined);
   assert.ok(coolOrg, '败方组织进冷静期');
-  assert.ok(Math.abs((S.religion.rivalry.zhongtu || {}).diff || 0) < 600, '对决后清零');
+  assert.ok(Math.abs((S.religion.rivalry.zhongtu || {}).diff || 0) < 300, '对决后清零');
   assert.ok(S.religion.chron.feed.some(f => f.txt.includes('对决')), '对决播报');
+});
+
+test('B5b 组合拳（v4.6.28 review）：烧筹码/冷却/空池没收/拍点封顶', () => {
+  fresh(6);
+  establishLine();
+  buildUp('xuelang', 2);
+  buildUp('rigui', 1);
+  S.ep = 1e9;
+  for (let i = 0; i < 5; i++) recruitPilgrim('xuanmen'); // 只给 xuanmen 人——riyue 空池
+  for (const o of ['xuanmen', 'riyue']) S.religion.orgs[o] = Object.assign({ lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0 }, S.religion.orgs[o]);
+  S.religion.orgs.xuanmen.chips = 100;
+  S.religion.orgs.riyue.chips = 100;
+  S.religion.rivalry.zhongtu = { diff: 599 }; // rivalry 键由 stepRivalry 惰性建，直接贴线用整对象赋值
+  stepRivalry(SEC_PER_DAY); // 触发对决（胜方大概率 xuanmen：va 20+ vs vb 4）
+  const before = S.religion.duty.days;
+  const r = S.religion.rivalry.zhongtu;
+  // ③ 冷却写入：coolUntil = 对决时 duty.days + 10
+  assert.equal(r.coolUntil, before + 10, '对决后写 10 游戏天冷却');
+  // 冷却期内 diff 不累计：贴线也不触发第二场
+  S.religion.rivalry.zhongtu.diff = 599;
+  const winsBefore = (S.religion.orgs.xuanmen.wins || 0) + (S.religion.orgs.riyue.wins || 0);
+  stepRivalry(SEC_PER_DAY * 5);
+  assert.equal((S.religion.orgs.xuanmen.wins || 0) + (S.religion.orgs.riyue.wins || 0), winsBefore, '冷却期内不二次对决');
+  const dAfter = Math.abs(S.religion.rivalry.zhongtu.diff || 0);
+  assert.ok(dAfter > 0 && dAfter < 599, `冷却期 diff 只衰减不累计（599→衰减 ~5%/5 天），实际 ${dAfter}`);
+  // ② 筹码消耗：胜方 ×0.75 = 75
+  const chipsSum = (S.religion.orgs.xuanmen.chips || 0) + (S.religion.orgs.riyue.chips || 0);
+  assert.ok(chipsSum < 200, `对决应烧筹码（双方各 25%），实际合计 ${chipsSum}`);
+  // ① 封顶：lineEpBonus ≤ 0.6
+  S.religion.orgs.xuanmen.epBonus = 5;
+  S.religion.orgs.riyue.epBonus = 5;
+  assert.equal(lineEpBonus('zhongtu'), 0.6, 'lineEpBonus 封顶 +60%');
+  // ④ 空池没收：riyue 空池方 chips ×0.5（另一场：双方都无人）
+  fresh(6);
+  establishLine();
+  buildUp('xuelang', 2);
+  buildUp('rigui', 1);
+  for (const o of ['xuanmen', 'riyue']) S.religion.orgs[o] = Object.assign({ lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0 }, S.religion.orgs[o]);
+  S.religion.orgs.xuanmen.chips = 100;
+  S.religion.orgs.riyue.chips = 100;
+  S.religion.rivalry.zhongtu = { diff: 599 }; // rivalry 键由 stepRivalry 惰性建，直接贴线用整对象赋值
+  stepRivalry(SEC_PER_DAY);
+  const chipsSum2 = (S.religion.orgs.xuanmen.chips || 0) + (S.religion.orgs.riyue.chips || 0);
+  assert.ok(chipsSum2 <= 175, `空池败方应没收 50%（100×0.75+100×0.5=125 最坏），实际 ${chipsSum2}`);
 });
 
 test('B6 lineEpBonus 与 advanceStep 联动：胜场 ×(1+20%)', () => {

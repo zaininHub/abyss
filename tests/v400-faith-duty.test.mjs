@@ -58,7 +58,7 @@ test('D1 DUTY 契约（10:1 基准 / 阶数倍率 / 宽限与冷静期）', () =
   assert.equal(DUTY.pilgrimOutput, 8, '朝圣者执行者档 → tier 2');
   assert.deepEqual(DUTY.tierMult, [1, 2, 4, 8]);
   assert.equal(DUTY.debtGraceGh, 8);
-  assert.equal(DUTY.coolDays, 5);
+  assert.equal(DUTY.coolDays, 8); // v4.6.28 review：5 天=50 真实分钟太轻
   assert.equal(DUTY.warnGh, 1.2);
   assert.equal(DUTY.recoverGh, 2.4);
   assert.equal(DUTY.recruitBase, 300);

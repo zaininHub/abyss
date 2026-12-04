@@ -45,9 +45,9 @@ test('T2 边际 EP 消耗 = 买后新总消耗 − 当前总消耗（含单位 F
   const dAfter = R.faithDrainPerSec();
   S.religion.temple = 2;
   assert.ok(Math.abs((dAfter - dNow) - marg.ep) < 1e-6, `边际 EP ${marg.ep} ≠ 差值 ${dAfter - dNow}`);
-  // 用户场景标定（M=1）：新总消耗 0.030×3400=102 − 旧 0.020×2700=54 → 边际 48
-  //   （买一级连既有 2 级的单位消耗也涨：+34 旧产出 +139 新产出 = +173，不是 naive 的 34）
-  assert.ok(Math.abs(marg.ep - (0.030 * 12240 - 0.020 * 9720)) < 1e-6, `边际 EP 应为 172.8，实际 ${marg.ep}`);
+  // 用户场景标定（M=1）：买一级连既有 2 级的单位消耗也涨（v4.6.28 曲线 0.25，lv2→lv3）：
+  //   新 0.030×(7200×1.5)=324 − 旧 0.020×(7200×1.25)=180 → 边际 144
+  assert.ok(Math.abs(marg.ep - (0.030 * 10800 - 0.020 * 9000)) < 1e-6, `边际 EP 应为 144，实际 ${marg.ep}`);
 });
 
 test('T3 Lv0（首次建造）也有正确的边际', () => {
@@ -79,5 +79,5 @@ test('T5 头部文案包含真实边际与价格，不再出现「单位 FP 系�
   assert.ok(!/下一级 \$\{\s*TEMPLE\.faithPerSec\.toFixed/.test(src), '不再写名义值');
   assert.ok(!/templeEpPerUnit\(\)\)\} EP）/.test(src), '不再把单位 FP 系数当价格展示');
   assert.equal(typeof templeCost, 'function');
-  assert.ok(TEMPLE.faithEpPerUnit === 7200 && TEMPLE.epPerUnitGrowth === 0.35);
+  assert.ok(TEMPLE.faithEpPerUnit === 7200 && TEMPLE.epPerUnitGrowth === 0.25); // v4.6.28 review：0.35→0.25
 });

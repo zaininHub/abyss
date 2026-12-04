@@ -96,11 +96,11 @@ test('B2 buyWorldProducer：EP 扣款 + worldRate 累计 + 上限', () => {
   const chron = ensureChron();
   chron.lines.zhongtu = { days: 0, pages: 0, nextAt: 0, ann: 0, eraIdx: 0, eraState: 'locked', steps: {}, lastCh: 9, gateMet: true };
   buildUp('xuelang', 1);
-  S.ep = 1e18; // v4.6.28：workshop base 3e17（对照 ch11 chEp 8e17 重校）
+  S.ep = 5e17; // v4.6.28 review 降价：workshop base 1e17（=ch11 峰值存量 4 倍）
   const r = buyWorldProducer('workshop');
   assert.equal(r.ok, true, r.reason || '');
   assert.equal(S.religion.world.workshop, 1);
-  assert.equal(S.ep, 1e18 - 3e17);
+  assert.equal(S.ep, 5e17 - 1e17);
   assert.ok(Math.abs(worldRate() - 0.05) < 1e-9, 'worldRate = lv×rate');
   assert.equal(buyWorldProducer('holysee').ok, false, '圣座未解锁拒');
   // cap 25

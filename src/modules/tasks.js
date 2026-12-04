@@ -78,11 +78,13 @@ export function syncTasks(s = S) {
     s.chapterPrestigeAt = Number(s.prestige) || 0;
     // 本章起点的累计产出，用于「本章内累计产出 X」类职守（晋升重置 runEarned 不影响）
     s.chEpStart = Number(s.allTimeEp) || 0;
+    s.chExpStart = Number(s.expeditionsDone) || 0; // v4.6.28：本章远征基线（ch5 职守改章内增量，防 ch4 攒次数直接跳过）
     s.chPrestigeCount = 0; // v4.6.0：每章重置晋升计奖次数
     s.chPpAwarded = 0;     // v4.6.0：每章重置奖励配额已发放量
     s.chEsAwarded = 0;
   }
   if (typeof s.chEpStart !== 'number') s.chEpStart = 0;
+  if (typeof s.chExpStart !== 'number') s.chExpStart = 0;
   if (typeof s.chapterPrestigeAt !== 'number') s.chapterPrestigeAt = Number(s.prestige) || 0;
 
   for (const t of tasksFor(ch)) {
