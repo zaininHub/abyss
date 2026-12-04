@@ -826,12 +826,17 @@ export function stepWorld(dt, st = S) {
   const _bf = S.faith || 0;
   S.faith = Math.min(cap, _bf + r * dt * mult);
   gainRes('fp', Math.max(0, S.faith - _bf));
-  // 置脏节流（review 🟡）：产线运转时每帧置脏会让宗教面板逐帧全量重建；
-  //   FP 跨整数才置脏（产 0.05~6 FP/s → 0.2s~20s 一次），面板内倒计时由每秒 refresh 兜底。
-  if ((S.faith | 0) !== (_worldLastFaithInt | 0)) { _worldLastFaithInt = S.faith | 0; dirty.religion = true; }
+  // 置脏节流（review 🟡，v4.6.28 二次修订）：整帧置脏会让宗教面板逐帧全量重建；
+  //   FP 跨整数置脏 + 1s 强制心跳（AI 的 UI 轮询依赖面板重渲，纯整数粒度在低产速时会饿死轮询——
+  //   实测 ch6 从 483 涨到 528 的元凶）。1s 心跳 = 重渲频率上限 1Hz，仍比 60fps 省 60 倍。
+  const now = Date.now();
+  if ((S.faith | 0) !== (_worldLastFaithInt | 0) || now - _worldLastDirtyAt > 1000) {
+    _worldLastFaithInt = S.faith | 0; _worldLastDirtyAt = now; dirty.religion = true;
+  }
 }
 
 let _worldLastFaithInt = -1;
+let _worldLastDirtyAt = 0;
 
 // ===== v4.4.0 P4：回忆门槛（§七）——重推已玩/被跳过纪的权限 =====
 // 该线驻扎线程的 FP 耗率（回忆成本按「发展越高回忆越贵」计——无发展线按显形门槛保底）。
