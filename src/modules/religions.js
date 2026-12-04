@@ -774,7 +774,7 @@ function buildingsHtml(lineId) {
         title="${maxed ? '已达最高规模' : building ? '已在营建中' : `支付 ${fmt(cost)} FP 开工，${days} 游戏天完工`}">${maxed ? '满级' : building ? '营建中' : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
     </div>`;
   }).join('');
-  return `<div class="religion-sec-head"><span>发源地建筑（团结度/对抗筹码，线内效果）</span></div>${rows}`;
+  return `<div class="religion-sec-head"><span>发源地建筑</span></div>${rows}`;
 }
 
 export function bindReligionPanel(container) {
