@@ -447,13 +447,7 @@ function chronicleHtml(lineId) {
   const lines = defs.map(def => {
     const line = chron.lines[def.id];
     const eraState = line ? (line.eraState || 'locked') : 'locked';
-    if (!line || eraState === 'locked') {
-      const g = def.gateChapter || 0;
-      const txt = chapterNumOf(S) < g
-        ? `🔒 ${def.name}（第 ${g} 章后显现）`
-        : `⚔️ ${def.name}（筹备中——下一战线）`;
-      return `<div class="religion-seal-row" style="opacity:.45"><span>${txt}</span><span class="count">未启</span></div>`;
-    }
+    if (!line || eraState === 'locked') return ''; // v4.6.30：未建账线不渲染预告，到章自然出现
     if (!line.gateMet) {
       // 显形门未达：不显示条件，只给感应暗示（进度暗线看斋志日志）
       return `<div class="religion-seal-row" style="opacity:.55"><span>📖 ${def.name} · 斋志微动——残页尚未显形</span><span class="count">感应中</span></div>`;
@@ -468,8 +462,8 @@ function chronicleHtml(lineId) {
         const st = pageState(line, i, !!line.gateMet);
         if (st === 'done') return `<div class="off-stat"><span>✓ ${relic.title}</span><b style="color:var(--text-3)">已寻访</b></div>`;
         if (st === 'avail') return `<div class="religion-seal-row"><span>📖 ${relic.title}（${fmt(relic.cost)} FP）</span><button class="btn" data-chron-relic="${def.id}" data-chron-idx="${i}">寻访残页</button></div>`;
-        if (st === 'waiting') return `<div class="religion-seal-row"><span>📖 下一残页（还需 <span data-chron-wait="${def.id}">${Math.max(0, Math.ceil((line.nextAt || 0) - line.days))}</span> 游戏天 · 在线节拍，攒资源快不了）</span><span class="count">未现世</span></div>`;
-        return `<div class="off-stat"><span>？残页未显形</span><b style="color:var(--text-3)">FP 产速未达门槛</b></div>`;
+        if (st === 'waiting') return ''; // v4.6.30：不显示倒计时、不显示未显形占位，到点自然出现
+        return '';
       }).join('');
     }
     // 战线多纪（12-03 拍板：三线多纪、无大结局）：过去纪折叠一行；当前纪详单；未来纪 dimmed 预告。
@@ -737,20 +731,17 @@ export function renderReligionPanel(container) {
 
 // v4.4.0 P3+P4（§8）：宗教面板四子 tab——总览（FP 经济）/ 中土 / 欧陆 / 西部。面板内局部切换，不动全局 tabRouter。
 function lineTabsHtml() {
+  // v4.6.30：线页签按章自然出现——未到章/未建账的线不显示，不再有「第 N 章后显现」预告
   const cur = (S.religion && S.religion._tab) || 'overview';
-  const tabs = [
-    { id: 'overview', label: '总览' },
-    { id: 'zhongtu', label: '中土' },
-    { id: 'oulu', label: '欧陆' },
-    { id: 'west', label: '西部' }
-  ];
+  const chron = ensureChron();
+  const shown = FAITH_LINES.filter(d => chron.lines && chron.lines[d.id]);
+  const tabs = [{ id: 'overview', label: '总览' }].concat(shown.map(d => ({ id: d.id, label: (d.name || d.id).replace(/线$/, '') })));
+  const curOk = tabs.some(t => t.id === cur);
   const head = `<div class="religion-tabs" style="display:flex;gap:6px;margin:10px 0 6px;flex-wrap:wrap">${tabs.map(t => {
-    const active = t.id === cur;
+    const active = t.id === (curOk ? cur : 'overview');
     return `<button class="btn ${active ? '' : 'disabled'}" data-religion-tab="${t.id}" style="padding:4px 10px;font-size:12px">${t.label}</button>`;
   }).join('')}</div>`;
-  if (cur === 'overview') return head + overviewHtml();
-  const def = FAITH_LINES.find(l => l.id === cur);
-  if (!def) return head + overviewHtml();
+  if (!curOk || cur === 'overview') return head + overviewHtml();
   return head + `<div class="religion-line-tab">${buildingsHtml(cur)}${dutyHtml(cur)}${chronicleHtml(cur)}</div>`;
 }
 
