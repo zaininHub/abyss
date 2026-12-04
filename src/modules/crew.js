@@ -374,6 +374,14 @@ export function renderCrewPanel(container, st = S) {
         renderCrewPanel(container);
         return;
       }
+      // v4.6.28 可玩性修复：子 tab 切换原来只挂在 _pilgrimDelegated（faith 子页渲染后才绑定），
+      //   班组视图点「宗教」按钮无任何响应——编制功能从首页不可达。补班组侧分支。
+      const tabBtn = ev.target.closest ? ev.target.closest('[data-sub-tab]') : null;
+      if (tabBtn) {
+        crewSubTab = tabBtn.dataset.subTab === 'faith' ? 'faith' : 'crew';
+        renderCrewPanel(container, st);
+        return;
+      }
       // v3.7.2 反馈②：一键收回——所有线程撤离岗位，全部置于空闲
       const ra = ev.target.closest ? ev.target.closest('[data-release-all]') : null;
       if (ra) {
