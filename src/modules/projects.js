@@ -2,7 +2,7 @@ import { S, save } from '../state.js';
 import { RES_PROJECTS, MAX_PROJECTS, PENDING_EXPIRE, PROJECT_SPAWN_COOLDOWN } from '../data/projects.js';
 import {
   computeCps, fmt, addEp, addRp, projRewardMult, epStorageCap, clickMult, staffCost,
-  researchMult, rpProdPerSec, rpCap, totalDrainPerSec, vehicleDmPerMin,
+  rpProdPerSec, rpCap, totalDrainPerSec, vehicleDmPerMin,
 } from './economy.js';
 import { templeFaithPerSec } from '../data/religions.js'; // 信仰圣所 FP/s（data 层定义）
 import { dmCap } from './economy.js'; // v4.6.25 反馈②：DM spend 目标按上限估
@@ -40,9 +40,9 @@ export function setProjectLogFn(fn) { logFn = fn; }
 export function maxProjects() {
   // v3.7.0 bugfix：原实现 Math.max(3, fxValue) 而建筑只给 2 → 恒等于基础 3，
   //   玩家花 4.8M EP 买的「项目平行台」完全没有效果。改为基础 3 + 建筑增量（叠加而非取大）。
-  // v3.12.0 反馈⑩：研究点「项目统筹」扩展并行任务数（玩法扩展，不是又一个资源倍率）。
-  // researchMult('project') 在 v=1 的线性口径下 = 1 + 等级，减 1 即等级本身。
-  return MAX_PROJECTS + Math.round(fxValue('maxProjects')) + Math.round(researchMult('project') - 1);
+  // v4.6.70（用户 12-05）：删除研究点「项目统筹」——任务本就并行，多一个「同时接取上限 +1」的
+  //   研究项只是噪音；基础槽位 + 项目平行台建筑保留。
+  return MAX_PROJECTS + Math.round(fxValue('maxProjects'));
 }
 
 // v2.0：记录上次生成时间，配合 PROJECT_SPAWN_COOLDOWN 防止秒刷
