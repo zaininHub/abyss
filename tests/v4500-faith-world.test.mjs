@@ -136,7 +136,7 @@ test('B4 recapCost 随线发展抬升：朝圣者编制耗率 > gateRate 时按�
   establishLine();
   buildUp('xuelang', 1);
   // 招募 2 名朝圣者（output 8 → tier 2）→ 0.03×2×2=0.12 FP/s < 保底 0.25 → 走保底
-  S.ep = 1e9;
+  S.faith = 1e9; // v4.6.66：招募改 FP 消耗
   recruitPilgrim('xuanmen');
   recruitPilgrim('xuanmen');
   assert.equal(recapCost('zhongtu'), 92, 'max(耗率 0.12, 保底 0.25) = 0.25 → 92');
@@ -158,9 +158,8 @@ test('B5 recapEra：跳过纪重开（eraIdx 回退 + steps pending + 节拍重�
     lastCh: 12, gateMet: true, org: 'xuanmen'
   };
   buildUp('xuelang', 1);
-  S.ep = 1e9;
+  S.faith = 10000; // v4.6.66：招募改 FP 消耗（需在招募前给足）
   recruitPilgrim('xuanmen'); recruitPilgrim('xuanmen'); // 编制门槛 2
-  S.faith = 10000;
   const r = recapEra('zhongtu', 0);
   assert.equal(r.ok, true, r.reason || '');
   const line = chron.lines.zhongtu;
@@ -182,9 +181,8 @@ test('B6 回忆后推进：本世代首通仍发 EP（跳过纪从未玩过）',
     lastCh: 12, gateMet: true, org: 'xuanmen'
   };
   buildUp('xuelang', 1);
-  S.ep = 1e9;
+  S.faith = 50000; // v4.6.66：招募改 FP 消耗（需在招募前给足）
   recruitPilgrim('xuanmen'); recruitPilgrim('xuanmen');
-  S.faith = 50000;
   assert.equal(recapEra('zhongtu', 0).ok, true);
   S.ep = 0;
   const r = advanceStep('zhongtu', 's1');

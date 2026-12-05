@@ -251,8 +251,11 @@ html.theme-light .wage-tip-pop .w-bad, html.theme-mint .wage-tip-pop .w-bad, htm
    故必须 !important（v4.0.8 耐久纪律：同特异性源顺序定胜负）。 */
 .first-col { overflow: hidden !important; }
 /* 第二列班组：底部编排卡吃剩余空间，班组列表内滚，与其它列等高且圆角完整 */
-.left-col #orchestration-card { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.left-col #orchestration-card { display: flex; flex-direction: column; flex: 0 0 auto; min-height: 0; }
 .left-col { overflow: hidden !important; } /* 同 first-col：班组列表内滚，列不裁剪 */
+/* v4.6.66（用户 12-05 第 7 条）：班组/宗室独立成 #crew-card，吃列内剩余空间、列表内滚 */
+.left-col #crew-card { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.left-col #crew-card #crew-panel { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
 .left-col #crew-panel { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
 
 /* v3.3.3 反馈⑨：未开放大模块 tab 的「??？」锁定态
@@ -1444,6 +1447,10 @@ body.paused .pet-grid .pet-card {
    此前四列最小宽 880px+gap 直接溢出视口 18px+。 */
 @media (min-width: 861px) and (max-width: 1280px) {
   .grid { grid-template-columns: minmax(280px, 1fr) minmax(0, 1.5fr); }
+  /* v4.6.66：两轨回退下左列与中列同高——班组/宗室独立卡不再被压成 26px；
+     左列允许滚动兜底，卡片吃自然高度（限 44vh 内部滚） */
+  .left-col { overflow-y: auto !important; }
+  .left-col #crew-card { flex: 0 0 auto; max-height: 44vh; }
 }
 
 /* ========== v1.3 模块 E：已升级折叠分区 ========== */
@@ -2188,7 +2195,7 @@ h3.foldable-h3 .rp-fold-arrow { display: inline-block; width: 14px; text-align: 
 .crew-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 @media (max-width: 520px) { .crew-grid { grid-template-columns: 1fr; } }
 /* v4.0.0 反馈④：效能编排 / 相位共鸣与下方班组明确隔开，避免三段糊成一块。 */
-#crew-panel { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+#crew-panel { min-height: 0; } /* v4.6.66：独立卡内不再需要顶部分隔线（tab 条自带层次） */
 /* v4.1.2 反馈②：效能编排 / 相位共鸣分块——每块自带标题行，块间虚线分隔，
    图标族（编排方菱 / 共鸣三角）与文字各归其位，不再挤成一行。 */
 .orch-block + .orch-block { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border); }

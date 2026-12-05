@@ -24,7 +24,7 @@ import { SEC_PER_DAY, SEC_PER_GAMEHOUR } from '../core/time.js';
 import {
   BUILDINGS, buildingCost, buildingDays, orgsOfLine, lineByOrg,
   ORG_UPG, ORG_UPG_FP_EFF, ORG_UPG_RELIC_DISCOUNT, ORG_UPG_RELIC_DISCOUNT_CAP,
-  ORG_UPG_CHIP_MULT, ORG_UPG_SLOT, RIVALRY
+  ORG_UPG_CHIP_MULT, ORG_UPG_SLOT, RIVALRY, UNITY_LOYALTY_PER_POINT
 } from '../data/faithBuildings.js';
 import { religionUnlocked, templeFaithPerSec, secretSanctumLv, faithCap } from '../data/religions.js';
 import {
@@ -314,6 +314,18 @@ export function unityOf(orgId, st = S) {
     u += (rec ? rec.lv : 0) * (b.unityPerLv || 0);
   }
   return u;
+}
+// v4.6.66（用户 12-05 第 4 条）：对抗筹码属性总值（发源地建筑 chipsPerLv 累计）——
+//   此前 chipsPerLv 只用于文案、从未生效；现并入 chipMult（每点 +10% 投喂所得）。
+export function rallyChipsOf(orgId, st = S) {
+  ensureBuildings(st);
+  let c = 0;
+  for (const b of BUILDINGS) {
+    if (b.org !== orgId) continue;
+    const rec = st.religion.buildings[b.id];
+    c += (rec ? rec.lv : 0) * (b.chipsPerLv || 0);
+  }
+  return c;
 }
 // 组织忠诚度存量（宗室线程产出；投喂筹码消耗）
 export function loyaltyOf(orgId, st = S) {
@@ -609,7 +621,8 @@ export function relicDiscount(orgId) {
 // 筹码获取倍率（§5.1）：+25%/级
 export function chipMult(orgId) {
   const o = S.religion && S.religion.orgs && S.religion.orgs[orgId];
-  return 1 + ORG_UPG_CHIP_MULT * ((o && o.lv) || 0);
+  // v4.6.66：发源地建筑「对抗筹码」属性并入投喂收益（每点 +10%）
+  return 1 + ORG_UPG_CHIP_MULT * ((o && o.lv) || 0) + rallyChipsOf(orgId) * 0.10;
 }
 
 // 宗室线程 FP 耗速（每真实秒）。已停组织不吃 FP。v4.6.64：EP 耗速改 FP 耗速。
@@ -630,7 +643,7 @@ export function pilgrimCost(orgId, st = S) {
   return Math.ceil(DUTY.recruitBase * Math.pow(DUTY.recruitGrowth, n) * (cool ? 1.5 : 1));
 }
 
-// v4.6.28 朝圣者招募（替代旧派驻）：EP 计价新建编制线程，与本职池解耦。
+// v4.6.28 朝圣者招募（替代旧派驻）：FP 计价新建编制线程，与本职池解耦。
 export function recruitPilgrim(orgId, st = S) {
   if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
   const lineDef = orgLineOf(orgId);
@@ -646,8 +659,10 @@ export function recruitPilgrim(orgId, st = S) {
   const n = dutyPool(st).filter(x => x.org === orgId).length;
   if (n >= orgSlots(orgId, st)) return { ok: false, reason: '组织编制已满（扩充组织可加席）' };
   const cost = pilgrimCost(orgId, st);
-  if ((S.ep || 0) < cost) return { ok: false, reason: 'EP 不足' };
-  S.ep -= cost; spendRes('ep', cost); buyRes('ep');
+  // v4.6.66（用户 12-05 第 1 条）：招募改 FP 消耗——宗室整条经济（招募/运行/投喂）统一走 FP，
+  //   不再让玩家为「EP 买人、FP 养人」两套资源来回切换。
+  if ((S.faith || 0) < cost) return { ok: false, reason: `FP 不足（需 ${fmt(cost)}，当前 ${fmt(S.faith || 0)}）` };
+  S.faith -= cost; spendRes('fp', cost); buyRes('fp');
   // 名字池独立于班组（香客气质），id 与普通线程同构
   const PILGRIM_NAMES = ['香客','巡礼者','提灯人','执烛者','诵经者','守夜人','远行者','叩门者','持杖者','望乡人'];
   const name = PILGRIM_NAMES[Math.floor(Math.random() * PILGRIM_NAMES.length)] + '·' + (Math.floor(Math.random() * 90) + 10);
@@ -739,10 +754,13 @@ export function stepDuty(dt, st = S) {
 }
 
 // v4.6.65（用户 12-05）：单线程忠诚产出速率（/真实秒）——UI 卡面与 stepDuty 同源，避免两套口径。
+// v4.6.66（用户 12-05 第 4 条）：团结度加成效——发源地建筑此前只在对决战力里生效、前期零收益；
+//   现每点团结 +1% 忠诚产出，让建筑在无对决的编年史阶段也有可感知收益。
 export function loyaltyPerSecOf(c, st = S) {
   const o = st.religion && st.religion.orgs && st.religion.orgs[c.org];
   const lv = (o && o.lv) || 0;
-  return DUTY.loyaltyPerSec * dutyTierOf(c) * (1 + ORG_UPG_FP_EFF * lv) * moodMultFor(c);
+  const unityBonus = 1 + unityOf(c.org, st) * UNITY_LOYALTY_PER_POINT;
+  return DUTY.loyaltyPerSec * dutyTierOf(c) * (1 + ORG_UPG_FP_EFF * lv) * moodMultFor(c) * unityBonus;
 }
 
 // ===== v4.4.0 P4：大世界 FP 产线（§六）——分支乘区退役后的可持续补偿口 =====

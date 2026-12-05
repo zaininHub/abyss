@@ -134,12 +134,10 @@ function renderOrchestrationPanel() {
   const card = document.getElementById('orchestration-card');
   const el = document.getElementById('orchestration-panel');
   if (!card || !el) return;
-  // v3.10.3：合并面板——编排解锁或班组解锁其一即显示整卡；班组内容由 frameSystems 渲染到 sibling #crew-panel。
+  // v3.10.3：合并面板——v4.6.66（用户 12-05 第 7 条）：班组独立成 #crew-card，
+  //   本卡只管效能编排；班组显隐由 frameSystems 的 shop-unlock 系统维护。
   const unlocked = orchestrationUnlocked(S);
-  const visible = unlocked || crewShown();
-  card.style.display = visible ? '' : 'none';
-  if (!visible) return;
-  // 仅当编排解锁时才渲染编排控件；未解锁时清空，腾出空间给班组（班组独立渲染，不进此面板）。
+  card.style.display = unlocked ? '' : 'none';
   if (!unlocked) { el.innerHTML = ''; return; }
 
   const st = orchestrationState(S);

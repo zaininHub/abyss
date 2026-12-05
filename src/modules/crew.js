@@ -5,9 +5,9 @@
 // 流水 st.crewFeed 持久化（cap 40，随存档落盘），跨刷新保留——流失的线程不会被遗忘。
 import { S } from '../state.js';
 import { fmtMultDelta } from '../core/format.js';
-import { dutyPool, orgSlots, orgLive, orgLineOf, loyaltyOf } from './faithChronicle.js'; // v4.6.28：宗教编制子页 // v4.6.64：宗室只读展示（操作集中在宗教面板）
+import { dutyPool, orgSlots, orgLive, orgLineOf, loyaltyOf, loyaltyPerSecOf } from './faithChronicle.js'; // v4.6.28：宗教编制子页 // v4.6.64：宗室只读展示（操作集中在宗教面板）
 import { religionUnlocked } from '../data/religions.js'; // v4.6.28：宗教子 tab 显隐
-import { FAITH_ORGS, FAITH_LINES } from '../data/faithCampaigns.js'; // v4.6.28：组织/战线清单
+import { FAITH_ORGS, FAITH_LINES, DUTY, dutyTierOf } from '../data/faithCampaigns.js'; // v4.6.28：组织/战线清单
 import { ensureChron } from './faithChronicle.js'; // v4.6.28：编制子页账本
 import { save } from '../state.js';
 import { dirty } from '../core/runtime.js';
@@ -71,18 +71,38 @@ function renderFaithSub(container, st = S) {
   const orgs = Object.values(FAITH_ORGS)
     .map(o => ({ def: o, line: orgLineOf(o.id) ? chron.lines[orgLineOf(o.id).id] : null }))
     .filter(x => x.line && (x.line.org === x.def.id || orgLive(x.def.id)));
+  const pool = dutyPool();
   const rows = orgs.map(({ def: o }) => {
-    const pool = dutyPool().filter(c => c.org === o.id);
-    const n = pool.length;
+    const members = pool.filter(c => c.org === o.id);
+    const n = members.length;
     const slots = orgSlots(o.id);
     const off = duty.off && duty.off[o.id];
     const live = orgLive(o.id);
     const loy = loyaltyOf(o.id);
-    const names = pool.map(c => `${c.name || c.id}<i style="font-size:11px;color:var(--text-2)">（${c.mood || '正常'}）</i>`).join('、');
-    return `<div class="religion-seal-row" style="align-items:flex-start">
-      <span>${o.icon} <b>${o.name}</b> · 编制 <b class="pil-n">${n}/${slots}</b> · 堂口 ${((st.religion.orgs && st.religion.orgs[o.id]) || {}).lv || 0} · 忠诚 <b>${Math.floor(loy)}</b>${live ? '' : ' · 发源地未落成'}${off ? ' <span class="religion-sec-off">· 已停用</span>' : ''}
-        ${names ? `<div style="font-size:12px;color:var(--text-2);margin-top:2px">${names}</div>` : '<div style="font-size:11px;color:var(--text-3)">尚无宗室线程</div>'}
+    const thai = ((st.religion.orgs && st.religion.orgs[o.id]) || {}).lv || 0;
+    // v4.6.66（用户 12-05 第 6 条）：线程卡参考班组卡样式（心情图标/名字/等级/忠诚产出/FP 消耗），
+    //   不再用「名字（心情）」串行文字。
+    const cards = members.map(c => {
+      const lvl = threadLevel(c);
+      const out = loyaltyPerSecOf(c);
+      const fp = DUTY.fpDrainPerSec * dutyTierOf(c);
+      return `<div class="crew-card">
+        <div class="crew-line crew-line-id">
+          <span class="crew-avatar" title="${escAttr(c.name)} · Lv.${lvl} · ${escAttr(c.mood || '正常')}" aria-label="${escAttr(c.name)} Lv.${lvl}">${MOOD_ICON[c.mood] || '🙂'}</span>
+          <span class="crew-name">${escAttr(c.name)}</span> <span class="crew-lv">Lv.${lvl}</span>
+        </div>
+        <div class="crew-line crew-line-num">
+          <span class="crew-num">忠诚 +<b>${out.toFixed(2)}</b>/s</span>
+          <span class="crew-num">FP -<b>${fp.toFixed(2)}</b>/s</span>
+        </div>
+      </div>`;
+    }).join('');
+    return `<div class="religion-seal-row" style="align-items:flex-start;flex-wrap:wrap;gap:6px">
+      <span style="min-width:200px">
+        <div><b>${o.icon} ${o.name}</b>${off ? ' · <span class="religion-sec-off">已停用</span>' : ''}${live ? '' : ' · <span class="religion-sec-off">发源地未落成</span>'}</div>
+        <div style="font-size:12px;color:var(--text-2);margin-top:2px">编制 <b class="pil-n">${n}/${slots}</b> · 堂口 Lv.${thai} · 忠诚 <b>${Math.floor(loy)}</b></div>
       </span>
+      ${cards ? `<div class="crew-grid" style="width:100%">${cards}</div>` : '<div style="font-size:11px;color:var(--text-3)">尚无宗室线程</div>'}
     </div>`;
   }).join('');
   const deadTip = duty.state === 'dead' ? `<div style="font-size:12px;color:var(--bad,#f85149);margin:6px 0">⚠️ 宗室断供——全部线程停产，FP 补足自动恢复</div>` : '';
@@ -104,13 +124,25 @@ function renderFaithSub(container, st = S) {
   }
 }
 
+// v4.6.66（用户 12-05 第 6 条）：宗教面板「招募」成功后把班组侧自动切到「宗室」子页。
+//   跨模块用自定义事件而非 import 回调——religions↔crew 经 economy 已有环，避免再加一条。
+if (typeof document !== 'undefined') {
+  document.addEventListener('crew:switch-subtab', (ev) => {
+    const tab = ev && ev.detail && ev.detail.tab;
+    crewSubTab = tab === 'faith' ? 'faith' : 'crew';
+    crewFilterOpen = false;
+    const host = document.getElementById('crew-panel');
+    if (host) { host._lastSig = ''; renderCrewPanel(host); }
+  });
+}
+
 // v4.6.64：班组/宗室两 tab（选中高亮）——班组页与宗室页共用
 // v4.6.65（用户 12-05）：高亮改为实色 accent（bg-3 在深色背景上几乎看不出来）
 function crewTabBarHtml(active) {
   const sel = 'background:var(--accent,#4a9eff);color:#0b0e14;font-weight:600;border-color:var(--accent,#4a9eff)';
   return `<div class="orch-block-title crew-block-title" style="display:flex;align-items:center;gap:4px">
     <button class="btn" data-sub-tab="crew" style="padding:2px 10px${active === 'crew' ? ';' + sel : ''}">班组</button>
-    <button class="btn" data-sub-tab="faith" style="padding:2px 10px${active === 'faith' ? ';' + sel : ''}">宗教</button>
+    <button class="btn" data-sub-tab="faith" style="padding:2px 10px${active === 'faith' ? ';' + sel : ''}">宗室</button>
   </div>`;
 }
 

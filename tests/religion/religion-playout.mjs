@@ -147,6 +147,8 @@ await step(page, '3 听雪廊开工→3 天完工→orgLive', async () => {
   return s;
 });
 await step(page, '5a 招募宗室线程至槽满（lv0 槽=3）', async () => {
+  // v4.6.66：招募改 FP 消耗——备足 FP（3 名约 300+405+547=1252）
+  await page.evaluate(() => { window.S.faith = Math.max(window.S.faith, 3000); });
   for (let i = 0; i < 3; i++) {
     await page.evaluate(() => { window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); });
     await page.evaluate(() => window.__R.tick(0.02));
@@ -235,6 +237,8 @@ await step(page, '6a 投喂筹码 ×3（40 忠诚度/次）', async () => {
   return { chips };
 });
 await step(page, '6b 贴线触发对决：胜方烧 25% + 拍点 + 冷却 10 天', async () => {
+  // v4.6.66：筹码收益含发源地建筑加成（xuelang lv1 → chipMult 1.35），烧 25% 期望按实收筹码算
+  const chipsBefore = await page.evaluate(() => (((window.S.religion.orgs || {}).xuanmen || {}).chips) || 0);
   await page.evaluate(() => { window.S.religion.rivalry = { zhongtu: { diff: 309 } }; });
   await page.evaluate(() => window.__R.tick(0.2));
   const s = await page.evaluate(() => {
@@ -246,7 +250,7 @@ await step(page, '6b 贴线触发对决：胜方烧 25% + 拍点 + 冷却 10 天
   if (!s.wins) throw new Error('对决未发生: ' + JSON.stringify(s));
   if (s.epBonus < 0.2) throw new Error('拍点未记 epBonus=' + s.epBonus);
   if (!(s.coolUntil > s.days)) throw new Error('冷却未写');
-  if (Math.abs(s.chipsAfter - 112.5) > 0.01) throw new Error('胜方筹码未按 25% 烧 chipsAfter=' + s.chipsAfter);
+  if (Math.abs(s.chipsAfter - chipsBefore * 0.75) > 0.01) throw new Error(`胜方筹码未按 25% 烧 chipsBefore=${chipsBefore} chipsAfter=${s.chipsAfter}`);
   return s;
 });
 await step(page, '6c 冷却期内不二场（diff 贴线也不触发）', async () => {

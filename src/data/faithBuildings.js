@@ -69,6 +69,10 @@ export const ORG_UPG_CHIP_MULT = 0.25;  // +25%/级 筹码获取
 export const ORG_UPG_SLOT = 3;          // 每级 +3 槽（3→6→9→12）；needDuty 3/6/9 ≤ 槽位，升级链无死锁
 export const ORG_UPG_BASE_FP = 0;       // 升级免 FP（门槛=驻扎数，工期即成本）——定稿口径
 
+// v4.6.66（用户 12-05 第 4 条）：团结度 → 宗室线程忠诚产出加成（每点 +1%，封顶见天赋/建筑等级上限）。
+//   发源地建筑此前「团结/对抗」只在对决战力里生效，编年史前期零收益；现团结参与忠诚产出。
+export const UNITY_LOYALTY_PER_POINT = 0.01;
+
 // ── 对抗（§5.2）：ch6 起，线内差值累计 → 对决 ──
 export const RIVALRY = Object.freeze({
   threshold: 300,        // 差值累计阈值（线内值）——v4.6.28 review：600 时自然首场要 17~50 真实小时，300 约 3~5h

@@ -490,12 +490,16 @@ export function registerFrameSystems(deps = {}) {
       const S = ctx.S, d = ctx.dirty;
       const document_ = doc();
       if (!document_) return;
-      // v3.10.3：编排 + 班组合并卡片显隐（两者解锁其一即显示整卡；编排控件由 renderOrchestrationPanel 负责）
-      const mergeVisible = orchestrationUnlocked(S) || crewShown();
-      const mergeCard = document_.getElementById('orchestration-card');
-      if (mergeCard && mergeCard.style.display !== (mergeVisible ? '' : 'none')) mergeCard.style.display = mergeVisible ? '' : 'none';
-      // 班组内容每帧渲染到合并卡片内的 #crew-panel（sibling of #orchestration-panel），保证 per-second 产出实时刷新
-      if (crewShown()) renderCrewPanel(document_.getElementById('crew-panel'));
+      // v3.10.3：编排卡显隐（编排控件由 renderOrchestrationPanel 负责）
+      // v4.6.66（用户 12-05 第 7 条）：班组/宗室独立成 #crew-card 模块卡，与效能编排分开维护显隐
+      const orchCard = document_.getElementById('orchestration-card');
+      const orchVisible = orchestrationUnlocked(S);
+      if (orchCard && orchCard.style.display !== (orchVisible ? '' : 'none')) orchCard.style.display = orchVisible ? '' : 'none';
+      const crewCard = document_.getElementById('crew-card');
+      const crewVisible = crewShown();
+      if (crewCard && crewCard.style.display !== (crewVisible ? '' : 'none')) crewCard.style.display = crewVisible ? '' : 'none';
+      // 班组内容每帧渲染到独立卡片内的 #crew-panel，保证 per-second 产出实时刷新
+      if (crewVisible) renderCrewPanel(document_.getElementById('crew-panel'));
       renderPetGrid(document_.getElementById('pet-grid'));
       renderShapeGrid(document_.getElementById('shape-grid')); // v4.1.0：异形分区（组织常驻，sig 未变时只刷灰态）
       if (typeof D.renderQuickSwitches === 'function') D.renderQuickSwitches();

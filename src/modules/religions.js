@@ -20,9 +20,10 @@ import { FP_BALANCE } from '../data/balance.js'; // v3.12.18：初誓赠礼数�
 import {
   setChronNotify, ensureChron, stepChronicle, stepDuty,
   buyRelicPage, advanceStep, syncSealed, SYNC_COST,
-  dutyPool, orgSlots, recruitPilgrim, disbandPilgrim, pilgrimCost,
+  dutyPool, orgSlots, recruitPilgrim, pilgrimCost,
   orgLineOf, buyBuilding, upgradeOrg, feedChips, stepBuildings, stepRivalry,
   orgLive, lineEpBonus, ensureBuildings, dutyDays, relicDiscount, loyaltyOf, loyaltyPerSecOf,
+  unityOf, chipsOf, rallyChipsOf, chipMult,
   WORLD_PRODUCERS, worldUnlocked, worldCost, worldRate, buyWorldProducer, stepWorld,
   recapCost, recapEra, recapThreadGate
 } from './faithChronicle.js'; // v3.15.0 编年史 + v4.4.0 P2~P4 宗教线程/建筑组织对抗/大世界产线+回忆
@@ -396,7 +397,7 @@ export function refreshReligionAffordability() {
     for (const b of document.querySelectorAll('[data-duty-recruit]')) {
       const orgId = b.dataset.dutyRecruit;
       const n = dutyPool().filter(c => c.org === orgId).length;
-      setD(b, !(!duty.off[orgId] && n < orgSlots(orgId) && orgLive(orgId) && duty.state !== 'dead' && (S.ep || 0) >= pilgrimCost(orgId)));
+      setD(b, !(!duty.off[orgId] && n < orgSlots(orgId) && orgLive(orgId) && duty.state !== 'dead' && (S.faith || 0) >= pilgrimCost(orgId)));
     }
     for (const b of document.querySelectorAll('[data-duty-off]')) setD(b, false);
     // v4.4.0 P3：建筑开工 / 组织扩充 / 筹码投喂——FP 灰显 + 营建倒计时每秒刷新
@@ -536,11 +537,8 @@ function chronicleHtml(lineId) {
 
 // v4.4.0 P2：宗室（原「宗教线程」）区块。
 // v4.6.64（用户 12-05）：线程改称「宗室」；运行只吃 FP、产忠诚度；投喂筹码按钮挪到区块顶部。
-// v4.6.65（用户 12-05）：汇总信息与全部操作集中到顶部（编制/堂口/忠诚/运行开关/投喂/扩充/招募/解散），
-//   线程本体按班组卡样式展示（心情·名字·等级·忠诚产出·解散）；运行开关复用信仰圣所滑块。
-const MOOD_ICON = { '超频': '⚡', '优化': '🔧', '高效': '✨', '正常': '🙂', '阻塞': '⏸️', '死锁': '💀', '虔诚': '🙏', '传奇': '🌟' };
-const _esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
+// v4.6.65（用户 12-05）：汇总信息与全部操作集中到顶部（编制/堂口/忠诚/团结/对抗/运行开关/投喂/扩充/招募）。
+// v4.6.66（用户 12-05）：线程明细移入班组侧「宗室」子页（班组卡样式）；本区块只留组织总览与管理操作。
 function dutyHtml(lineId) {
   const chron = ensureChron();
   const orgs = Object.values(FAITH_ORGS)
@@ -557,6 +555,8 @@ function dutyHtml(lineId) {
     const off = !!(duty.off && duty.off[o.id]);
     const live = orgLive(o.id);
     const loy = loyaltyOf(o.id);
+    const unity = unityOf(o.id);        // v4.6.66：团结度总值（每点 +1% 忠诚产出）
+    const chips = chipsOf(o.id);        // 对抗筹码存量
     const oRec2 = (S.religion && S.religion.orgs && S.religion.orgs[o.id]) || { lv: 0, startedAt: null };
     const upgDef = ORG_UPG[oRec2.lv];
     const upgBuilding = oRec2.startedAt !== null;
@@ -564,51 +564,34 @@ function dutyHtml(lineId) {
     const nextUpg = upgDef ? `堂口 ${oRec2.lv}→${upgDef.lv}` : '已是最高堂口';
     const cost = pilgrimCost(o.id);
     const feedOn = live && loy >= RIVALRY.chipPerFeed;
-    const cards = members.map(c => {
-      const lvl = threadLevel(c);
-      const out = loyaltyPerSecOf(c);
-      const fp = DUTY.fpDrainPerSec * dutyTierOf(c);
-      return `<div class="crew-card">
-        <div class="crew-line crew-line-id">
-          <span class="crew-avatar" title="${_esc(c.name)} · Lv.${lvl} · ${_esc(c.mood || '正常')}" aria-label="${_esc(c.name)} Lv.${lvl}">${MOOD_ICON[c.mood] || '🙂'}</span>
-          <span class="crew-name">${_esc(c.name)}</span> <span class="crew-lv">Lv.${lvl}</span>
-        </div>
-        <div class="crew-line crew-line-num">
-          <span class="crew-num">忠诚 +<b>${out.toFixed(2)}</b>/s</span>
-          <span class="crew-num">FP -<b>${fp.toFixed(2)}</b>/s</span>
-        </div>
-        <div class="crew-line crew-line-act">
-          <button class="btn" data-duty-disband="${c.id}" title="解散这名朝圣者（无返还）">解散</button>
-        </div>
-      </div>`;
-    }).join('');
+    const recruitOk = !off && n < slots && live && duty.state !== 'dead' && (S.faith || 0) >= cost;
+    // v4.6.66（用户 12-05 第 3 条）：编制/堂口/忠诚等信息移到组织名下方独立一行；
+    //   操作组顺序（第 2 条）：投喂 → 招募 → 扩充 → 运行开关（右上角）；解散按钮按第 5 条评估移除（停用开关已覆盖）。
     return `<div class="religion-seal-row" style="align-items:flex-start;flex-wrap:wrap;gap:8px">
-      <span style="min-width:200px">
-        <b>${o.icon} ${o.name}</b> · 编制 <b>${n}/${slots}</b> · 堂口 Lv.${oRec2.lv} · 忠诚 <b>${Math.floor(loy)}</b>
-        ${live ? '' : ' · <span class="religion-sec-off">发源地未落成</span>'}${off ? ' · <span class="religion-sec-off">已停用</span>' : ''}${upgBuilding ? ` · <span style="color:var(--warn,#e0a800)">整肃中（约 ${upgRemain} 游戏天）</span>` : ''}
+      <span style="min-width:210px">
+        <div><b>${o.icon} ${o.name}</b>${off ? ' · <span class="religion-sec-off">已停用</span>' : ''}${!live ? ' · <span class="religion-sec-off">发源地未落成</span>' : ''}${upgBuilding ? ` · <span style="color:var(--warn,#e0a800)">整肃中（约 ${upgRemain} 游戏天）</span>` : ''}</div>
+        <div style="font-size:12px;color:var(--text-2);margin-top:2px">编制 <b>${n}/${slots}</b> · 堂口 Lv.${oRec2.lv} · 忠诚 <b>${Math.floor(loy)}</b> · 团结 <b>${unity}</b> · 对抗 <b>${chips}</b></div>
       </span>
       <span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end">
-        ${switchHtml({ on: !off, attrs: `data-org-toggle="${o.id}"`, label: off ? '已停用' : '运行中', title: '宗室运行开关：停用后不吃 FP、不产忠诚度', aria: `${o.name}运行开关` })}
-        <button class="btn ${feedOn ? '' : 'disabled'}" data-org-feed="${o.id}" title="投喂对抗筹码：${RIVALRY.chipPerFeed} 忠诚度 → +${RIVALRY.chipPerFeed} 对抗值">投喂（忠诚 ${Math.floor(loy)}）</button>
+        <button class="btn ${feedOn ? '' : 'disabled'}" data-org-feed="${o.id}" title="投喂对抗筹码：${RIVALRY.chipPerFeed} 忠诚度 → +${Math.round(RIVALRY.chipPerFeed * chipMult(o.id))} 对抗值">投喂（忠诚 ${Math.floor(loy)}）</button>
+        <button class="btn ${recruitOk ? '' : 'disabled'}" data-duty-recruit="${o.id}" title="招募一名宗室线程（${cost} FP）">招募 ${cost}</button>
         <button class="btn ${live && !upgBuilding && upgDef ? '' : 'disabled'}" data-org-upg="${o.id}" title="${live ? `${nextUpg} · 效率+10%/级 · 寻访折扣-5%/级 · 筹码+25%/级` : '发源地尚未落成'}">扩充${upgDef ? `（${nextUpg}）` : ''}</button>
-        <button class="btn ${!off && n < slots && live && duty.state !== 'dead' && (S.ep || 0) >= cost ? '' : 'disabled'}" data-duty-recruit="${o.id}" title="招募一名朝圣者（${cost} EP）">招募 ${cost}</button>
-        <button class="btn ${n > 0 ? '' : 'disabled'}" data-duty-recall="${o.id}" title="解散该组织全部朝圣者（无返还）">解散全部</button>
+        ${switchHtml({ on: !off, attrs: `data-org-toggle="${o.id}"`, label: off ? '已停用' : '运行中', title: '宗室运行开关：停用后不吃 FP、不产忠诚度', aria: `${o.name}运行开关` })}
       </span>
-    </div>
-    ${cards ? `<div class="crew-grid">${cards}</div>` : ''}`;
+    </div>`;
   }).join('');
-  // 对抗（§5.2，ch6 起）：线内差值 vs 阈值（不泄数值——只给方向感）
+  // v4.6.66（用户 12-05 第 8 条）：线内对抗在两个阵营（组织）都落成前不展示——此前单阵营也渲染空对抗行。
   let rivalryHtml = '';
-  const rid = lineId && orgs.length >= 1 ? orgLineOf(orgs[0].def.id) : null;
+  const rid = lineId && orgs.length >= 2 ? orgLineOf(orgs[0].def.id) : null;
   if (lineId && rid) {
     const lv = lineEpBonus(lineId) || 0;
     const winsA = (S.religion.orgs[orgs[0].def.id] || {}).wins || 0;
-    const winsB = (S.religion.orgs[orgs[1] && orgs[1].def.id] || {}).wins || 0;
+    const winsB = (S.religion.orgs[orgs[1].def.id] || {}).wins || 0;
     const r = (S.religion.rivalry || {})[lineId] || { diff: 0 };
     const d = Math.abs(r.diff || 0);
     const moodTxt = d < 75 ? '表面平静' : d < 150 ? '暗流涌动' : d < 280 ? '剑拔弩张' : '一触即发';
     rivalryHtml = `<div class="religion-sec-head"><span>线内对抗</span><span class="religion-sec-total">${moodTxt}</span></div>
-    <div style="font-size:11px;color:var(--text-2);line-height:1.7">胜场 ${orgs[0].def.name} ×${winsA} / ${orgs[1] ? orgs[1].def.name : '—'} ×${winsB}${lv > 0 ? ` · 拍点奖励 +${Math.round(lv * 100)}%` : ''}。投喂筹码、抬高团结度，为自家组织挣声势——对决输赢各有机会。</div>`;
+    <div style="font-size:11px;color:var(--text-2);line-height:1.7">胜场 ${orgs[0].def.name} ×${winsA} / ${orgs[1].def.name} ×${winsB}${lv > 0 ? ` · 拍点奖励 +${Math.round(lv * 100)}%` : ''}。投喂筹码、抬高团结度，为自家组织挣声势——对决输赢各有机会。</div>`;
   }
   return `
     <div class="religion-sec-head"><span>宗室</span><span class="religion-sec-total">共 ${pool.length} 名朝圣者${duty.state === 'dead' ? ' · <span class="religion-sec-off">断供（停产）</span>' : ''}</span></div>
@@ -867,11 +850,15 @@ export function bindReligionPanel(container) {
       renderReligionPanel(container);
       return;
     }
-    // v4.6.28：朝圣者招募 / 停供 / 解散
+    // v4.6.28：朝圣者招募 / 停供（v4.6.66：解散入口移除——停用开关已覆盖停用需求）
     const asgEl = e.target.closest('[data-duty-recruit]');
     if (asgEl) {
       const r = recruitPilgrim(asgEl.dataset.dutyRecruit);
       if (!r.ok && toastFn) toastFn(r.reason);
+      // v4.6.66（用户 12-05 第 6 条）：招募后左侧班组自动切到「宗室」子页
+      if (r.ok && typeof document !== 'undefined') {
+        document.dispatchEvent(new CustomEvent('crew:switch-subtab', { detail: { tab: 'faith' } }));
+      }
       renderReligionPanel(container);
       return;
     }
@@ -884,19 +871,6 @@ export function bindReligionPanel(container) {
         duty.off[orgId] = !duty.off[orgId];
         save(S); dirty.religion = true;
       }
-      renderReligionPanel(container);
-      return;
-    }
-    // v4.6.65（用户 12-05）：单名朝圣者解散（此前只能整组织「解散」，且按钮态依赖门面刷新）
-    const dbEl = e.target.closest('[data-duty-disband]');
-    if (dbEl) {
-      disbandPilgrim(dbEl.dataset.dutyDisband);
-      renderReligionPanel(container);
-      return;
-    }
-    const rcEl = e.target.closest('[data-duty-recall]');
-    if (rcEl) {
-      for (const c of dutyPool().filter(x => x.org === rcEl.dataset.dutyRecall)) disbandPilgrim(c.id);
       renderReligionPanel(container);
       return;
     }

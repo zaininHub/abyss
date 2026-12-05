@@ -122,7 +122,7 @@ test('B3 upgradeOrg：驻扎门槛 + 工期完工 + 槽位/效率/折扣/筹码�
   buildUp('xuelang', 1);
   assert.ok(orgLive('xuanmen'));
   assert.equal(orgSlots('xuanmen'), 3, '0 级槽位 3');
-  S.ep = 1e9;
+  S.faith = 1e9; // v4.6.66：招募改 FP 消耗
   assert.equal(recruitPilgrim('xuanmen').ok, true, 'orgLive 后可招募');
   assert.equal(recruitPilgrim('xuanmen').ok, true);
   assert.equal(upgradeOrg('xuanmen').ok, false, '编制 <3 应拒');
@@ -139,22 +139,23 @@ test('B3 upgradeOrg：驻扎门槛 + 工期完工 + 槽位/效率/折扣/筹码�
   assert.equal(recruitPilgrim('xuanmen').ok, true);
   assert.ok(Math.abs(orgEfficiency('xuanmen') - 1.1) < 1e-9, '效率 +10%');
   assert.ok(Math.abs(relicDiscount('xuanmen') - 0.05) < 1e-9, '寻访折扣 5%');
-  assert.ok(Math.abs(chipMult('xuanmen') - 1.25) < 1e-9, '筹码 +25%');
+  // v4.6.66：发源地建筑「对抗筹码」并入 chipMult（听雪廊 lv1 chipsPerLv=1 → +10%）
+  assert.ok(Math.abs(chipMult('xuanmen') - 1.35) < 1e-9, '筹码 +25%（堂口）+10%（建筑）');
   assert.equal(upgradeOrg('xuanmen').ok, false, '二级需编制 6（现 5）');
 });
 
 test('B4 feedChips：投喂 40 忠诚度 → 筹码按组织倍率入账', () => {
   fresh(6);
   establishLine();
-  buildUp('xuelang', 1); // chipMult 1.0（0 级）
+  buildUp('xuelang', 1); // v4.6.66：听雪廊 lv1 chipsPerLv=1 → chipMult 1.1
   S.religion.orgs.xuanmen = { lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0, loyalty: 100 };
   assert.equal(feedChips('xuanmen').ok, true);
   assert.equal(S.religion.orgs.xuanmen.loyalty, 60);
-  assert.equal(chipsOf('xuanmen'), 40, '0 级无加成');
-  S.religion.orgs.xuanmen.lv = 1; // chipMult 1.25
+  assert.equal(chipsOf('xuanmen'), 44, '0 级堂口 + 建筑 1 点 → 40×1.1');
+  S.religion.orgs.xuanmen.lv = 1; // chipMult 1+0.25+0.1
   S.religion.orgs.xuanmen.loyalty = 100;
   feedChips('xuanmen');
-  assert.equal(chipsOf('xuanmen'), 40 + 50, '一级 40×1.25=50');
+  assert.equal(chipsOf('xuanmen'), 44 + 54, '一级 40×1.35=54');
 });
 
 test('B5 stepRivalry：ch6 前不动；差值累计+衰减；过阈值对决裁决', () => {
@@ -168,7 +169,7 @@ test('B5 stepRivalry：ch6 前不动；差值累计+衰减；过阈值对决裁�
   establishLine();
   buildUp('xuelang', 2); // xuanmen 压制
   buildUp('rigui', 1);
-  S.ep = 1e9;
+  S.faith = 1e9; // v4.6.66：招募改 FP 消耗
   for (let i = 0; i < 5; i++) recruitPilgrim('xuanmen');
   for (let i = 0; i < 5; i++) recruitPilgrim('riyue');
   const va = powerOf('xuanmen'), vb = powerOf('riyue');
