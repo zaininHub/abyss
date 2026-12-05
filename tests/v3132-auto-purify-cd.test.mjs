@@ -17,7 +17,7 @@ const sys = sched.systemsOfPhase(sched.FRAME_PHASES.FRAME).find((s) => s.id === 
 assert.ok(sys && typeof sys.run === 'function', 'auto-purify 系统应已注册');
 
 function freshState({ ep = 1e12 } = {}) {
-  S.autoPurify = true;
+  S.autoPurify = false; // v4.6.67：历史开关字段不再参与判定——买断自动净化仪即常开
   S.riftUpgrades = { auto_purify: 1 };
   S.ep = ep;
   S.corruption = 0;
@@ -28,6 +28,14 @@ const run = (dt) => sys.run({ S, dt, dirty: {} });
 
 test('平衡表内置 CD 常量 = 20 秒', () => {
   assert.equal(BALANCE.corruption.autoPurifyCdSec, 20);
+});
+
+test('无开关：autoPurify=false 也自动净化（买断即常开）', () => {
+  freshState();
+  assert.equal(S.autoPurify, false);
+  S.corruption = 5;
+  run(1);
+  assert.equal(S.corruption, 0, '未设 autoPurify 也应净化');
 });
 
 test('触发后进入 CD：冷却中不净化、不扣 EP', () => {

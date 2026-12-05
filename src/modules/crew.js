@@ -93,11 +93,11 @@ function renderFaithSub(container, st = S) {
         </div>
       </div>`;
     }).join('');
-    return `<div class="religion-seal-row" style="align-items:flex-start;flex-wrap:wrap;gap:6px">
-      <span style="min-width:200px">
-        <div><b>${o.icon} ${o.name}</b>${off ? ' · <span class="religion-sec-off">已停用</span>' : ''}${live ? '' : ' · <span class="religion-sec-off">发源地未落成</span>'}</div>
-      </span>
-      ${cards ? `<div class="crew-grid" style="width:100%">${cards}</div>` : '<div style="font-size:11px;color:var(--text-3)">尚无宗室线程</div>'}
+    // v4.6.67（用户 12-05）：不再套 .religion-seal-row 的底色罩子——与班组页一致：普通标题行 + 卡片栅格；
+    //   组织名用班组卡同款 12px 加粗，字号/颜色与班组 UI 对齐。
+    return `<div style="margin:2px 0 10px">
+      <div style="font-size:12px;font-weight:bold;color:var(--text);margin-bottom:4px">${o.icon} ${o.name}${off ? ' · <span class="religion-sec-off">已停用</span>' : ''}${live ? '' : ' · <span class="religion-sec-off">发源地未落成</span>'}</div>
+      ${cards ? `<div class="crew-grid">${cards}</div>` : '<div style="font-size:11px;color:var(--text-3)">尚无宗室线程</div>'}
     </div>`;
   }).join('');
   const deadTip = duty.state === 'dead' ? `<div style="font-size:12px;color:var(--bad,#f85149);margin:6px 0">⚠️ 宗室断供——全部线程停产，FP 补足自动恢复</div>` : '';

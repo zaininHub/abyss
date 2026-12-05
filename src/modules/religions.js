@@ -571,19 +571,21 @@ function dutyHtml(lineId) {
       : upgDef ? `扩充（需 ${upgDef.needDuty} 线程 · ${upgDef.days} 天）`
       : '扩充（已满级）';
     const upgTip = live ? `${nextUpg} · 效率+10%/级 · 寻访折扣-5%/级 · 筹码+25%/级` : '发源地尚未落成';
-    return `<div class="religion-seal-row" style="align-items:center;flex-wrap:wrap;gap:6px">
-      <span style="display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 190px;flex-wrap:wrap">
+    // v4.6.67（用户 12-05 第 3 条）：同一个 .religion-seal-row 罩子内用纵向布局包住名字行/信息行/操作行，
+    //   此前罩子只包名字行，编制/投喂等悬在框外。
+    return `<div class="religion-seal-row" style="flex-direction:column;align-items:stretch;gap:4px">
+      <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px">
         <b>${o.icon} ${o.name}</b>${off ? ' · <span class="religion-sec-off">已停用</span>' : ''}${!live ? ' · <span class="religion-sec-off">发源地未落成</span>' : ''}${upgBuilding ? ` · <span style="color:var(--warn,#e0a800)">整肃中（约 ${upgRemain} 游戏天）</span>` : ''}
-      </span>
-      <span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end">
-        <button class="btn ${live && !upgBuilding && upgDef ? '' : 'disabled'}" data-org-upg="${o.id}" title="${upgTip}">${upgLabel}</button>
-        ${switchHtml({ on: !off, attrs: `data-org-toggle="${o.id}"`, label: off ? '已停用' : '运行中', title: '宗室运行开关：停用后不吃 FP、不产忠诚度', aria: `${o.name}运行开关` })}
-      </span>
-    </div>
-    <div style="font-size:12px;color:var(--text-2);margin-top:2px">编制 <b>${n}/${slots}</b> · 堂口 Lv.${oRec2.lv} · 忠诚 <b>${Math.floor(loy)}</b> · 团结 <b>${unity}</b> · 对抗 <b>${chips}</b></div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
-      <button class="btn ${feedOn ? '' : 'disabled'}" data-org-feed="${o.id}" title="投喂对抗筹码：${RIVALRY.chipPerFeed} 忠诚度 → +${Math.round(RIVALRY.chipPerFeed * chipMult(o.id))} 对抗值">投喂（忠诚 ${Math.floor(loy)}）</button>
-      <button class="btn ${recruitOk ? '' : 'disabled'}" data-duty-recruit="${o.id}" title="招募一名宗室线程（${cost} FP）">招募 · ${cost} FP</button>
+        <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end">
+          <button class="btn ${live && !upgBuilding && upgDef ? '' : 'disabled'}" data-org-upg="${o.id}" title="${upgTip}">${upgLabel}</button>
+          ${switchHtml({ on: !off, attrs: `data-org-toggle="${o.id}"`, label: off ? '已停用' : '运行中', title: '宗室运行开关：停用后不吃 FP、不产忠诚度', aria: `${o.name}运行开关` })}
+        </span>
+      </div>
+      <div style="font-size:12px;color:var(--text-2)">编制 <b>${n}/${slots}</b> · 堂口 Lv.${oRec2.lv} · 忠诚 <b>${Math.floor(loy)}</b> · 团结 <b>${unity}</b> · 对抗 <b>${chips}</b></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px">
+        <button class="btn ${feedOn ? '' : 'disabled'}" data-org-feed="${o.id}" title="投喂对抗筹码：${RIVALRY.chipPerFeed} 忠诚度 → +${Math.round(RIVALRY.chipPerFeed * chipMult(o.id))} 对抗值">投喂（忠诚 ${Math.floor(loy)}）</button>
+        <button class="btn ${recruitOk ? '' : 'disabled'}" data-duty-recruit="${o.id}" title="招募一名宗室线程（${cost} FP）">招募 · ${cost} FP</button>
+      </div>
     </div>`;
   }).join('');
   // v4.6.66（用户 12-05 第 8 条）：线内对抗在两个阵营（组织）都落成前不展示——此前单阵营也渲染空对抗行。
@@ -736,9 +738,11 @@ function lineTabsHtml() {
   const shown = FAITH_LINES.filter(d => chron.lines && chron.lines[d.id] && chNow >= (d.gateChapter || 0));
   const tabs = [{ id: 'overview', label: '总览' }].concat(shown.map(d => ({ id: d.id, label: (d.name || d.id).replace(/线$/, '') })));
   const curOk = tabs.some(t => t.id === cur);
+  // v4.6.67（用户 12-05 第 4 条）：线页签选中态实色高亮（与班组/宗室 tab 同款），未选中灰显。
+  const hlTab = 'background:var(--accent,#4a9eff);color:#0b0e14;font-weight:600;border-color:var(--accent,#4a9eff)';
   const head = `<div class="religion-tabs" style="display:flex;gap:6px;margin:10px 0 6px;flex-wrap:wrap">${tabs.map(t => {
     const active = t.id === (curOk ? cur : 'overview');
-    return `<button class="btn ${active ? '' : 'disabled'}" data-religion-tab="${t.id}" style="padding:4px 10px;font-size:12px">${t.label}</button>`;
+    return `<button class="btn ${active ? '' : 'disabled'}" data-religion-tab="${t.id}" style="padding:4px 10px;font-size:12px${active ? ';' + hlTab : ''}">${t.label}</button>`;
   }).join('')}</div>`;
   if (!curOk || cur === 'overview') return head + overviewHtml();
   return head + `<div class="religion-line-tab">${buildingsHtml(cur)}${dutyHtml(cur)}${chronicleHtml(cur)}</div>`;

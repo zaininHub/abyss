@@ -118,7 +118,7 @@ export function defaultState() {
     ptAutoHatch: false,    // 自动孵化能力：购「异兽孵化工坊」解锁——EP 购买属本局投入，随本局重置
     ptHatchLv: 1,          // 孵化工坊级数（懒初始化字段转正，与 ptAutoHatch 同寿命）
     riftAuto: null,        // 裂隙自动动作选择（依赖的 riftUpgrades 跨局保留，但「本轮选哪个动作」是本局决策）
-    autoPurify: false,     // 自动净化开关（依赖的 riftUpgrades.auto_purify 跨局保留，开关本身每局重置）
+    autoPurify: false,     // 历史字段：v4.6.67 起自动净化无开关（买断自动净化仪即常开），仅保留声明兼容旧档
     // v2.1 建筑驱动：已解锁建筑标记 + 旧档超封溢出记账 + 溢出池统计
     unlockedBuildings: {},
     buildingOverflow: {},

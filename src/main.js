@@ -1744,10 +1744,8 @@ function renderQuickSwitches() {
   }
   // v4.3.3 反馈⑧：无限深入开关 unified 到裂隙科技树（与自动封印/自动拥抱三项互斥同源），
   //   此处不再重复——避免两个入口的开关状态不同步。
-  // v3.4.9 反馈②：自动净化（腐化每涨 5% 自动净化 5%，消耗 EP；需先买「无限深入」）
-  if (riftUpgradeLevel('auto_purify') >= 1) {
-    items.push(qsOption('purify', '净化', !!S.autoPurify, '自动净化：腐化每涨 5% 自动净化 5%（内置 CD 20s；消耗 EP，EP 不足时暂停）'));
-  }
+  // v4.6.67（用户 12-05）：自动净化不设开关——买断「无限深入」后持续自动净化，无关闭入口。
+  //   净化是纯防御行为（EP 充足时压腐化），开关只会制造「开了没法关」的困惑，故从自动转化列表移除。
   // v4.0.1 反馈④：整块收入「⚡ 转化」悬浮按钮（#qs-fab）；无任何转化器解锁时隐藏该按钮（含其弹层）。
   if (fab) fab.style.display = items.length ? '' : 'none';
   const sig = items.join('|');
@@ -1773,10 +1771,6 @@ function bindQuickSwitches() {
     else if (k === 'descent') {
       const on = S.riftAuto === 'auto_descent';
       S.riftAuto = on ? null : 'auto_descent';
-    }
-    // v3.4.9 反馈②：自动净化
-    else if (k === 'purify') {
-      S.autoPurify = !S.autoPurify;
     }
     save(S); // 状态即时落盘（与原位置开关同口径）
     dirty.shop = true; dirty.top = true; dirty.rp = true; dirty.pets = true; dirty.religion = true; dirty.rift = true; // 原位置开关卡随渲染周期同步
