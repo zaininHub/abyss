@@ -1125,7 +1125,14 @@ function bldDesc(b) {
   const lv = buildingLevel(b, S);
   const text = b.desc[lv] || '';
   if (b.id !== 'datacenter') return text;
-  try { const before = epStorageCap(); return text.replace(/EP 存储上限 \+[\d,]+/, `EP 存储上限 +${fmt(epCapAfterBuy('datacenter', 'building') - before)}`); }
+  try {
+    const before = epStorageCap();
+    const after = epCapAfterBuy('datacenter', 'building');
+    const d = after - before;
+    // v4.6.65 反馈②：总量+增量（满仓 floor 压缩增量时不再出现「+-」或「+0」）
+    const s = d > 0 ? `EP 存储上限 ${fmt(after)}（+${fmt(d)}）` : `EP 存储上限 ${fmt(after)}`;
+    return text.replace(/EP 存储上限 \+[\d,.]+[A-Za-z]?/, s);
+  }
   catch { return text; }
 }
 function makeBldItem(b) {
@@ -1307,7 +1314,13 @@ function v21HasCapAdd(b) {
 }
 function v21Desc(b) {
   if (!v21HasCapAdd(b)) return b.desc;
-  try { const before = epStorageCap(); return `EP 存储上限 +${fmt(epCapAfterBuy(b.id, 'building') - before)}${V21_CAP_EXTRA[b.id] || ''}`; } // v3.0.9 反馈④：总量→变化量
+  try {
+    const before = epStorageCap();
+    const after = epCapAfterBuy(b.id, 'building');
+    const d = after - before;
+    // v4.6.65 反馈②：总量+增量口径（防满仓时「+-」/「+0」）
+    return (d > 0 ? `EP 存储上限 ${fmt(after)}（+${fmt(d)}）` : `EP 存储上限 ${fmt(after)}`) + (V21_CAP_EXTRA[b.id] || '');
+  }
   catch { return b.desc; }
 }
 function makeV21Item(b) {

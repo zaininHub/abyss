@@ -733,9 +733,16 @@ export function stepDuty(dt, st = S) {
     for (const c of pool) {
       if (duty.off[c.org]) continue;
       const o = st.religion.orgs[c.org] || (st.religion.orgs[c.org] = { lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0, loyalty: 0 });
-      o.loyalty = (o.loyalty || 0) + DUTY.loyaltyPerSec * dutyTierOf(c) * orgEfficiency(c.org) * moodMultFor(c) * dt;
+      o.loyalty = (o.loyalty || 0) + loyaltyPerSecOf(c) * dt;
     }
   }
+}
+
+// v4.6.65（用户 12-05）：单线程忠诚产出速率（/真实秒）——UI 卡面与 stepDuty 同源，避免两套口径。
+export function loyaltyPerSecOf(c, st = S) {
+  const o = st.religion && st.religion.orgs && st.religion.orgs[c.org];
+  const lv = (o && o.lv) || 0;
+  return DUTY.loyaltyPerSec * dutyTierOf(c) * (1 + ORG_UPG_FP_EFF * lv) * moodMultFor(c);
 }
 
 // ===== v4.4.0 P4：大世界 FP 产线（§六）——分支乘区退役后的可持续补偿口 =====

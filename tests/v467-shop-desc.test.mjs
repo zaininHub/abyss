@@ -34,8 +34,8 @@ test('v4.6.2 仓库卡：本级已达上限时的兜底文案', () => {
   assert.equal(d.storageDesc({ id: 'pt_vault' }), 'PT 上限 1.20K（本级已达上限）');
 });
 
-test('v4.6.2 存储卡：EP 存储上限增量', () => {
-  assert.equal(mk().storageDesc({ id: 'storage' }), 'EP 存储上限 +4.00K');
+test('v4.6.2 存储卡：EP 存储上限总量 + 增量（v4.6.65：满仓 floor 抖动不再出现「+-」）', () => {
+  assert.equal(mk().storageDesc({ id: 'storage' }), 'EP 存储上限 12.00K（+4.00K）');
   assert.equal(mk().storageDesc({ id: 'scribble', desc: '产出 +0.12/s' }), '产出 +0.12/s', '非存储项回落静态 desc');
 });
 

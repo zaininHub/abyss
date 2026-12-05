@@ -1343,13 +1343,17 @@ export function epStorageCap(st = S) {
 //       'building'（st.buildings 建筑：量子缓存池/维度压缩仓/超限储存器/深渊蓄能池/共鸣回廊/深渊凝析塔/数据中心）
 export function epCapAfterBuy(id, kind = 'upgrade', st = S) {
   const bucketKey = kind === 'building' ? 'buildings' : 'upgrades';
-  if (!S[bucketKey]) S[bucketKey] = {};
-  const bucket = S[bucketKey];
+  if (!st[bucketKey]) st[bucketKey] = {};
+  const bucket = st[bucketKey];
   const had = Object.prototype.hasOwnProperty.call(bucket, id);
   const cur = bucket[id] || 0;
-  // v3.6.4 ②：临时 +1 级会改变「结构性投入签名」，若不保护就会用假状态刷新产能快照
+  // v4.6.65 反馈②：先让产能快照对齐「当前真实状态」，再冻结——临时 +1 级只影响结构性上限部分，
+  // 不应触发 cps 重算（满仓时间基座 floor 依赖 basis，假状态重算会让购买后上限口径漂移，
+  // 卡面增量满仓/非满仓不一致甚至为负）。
+  epStorageCap(st);
   const savedSig = st._epCapBasisSig, savedCps = st._epCapBasisCps;
   bucket[id] = cur + 1;
+  st._epCapBasisSig = capBasisSignature(st); // 冻结：沿用真实 basis，不让临时等级触发重算
   let cap;
   try { cap = epStorageCap(st); }
   finally {

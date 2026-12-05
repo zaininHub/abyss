@@ -202,7 +202,7 @@ export function renderPrestige(container) {
   }
   set('#prg-note', abyssLock
     ? '深渊吞噬倒计时/崩溃期间，晋升被深渊锁定。主动净化（消耗 EP）压至满额以下可自救；否则直面终结时的抉择。'
-    : ready ? `重写后，下一局开局携带 ${gain} PP · ${rpg} RP${esg >= 1 ? ' · ' + esg + ' ES' : ''}（本章剩余奖励 ${ppQuotaLeft(S, S.chapter)}/${ppQuota(S.chapter)} PP · ${esQuotaLeft(S, S.chapter)}/${esQuota(S.chapter)} ES）`
+    : ready ? '条件已满——重写前会先确认可携带资源，确认后再选天赋'
     : tasksReady ? `还差 ${fmt(lack)} EP 本局累计` : '先完成本章职守，再来启动仪式');
   const td = container.querySelector('#talent-display');
   if (td) {

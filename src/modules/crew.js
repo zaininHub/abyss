@@ -34,6 +34,7 @@ const STATE_META = {
 const PAGE_SIZE = 6; // v3.2.3 反馈①：班组档案卡分页浏览；v3.12.13 反馈#172：一页 5 条；v4.0.1 反馈③：一页 6 条
 let crewPage = 1; // v4.3.6b：语义 = 已展示 chunk 数（累积加载，非翻页替换，1 起步）——已展示 = crewPage * PAGE_SIZE 条
 let crewFilter = ''; // v3.4.6 反馈⑥：岗位筛选（'' = 全部；'free' = 空闲；其余 = converter id）——会话级，不落盘
+let crewFilterOpen = false; // v4.6.65（用户 12-05）：岗位筛选默认收起，点「筛选」按钮展开——会话级，不落盘
 // v4.6.28：线程管理平级子 tab——'crew'（班组，原样）| 'faith'（宗教编制）。会话级，不落盘。
 let crewSubTab = 'crew';
 
@@ -95,6 +96,8 @@ function renderFaithSub(container, st = S) {
       const tab = ev.target.closest && ev.target.closest('[data-sub-tab]');
       if (tab) {
         crewSubTab = tab.dataset.subTab === 'faith' ? 'faith' : 'crew';
+        crewFilterOpen = false; // v4.6.65：切页时筛选保持收起
+        container._lastSig = ''; // v4.6.65：子页互切强制整页重建
         renderCrewPanel(container, st);
       }
     });
@@ -102,10 +105,12 @@ function renderFaithSub(container, st = S) {
 }
 
 // v4.6.64：班组/宗室两 tab（选中高亮）——班组页与宗室页共用
+// v4.6.65（用户 12-05）：高亮改为实色 accent（bg-3 在深色背景上几乎看不出来）
 function crewTabBarHtml(active) {
+  const sel = 'background:var(--accent,#4a9eff);color:#0b0e14;font-weight:600;border-color:var(--accent,#4a9eff)';
   return `<div class="orch-block-title crew-block-title" style="display:flex;align-items:center;gap:4px">
-    <button class="btn" data-sub-tab="crew" style="padding:2px 10px${active === 'crew' ? ';background:var(--bg-3,#21262d);font-weight:600' : ''}">班组</button>
-    <button class="btn" data-sub-tab="faith" style="padding:2px 10px${active === 'faith' ? ';background:var(--bg-3,#21262d);font-weight:600' : ''}">宗教</button>
+    <button class="btn" data-sub-tab="crew" style="padding:2px 10px${active === 'crew' ? ';' + sel : ''}">班组</button>
+    <button class="btn" data-sub-tab="faith" style="padding:2px 10px${active === 'faith' ? ';' + sel : ''}">宗教</button>
   </div>`;
 }
 
@@ -139,7 +144,7 @@ export function renderCrewPanel(container, st = S) {
   //   晋升/卸任后 detail 未变走增量刷新，灰显不解除
   // v4.3.23 反馈①：领导等级 = 普通等级（c.level 已入 detail），独立 leadlv 段下线
   const hasLeaderNow = (st.cultists || []).some(c => isLeader(c));
-  const sig = `${n}|${crewPage}|${detail}|${crewFilter}|${visibleTypes.join(',')}|lead:${hasLeaderNow ? 1 : 0}`;
+  const sig = `${n}|${crewPage}|${detail}|${crewFilter}|${visibleTypes.join(',')}|lead:${hasLeaderNow ? 1 : 0}|f:${crewFilterOpen ? 1 : 0}`; // v4.6.65：筛选展开态入签名，否则点「筛选」走增量刷新不重建下拉
   // 原生 <select> 展开期间绝不能改写其所在 DOM：无论重渲染来自 1s shop-unlock
   // 还是外部 dirty，innerHTML 重建都会让浏览器立刻关闭下拉。动态数字在 refreshCrewDyn
   // 仍会更新；待 focusout 后下一帧再允许按签名重建。
@@ -242,11 +247,12 @@ export function renderCrewPanel(container, st = S) {
     <div class="crew-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
       <button class="btn" data-autobind="1" ${(st.cultists || []).some(c => isLeader(c)) ? '' : 'disabled'} title="${(st.cultists || []).some(c => isLeader(c)) ? '按设施容量分配：先把所有已解锁且开启的资源岗位按容量填满，放不下的才转入超线程；优先安排空闲线程，再纠正错位岗位；原本手动设定的超线程也会被拉回来优先补资源岗位' : '需先晋升一名领导（★）——领导是全局加成位、恒空闲，没有领导时全班组都在岗位上，没有可调配的全局位'}">智能分配</button>
       <button class="btn" data-release-all="1" title="把所有线程从岗位撤离，全部置为空闲（消耗恢复）">一键收回</button>
-      <select data-crew-filter-select title="按线程类型（在岗岗位）筛选" style="font-size:12px;padding:3px 8px;margin-left:4px;max-width:180px">
+      <button class="btn" data-crew-filter-toggle="1" title="按线程类型（在岗岗位）筛选" style="font-size:12px">${crewFilter ? `筛选 · ${crewFilter === 'free' ? '空闲' : CONVERTERS[crewFilter].name}` : '筛选'} ${crewFilterOpen ? '▴' : '▾'}</button>
+      ${crewFilterOpen ? `<select data-crew-filter-select title="按线程类型（在岗岗位）筛选" style="font-size:12px;padding:3px 8px;margin-left:4px;max-width:180px">
         <option value="" ${crewFilter === '' ? 'selected' : ''}>全部</option>
         <option value="free" ${crewFilter === 'free' ? 'selected' : ''}>空闲</option>
         ${visibleTypes.map(t => `<option value="${t}" ${crewFilter === t ? 'selected' : ''}>${CONVERTERS[t].name}</option>`).join('')}
-      </select>
+      </select>` : ''}
     </div>
     <div class="crew-grid">${cards}</div>
     ${pager}
@@ -335,6 +341,15 @@ export function renderCrewPanel(container, st = S) {
       const tabBtn = ev.target.closest ? ev.target.closest('[data-sub-tab]') : null;
       if (tabBtn) {
         crewSubTab = tabBtn.dataset.subTab === 'faith' ? 'faith' : 'crew';
+        crewFilterOpen = false; // v4.6.65：切页时筛选保持收起
+        container._lastSig = ''; // v4.6.65：子页互切必须整页重建（faith 子页不更新 _lastSig，否则切回班组被增量刷新挡掉）
+        renderCrewPanel(container, st);
+        return;
+      }
+      // v4.6.65（用户 12-05）：岗位筛选默认收起，点「筛选」展开/收起下拉框
+      const fToggle = ev.target.closest ? ev.target.closest('[data-crew-filter-toggle]') : null;
+      if (fToggle) {
+        crewFilterOpen = !crewFilterOpen;
         renderCrewPanel(container, st);
         return;
       }

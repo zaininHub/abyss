@@ -6,7 +6,7 @@ import { fillChapterResources, fillChapterPromotion } from './core/devCheat.js';
 import { switchHtml } from './core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块（独立可点版）
 import {computeCps, staffSalaryPerSec, staffOutputPerSec, staffNetPerSec, cpsBreakdown, displayedDrainBreakdown, displayedDrainPerSec, totalDrainPerSec,
   fmt, fmtTime, epStorageCap, clickMult, globalMult, setCollapseHooks, esDiscovered, collapseRemainMs,
-  prestigeNeed, prestigeGain, bulkCostCalc, // v3.6.4 ④：两条购买路径同口径 QA 钩子（unitCost 已在下方导入）
+  prestigeNeed, prestigeGain, prestigeRpGain, bulkCostCalc, // v3.6.4 ④：两条购买路径同口径 QA 钩子（unitCost 已在下方导入）// v4.6.65：重写二次确认弹框显示可携带 RP
   staffCost, focusCost, costMult, hasTech, petCount, elv, totalOwned, techCount,
   offlineRate, offlineCap, offlineEffRate, addEp, // v3.2.4 反馈⑤：offlineEffRate 统一离线效率口径（含离线协议研究）
   tidePhaseInfo, tideMult, corruptionPenalty, purifierCleanRate, tickCorruption, echoLv, delveTechMult,
@@ -2448,7 +2448,16 @@ function bindEvents() {
     if (e.target.id !== 'prestige-btn') return;
     // v2.9.0 优化③：吞噬锁定提示（转生不可脱离深渊）
     if (S._collapseAt || S.collapsed || S._collapseChoicePending) { if (toast) toast('深渊已锁定你——转生不可脱离深渊吞噬'); return; }
-    if (canPrestige()) { openTalentModal(); return; }
+    if (canPrestige()) {
+      // v4.6.65（用户 12-05）：重写前二次确认——先展示下一局可携带资源，确认后再选天赋
+      const gain = prestigeGain();
+      const rpg = prestigeRpGain();
+      const esg = esGain();
+      const lines = [`职级点（PP）：+${gain}`, `研究点（RP）：+${rpg}`];
+      if (esg >= 1) lines.push(`永恒碎片（ES）：+${esg}`);
+      askConfirm('确认重写？', `本局产出将清零，职级/研究点/永恒资产保留。\n下一局开局携带：\n${lines.map(l => '· ' + l).join('\n')}\n\n确认后选择本局天赋（不可撤销）。`, () => openTalentModal());
+      return;
+    }
     // v2.7.3：未达标点击有反馈（不再静默 disabled）——「没反应」观感根治
     if (toast) {
       const left = gateTasks(parseInt(String(S.chapter || '1'), 10)).filter(t => !taskDone(t)).length;

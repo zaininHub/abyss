@@ -214,10 +214,10 @@ await step(page, '5b 宗室运行真实发生（FP 扣账 + 忠诚度产出）',
   return s;
 });
 await step(page, '5c 停供/召回开关真实生效', async () => {
-  await page.evaluate(() => { window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); window.__R.click('[data-duty-off="xuanmen"]'); });
+  await page.evaluate(() => { window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); window.__R.click('[data-org-toggle="xuanmen"]'); });
   await page.evaluate(() => window.__R.tick(0.05));
   const off = await page.evaluate(() => { const d = window.S.religion.duty; return d && d.off && d.off.xuanmen ? 1 : 0; });
-  await page.evaluate(() => { window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); window.__R.click('[data-duty-off="xuanmen"]'); }); // 再开
+  await page.evaluate(() => { window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); window.__R.click('[data-org-toggle="xuanmen"]'); }); // 再开
   await page.evaluate(() => window.__R.tick(0.05));
   if (off !== 1) throw new Error('停供未生效 off=' + off);
   return { offToggle: true };

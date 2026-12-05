@@ -64,8 +64,10 @@ export function createShopDesc(deps) {
     if (u.id === 'cache') {
       const capBefore = deps.epStorageCap();
       const capAfter = deps.epCapAfterBuy(u.id);
+      const capDelta = capAfter - capBefore;
       const s = deltaStr(deps.withTempLv('upgrades', u.id, deps.staffSalaryPerSec) - deps.staffSalaryPerSec(), ' EP/s', deps.fmt);
-      return `EP 存储上限 +${deps.fmt(capAfter - capBefore)}${s ? '，线程消耗 ' + s : ''}`;
+      const capStr = capDelta > 0 ? `EP 存储上限 +${deps.fmt(capDelta)}` : 'EP 存储上限 本级无提升';
+      return `${capStr}${s ? '，线程消耗 ' + s : ''}`;
     }
     const metric = isOut ? deps.staffOutputPerSec : deps.staffSalaryPerSec;
     const d = deltaStr(deps.withTempLv('upgrades', u.id, metric) - metric(), ' EP/s', deps.fmt);
@@ -80,7 +82,12 @@ export function createShopDesc(deps) {
     if (!EP_STORAGE_IDS.includes(u.id)) return u.desc || '';
     try {
       const before = deps.epStorageCap();
-      return `EP 存储上限 +${deps.fmt(deps.epCapAfterBuy(u.id) - before)}`;
+      const after = deps.epCapAfterBuy(u.id);
+      const delta = after - before;
+      // v4.6.65 反馈②：总量为主、增量为辅——满仓时时间基座 floor 会压缩增量（甚至为 0），
+      //   旧「+增量」单口径在满仓时数值漂移，玩家看到「+-」/「+0」误以为算错。
+      const total = `EP 存储上限 ${deps.fmt(after)}`;
+      return delta > 0 ? `${total}（+${deps.fmt(delta)}）` : `${total}（本级无提升）`;
     } catch { return u.desc || ''; }
   }
 
