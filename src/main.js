@@ -673,7 +673,8 @@ function renderTop() {
   if (hRp) hRp.textContent = fmt(S.rp) + ' / ' + fmt(rpCap()); // v2.8.27 ②：RP 存储上限（矩阵存储库扩容）
   if (hEs) hEs.textContent = fmt(S.es);
   // v3.4.9 反馈⑧：FP 有上限就必须显示上限（此前只有数值，玩家以为「卡住不涨」）
-  if (hFaith) hFaith.textContent = `${(S.faith || 0).toFixed(2)} / ${faithCap()}`; // v2.6.4 ③：信仰精确 2 位小数
+  // v4.6.69（用户 12-05）：与 PT/DM 顶部同口径走 fmtRes（<1000 两位小数，≥1000 k/M），不再固定长小数
+  if (hFaith) hFaith.textContent = fmtRes(S.faith || 0) + ' / ' + fmtRes(faithCap());
   // v3.4.1 反馈④：PT/DM 两侧统一走 fmtRes（<1000 两位小数，≥1000 k/M）——不再出现「2000.00 / 2.00k」
   if (hPt) hPt.textContent = fmtRes(S.pt || 0) + ' / ' + fmtRes(ptCap()); // v2.8.27 ②：PT 存储上限（饵料仓库扩容）
   if (hDm) hDm.textContent = fmtRes(S.dm || 0) + ' / ' + fmtRes(dmCap()); // v2.8.27 ②：DM 存储上限（星尘金库扩容）

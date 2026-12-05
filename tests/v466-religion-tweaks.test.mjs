@@ -101,7 +101,7 @@ test('E5 宗室区块只留总览：组织行两行式、无线程卡、开关�
   const body = src.slice(start, end);
   assert.ok(body.includes('编制 <b>${n}/${slots}</b> · 堂口'), '堂口/忠诚/团结/对抗在独立信息行');
   assert.ok(!body.includes('crew-card'), '线程卡已移入班组侧宗室子页');
-  assert.ok(body.includes('团结 <b>${unity}</b>') && body.includes('对抗 <b>${chips}</b>'), '显示团结/对抗总值');
+  assert.ok(body.includes('团结 <b>${unity}</b>') && body.includes('对抗 <b>${chips.toFixed(2)}</b>'), '显示团结/对抗总值（对抗 2 位小数）');
   const idxFeed = body.indexOf('data-org-feed');
   const idxRecruit = body.indexOf('data-duty-recruit');
   const idxUpg = body.indexOf('data-org-upg');

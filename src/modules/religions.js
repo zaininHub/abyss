@@ -581,9 +581,9 @@ function dutyHtml(lineId) {
           ${switchHtml({ on: !off, attrs: `data-org-toggle="${o.id}"`, label: off ? '已停用' : '运行中', title: '宗室运行开关：停用后不吃 FP、不产忠诚度', aria: `${o.name}运行开关` })}
         </span>
       </div>
-      <div style="font-size:12px;color:var(--text-2)">编制 <b>${n}/${slots}</b> · 堂口 Lv.${oRec2.lv} · 忠诚 <b>${Math.floor(loy)}</b> · 团结 <b>${unity}</b> · 对抗 <b>${chips}</b></div>
+      <div style="font-size:12px;color:var(--text-2)">编制 <b>${n}/${slots}</b> · 堂口 Lv.${oRec2.lv} · 忠诚 <b>${Math.floor(loy)}</b> · 团结 <b>${unity}</b> · 对抗 <b>${chips.toFixed(2)}</b></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px">
-        <button class="btn ${feedOn ? '' : 'disabled'}" data-org-feed="${o.id}" title="投喂全部 ${Math.floor(loy)} 忠诚 → +${Math.round(Math.floor(loy) * chipMult(o.id))} 对抗值（一次性投完）">投喂（忠诚 ${Math.floor(loy)}）</button>
+        <button class="btn ${feedOn ? '' : 'disabled'}" data-org-feed="${o.id}" title="投喂全部 ${Math.floor(loy)} 忠诚 → +${(Math.floor(loy) * chipMult(o.id)).toFixed(2)} 对抗值（一次性投完）">投喂（忠诚 ${Math.floor(loy)}）</button>
         <button class="btn ${recruitOk ? '' : 'disabled'}" data-duty-recruit="${o.id}" title="招募一名宗室线程（${cost} FP）">招募 · ${cost} FP</button>
       </div>
     </div>`;

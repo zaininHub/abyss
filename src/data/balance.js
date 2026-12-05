@@ -501,7 +501,7 @@ export const BALANCE = {
     { id: 'rp_dm',          name: '星尘精炼',   cap: 8,  base: 100,  growth: 1.65, fx: { key: 'dm',     v: 0.08 }, desc: '载具 DM 采集 +8%/级' },
     { id: 'rp_faith',       name: '圣颂研究',   cap: 5,  base: 200,  growth: 1.8,  fx: { key: 'faith',   v: 0.10 }, desc: 'FP 产出 +10%/级' },
     { id: 'rp_policy',      name: '律令演绎',   cap: 8,  base: 520,  growth: 1.70, fx: { key: 'policy',  v: 0.06 }, desc: '政策效果 +6%/级' },
-    { id: 'rp_project',     name: '项目统筹',   cap: 3,  base: 2400, growth: 1.85, fx: { key: 'project', v: 1    }, desc: '可并行任务 +1/级' },
+    { id: 'rp_project',     name: '项目统筹',   cap: 3,  base: 2400, growth: 1.85, fx: { key: 'project', v: 1    }, desc: '同时接取的项目上限 +1/级' },
     { id: 'rp_crew',        name: '班组扩编',   cap: 8,  base: 3200, growth: 1.88, fx: { key: 'crew',    v: 0.10 }, desc: '全局产出 +10%/级' }, // v4.3.14 反馈②：领导固定 +1% 不再吃本放大；乘区改挂 economy.globalMult（原只放大领导加成）
     { id: 'rp_expedition',  name: '远征后勤',   cap: 8,  base: 4000, growth: 1.90, fx: { key: 'expedition', v: 0.12 }, desc: '远征收益 +12%/级' },
     { id: 'rp_bazaar',      name: '集市协议',   cap: 8,  base: 4800, growth: 1.92, fx: { key: 'bazaar',  v: 0.12 }, desc: '集市交易收益 +12%/级' },
