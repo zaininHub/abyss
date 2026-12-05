@@ -533,18 +533,6 @@ function chronicleHtml(lineId) {
     ${feedHtml}`;
 }
 
-// 斋志 feed 单独出口（总览页）
-function chronFeedHtml() {
-  if (!religionUnlocked()) return '';
-  const chron = ensureChron();
-  const feed = chron.feed || [];
-  if (!feed.length) return '';
-  const recent = feed.slice(-30).reverse().map(f =>
-    `<div style="font-size:11px;color:var(--text-2);line-height:1.7">· ${f.tag ? `<b>[${f.tag}]</b> ` : ''}${f.txt}</div>`).join('');
-  const older = feed.length > 30 ? `<div style="font-size:11px;color:var(--text-3);margin-top:2px">……更早 ${feed.length - 30} 则（已持久化）</div>` : '';
-  return `<div class="religion-sec-head"><span>📖 斋志</span><span class="religion-sec-total">${feed.length} 则</span></div>${recent}${older}`;
-}
-
 // v4.4.0 P2：宗教线程（驻扎）区块——每确立组织一行：驻扎数/槽位 + 供能状态 + 派驻/停供/召回。
 // 门槛（朝圣者编制数）不显示数值（设计稿 §4.1：玩法开关不泄漏），人手不足只出定性提示。
 function dutyHtml(lineId) {
@@ -669,8 +657,6 @@ function fpEconomyHtml() {
         title: (S.religion && S.religion.templeOff) ? '重启：恢复 FP 产出（无代价）' : '关闭：停止 FP 产出与 EP 消耗，但损失 30% FP + 15% 虔诚（冷启动代价）',
       }) : ''}
     </div>
-    ${seal >= 1 && !transcendUnlocked() ? `
-    <div class="religion-sec-head"><span>赞颂与超验</span><span class="religion-gated">第 ${CHAPTER_GATES.transcend} 章「神格」解锁</span></div>` : ''}
     ${seal >= 1 && transcendUnlocked() ? `
     <div class="religion-sec-head"><span>赞颂与超验</span></div>
     <div class="off-stat"><span>虔诚（永久）</span><b style="color:var(--purple)">${S.devotion || 0}</b></div>
@@ -750,8 +736,7 @@ function lineTabsHtml() {
 function overviewHtml() {
   return `
     <div class="religion-desc" style="font-size:12px">组织时代的信仰经济：神殿产 FP、圣印与誓约圣龛扩容、隐密圣学深研。战线内容在各线页签。</div>
-    ${fpEconomyHtml()}
-    ${chronFeedHtml()}`;
+    ${fpEconomyHtml()}`;
 }
 
 // v4.4.0 P3：发源地建筑区块（开工-完工制；团结/对抗属性线内生效）
