@@ -12,7 +12,7 @@ const { BUILDINGS, RIVALRY, UNITY_LOYALTY_PER_POINT } = await import('../src/dat
 const { DUTY } = await import('../src/data/faithCampaigns.js');
 const {
   ensureChron, ensureBuildings, recruitPilgrim, loyal, loyaltyPerSecOf,
-  unityOf, chipMult, rallyChipsOf,
+  unityOf, chipMult, rallyChipsOf, feedChips,
 } = await import('../src/modules/faithChronicle.js');
 const { SEC_PER_DAY } = await import('../src/core/time.js');
 const state = await import('../src/state.js');
@@ -114,6 +114,27 @@ test('E5 宗室区块只留总览：组织行两行式、无线程卡、开关�
   assert.ok(body.includes('扩充（需 ${upgDef.needDuty} 线程 · ${upgDef.days} 天）'), '扩充按钮显示门槛与工期');
   assert.ok(body.includes('title="${upgTip}"') && body.includes('效率+10%/级'), '扩充效果收进悬浮窗');
   assert.ok(!body.includes('data-duty-recall') && !body.includes('data-duty-disband'), '解散入口移除');
+});
+
+// v4.6.68（用户 12-05）：投喂按钮一次性消耗完忠诚——线性等价于分次投喂，含零头不浪费。
+test('E7 投喂「全部」：一次清空忠诚、含零头、线性等价分次投喂', () => {
+  fresh();
+  establishLine();
+  buildUp('xuelang', 1);
+  const mult = chipMult('xuanmen');
+  S.religion.orgs.xuanmen = S.religion.orgs.xuanmen || { lv: 0, startedAt: null, wins: 0, epBonus: 0 };
+  Object.assign(S.religion.orgs.xuanmen, { loyalty: 483, chips: 0 });
+  const r = feedChips('xuanmen', 'all');
+  assert.equal(r.ok, true, '全投成功');
+  assert.equal(r.cost, 483, '成本=全部忠诚（含零头）');
+  assert.equal(Math.round(S.religion.orgs.xuanmen.loyalty), 0, '忠诚清零');
+  assert.ok(Math.abs(S.religion.orgs.xuanmen.chips - 483 * mult) < 0.01, '对抗值=忠诚×chipMult（线性等价）');
+  assert.equal(feedChips('xuanmen', 'all').ok, false, '忠诚为 0 时拒绝');
+  // 单投语义仍保留（数字 n 按 40/枚）
+  Object.assign(S.religion.orgs.xuanmen, { loyalty: 40, chips: 0 });
+  const r1 = feedChips('xuanmen', 1);
+  assert.equal(r1.ok, true);
+  assert.equal(S.religion.orgs.xuanmen.loyalty, 0, '单投消耗 40');
 });
 
 test('E6 班组侧宗室子页：tab 文案「宗室」+ 线程卡参考班组卡', async () => {

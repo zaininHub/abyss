@@ -226,15 +226,15 @@ await step(page, '5c 停供/召回开关真实生效', async () => {
 });
 
 // ── 阶段 6：对决组合拳 ────────────────────────────────────────────────
-await step(page, '6a 投喂筹码 ×3（40 忠诚度/次）', async () => {
+await step(page, '6a 投喂筹码（一次清空忠诚，v4.6.68）', async () => {
   await page.evaluate(() => { window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); window.S.religion.orgs.xuanmen.loyalty = Math.max(window.S.religion.orgs.xuanmen.loyalty || 0, 900); });
-  for (let i = 0; i < 3; i++) {
-    await page.evaluate(() => { window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); window.__R.click('[data-org-feed="xuanmen"]'); });
-    await page.evaluate(() => window.__R.tick(0.02));
-  }
+  await page.evaluate(() => { window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); window.__R.click('[data-org-feed="xuanmen"]'); });
+  await page.evaluate(() => window.__R.tick(0.02));
   const chips = await page.evaluate(() => ((window.S.religion.orgs || {}).xuanmen || {}).chips || 0);
+  const loy = await page.evaluate(() => ((window.S.religion.orgs || {}).xuanmen || {}).loyalty || 0);
   if (chips < 100) throw new Error('筹码未到账 chips=' + chips);
-  return { chips };
+  if (loy > 1) throw new Error('忠诚未清空 loy=' + loy);
+  return { chips, loy };
 });
 await step(page, '6b 贴线触发对决：胜方烧 25% + 拍点 + 冷却 10 天', async () => {
   // v4.6.66：筹码收益含发源地建筑加成（xuelang lv1 → chipMult 1.35），烧 25% 期望按实收筹码算

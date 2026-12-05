@@ -352,6 +352,7 @@ export function orgLive(orgId, st = S) {
 }
 
 // 筹码投喂：忠诚度 → 对抗值（线内资源，非全局）。v4.6.64：FP 计价改忠诚度计价。
+// v4.6.68（用户 12-05）：n='all' 一次性把该组织全部忠诚换成对抗值（含零头），线性等价于分次投喂。
 export function feedChips(orgId, n = 1, st = S) {
   if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
   ensureBuildings(st);
@@ -359,13 +360,15 @@ export function feedChips(orgId, n = 1, st = S) {
   if (!def) return { ok: false, reason: '未知组织' };
   const rec = st.religion.buildings[def.id];
   if (!rec || rec.lv < 1) return { ok: false, reason: '发源地尚未落成' };
-  const cost = RIVALRY.chipPerFeed * n;
   const o = st.religion.orgs[orgId] || (st.religion.orgs[orgId] = { lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0, loyalty: 0 });
-  if ((o.loyalty || 0) < cost) return { ok: false, reason: `忠诚度不足（需 ${fmt(cost)}）` };
+  const all = n === 'all';
+  const cost = all ? Math.max(0, Math.floor(o.loyalty || 0)) : RIVALRY.chipPerFeed * n;
+  if (cost <= 0 || (o.loyalty || 0) < cost) return { ok: false, reason: '忠诚度不足' };
   o.loyalty -= cost;
-  o.chips = (o.chips || 0) + RIVALRY.chipPerFeed * n * chipMult(orgId);
+  // 单价恒定：1 忠诚 = chipMult 对抗值（40 忠诚一批时 40×chipMult，线性等价）
+  o.chips = (o.chips || 0) + cost * chipMult(orgId);
   save(S); dirty.religion = true;
-  return { ok: true };
+  return { ok: true, cost, gain: Math.round(cost * chipMult(orgId)) };
 }
 
 // 组织升级：门槛=驻扎数（§5.1），5/8/12 游戏天完工

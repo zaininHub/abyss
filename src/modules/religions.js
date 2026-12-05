@@ -421,7 +421,7 @@ export function refreshReligionAffordability() {
       setD(b, !orgLive(orgId) || o.startedAt !== null || !next || n < next.needDuty);
     }
     for (const b of document.querySelectorAll('[data-org-feed]')) {
-      setD(b, !orgLive(b.dataset.orgFeed) || loyaltyOf(b.dataset.orgFeed) < RIVALRY.chipPerFeed);
+      setD(b, !orgLive(b.dataset.orgFeed) || loyaltyOf(b.dataset.orgFeed) < 1);
     }
   }
   for (const b of document.querySelectorAll('[data-chron-sync]')) {
@@ -563,7 +563,7 @@ function dutyHtml(lineId) {
     const upgRemain = upgBuilding && upgDef ? Math.max(1, Math.ceil(oRec2.startedAt + upgDef.days - ((S.religion.duty && S.religion.duty.days) || 0))) : 0;
     const nextUpg = upgDef ? `堂口 ${oRec2.lv}→${upgDef.lv}` : '已是最高堂口';
     const cost = pilgrimCost(o.id);
-    const feedOn = live && loy >= RIVALRY.chipPerFeed;
+    const feedOn = live && loy >= 1;
     const recruitOk = !off && n < slots && live && duty.state !== 'dead' && (S.faith || 0) >= cost;
     // v4.6.66b（用户 12-05 第 2/3 条）：组织名行右上角放「扩充 + 运行开关」；信息行居中；
     //   投喂/招募移到底部操作行。招募按钮显示 FP 单位；扩充按钮显示门槛与工期（价格），效果收进悬浮窗。
@@ -583,7 +583,7 @@ function dutyHtml(lineId) {
       </div>
       <div style="font-size:12px;color:var(--text-2)">编制 <b>${n}/${slots}</b> · 堂口 Lv.${oRec2.lv} · 忠诚 <b>${Math.floor(loy)}</b> · 团结 <b>${unity}</b> · 对抗 <b>${chips}</b></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px">
-        <button class="btn ${feedOn ? '' : 'disabled'}" data-org-feed="${o.id}" title="投喂对抗筹码：${RIVALRY.chipPerFeed} 忠诚度 → +${Math.round(RIVALRY.chipPerFeed * chipMult(o.id))} 对抗值">投喂（忠诚 ${Math.floor(loy)}）</button>
+        <button class="btn ${feedOn ? '' : 'disabled'}" data-org-feed="${o.id}" title="投喂全部 ${Math.floor(loy)} 忠诚 → +${Math.round(Math.floor(loy) * chipMult(o.id))} 对抗值（一次性投完）">投喂（忠诚 ${Math.floor(loy)}）</button>
         <button class="btn ${recruitOk ? '' : 'disabled'}" data-duty-recruit="${o.id}" title="招募一名宗室线程（${cost} FP）">招募 · ${cost} FP</button>
       </div>
     </div>`;
@@ -742,7 +742,7 @@ function lineTabsHtml() {
   const hlTab = 'background:var(--accent,#4a9eff);color:#0b0e14;font-weight:600;border-color:var(--accent,#4a9eff)';
   const head = `<div class="religion-tabs" style="display:flex;gap:6px;margin:10px 0 6px;flex-wrap:wrap">${tabs.map(t => {
     const active = t.id === (curOk ? cur : 'overview');
-    return `<button class="btn ${active ? '' : 'disabled'}" data-religion-tab="${t.id}" style="padding:4px 10px;font-size:12px${active ? ';' + hlTab : ''}">${t.label}</button>`;
+    return `<button class="btn ${active ? '' : 'disabled'}" data-religion-tab="${t.id}" style="padding:4px 10px;font-size:12px;cursor:pointer${active ? ';' + hlTab : ''}">${t.label}</button>`;
   }).join('')}</div>`;
   if (!curOk || cur === 'overview') return head + overviewHtml();
   return head + `<div class="religion-line-tab">${buildingsHtml(cur)}${dutyHtml(cur)}${chronicleHtml(cur)}</div>`;
@@ -810,7 +810,7 @@ export function bindReligionPanel(container) {
     }
     const fEl = e.target.closest('[data-org-feed]');
     if (fEl) {
-      const r = feedChips(fEl.getAttribute('data-org-feed'), 1);
+      const r = feedChips(fEl.getAttribute('data-org-feed'), 'all');
       if (!r.ok && toastFn) toastFn(r.reason);
       renderReligionPanel(container);
       return;
