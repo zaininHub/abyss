@@ -565,19 +565,25 @@ function dutyHtml(lineId) {
     const cost = pilgrimCost(o.id);
     const feedOn = live && loy >= RIVALRY.chipPerFeed;
     const recruitOk = !off && n < slots && live && duty.state !== 'dead' && (S.faith || 0) >= cost;
-    // v4.6.66（用户 12-05 第 3 条）：编制/堂口/忠诚等信息移到组织名下方独立一行；
-    //   操作组顺序（第 2 条）：投喂 → 招募 → 扩充 → 运行开关（右上角）；解散按钮按第 5 条评估移除（停用开关已覆盖）。
-    return `<div class="religion-seal-row" style="align-items:flex-start;flex-wrap:wrap;gap:8px">
-      <span style="min-width:210px">
-        <div><b>${o.icon} ${o.name}</b>${off ? ' · <span class="religion-sec-off">已停用</span>' : ''}${!live ? ' · <span class="religion-sec-off">发源地未落成</span>' : ''}${upgBuilding ? ` · <span style="color:var(--warn,#e0a800)">整肃中（约 ${upgRemain} 游戏天）</span>` : ''}</div>
-        <div style="font-size:12px;color:var(--text-2);margin-top:2px">编制 <b>${n}/${slots}</b> · 堂口 Lv.${oRec2.lv} · 忠诚 <b>${Math.floor(loy)}</b> · 团结 <b>${unity}</b> · 对抗 <b>${chips}</b></div>
+    // v4.6.66b（用户 12-05 第 2/3 条）：组织名行右上角放「扩充 + 运行开关」；信息行居中；
+    //   投喂/招募移到底部操作行。招募按钮显示 FP 单位；扩充按钮显示门槛与工期（价格），效果收进悬浮窗。
+    const upgLabel = upgBuilding ? '扩充（整肃中）'
+      : upgDef ? `扩充（需 ${upgDef.needDuty} 线程 · ${upgDef.days} 天）`
+      : '扩充（已满级）';
+    const upgTip = live ? `${nextUpg} · 效率+10%/级 · 寻访折扣-5%/级 · 筹码+25%/级` : '发源地尚未落成';
+    return `<div class="religion-seal-row" style="align-items:center;flex-wrap:wrap;gap:6px">
+      <span style="display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 190px;flex-wrap:wrap">
+        <b>${o.icon} ${o.name}</b>${off ? ' · <span class="religion-sec-off">已停用</span>' : ''}${!live ? ' · <span class="religion-sec-off">发源地未落成</span>' : ''}${upgBuilding ? ` · <span style="color:var(--warn,#e0a800)">整肃中（约 ${upgRemain} 游戏天）</span>` : ''}
       </span>
       <span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end">
-        <button class="btn ${feedOn ? '' : 'disabled'}" data-org-feed="${o.id}" title="投喂对抗筹码：${RIVALRY.chipPerFeed} 忠诚度 → +${Math.round(RIVALRY.chipPerFeed * chipMult(o.id))} 对抗值">投喂（忠诚 ${Math.floor(loy)}）</button>
-        <button class="btn ${recruitOk ? '' : 'disabled'}" data-duty-recruit="${o.id}" title="招募一名宗室线程（${cost} FP）">招募 ${cost}</button>
-        <button class="btn ${live && !upgBuilding && upgDef ? '' : 'disabled'}" data-org-upg="${o.id}" title="${live ? `${nextUpg} · 效率+10%/级 · 寻访折扣-5%/级 · 筹码+25%/级` : '发源地尚未落成'}">扩充${upgDef ? `（${nextUpg}）` : ''}</button>
+        <button class="btn ${live && !upgBuilding && upgDef ? '' : 'disabled'}" data-org-upg="${o.id}" title="${upgTip}">${upgLabel}</button>
         ${switchHtml({ on: !off, attrs: `data-org-toggle="${o.id}"`, label: off ? '已停用' : '运行中', title: '宗室运行开关：停用后不吃 FP、不产忠诚度', aria: `${o.name}运行开关` })}
       </span>
+    </div>
+    <div style="font-size:12px;color:var(--text-2);margin-top:2px">编制 <b>${n}/${slots}</b> · 堂口 Lv.${oRec2.lv} · 忠诚 <b>${Math.floor(loy)}</b> · 团结 <b>${unity}</b> · 对抗 <b>${chips}</b></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+      <button class="btn ${feedOn ? '' : 'disabled'}" data-org-feed="${o.id}" title="投喂对抗筹码：${RIVALRY.chipPerFeed} 忠诚度 → +${Math.round(RIVALRY.chipPerFeed * chipMult(o.id))} 对抗值">投喂（忠诚 ${Math.floor(loy)}）</button>
+      <button class="btn ${recruitOk ? '' : 'disabled'}" data-duty-recruit="${o.id}" title="招募一名宗室线程（${cost} FP）">招募 · ${cost} FP</button>
     </div>`;
   }).join('');
   // v4.6.66（用户 12-05 第 8 条）：线内对抗在两个阵营（组织）都落成前不展示——此前单阵营也渲染空对抗行。

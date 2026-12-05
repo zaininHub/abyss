@@ -5,7 +5,7 @@
 // 流水 st.crewFeed 持久化（cap 40，随存档落盘），跨刷新保留——流失的线程不会被遗忘。
 import { S } from '../state.js';
 import { fmtMultDelta } from '../core/format.js';
-import { dutyPool, orgSlots, orgLive, orgLineOf, loyaltyOf, loyaltyPerSecOf } from './faithChronicle.js'; // v4.6.28：宗教编制子页 // v4.6.64：宗室只读展示（操作集中在宗教面板）
+import { dutyPool, orgLive, orgLineOf, loyaltyPerSecOf } from './faithChronicle.js'; // v4.6.28：宗教编制子页 // v4.6.64：宗室只读展示（操作集中在宗教面板） // v4.6.66b：班组侧宗室不再显示编制/堂口/忠诚行
 import { religionUnlocked } from '../data/religions.js'; // v4.6.28：宗教子 tab 显隐
 import { FAITH_ORGS, FAITH_LINES, DUTY, dutyTierOf } from '../data/faithCampaigns.js'; // v4.6.28：组织/战线清单
 import { ensureChron } from './faithChronicle.js'; // v4.6.28：编制子页账本
@@ -74,14 +74,10 @@ function renderFaithSub(container, st = S) {
   const pool = dutyPool();
   const rows = orgs.map(({ def: o }) => {
     const members = pool.filter(c => c.org === o.id);
-    const n = members.length;
-    const slots = orgSlots(o.id);
     const off = duty.off && duty.off[o.id];
     const live = orgLive(o.id);
-    const loy = loyaltyOf(o.id);
-    const thai = ((st.religion.orgs && st.religion.orgs[o.id]) || {}).lv || 0;
-    // v4.6.66（用户 12-05 第 6 条）：线程卡参考班组卡样式（心情图标/名字/等级/忠诚产出/FP 消耗），
-    //   不再用「名字（心情）」串行文字。
+    // v4.6.66b（用户 12-05 第 1 条）：班组侧宗室不显示「编制/堂口/忠诚」信息行；线程卡字号颜色与班组卡对齐
+    //   （数值 b 用 c-out/c-sal 着色，负消耗与班组「-Y EP/s」同式）。
     const cards = members.map(c => {
       const lvl = threadLevel(c);
       const out = loyaltyPerSecOf(c);
@@ -92,15 +88,14 @@ function renderFaithSub(container, st = S) {
           <span class="crew-name">${escAttr(c.name)}</span> <span class="crew-lv">Lv.${lvl}</span>
         </div>
         <div class="crew-line crew-line-num">
-          <span class="crew-num">忠诚 +<b>${out.toFixed(2)}</b>/s</span>
-          <span class="crew-num">FP -<b>${fp.toFixed(2)}</b>/s</span>
+          <span class="crew-num">忠诚 +<b class="c-out">${out.toFixed(2)}</b>/s</span>
+          <span class="crew-num">-<b class="c-sal">${fp.toFixed(2)}</b> FP/s</span>
         </div>
       </div>`;
     }).join('');
     return `<div class="religion-seal-row" style="align-items:flex-start;flex-wrap:wrap;gap:6px">
       <span style="min-width:200px">
         <div><b>${o.icon} ${o.name}</b>${off ? ' · <span class="religion-sec-off">已停用</span>' : ''}${live ? '' : ' · <span class="religion-sec-off">发源地未落成</span>'}</div>
-        <div style="font-size:12px;color:var(--text-2);margin-top:2px">编制 <b class="pil-n">${n}/${slots}</b> · 堂口 Lv.${thai} · 忠诚 <b>${Math.floor(loy)}</b></div>
       </span>
       ${cards ? `<div class="crew-grid" style="width:100%">${cards}</div>` : '<div style="font-size:11px;color:var(--text-3)">尚无宗室线程</div>'}
     </div>`;

@@ -106,8 +106,13 @@ test('E5 宗室区块只留总览：组织行两行式、无线程卡、开关�
   const idxRecruit = body.indexOf('data-duty-recruit');
   const idxUpg = body.indexOf('data-org-upg');
   const idxToggle = body.indexOf('data-org-toggle');
-  assert.ok(idxFeed > -1 && idxFeed < idxRecruit && idxRecruit < idxUpg && idxUpg < idxToggle,
-    '操作顺序：投喂 → 招募 → 扩充 → 运行开关（最右）');
+  // v4.6.66b（用户 12-05 第 2 条）：运行开关与扩充在组织名行右上角（扩充在开关左侧）；
+  //   投喂/招募移到底部操作行（投喂在招募前）。招募按钮显示 FP 单位，扩充按钮显示门槛/工期，效果在 title。
+  assert.ok(idxUpg > -1 && idxUpg < idxToggle, '扩充在运行开关左侧、同处组织名行');
+  assert.ok(idxFeed > -1 && idxRecruit > idxFeed, '底行操作：投喂 → 招募');
+  assert.ok(body.includes('招募 · ${cost} FP'), '招募按钮显示 FP 单位');
+  assert.ok(body.includes('扩充（需 ${upgDef.needDuty} 线程 · ${upgDef.days} 天）'), '扩充按钮显示门槛与工期');
+  assert.ok(body.includes('title="${upgTip}"') && body.includes('效率+10%/级'), '扩充效果收进悬浮窗');
   assert.ok(!body.includes('data-duty-recall') && !body.includes('data-duty-disband'), '解散入口移除');
 });
 
@@ -117,5 +122,7 @@ test('E6 班组侧宗室子页：tab 文案「宗室」+ 线程卡参考班组�
   assert.match(src, /data-sub-tab="faith"[^>]*>宗室<\/button>/, 'tab 文案改为宗室');
   const faithSub = src.slice(src.indexOf('function renderFaithSub'), src.indexOf('// v4.6.66（用户 12-05 第 6 条）：宗教面板'));
   assert.ok(faithSub.includes('crew-card'), '宗室线程用班组卡样式');
+  assert.ok(faithSub.includes('c-out') && faithSub.includes('c-sal'), '宗室线程数值着色与班组卡一致（+青 / -红）');
+  assert.ok(!faithSub.includes('pil-n'), '班组侧宗室不再显示编制/堂口/忠诚信息行');
   assert.ok(src.includes('crew:switch-subtab'), '宗室页监听招募后自动切子页事件');
 });
