@@ -143,16 +143,16 @@ test('B3 upgradeOrg：驻扎门槛 + 工期完工 + 槽位/效率/折扣/筹码�
   assert.equal(upgradeOrg('xuanmen').ok, false, '二级需编制 6（现 5）');
 });
 
-test('B4 feedChips：投喂 40FP → 筹码按组织倍率入账', () => {
+test('B4 feedChips：投喂 40 忠诚度 → 筹码按组织倍率入账', () => {
   fresh(6);
   establishLine();
   buildUp('xuelang', 1); // chipMult 1.0（0 级）
-  S.faith = 100;
+  S.religion.orgs.xuanmen = { lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0, loyalty: 100 };
   assert.equal(feedChips('xuanmen').ok, true);
-  assert.equal(S.faith, 100 - 40);
+  assert.equal(S.religion.orgs.xuanmen.loyalty, 60);
   assert.equal(chipsOf('xuanmen'), 40, '0 级无加成');
   S.religion.orgs.xuanmen.lv = 1; // chipMult 1.25
-  S.faith = 100;
+  S.religion.orgs.xuanmen.loyalty = 100;
   feedChips('xuanmen');
   assert.equal(chipsOf('xuanmen'), 40 + 50, '一级 40×1.25=50');
 });

@@ -279,8 +279,12 @@ export function eraAfterSync(line, eras, chapterNum) {
 //   宗教线程不再从本职池派驻（零和挤出），改为各组织**自行招募**专属「朝圣者」：
 //   EP 计价、独立编制（槽 = 组织升级扩容）、薪资 50%（组织补贴）、不占本职产出。
 export const DUTY = Object.freeze({
-  epPerSec: 2,          // 每朝圣者基准耗 EP/s（真实秒，走流水）
-  fpPerSec: 0.03,       // 每朝圣者基准产 FP/s（放宽：原 0.02，包 A +50%）
+  // v4.6.64（用户 12-05 拍板）：宗室线程链条改为 FP → 忠诚度 → 投喂筹码。
+  //   线程运行只吃 FP（不再吃 EP、也不再直接产 FP）；产出的忠诚度只用于投喂对抗筹码。
+  fpPerSec: 0.03,       // 【退役】原朝圣者 FP 产出基准（保留兼容）
+  epPerSec: 2,          // 【退役】原朝圣者 EP 消耗基准（保留兼容）
+  fpDrainPerSec: 0.1,   // 每朝圣者基准吃 FP/s（真实秒）
+  loyaltyPerSec: 0.05,  // 每朝圣者基准产忠诚度/s（×tier2 ×组织效率 ×心境）
   tierMult: [1, 2, 4, 8], // 阶数倍率（保留兼容；朝圣者统一 output=8 → tier 2）
   pilgrimOutput: 8,     // 朝圣者本职产出档（执行者档 → tier 2：EP 4/s、FP 0.06/s 基准）
   debtGraceGh: 8,       // 欠 EP 宽限（游戏时）→ 死锁（FP 停产、心境跌落）

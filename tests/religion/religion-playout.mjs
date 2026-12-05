@@ -146,26 +146,21 @@ await step(page, '3 听雪廊开工→3 天完工→orgLive', async () => {
   if (!live) throw new Error('orgLive 后 UI 未出现堂口');
   return s;
 });
-await step(page, '5a 招募朝圣者至槽满（lv0 槽=3）', async () => {
+await step(page, '5a 招募宗室线程至槽满（lv0 槽=3）', async () => {
   for (let i = 0; i < 3; i++) {
-    await page.evaluate(() => {
-      const panel = document.querySelector('#crew-panel');
-      if (!panel) throw new Error('crew-panel 不存在（编排卡未显示）');
-      const fb = panel.querySelector('[data-sub-tab="faith"]');
-      if (fb) fb.click();
-    });
+    await page.evaluate(() => { window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); });
     await page.evaluate(() => window.__R.tick(0.02));
     const r2 = await page.evaluate(() => {
-      const panel = document.querySelector('#crew-panel');
-      const el = panel && panel.querySelector('[data-pilgrim-recruit="xuanmen"]');
+      const el = document.querySelector('#religion-panel [data-duty-recruit="xuanmen"]');
       if (!el) return { err: '招募按钮不存在' };
       el.click();
       return { n: (window.S.cultists || []).filter(c => c.org === 'xuanmen').length };
     });
     if (r2 && r2.err) throw new Error(r2.err);
+    if (r2.n < i + 1) throw new Error('招募未落账: ' + r2.n);
   }
   const n = await page.evaluate(() => (window.S.cultists || []).filter(c => c.org === 'xuanmen').length);
-  if (n !== 3) throw new Error('朝圣者 != 3（lv0 槽）: ' + n);
+  if (n !== 3) throw new Error('宗室线程 != 3（lv0 槽）: ' + n);
   return { pilgrims: n, note: '槽位=3+2×堂口lv' };
 });
 await step(page, '4 组织升级 lv1（驻扎 3≥3 + 5 天工期）', async () => {
@@ -186,40 +181,36 @@ await step(page, '4 组织升级 lv1（驻扎 3≥3 + 5 天工期）', async () 
 });
 await step(page, '5a2 补招至 5（lv1 槽=5）', async () => {
   for (let i = 0; i < 2; i++) {
-    await page.evaluate(() => {
-      const panel = document.querySelector('#crew-panel');
-      const fb = panel && panel.querySelector('[data-sub-tab="faith"]');
-      if (fb) fb.click();
-    });
+    await page.evaluate(() => { window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); });
     await page.evaluate(() => window.__R.tick(0.02));
     await page.evaluate(() => {
-      const el = document.querySelector('#crew-panel [data-pilgrim-recruit="xuanmen"]');
+      const el = document.querySelector('#religion-panel [data-duty-recruit="xuanmen"]');
       if (!el) throw new Error('招募按钮不存在');
       el.click();
     });
     await page.evaluate(() => window.__R.tick(0.02));
   }
   const n = await page.evaluate(() => (window.S.cultists || []).filter(c => c.org === 'xuanmen').length);
-  if (n !== 5) throw new Error('朝圣者 != 5（lv1 槽）: ' + n);
+  if (n !== 5) throw new Error('宗室线程 != 5（lv1 槽）: ' + n);
   return { pilgrims: n };
 });
-await step(page, '5b 供能真实发生（EP 流水扣账 + FP 产出）', async () => {
-  // 先把 FP 存量腾空（faithCap≈4120 顶格时产出被钳 0，测不出转化）
-  await page.evaluate(() => { window.S.faith = Math.min(window.S.faith, 500); });
-  const ep0 = await page.evaluate(() => window.S.ep);
+await step(page, '5b 宗室运行真实发生（FP 扣账 + 忠诚度产出）', async () => {
+  // 备足 FP（5 线程 0.5 FP/s × 1 游戏天=1440s 需 720）——FP 不足会触发断供，测不出产出
+  await page.evaluate(() => { window.S.faith = 4000; });
   const f0 = await page.evaluate(() => window.S.faith);
-  await page.evaluate(() => window.__R.tick(1)); // 1 天供能
-  const s = await page.evaluate(([ep0, f0]) => ({
+  const l0 = await page.evaluate(() => ((window.S.religion.orgs || {}).xuanmen || {}).loyalty || 0);
+  await page.evaluate(() => window.__R.tick(1)); // 1 天运行
+  const s = await page.evaluate(([f0, l0]) => ({
     duty: (window.S.cultists || []).filter(c => c.org === 'xuanmen' && !c.off).length,
-    epCost: Math.round(ep0 - window.S.ep),
-    faithGain: Math.round(window.S.faith - f0),
+    faithNet: Math.round(window.S.faith - f0),
+    loyaltyGain: Math.round((((window.S.religion.orgs || {}).xuanmen || {}).loyalty || 0) - l0),
     dutyLedger: window.S.religion.duty ? { state: window.S.religion.duty.state, days: +window.S.religion.duty.days.toFixed(2), off: window.S.religion.duty.off, supplyDays: +(window.S.religion.duty.supplyDays || 0).toFixed(2) } : null,
     faithNow: Math.round(window.S.faith),
-  }), [ep0, f0]);
-  console.log('    [5b dump]', JSON.stringify(s.dutyLedger), 'f0=', f0, 'faithNow=', s.faithNow, 'epCost=', s.epCost);
-  if (s.duty !== 5) throw new Error('驻扎 != 5: ' + JSON.stringify(s));
-  if (s.epCost <= 0) throw new Error('EP 未扣账（供能未生效）');
-  if (s.faithGain <= 0) throw new Error('FP 无产出');
+  }), [f0, l0]);
+  console.log('    [5b dump]', JSON.stringify(s.dutyLedger), 'f0=', f0, 'faithNow=', s.faithNow, 'loyaltyGain=', s.loyaltyGain);
+  if (s.duty !== 5) throw new Error('宗室线程 != 5: ' + JSON.stringify(s));
+  if (s.loyaltyGain <= 0) throw new Error('忠诚度无产出');
+  if (s.dutyLedger.state === 'dead') throw new Error('1 天运行即断供（FP 备量不足？）');
   return s;
 });
 await step(page, '5c 停供/召回开关真实生效', async () => {
@@ -233,8 +224,8 @@ await step(page, '5c 停供/召回开关真实生效', async () => {
 });
 
 // ── 阶段 6：对决组合拳 ────────────────────────────────────────────────
-await step(page, '6a 投喂筹码 ×3（40FP/次）', async () => {
-  await page.evaluate(() => { window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); window.S.faith = Math.max(window.S.faith, 900); });
+await step(page, '6a 投喂筹码 ×3（40 忠诚度/次）', async () => {
+  await page.evaluate(() => { window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); window.S.religion.orgs.xuanmen.loyalty = Math.max(window.S.religion.orgs.xuanmen.loyalty || 0, 900); });
   for (let i = 0; i < 3; i++) {
     await page.evaluate(() => { window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); window.__R.click('[data-org-feed="xuanmen"]'); });
     await page.evaluate(() => window.__R.tick(0.02));
@@ -341,7 +332,13 @@ await step(page, '8c 历史纪回忆：era2 玩完后重开节拍（pending 恢�
 
 // ── 阶段 9：大世界设施 ────────────────────────────────────────────────
 await step(page, '9 修道工坊购买 + stepWorld 真实产 FP', async () => {
-  await page.evaluate(() => { window.S.religion._tab = 'overview'; window.__R.tab('religion'); window.S.ep = Math.max(window.S.ep, 1e20); });
+  // v4.6.64：宗室运行吃 FP——测世界产线时暂挂宗室 + 腾空 FP，隔离净流
+  await page.evaluate(() => {
+    window.S.religion._tab = 'overview'; window.__R.tab('religion');
+    window.S.ep = Math.max(window.S.ep, 1e20);
+    window.S.religion.duty.off.xuanmen = true; // 暂时停用宗室，避免掩盖世界产出
+    window.S.faith = 100;
+  });
   const f0 = await page.evaluate(() => window.S.faith);
   await page.evaluate(() => { window.S.religion._tab = 'overview'; window.__R.tab('religion'); window.__R.click('[data-world-buy="workshop"]'); });
   await page.evaluate(() => window.__R.tick(1));
@@ -350,6 +347,7 @@ await step(page, '9 修道工坊购买 + stepWorld 真实产 FP', async () => {
     return { owned, faithGrew: window.S.faith > f0,
       feed: (window.S.religion.chron.feed || []).slice(-1).map(f => f.txt)[0] };
   }, f0);
+  await page.evaluate(() => { window.S.religion.duty.off.xuanmen = false; }); // 恢复宗室
   if (s.owned < 1) throw new Error('工坊未购得: ' + JSON.stringify(s));
   if (!s.faithGrew) throw new Error('stepWorld 无产出');
   return s;

@@ -18,7 +18,7 @@ globalThis.window = { addEventListener() {}, matchMedia: () => ({ matches: false
 const { DUTY, ORG_SLOT_BASE, dutyTierOf, FAITH_ORGS, DEFAULT_ORG_BY_LINE, orgRecruitDiscount } =
   await import('../src/data/faithCampaigns.js');
 const { S, defaultState } = await import('../src/state.js');
-const { ensureChron, stepDuty, recruitPilgrim, disbandPilgrim, pilgrimCost, dutyPool, dutyEpPerSec, ensureBuildings, orgLive, buyBuilding, orgSlots } =
+const { ensureChron, stepDuty, recruitPilgrim, disbandPilgrim, pilgrimCost, dutyPool, dutyFpDrainPerSec, ensureBuildings, orgLive, buyBuilding, orgSlots, loyaltyOf } =
   await import('../src/modules/faithChronicle.js');
 const { ledgerPeek, ledgerFlush } = await import('../src/core/flowEngine.js');
 const { moodMultFor, MOOD_MULT, MOOD_MULT_PLAIN } = await import('../src/data/threads.js');
@@ -55,6 +55,8 @@ function establishOrg(orgId = 'xuanmen') {
 test('D1 DUTY 契约（10:1 基准 / 阶数倍率 / 宽限与冷静期）', () => {
   assert.equal(DUTY.epPerSec, 2);
   assert.equal(DUTY.fpPerSec, 0.03, '包 A：0.02→0.03');
+  assert.equal(DUTY.fpDrainPerSec, 0.1, 'v4.6.64：宗室线程吃 FP');
+  assert.equal(DUTY.loyaltyPerSec, 0.05, 'v4.6.64：宗室线程产忠诚度');
   assert.equal(DUTY.pilgrimOutput, 8, '朝圣者执行者档 → tier 2');
   assert.deepEqual(DUTY.tierMult, [1, 2, 4, 8]);
   assert.equal(DUTY.debtGraceGh, 8);
@@ -112,49 +114,51 @@ test('D3 招募判定链：未知组织拒 / 发源地未成拒 / EP 不足拒 /
   assert.equal(dutyPool().filter(c => c.org === 'xuanmen').length, 3);
 });
 
-test('D4 stepDuty 产出：EP 流水扣账 + FP 0.03×tier2×心境；停供不吃 EP 不产 FP', () => {
+test('D4 stepDuty 产出：吃 FP 产忠诚度；EP 不动；停用不吃 FP 不产忠诚', () => {
   fresh();
   establishOrg('xuanmen');
   recruitPilgrim('xuanmen');
   S.upgrades.faith_vault = 0; // 容量=100，足够容纳
+  S.faith = 50; // 有 FP 可烧
   // 心境：出厂正常 ×1；高效 = 1.5（朝圣者走完整 MOOD_MULT）
   assert.ok(Math.abs(moodMultFor(S.cultists[0]) - 1) < 1e-9);
   S.cultists[0].mood = '高效';
   assert.ok(Math.abs(moodMultFor(S.cultists[0]) - 1.5) < 1e-9);
   const dt = 1;
-  const ep0 = ledgerPeek('ep');
-  stepDuty(dt);
-  const took = ep0 - ledgerPeek('ep');
-  assert.ok(Math.abs(took - DUTY.epPerSec * 2 * dt) < 1e-9, `EP 流水应扣 tier2=${DUTY.epPerSec * 2}/s，实扣 ${took}`);
-  assert.ok(Math.abs(S.faith - DUTY.fpPerSec * 2 * 1.5 * dt) < 1e-9, `FP 应产 ${DUTY.fpPerSec * 2 * 1.5}/s，实产 ${S.faith}`);
-  // 停供：不吃 EP 不产 FP
-  S.religion.duty.off.xuanmen = true;
+  const ep0 = S.ep;
   const f0 = S.faith;
-  const p0 = ledgerPeek('ep');
+  const loy0 = loyaltyOf('xuanmen');
   stepDuty(dt);
-  assert.equal(ledgerPeek('ep'), p0, '停供不应扣 EP');
-  assert.equal(S.faith, f0, '停供不应产 FP');
+  assert.equal(S.ep, ep0, '宗室线程不再吃 EP');
+  assert.ok(Math.abs((f0 - S.faith) - DUTY.fpDrainPerSec * 2 * dt) < 1e-9, `FP 应扣 ${DUTY.fpDrainPerSec * 2}/s，实扣 ${f0 - S.faith}`);
+  assert.ok(Math.abs((loyaltyOf('xuanmen') - loy0) - DUTY.loyaltyPerSec * 2 * 1.5 * dt) < 1e-9, `忠诚度应产 ${DUTY.loyaltyPerSec * 2 * 1.5}/s，实产 ${loyaltyOf('xuanmen') - loy0}`);
+  // 停用：不吃 FP 不产忠诚
+  S.religion.duty.off.xuanmen = true;
+  const f1 = S.faith;
+  const l1 = loyaltyOf('xuanmen');
+  stepDuty(dt);
+  assert.equal(S.faith, f1, '停用不应扣 FP');
+  assert.equal(loyaltyOf('xuanmen'), l1, '停用不应产忠诚度');
   S.religion.duty.off.xuanmen = false;
 });
 
-test('D5 欠 EP 死锁：宽限 8 游戏时后停产+全池死锁；补 EP 恢复', () => {
+test('D5 欠 FP 死锁：宽限 8 游戏时后停产+全池死锁；补 FP 恢复', () => {
   fresh();
   establishOrg('xuanmen');
   recruitPilgrim('xuanmen');
   S.upgrades.faith_vault = 0;
-  ledgerFlush(); // 清空帧内流水（take 累计无法回退，直接清）
-  S.ep = 0.5; // EP 归零（欠供）
+  S.faith = 0.2; // FP 归零（欠供）
   const dt = SEC_PER_GAMEHOUR; // 每次 1 游戏时
   for (let i = 0; i < 8; i++) stepDuty(dt);
   assert.equal(S.religion.duty.state, 'dead', '8 游戏时宽限后应死锁');
   assert.equal(S.cultists[0].mood, '死锁', '死锁应全池跌落');
-  const f0 = S.faith;
+  const l0 = loyaltyOf('xuanmen');
   stepDuty(dt);
-  assert.equal(S.faith, f0, '死锁应停产');
-  // 补足 EP → 恢复供能
-  S.ep = 1e9;
+  assert.equal(loyaltyOf('xuanmen'), l0, '死锁应停产');
+  // 补足 FP → 恢复运行
+  S.faith = 1e9;
   stepDuty(dt);
-  assert.equal(S.religion.duty.state, 'ok', 'EP 回升应恢复');
+  assert.equal(S.religion.duty.state, 'ok', 'FP 回升应恢复');
 });
 
 test('D6 组织冷静期：对决落败 _coolUntil 落账 + 冷静期拒招募 + 招募价 ×1.5 + 解散', () => {
@@ -202,16 +206,17 @@ test('D9 tickReligion 挂 stepDuty（在线口径：paused 早退之后）', asy
   assert.ok(idxDuty > idxPaused, 'stepDuty 必须在 paused 早退之后');
 });
 
-test('D10 dutyEpPerSec 口径：tier 放大、停供组织不计入', () => {
+test('D10 dutyFpDrainPerSec 口径：tier 放大、停用组织不计入', () => {
   fresh();
   establishOrg('xuanmen');
   recruitPilgrim('xuanmen'); // output 8 → tier 2
   S.religion.orgs.xuanmen.lv = 1; // 扩槽到 5
   const c = mkC('b', 35, { org: 'xuanmen' }); // 架构师档旧账（档位表兼容）
   S.cultists.push(c);
-  assert.ok(Math.abs(dutyEpPerSec() - (2 * 2 + 2 * 3)) < 1e-9, `t2+t3 应为 ${(2*2+2*3)}/s，实际 ${dutyEpPerSec()}`);
+  const want = DUTY.fpDrainPerSec * (2 + 3);
+  assert.ok(Math.abs(dutyFpDrainPerSec() - want) < 1e-9, `t2+t3 应为 ${want}/s，实际 ${dutyFpDrainPerSec()}`);
   S.religion.duty.off.xuanmen = true;
-  assert.equal(dutyEpPerSec(), 0);
+  assert.equal(dutyFpDrainPerSec(), 0);
 });
 
 test('D11 招募价曲线与槽位契约（空闲门槛已随派驻制退役）', () => {

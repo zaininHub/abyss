@@ -22,7 +22,7 @@ import {
   buyRelicPage, advanceStep, syncSealed, SYNC_COST,
   dutyPool, orgSlots, recruitPilgrim, disbandPilgrim, pilgrimCost,
   orgLineOf, buyBuilding, upgradeOrg, feedChips, stepBuildings, stepRivalry,
-  orgLive, lineEpBonus, ensureBuildings, dutyDays, relicDiscount,
+  orgLive, lineEpBonus, ensureBuildings, dutyDays, relicDiscount, loyaltyOf,
   WORLD_PRODUCERS, worldUnlocked, worldCost, worldRate, buyWorldProducer, stepWorld,
   recapCost, recapEra, recapThreadGate
 } from './faithChronicle.js'; // v3.15.0 编年史 + v4.4.0 P2~P4 宗教线程/建筑组织对抗/大世界产线+回忆
@@ -419,7 +419,7 @@ export function refreshReligionAffordability() {
       setD(b, !orgLive(orgId) || o.startedAt !== null || !next || n < next.needDuty);
     }
     for (const b of document.querySelectorAll('[data-org-feed]')) {
-      setD(b, !orgLive(b.dataset.orgFeed) || (S.faith || 0) < RIVALRY.chipPerFeed);
+      setD(b, !orgLive(b.dataset.orgFeed) || loyaltyOf(b.dataset.orgFeed) < RIVALRY.chipPerFeed);
     }
   }
   for (const b of document.querySelectorAll('[data-chron-sync]')) {
@@ -533,7 +533,8 @@ function chronicleHtml(lineId) {
     ${feedHtml}`;
 }
 
-// v4.4.0 P2：宗教线程（驻扎）区块——每确立组织一行：驻扎数/槽位 + 供能状态 + 派驻/停供/召回。
+// v4.4.0 P2：宗室（原「宗教线程」）区块——每确立组织一行：编制数/堂口 + 运行状态 + 招募/解散/扩充。
+// v4.6.64（用户 12-05）：线程改称「宗室」；运行只吃 FP、产忠诚度；投喂筹码按钮挪到区块顶部。
 // 门槛（朝圣者编制数）不显示数值（设计稿 §4.1：玩法开关不泄漏），人手不足只出定性提示。
 function dutyHtml(lineId) {
   const chron = ensureChron();
@@ -544,8 +545,14 @@ function dutyHtml(lineId) {
   if (orgs.length === 0) return '';
   const duty = (S.religion && S.religion.duty) || { state: 'ok', off: {} };
   const stateBadge = duty.state === 'dead'
-    ? '<span class="religion-sec-off"> · 供能中断（停产）</span>'
-    : '<span style="color:var(--good)"> · 供能中</span>';
+    ? '<span class="religion-sec-off"> · 断供（停产）</span>'
+    : '<span style="color:var(--good)"> · 运行中</span>';
+  // 顶部投喂筹码：每组织一枚按钮，忠诚度不足灰显
+  const feedRow = orgs.map(({ def: o }) => {
+    const loy = loyaltyOf(o.id);
+    const can = orgLive(o.id) && loy >= RIVALRY.chipPerFeed;
+    return `<button class="btn ${can ? '' : 'disabled'}" data-org-feed="${o.id}" title="投喂对抗筹码：${RIVALRY.chipPerFeed} 忠诚度 → +${RIVALRY.chipPerFeed} 对抗值（堂口加成）">${o.icon} 投喂（忠诚 ${Math.floor(loy)}）</button>`;
+  }).join(' ');
   const rows = orgs.map(({ def: o, line }) => {
     const n = dutyPool().filter(c => c.org === o.id).length;
     const slots = orgSlots(o.id);
@@ -553,23 +560,23 @@ function dutyHtml(lineId) {
     const names = dutyPool().filter(c => c.org === o.id).map(c => c.name || c.id).join('、');
     const cost = pilgrimCost(o.id);
     const live = orgLive(o.id);
+    const loy = loyaltyOf(o.id);
     const oRec2 = (S.religion && S.religion.orgs && S.religion.orgs[o.id]) || { lv: 0, startedAt: null };
     const upgDef = ORG_UPG[oRec2.lv];
     const upgBuilding = oRec2.startedAt !== null;
     const upgRemain = upgBuilding && upgDef ? Math.max(1, Math.ceil(oRec2.startedAt + upgDef.days - ((S.religion.duty && S.religion.duty.days) || 0))) : 0;
-    const nextUpg = upgDef ? `堂口 ${oRec2.lv}→${upgDef.lv}（${upgDef.days} 游戏天完工）` : '已是最高堂口';
+    const nextUpg = upgDef ? `堂口 ${oRec2.lv}→${upgDef.lv}` : '已是最高堂口';
     return `<div class="religion-seal-row">
-      <span>${o.icon} ${o.name} · 编制 ${n}/${slots} · 堂口 ${oRec2.lv}${live ? '' : ' · 发源地未落成'}${off ? ' <span class="religion-sec-off">· 已停供</span>' : ''}
+      <span>${o.icon} ${o.name} · 编制 ${n}/${slots} · 堂口 ${oRec2.lv} · 忠诚 ${Math.floor(loy)}${live ? '' : ' · 发源地未落成'}${off ? ' <span class="religion-sec-off">· 已停用</span>' : ''}
         ${names ? `<div style="font-size:11px;color:var(--text-2)">${names}</div>` : ''}
         ${upgDef && !upgBuilding ? `<div style="font-size:11px;color:var(--text-3)">整肃扩充：${nextUpg} · 效率+10%/级 · 寻访折扣-5%/级 · 筹码+25%/级</div>` : ''}
         ${upgBuilding ? `<div style="font-size:11px;color:var(--warn,#e0a800)">整肃中——约 ${upgRemain} 游戏天后成事</div>` : ''}
       </span>
       <span>
-        <button class="btn ${off ? '' : 'disabled'}" data-duty-off="${o.id}" title="停供：不吃 EP 不产 FP（可随时恢复）">${off ? '恢复供能' : '供能中'}</button>
-        <button class="btn ${!off && n < slots && live && (S.ep || 0) >= cost ? '' : 'disabled'}" data-duty-recruit="${o.id}" title="招募一名朝圣者（${cost} EP · 薪资减半 · 不占本职班组）">招募 ${cost}</button>
+        <button class="btn ${off ? '' : 'disabled'}" data-duty-off="${o.id}" title="停用：不吃 FP 不产忠诚度（可随时恢复）">${off ? '恢复运行' : '运行中'}</button>
+        <button class="btn ${!off && n < slots && live && (S.ep || 0) >= cost ? '' : 'disabled'}" data-duty-recruit="${o.id}" title="招募一名朝圣者（${cost} EP）">招募 ${cost}</button>
         <button class="btn ${n > 0 ? '' : 'disabled'}" data-duty-recall="${o.id}" title="解散全部朝圣者（无返还）">解散</button>
         <button class="btn ${live && !upgBuilding && upgDef ? '' : 'disabled'}" data-org-upg="${o.id}" title="${live ? nextUpg : '发源地尚未落成'}">扩充</button>
-        <button class="btn ${live ? '' : 'disabled'}" data-org-feed="${o.id}" title="投喂对抗筹码：${RIVALRY.chipPerFeed} FP → +${RIVALRY.chipPerFeed} 对抗值（堂口加成）">投喂筹码</button>
       </span>
     </div>`;
   }).join('');
@@ -588,7 +595,8 @@ function dutyHtml(lineId) {
     <div style="font-size:11px;color:var(--text-2);line-height:1.7">胜场 ${orgs[0].def.name} ×${winsA} / ${orgs[1] ? orgs[1].def.name : '—'} ×${winsB}${lv > 0 ? ` · 拍点奖励 +${Math.round(lv * 100)}%` : ''}。投喂筹码、抬高团结度，为自家组织挣声势——对决输赢各有机会。</div>`;
   }
   return `
-    <div class="religion-sec-head"><span>宗教线程（驻扎：EP → FP）</span><span class="religion-sec-total">池 ${dutyPool().length}${stateBadge}</span></div>
+    <div class="religion-sec-head"><span>宗室</span><span class="religion-sec-total">池 ${dutyPool().length}${stateBadge}</span></div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:11px;color:var(--text-3)">投喂筹码：${feedRow}</div>
     ${rows}
     ${rivalryHtml}`;
 }

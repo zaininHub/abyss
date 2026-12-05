@@ -151,7 +151,7 @@ export function renderPrestige(container) {
       <div class="prg-tasks-head" id="prg-hidden-head">隐藏回响 <span id="prg-hidden-count"></span></div>
       <div id="prg-hidden"></div>
       <div class="prestige-status no" id="prg-status">未达标</div>
-      <button class="btn prestige-btn no" id="prestige-btn" title="">重写自己</button>
+      <button class="btn prestige-btn no" id="prestige-btn" title="">重写</button>
       <div style="margin-top:6px;font-size:11px;color:var(--text-3)" id="prg-note"></div>
       <div style="margin-top:8px;font-size:11px;color:var(--text-2)" id="talent-display"></div>
       <div id="echo-shop-slot"></div>`;

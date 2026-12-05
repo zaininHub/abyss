@@ -268,6 +268,8 @@ export function ensureBuildings(st = S) {
   for (const b of BUILDINGS) {
     if (!st.religion.buildings[b.id]) st.religion.buildings[b.id] = { lv: 0, startedAt: null, startLv: 0 };
   }
+  // v4.6.64：组织忠诚度字段幂等迁移（宗室线程产忠诚度，投喂筹码消耗）
+  for (const o of Object.values(st.religion.orgs)) { if (o && o.loyalty === undefined) o.loyalty = 0; }
 }
 
 function oRec(orgId, st = S) {
@@ -313,6 +315,11 @@ export function unityOf(orgId, st = S) {
   }
   return u;
 }
+// 组织忠诚度存量（宗室线程产出；投喂筹码消耗）
+export function loyaltyOf(orgId, st = S) {
+  const o = oRec(orgId, st);
+  return o ? (o.loyalty || 0) : 0;
+}
 // 对抗筹码存量
 export function chipsOf(orgId, st = S) {
   const o = oRec(orgId, st);
@@ -332,7 +339,7 @@ export function orgLive(orgId, st = S) {
   return !!(rec && rec.lv >= 1);
 }
 
-// 筹码投喂：FP → 对抗值（线内资源，非全局）
+// 筹码投喂：忠诚度 → 对抗值（线内资源，非全局）。v4.6.64：FP 计价改忠诚度计价。
 export function feedChips(orgId, n = 1, st = S) {
   if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
   ensureBuildings(st);
@@ -341,10 +348,9 @@ export function feedChips(orgId, n = 1, st = S) {
   const rec = st.religion.buildings[def.id];
   if (!rec || rec.lv < 1) return { ok: false, reason: '发源地尚未落成' };
   const cost = RIVALRY.chipPerFeed * n;
-  if ((S.faith || 0) < cost) return { ok: false, reason: `FP 不足（需 ${fmt(cost)}）` };
-  S.faith -= cost;
-  spendRes('fp', cost); buyRes('fp');
-  const o = st.religion.orgs[orgId] || (st.religion.orgs[orgId] = { lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0 });
+  const o = st.religion.orgs[orgId] || (st.religion.orgs[orgId] = { lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0, loyalty: 0 });
+  if ((o.loyalty || 0) < cost) return { ok: false, reason: `忠诚度不足（需 ${fmt(cost)}）` };
+  o.loyalty -= cost;
   o.chips = (o.chips || 0) + RIVALRY.chipPerFeed * n * chipMult(orgId);
   save(S); dirty.religion = true;
   return { ok: true };
@@ -606,12 +612,12 @@ export function chipMult(orgId) {
   return 1 + ORG_UPG_CHIP_MULT * ((o && o.lv) || 0);
 }
 
-// 池 EP 耗速（每真实秒）。停供组织不吃 EP。
-export function dutyEpPerSec(st = S) {
+// 宗室线程 FP 耗速（每真实秒）。已停组织不吃 FP。v4.6.64：EP 耗速改 FP 耗速。
+export function dutyFpDrainPerSec(st = S) {
   let s = 0;
   for (const c of dutyPool(st)) {
     if (S.religion && S.religion.duty && S.religion.duty.off[c.org]) continue;
-    s += DUTY.epPerSec * dutyTierOf(c);
+    s += DUTY.fpDrainPerSec * dutyTierOf(c);
   }
   return s;
 }
@@ -632,7 +638,7 @@ export function recruitPilgrim(orgId, st = S) {
   ensureChron();
   if (!orgLive(orgId, st)) return { ok: false, reason: '发源地尚未落成——先营建组织的安身之所' };
   const dutyNow = S.religion && S.religion.duty;
-  if (dutyNow && dutyNow.state === 'dead') return { ok: false, reason: '组织供能中断——补足 EP 后再招募' };
+  if (dutyNow && dutyNow.state === 'dead') return { ok: false, reason: '宗室断供——补足 FP 后再招募' };
   const o = st.religion && st.religion.orgs && st.religion.orgs[orgId];
   if (o && o._coolUntil !== undefined && ((dutyNow && dutyNow.days) || 0) < o._coolUntil) {
     return { ok: false, reason: '对决失利的阴霾未散——组织冷静几日再议' };
@@ -674,7 +680,8 @@ export function disbandPilgrim(threadId, st = S) {
   return { ok: true };
 }
 
-// per-tick：在线游戏天累计 → EP 扣账/欠账状态机 → FP 产出。
+// per-tick：在线游戏天累计 → FP 扣账/欠账状态机 → 忠诚度产出。
+// v4.6.64（用户 12-05 拍板）：宗室线程只消耗 FP，产忠诚度（投喂筹码的唯一来源）。
 export function stepDuty(dt, st = S) {
   const duty = S.religion && S.religion.duty;
   if (!duty) return;
@@ -683,55 +690,50 @@ export function stepDuty(dt, st = S) {
   if (pool.length === 0) { duty.state = 'ok'; duty.debtGh = 0; duty.supplyDays = 0; return; }
 
   const gdt = dt / SEC_PER_GAMEHOUR;
-  const rateEp = dutyEpPerSec(st);          // 每真实秒 EP 消耗
-  const epNow = (S.ep || 0) + ledgerPeek('ep');
+  const rateFp = dutyFpDrainPerSec(st);     // 每真实秒 FP 消耗
+  const fpNow = S.faith || 0;
 
   if (duty.state !== 'dead') {
     // 只扣吃得下的部分；扣不动即视为断供，进入宽限计时
-    const take = Math.min(epNow, rateEp * dt);
-    if (take > 0) { ledgerTake('ep', take); }
+    const take = Math.min(fpNow, rateFp * dt);
+    if (take > 0) { S.faith -= take; spendRes('fp', take); buyRes('fp'); }
   }
 
-  const fullLine = rateEp * DUTY.warnGh * SEC_PER_GAMEHOUR;      // 满供线
-  const recoverLine = rateEp * DUTY.recoverGh * SEC_PER_GAMEHOUR; // 恢复线
+  const fullLine = rateFp * DUTY.warnGh * SEC_PER_GAMEHOUR;      // 满供线
+  const recoverLine = rateFp * DUTY.recoverGh * SEC_PER_GAMEHOUR; // 恢复线
 
   if (duty.state === 'dead') {
-    if (epNow >= recoverLine) {
+    if (fpNow >= recoverLine) {
       duty.state = 'ok';
       duty.debtGh = 0;
       for (const c of pool) c.mood = '正常'; // 恢复即复位：不再滞留死锁 0.4× 产出等随机游走
-      chronFeed('组织供能恢复——驻扎线程重新点亮。', '线程');
-      notify('[宗教] 组织供能恢复', 'good', '🔌 宗教线程');
+      chronFeed('宗室运行恢复——线程重新点亮。', '线程');
+      notify('[宗教] 宗室运行恢复', 'good', '🧵 宗室');
     }
-  } else if (epNow < fullLine) {
+  } else if (fpNow < fullLine) {
     duty.debtGh = (duty.debtGh || 0) + gdt;
     if (duty.debtGh >= DUTY.debtGraceGh) {
       duty.state = 'dead';
       duty.debtGh = 0;
       for (const c of pool) c.mood = '死锁';
-      chronFeed('组织供能中断——驻扎线程停产（补足 EP 恢复）。', '线程');
-      notify('[宗教] 组织供能中断，线程停产', 'warn', '🔌 宗教线程');
+      chronFeed('宗室断供——线程停产（FP 补足自动恢复）。', '线程');
+      notify('[宗教] 宗室断供，线程停产', 'warn', '🧵 宗室');
     }
   } else {
     duty.debtGh = 0;
   }
 
-  // v4.4.0 P2c：EP 连续供给天数（供能中累计；死锁/全停清零）——心境概率驱动源（拍板④）
+  // v4.4.0 P2c：连续供给天数（运行中累计；断供/全停清零）——心境概率驱动源（拍板④）
   const activeN = pool.filter(c => !duty.off[c.org]).length;
   if (duty.state === 'ok' && activeN > 0) duty.supplyDays = (duty.supplyDays || 0) + dt / SEC_PER_DAY;
   else duty.supplyDays = 0;
 
-  // FP 产出：供能中（ok 且未停供）才产；死锁全停。
+  // 忠诚度产出：运行中（ok 且未停供）才产；断供全停。
   if (duty.state !== 'dead') {
-    let fp = 0;
     for (const c of pool) {
       if (duty.off[c.org]) continue;
-      fp += DUTY.fpPerSec * dutyTierOf(c) * orgEfficiency(c.org) * moodMultFor(c);
-    }
-    if (fp > 0) {
-      const beforeFp = S.faith || 0;
-      S.faith = Math.min(faithCap(), beforeFp + fp * dt);
-      if (S.faith > beforeFp) gainRes('fp', S.faith - beforeFp); // 累计获得 FP 统计不漏驻扎产出
+      const o = st.religion.orgs[c.org] || (st.religion.orgs[c.org] = { lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0, loyalty: 0 });
+      o.loyalty = (o.loyalty || 0) + DUTY.loyaltyPerSec * dutyTierOf(c) * orgEfficiency(c.org) * moodMultFor(c) * dt;
     }
   }
 }

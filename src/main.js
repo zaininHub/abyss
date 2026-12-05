@@ -26,6 +26,7 @@ let importMode = 'current';
 import { getCurrentStoryline, loadStoryline, lockStorylineSwitch, getStorylinePackage } from './core/storylineManager.js';
 import { tickProjects, claimProject, spawnProject, maxProjects, normalizeProjectGoals, setProjectLogFn, rewardText } from './modules/projects.js';
 import { tickReligion, renderReligionPanel, bindReligionPanel, canUnlockReligion, setReligionLogFn, setReligionToastFn, refreshReligionAffordability } from './modules/religions.js'; // v2.8.26 ④
+import { dutyFpDrainPerSec } from './modules/faithChronicle.js'; // v4.6.64：FP 气泡显示宗室线程消耗
 import { renderPolicyPanel, bindPolicyPanel, setPolicyLogFn, setPolicyToastFn } from './modules/policies.js';
 import { policyOpenGroups, hasPendingPolicy, policyMult, POLICY_GROUPS, POLICY_KEY_LABEL } from './data/policies.js';
 import { tickDelve, renderDelvePanel, bindDelvePanel, canUnlockDelve, delveUnlocked, setDelveLogFn, setDelveToastFn } from './modules/delve.js';
@@ -1186,6 +1187,10 @@ function resourceTipHtml(kind) {
     // v4.6.52 反馈①：欠供定性标注——EP 不足时圣所停产，EP 回升自动恢复
     const stall = S._templeStalled ? '（EP 不足，暂停）' : '';
     if (fps > 0) produce.push(`圣所 +${fmt(fps)}/s${stall}`);
+    // v4.6.64（用户 12-05）：宗室线程运行吃 FP——顶栏 FP 气泡「消耗」区显示
+    const duty = S.religion && S.religion.duty;
+    const drain = dutyFpDrainPerSec();
+    if (drain > 0 && (!duty || duty.state !== 'dead')) consume.push(`宗室线程 -${fmt(drain)}/s`);
   } else if (kind === 'starcps' && S.fuelMode) {
     consume.push('燃料模式 -2/s');
   }
