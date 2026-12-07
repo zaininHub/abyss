@@ -187,9 +187,10 @@ export function renderPrestige(container) {
   const st = container.querySelector('#prg-status');
   if (st) {
     st.className = 'prestige-status ' + (ready ? 'ok' : 'no');
+    st.style.display = ready ? 'none' : '';
     st.textContent = abyssLock ? '深渊吞噬：已被深渊锁定——转生不可脱离，直面命运抉择'
       : !tasksReady ? `职守未清：还差 ${gs.length - doneCount} 项`
-      : ready ? '条件已满：可以重写自己了'
+      : ready ? ''
       : `产出未达：还差 ${fmt(lack)} EP（${pct.toFixed(0)}%）`;
   }
   const btn = container.querySelector('#prestige-btn');
