@@ -64,6 +64,40 @@ export const PET_TREATS = {
   pixel:   { icon: '🌌', name: '星尘罐', flavor: '来自很深的地方——深到光都记得回声。' },
 };
 
+// ===== 隐藏投喂任务 =====
+// 每只异兽每一级随机 3~5 个隐藏任务：经验涨到本级分段节点即冻结（卡面进度条显示「？？？」），
+//   但饥饿/进食循环照常；玩家在卡面投喂零食推进任务，专用零食 = 通用零食的 2 倍进度。
+//   任务不显式说明——悬浮提示只给该异兽的互动文案；完成后恢复涨经验。
+export const PET_QUEST = {
+  minPerLevel: 3,
+  maxPerLevel: 5,
+  baseNeed: 2,        // 单任务基础需求（通用零食 = 1 点）
+  levelStep: 20,      // 每 20 级需求 +1 点
+  specialPoints: 2,   // 专用零食进度 = 通用 ×2
+};
+export function petQuestCount(rng = Math.random) {
+  const span = PET_QUEST.maxPerLevel - PET_QUEST.minPerLevel + 1;
+  return PET_QUEST.minPerLevel + Math.floor((rng ? rng() : Math.random()) * span);
+}
+export function petQuestNeed(level) {
+  return PET_QUEST.baseNeed + Math.floor((Math.max(1, level || 1) - 1) / PET_QUEST.levelStep);
+}
+// 互动文案：不提「投喂零食」，只让玩家从异兽的反应里察觉它想要什么。
+export const PET_QUEST_HINTS = {
+  hamster: '庭鼠扒着你的指尖，鼻子一抽一抽，像在等你想起什么。',
+  cat: '影猫用尾巴绕了绕你的手腕，目光却落在你身后。',
+  robot: '机巧兵停下动作，齿轮空转了一声，像在等一个信号。',
+  ghost: '窥视者把视线从远处收回，久久停在你身上。',
+  dragon: '深渊龙把下巴搁在宝物堆上，喉咙里滚出一声低鸣。',
+  pixel: '深潜者的触须微微发亮，朝某个方向轻轻摆动。',
+  logic_dove: '逻辑鸽收起翅膀，歪着头看你，像在等一个不存在的回信。',
+  little_chaos: '小混沌转了个圈，颜色变得比刚才更期待了一点。',
+  holy_moth: '圣光蛾落在你手边，翅粉一亮一暗，像在催促什么。',
+};
+export function petQuestHint(id, name) {
+  return PET_QUEST_HINTS[id] || `${name || '它'}安静地望着你，似乎在期待什么。`;
+}
+
 // v4.6.29 仓库（库存系统）：解锁 PT（购买饵料仓库 pt_vault）同步解锁初始仓——粮食 200 / 零食 20，
 //   消耗 PT 升级扩容（每级容量 ×2）。
 export const PET_SILO = {

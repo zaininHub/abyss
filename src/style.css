@@ -903,6 +903,15 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
   pointer-events: none;
 }
 
+/* 隐藏投喂任务：经验条转「？？？」，不显示真实进度 */
+.pet-grid .pet-card .pet-xp.quest {
+  background: repeating-linear-gradient(90deg, var(--border) 0 6px, transparent 6px 12px);
+}
+.pet-grid .pet-card .pet-xp.quest > span {
+  color: var(--purple, #b18cff);
+  letter-spacing: 2px;
+}
+
 /* v3.3.9 反馈⑥：卡面显示异兽实际加成 + 升级倒计时 */
 .pet-grid .pet-card .pet-fx {
   font-size: 10px;

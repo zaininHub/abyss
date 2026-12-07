@@ -1,6 +1,6 @@
 import { S, save } from '../state.js';
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块
-import { petBaseMult, petLevelMilestoneMult, petsStarving as _petsStarving, petKindOf, petFedIds, PET_FOOD_GOODS, PET_SNACK, PET_SNACK_SPECIAL_EXP, PET_TREATS, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost, HUNGER_MAX, HUNGER_EAT_RATE, HUNGER_DECAY_RATE, HUNGER_SLOW_BELOW, HUNGER_SLOW_MULT, STARVE_DEATH_SEC } from '../data/pets.js';
+import { petBaseMult, petLevelMilestoneMult, petsStarving as _petsStarving, petKindOf, petFedIds, PET_FOOD_GOODS, PET_SNACK, PET_SNACK_SPECIAL_EXP, PET_TREATS, PET_QUEST, petQuestCount, petQuestNeed, petQuestHint, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost, HUNGER_MAX, HUNGER_EAT_RATE, HUNGER_DECAY_RATE, HUNGER_SLOW_BELOW, HUNGER_SLOW_MULT, STARVE_DEATH_SEC } from '../data/pets.js';
 import { getStorylinePets } from '../core/storylineContent.js'; // v3.7.0：异兽表按当前故事线动态合并
 import { elv, fmt, petMult, ptCap, spendRes, buyRes } from './economy.js'; // v3.3.9 反馈⑦：PT 上限（满仓即停）
 import { BALANCE } from '../data/balance.js'; // v3.4.0 反馈③：孵化汇率与 tick 同源
@@ -24,6 +24,36 @@ export function activePetIds() {
 export function petExpNeed(level) {
   // v2.7.3 ⑦：升级减速——需求曲线抬高（1000×l^2.5 → 1200×l^2.8），防止后期产出爆炸导致宠物等级飞涨
   return Math.floor(1200 * Math.pow(level, 2.8));
+}
+
+// ===== 隐藏投喂任务 =====
+// 每级随机 3~5 段：经验涨到第 done+1 个分段节点即冻结（卡面「？？？」），投喂零食推进任务。
+// 旧档/新买入首次接触时懒初始化；已积累的经验不倒退，按已越过的节点回填 done。
+function initPetQuest(p) {
+  const total = petQuestCount();
+  const xpNeed = petExpNeed(p.level || 1);
+  const exp = p.exp || 0;
+  let done = 0;
+  for (let i = 1; i <= total; i++) if (exp >= xpNeed * i / (total + 1)) done = i;
+  p.quest = { total, done, need: 0, prog: 0 };
+  return p.quest;
+}
+function ensurePetQuest(p) {
+  if (!p.quest || typeof p.quest !== 'object') return initPetQuest(p);
+  const q = p.quest;
+  if (!Number.isFinite(q.total)) q.total = petQuestCount();
+  if (!Number.isFinite(q.done)) q.done = 0;
+  if (!Number.isFinite(q.need)) q.need = 0;
+  if (!Number.isFinite(q.prog)) q.prog = 0;
+  return q;
+}
+// 任务激活判定（只读）：need > 0 且尚未投喂到需求。
+export function petQuestActive(p) {
+  return !!(p && p.quest && p.quest.need > 0 && p.quest.prog < p.quest.need);
+}
+// 本级第 index 个分段节点（index 从 1 开始）。
+function petQuestNode(xpNeed, index, total) {
+  return xpNeed * index / (total + 1);
 }
 
 // v3.4.5 反馈④：异兽分档（tier 1~6，融合兽按 6）——档位越高，升级饼干与维持消耗越贵
@@ -86,13 +116,27 @@ export function gainPetExp(dt) {
   for (const id of alive) {
     const p = S.pets[id];
     if (!p || p.level >= 100) continue;
+    const q = ensurePetQuest(p);
+    // 隐藏任务激活：只冻结经验，上面的饥饿/进食循环已经照常跑过（继续吃粮）
+    if (petQuestActive(p)) continue;
     // v3.3.9 反馈③：经验按「陪伴时间」累积（与实际产脱钩）——每级固定耗时，买入不会秒满级
     // v4.6.30：果腹以上正常速度，饿肚子（饥饿 < 果腹线）经验减速
     const hm = (p.hunger == null ? HUNGER_MAX : p.hunger) < HUNGER_SLOW_BELOW ? HUNGER_SLOW_MULT : 1;
     p.exp += petXpPerSec(p.level) * dt * mult * hm;
+    // 本级任务未走完：跨过分段节点即把经验钉在节点并开启隐藏任务（进度条转「？？？」）
+    const xpNeed = petExpNeed(p.level);
+    if (q.done < q.total) {
+      const node = petQuestNode(xpNeed, q.done + 1, q.total);
+      if (p.exp >= node) {
+        p.exp = node;
+        q.need = petQuestNeed(p.level);
+        q.prog = 0;
+        continue;
+      }
+    }
     // v3.3.7 反馈④：异兽不再自动升级（不再自动扣 PT）——经验满即封顶，
     // 由玩家在卡面点「升级」按钮手动消耗异兽饼干（levelUpPet）
-    if (p.exp > petExpNeed(p.level)) p.exp = petExpNeed(p.level);
+    if (p.exp > xpNeed) p.exp = xpNeed;
   }
 }
 
@@ -120,6 +164,7 @@ export function levelUpPet(id) {
   S.pt = Math.max(0, (S.pt || 0) - ptNeed);
   p.exp = Math.max(0, p.exp - petExpNeed(p.level));
   p.level++;
+  p.quest = { total: petQuestCount(), done: 0, need: 0, prog: 0 }; // 新等级重新掷 3~5 次隐藏任务
   save(S);
   return { ok: true, level: p.level };
 }
@@ -178,7 +223,7 @@ export function buyPet(petDef) {
   if ((S.pt || 0) < petDef.price) return false;
   S.pt -= petDef.price;
   spendRes('pt', petDef.price); buyRes('pt');
-  S.pets[petDef.id] = { icon: petDef.icon, name: petDef.name, level: 1, exp: 0, gen: 1, tier: petDef.tier || 1, hunger: HUNGER_MAX, starveSec: 0 }; // v4.6.30：新伙计吃饱上线
+  S.pets[petDef.id] = { icon: petDef.icon, name: petDef.name, level: 1, exp: 0, gen: 1, tier: petDef.tier || 1, hunger: HUNGER_MAX, starveSec: 0, quest: { total: petQuestCount(), done: 0, need: 0, prog: 0 } }; // v4.6.30：新伙计吃饱上线
   // v4.6.53：常驻型不占出战位（不可出战）——买入即在册生效，直接开始吃粮长经验
   if (petKindOf(petDef.id) !== 'resident' && S.activePets.length < 3) S.activePets.push(petDef.id);
   S.petFood = Math.min(petFoodCap(), (S.petFood || 0) + 100); // v4.6.28：新伙计附赠口粮（v4.6.29 起受粮仓容量限制）
@@ -251,6 +296,19 @@ export function feedPet(id) {
   }
   S._petActs = S._petActs || { feed: 0, food: 0, care: 0 };
   S._petActs.feed += 1; // 投喂任务口径
+  const q = ensurePetQuest(p);
+  // 隐藏任务激活：投喂不涨经验，只推进任务——专用 2 点 / 通用 1 点；投满即完成任务、恢复涨经验
+  if (petQuestActive(p)) {
+    q.prog += kind === 'special' ? PET_QUEST.specialPoints : 1;
+    let done = false;
+    if (q.prog >= q.need) {
+      q.done = Math.min(q.total, q.done + 1);
+      q.need = 0;
+      q.prog = 0;
+      done = true;
+    }
+    return { ok: true, kind, exp: 0, quest: true, done };
+  }
   p.exp = Math.min(petExpNeed(p.level), (p.exp || 0) + exp);
   return { ok: true, kind, exp };
 }
@@ -311,7 +369,8 @@ export function fusePets(aId, bId) {
   const names = ['星噬', '暗裔', '深渊眷属', '虚空织者', '苍穹守望', '碧潭行者', '饕餮', '福瑞', '外神之影', '不可名状'];
   S.pets[newId] = {
     icon: '✨', name: names[Math.floor(Math.random() * names.length)] + ` G${gen}`,
-    level: 1, exp: 0, gen, tier: 6, mixed, fused: true, parentA: aId, parentB: bId
+    level: 1, exp: 0, gen, tier: 6, mixed, fused: true, parentA: aId, parentB: bId,
+    quest: { total: petQuestCount(), done: 0, need: 0, prog: 0 }
   };
   delete S.pets[aId]; delete S.pets[bId];
   S.activePets = S.activePets.filter(x => x !== aId && x !== bId);
@@ -402,8 +461,10 @@ function petCardHtml(id, p, actives, starving) {
   const hunger = p.hunger == null ? HUNGER_MAX : p.hunger;
   const hgPct = Math.min(100, Math.floor(hunger / HUNGER_MAX * 100));
   const xpNeed = petExpNeed(p.level);
-  const xpReady = inSvc && !starving && p.level < 100 && p.exp >= xpNeed; // v4.6.53：常驻型不看出战位
+  const questOn = petQuestActive(p); // 隐藏任务：进度条转「？？？」，经验冻结
+  const xpReady = inSvc && !starving && !questOn && p.level < 100 && p.exp >= xpNeed; // v4.6.53：常驻型不看出战位
   const xpTitle = p.level >= 100 ? '已满级'
+    : questOn ? petQuestHint(id, p.name)
     : `经验 ${Math.floor(Math.min(p.exp, xpNeed))} / ${Math.floor(xpNeed)} · 还需陪伴 ${fmtPetDur(petXpRemainSec(p))}${xpReady ? ` · 点击「升级」消耗 ${fmt(petPtNeed(p.level, petTierOf(id, p)))} PT` : ''}`;
   const upBtn = xpReady
     ? `<button class="btn pet-up-btn${(S.pt || 0) >= petPtNeed(p.level, petTierOf(id, p)) ? '' : ' disabled'}" data-pet-up="${id}" style="margin-top:4px;padding:3px 10px;font-size:11px;width:100%">升级 -${fmt(petPtNeed(p.level, petTierOf(id, p)))} PT</button>`
@@ -413,8 +474,15 @@ function petCardHtml(id, p, actives, starving) {
   const specN = (S.petSnackSpecial && S.petSnackSpecial[id]) || 0;
   const genN = S.petSnack || 0;
   const feedStock = specN + genN;
-  const feedBtn = p.level >= 100 ? '' : `<button class="btn pet-feed-btn${feedStock > 0 ? '' : ' disabled'}" data-pet-feed="${id}"${feedStock > 0 ? '' : ' disabled'} style="margin-top:4px;padding:3px 10px;font-size:11px;width:100%" title="投喂该异兽：消耗 1 份零食——先吃它的心头好（专用 +${PET_SNACK_SPECIAL_EXP} 经验），再吃通用零食（+${PET_SNACK.exp} 经验）${feedStock > 0 ? '' : '。库存已空，先去乐园购买'}">🍽️ 投喂</button>`;
+  // 隐藏任务期间不承诺经验收益（投喂只推进任务），避免悬浮说明与结算不符
+  const feedTitle = feedStock > 0
+    ? (questOn ? '投喂该异兽：消耗 1 份零食' : `投喂该异兽：消耗 1 份零食——先吃它的心头好（专用 +${PET_SNACK_SPECIAL_EXP} 经验），再吃通用零食（+${PET_SNACK.exp} 经验）`)
+    : '投喂该异兽：消耗 1 份零食。库存已空，先去乐园购买';
+  const feedBtn = p.level >= 100 ? '' : `<button class="btn pet-feed-btn${feedStock > 0 ? '' : ' disabled'}" data-pet-feed="${id}"${feedStock > 0 ? '' : ' disabled'} style="margin-top:4px;padding:3px 10px;font-size:11px;width:100%" title="${feedTitle}">🍽️ 投喂</button>`;
   const xpPct = Math.min(100, Math.floor(p.exp / xpNeed * 100));
+  const xpBar = questOn
+    ? `<div class="pet-xp quest" data-pet-xp="${id}" title="${petQuestHint(id, p.name)}"><span>？？？</span></div>`
+    : `<div class="pet-xp" data-pet-xp="${id}" title="${xpTitle}"><div style="width:${xpPct}%"></div><span>经验 ${xpPct}%</span></div>`;
   const foodNow = Math.floor(S.petFood || 0);
   const foodCapNow = petFoodCap();
   const hgCls = hgPct >= Math.floor(HUNGER_SLOW_BELOW / HUNGER_MAX * 100) ? 'food' : 'food low';
@@ -426,7 +494,7 @@ function petCardHtml(id, p, actives, starving) {
       <div class="pet-fx" title="当前实际加成（含等级/世代/里程碑乘区）">${petEffectText(id, p)}</div>
       ${upkLine}
       ${inSvc ? `<div class="pet-bar ${hgCls}" data-food-bar="${id}" title="${foodTitle}"><div style="width:${hgPct}%"></div><span>果腹 ${hgPct}%</span></div>` : ''}
-      <div class="pet-xp" title="${xpTitle}"><div style="width:${xpPct}%"></div><span>经验 ${xpPct}%</span></div>
+      ${xpBar}
       ${upBtn}
       ${feedBtn}</div>`;
 }
@@ -458,16 +526,20 @@ function refreshPetGridLive(container) {
     const p = S.pets[id];
     if (!p || !el.isConnected) continue;
     const xpNeed = petExpNeed(p.level);
-    const fill = el.querySelector('.pet-xp > div');
-    const pct = Math.min(100, Math.floor(p.exp / xpNeed * 100));
-    if (fill) fill.style.width = `${pct}%`;
-    const xpSpan = el.querySelector('.pet-xp > span');
-    if (xpSpan) xpSpan.textContent = `经验 ${pct}%`;
+    const questOn = petQuestActive(p);
+    // 隐藏任务期间进度条固定「？？？」——原地刷新不能把真实百分比写回去
+    if (!questOn) {
+      const fill = el.querySelector('.pet-xp > div');
+      const pct = Math.min(100, Math.floor(p.exp / xpNeed * 100));
+      if (fill) fill.style.width = `${pct}%`;
+      const xpSpan = el.querySelector('.pet-xp > span');
+      if (xpSpan) xpSpan.textContent = `经验 ${pct}%`;
+    }
     // v4.6.31 反馈①：升级按钮随 xpReady 显隐（「可升级/升级 Xs」文字行已删，进度满即出按钮）
     // v4.6.53：显隐按「服役」口径——常驻型在册即可升级（不出战也行），出战型需出战
     const inSvc = petInService(id);
     const upBtn = el.querySelector('.pet-up-btn');
-    const wantBtn = inSvc && !starving && p.level < 100 && p.exp >= xpNeed;
+    const wantBtn = inSvc && !starving && !questOn && p.level < 100 && p.exp >= xpNeed;
     if (upBtn && !wantBtn) upBtn.remove();
     // v4.6.31 反馈①：宠物卡不再有「可升级 / 升级 Xs」文字行（信息并入进度条 title）
     // v4.6.32 反馈①：卡面粮食条 = 这只异兽的果腹度（不再读全仓水位）
@@ -485,7 +557,7 @@ function refreshPetGridLive(container) {
     }
     const btn = el.querySelector('[data-pet-up]');
     if (btn) {
-      const can = petInService(id) && !starving && (S.pt || 0) >= petPtNeed(p.level, petTierOf(id, p)) && p.exp >= xpNeed; // v4.6.53：服役口径
+      const can = petInService(id) && !starving && !petQuestActive(p) && (S.pt || 0) >= petPtNeed(p.level, petTierOf(id, p)) && p.exp >= xpNeed; // v4.6.53：服役口径
       btn.classList.toggle('disabled', !can);
       btn.disabled = !can;
     }
@@ -527,8 +599,9 @@ export function renderPetGrid(container) {
       const p = S.pets[id];
       // v4.6.53：结构签名按「服役」口径（常驻型在册即服役，经验满也出升级按钮）
       const svc = petInService(id);
-      const xpReady = svc && !starving && p.level < 100 && p.exp >= petExpNeed(p.level);
-      return `${id}:${p.level}:${p.gen}:${svc ? 1 : 0}:${xpReady ? 1 : 0}`;
+      const questOn = petQuestActive(p);
+      const xpReady = svc && !starving && !questOn && p.level < 100 && p.exp >= petExpNeed(p.level);
+      return `${id}:${p.level}:${p.gen}:${svc ? 1 : 0}:${xpReady ? 1 : 0}:${questOn ? 1 : 0}`;
     }),
     `b:${buyable.map(p => p.id).join(',')}`,
     `u:${buyable.map(p => isUnlocked(p) ? 1 : 0).join(',')}`, // v3.12.13 #168：解锁态变化需重建
