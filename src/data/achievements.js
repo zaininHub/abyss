@@ -95,6 +95,12 @@ export const ACHIEVEMENTS = [
   { id: 'cosmos5',   name: '群星匠人',   icon: '🌌', desc: '五类宇宙工程各至少 1 级', test: (s, ctx) => { const v = s.cosmos?.lv || {}; return ['asteroid','collider','starwish','cinder','beacon','distill'].filter(k => (v[k] || 0) >= 1).length >= 5; }, cat: 'star' },
   { id: 'faith5k',   name: '信徒如云',   icon: '🙏', desc: '持有 5K 信仰', test: (s, ctx) => (s.faith || 0) >= 5000, cat: 'religion' },
   { id: 'faith100k', name: '神国降临',   icon: '🙏', desc: '持有 100K 信仰', test: (s, ctx) => (s.faith || 0) >= 1e5, cat: 'religion' },
+  // v3.15.0：宗教编年史成就（提案 §2.6：不动 ACH_CATS，条目带 line × domain 二维标注——
+  //   line: 'zhongtu'=中土线 / 'any'=任意战线；domain: 'relic'=残页寻访 / 'campaign'=战线推进 / 'seal'=封存同步 / 'org'=组织）
+  { id: 'chron_relic1', name: '残页初现', icon: '📖', desc: '寻访第一枚斋志残页', test: (s, ctx) => Object.values(s.religion?.chron?.lines || {}).some(l => (l?.pages || 0) >= 1), cat: 'religion', line: 'any', domain: 'relic' },
+  { id: 'chron_chain',  name: '残页补全', icon: '📖', desc: '补全一条战线的残页链（3/3）', test: (s, ctx) => Object.values(s.religion?.chron?.lines || {}).some(l => (l?.pages || 0) >= 3), cat: 'religion', line: 'any', domain: 'relic' },
+  { id: 'chron_s1',     name: '山门问询', icon: '⚔️', desc: '第一纪第 1 拍「山门问询」完成', test: (s, ctx) => s.religion?.chron?.lines?.zhongtu?.steps?.era1?.s1 === 'done', cat: 'religion', line: 'zhongtu', domain: 'campaign' },
+  { id: 'chron_sync',   name: '封存回响', icon: '🔄', desc: '付 FP 同步一条封存的战线（封存环首用）', test: (s, ctx) => Object.values(s.religion?.chron?.lines || {}).some(l => l?.eraState === 'synced'), cat: 'religion', line: 'any', domain: 'seal' },
   { id: 'temple5',   name: '圣殿巍峨',   icon: '⛩️', desc: '神殿等级达到 Lv.5', test: (s, ctx) => (s.religion?.temple || 0) >= 5, cat: 'religion' },
   { id: 'relbranch', name: '分道扬镳',   icon: '⛪', desc: '选择一条宗教分支（深渊/秩序/混沌）', test: (s, ctx) => !!s.religion?.branch, cat: 'religion' },
   { id: 'oracle3',   name: '神谕低语',   icon: '🔮', desc: '神谕等级达到 Lv.3', test: (s, ctx) => (s.religion?.oracle || 0) >= 3, cat: 'religion' },

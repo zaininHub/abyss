@@ -2954,11 +2954,16 @@ function renderAchievementPanel(container) {
       if (achPage > pageCount) achPage = pageCount;
       const start = 0, end = Math.min(achPage * ACH_PAGE_SIZE, n); // 累积：始终从第 1 条渲染到已展示末尾
       for (const a of got.slice(start, end)) {
+        // v3.15.0：宗教成就带 line×玩法域 二维（提案 §2.6）——卡内右缀小标，如「中土×残页」；
+        //   line 为 any 时不显示线；其他成就无 domain 字段不受影响。
+        const domTag = a.domain
+          ? ` <span style="color:var(--text-3);font-size:11px">· ${a.line && a.line !== 'any' ? ({ zhongtu: '中土', oulu: '欧陆' }[a.line] || a.line) + '×' : ''}${({ relic: '残页', campaign: '战线', seal: '封存' }[a.domain] || a.domain)}</span>`
+          : '';
         html += `<div class="ach-card" style="border:1px solid var(--border);border-radius:8px;padding:9px 12px;margin:6px 0;display:flex;align-items:center;gap:12px">
           <span style="font-size:22px">${a.icon}</span>
           <div style="flex:1">
             <div style="font-weight:600;color:var(--good)">${a.name}</div>
-            <div style="font-size:12px;color:var(--text-2);margin-top:1px">${a.desc}</div>
+            <div style="font-size:12px;color:var(--text-2);margin-top:1px">${a.desc}${domTag}</div>
           </div>
         </div>`;
       }
