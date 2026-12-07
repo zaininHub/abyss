@@ -248,6 +248,27 @@ function updateEternalItem(e) {
   el.classList.toggle('locked', !afford && !maxed);
 }
 
+// v4.8.12 反馈⑤：永恒矩阵可购态 300ms 快刷——此前只有购后单卡原地更新，
+//   买掉一项 ES 后其余卡余额不足却不灰显。这里按当前 ES 重算灰态与差值文案，不重建 DOM。
+export function refreshEternalAffordability() {
+  if (typeof document === 'undefined') return;
+  for (const [id, el] of eternalEls) {
+    const e = ETERNALS.find(x => x.id === id);
+    if (!e) continue;
+    const cost = esCost(e);
+    const lv = (S.eternal && S.eternal[e.id]) || 0;
+    const maxed = !!e.cap && lv >= e.cap;
+    const es = S.es || 0;
+    const afford = es >= cost;
+    el.classList.toggle('locked', !maxed && !afford);
+    el.style.cursor = maxed ? 'default' : (afford ? 'pointer' : 'not-allowed');
+    const c = el.querySelector('.c');
+    if (!c) continue;
+    const txt = maxed ? '已拥有' : (afford ? `${cost} ES` : `还差 ${fmt(cost - es)} ES`);
+    if (c.textContent !== txt) c.textContent = txt;
+  }
+}
+
 function bindEternalDelegate(container) {
   if (!container || container.dataset.v13Delegated) return;
   container.dataset.v13Delegated = '1';
@@ -273,5 +294,6 @@ export function buyEternal(e) {
   spendRes('es', cost);
   S.eternal[e.id] = (S.eternal[e.id] || 0) + 1;
   updateEternalItem(e); // v1.3 E：购后原地更新，不再整列表重建
+  refreshEternalAffordability(); // v4.8.12 反馈⑤：同面板其余卡按新余额立即灰显
   if (!wasOwned) dirty.tech = true; // v2.3：p 推进 → 下个 tick（≤100ms）整面板重入刷新链窗口
 }

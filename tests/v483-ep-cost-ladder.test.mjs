@@ -24,8 +24,8 @@ test('L2 阶梯与实现真源一致（改一处必须同步另一处）', () =>
   assert.equal(TEMPLE.faithEpPerUnit, EP_UNIT_COST_LADDER.fp, 'faithEpPerUnit ≠ fp 档');
 });
 
-test('L3 阶梯不影响 1~4 章节奏锚点：pt 档保持 6000（ch2 异兽可达性）', () => {
-  // ch2 首宠 10 PT × 6000 = 6 万 EP ≈ 229 收入秒（收入 262/s），是标定过的节奏锚点
-  assert.equal(EP_UNIT_COST_LADDER.pt, 6000);
-  assert.equal(BALANCE.hatch.epPerPt, 6000);
+test('L3 阶梯不影响 1~4 章节奏锚点：pt 档 20000（ch2 首宠 4 PT ≈8 万 EP）', () => {
+  // v4.8.10：PT 速率降到 0.10/s/级，首宠价 10→4 PT；4 × 20000 = 8 万 EP，与旧锚点（10 × 6000 = 6 万）同量级
+  assert.equal(EP_UNIT_COST_LADDER.pt, 20000);
+  assert.equal(BALANCE.hatch.epPerPt, 20000);
 });

@@ -12,6 +12,14 @@ import { spawnProject } from './projects.js';
 import { resetBazaarRun } from './bazaar.js'; // v3.0.0：集市本局状态（库存/汇率/刷新次数）每轮重置
 import { crewPush } from './crew.js'; // v3.1.0 反馈③：班组流水
 import { chapterId, basicTasks, hiddenTasks, gateTasks, tasksFor, taskProgress, taskDone, prestigeEchoBonus, syncTasks, prestigeTasksReady, prestigeGateOpen } from './tasks.js'; // v4.5.0：章节职守
+import { isStageUnlocked } from '../core/progressive.js'; // v4.8.12：晋升面板/晋升期内容的统一显示门控
+
+// v4.8.12 反馈①：晋升在当前局是否已开启（与顶栏晋升 tab 同源）——研究点「晋升 RP 加成」
+//   与商店「研究与事件」组都用它做显示门控，避免晋升未开启时提前露出晋升期内容。
+export function prestigePanelVisible(st = S) {
+  return isStageUnlocked('P3', st) && prestigeGateOpen(st);
+}
+import { clearLogs } from '../core/runtime.js'; // v4.8.12 反馈②：晋升后清空日志，新章节从干净面板开始
 
 export function canPrestige() {
   // v2.9.0 优化③：深渊吞噬锁定——倒计时/抉择/崩溃期间晋升不可脱离深渊（仅命运抉择可终结；
@@ -33,7 +41,7 @@ function prestigeEchoScore() {
     + (S.riftEmber || 0) * W.ember
     + (S.faith || 0) * W.faith;
 }
-function prestigeEchoGain() {
+export function prestigeEchoGain() {
   const w = BALANCE.reincarn;
   return Math.min(w.echoCap, Math.floor(w.echoBase * Math.sqrt(Math.max(0, prestigeEchoScore()))));
 }
@@ -80,6 +88,10 @@ export function doPrestige(talentId) {
   // v3.10.2 ④：重置后上限回落到新档值，隐式保留的 RP/PT/DM 余额同步钳制。
   resetRunState(S, defaultState(), { keepFocus: talentId === 'legacy', clamp: clampRunResourceBalances });
   S.upgrades = keepUpgrades;
+  // v4.8.12 反馈③：晋升后宗教圣所（EP→FP 转化）默认关闭，玩家需要手动重启；
+  //   与 FP/PT/DM 本局化配套，避免带着上一章的信仰产线直接开跑。
+  S.religion = S.religion || {};
+  S.religion.templeOff = true;
   // v4.2.X：回响与遗物跨晋升保留（原轮回专属收益并入）——发放放在重置后，避免被清零。
   S.abyssEcho = (S.abyssEcho || 0) + echo;
   if (legacy) crewPush(`晋升传承：深渊遗存·${legacy.name}（跨晋升保留）`, 'good');
@@ -103,7 +115,7 @@ export function doPrestige(talentId) {
   startEp *= (1 + elv('start') * 0.5);
   S.ep = startEp;
   // v2.0：转生后只生成一个初始任务
-  if (S.projects.length === 0) spawnProject();
+  if (S.projects.length === 0) spawnProject({ fresh: true }); // v4.8.12 反馈②：晋升后资源清零，首任务只发 EP 类
   // v2.5.1 反馈⑤：命运的岔路口可多次选择——转生后重新开放（可换线或继续本线）；
   // 走过并完成一局的线记入 storylinesCompleted（多周目解锁展示）
   if (S.storyline && S.storyline !== 'default' && !(S.storylinesCompleted || []).includes(S.storyline)) {
@@ -118,6 +130,8 @@ export function doPrestige(talentId) {
     S.faith = (S.faith || 0) + 1;
     gainRes('fp', 1);
   }
+  // v4.8.12 反馈②：清空本局日志——下一章推进时，节日公告会落在干净的日志面板上。
+  clearLogs();
   return { gain, rpg, esg, echo, legacy };
 }
 
@@ -141,10 +155,6 @@ export function renderPrestige(container) {
     container.innerHTML = `<div style="font-size:11px;color:var(--text-2);margin-bottom:8px;line-height:1.7">把这一局的产量交还给矩阵，换一次重写自己的机会。职级、研究点、永恒碎片与深渊回响都会留下。</div>
       <div class="off-stat"><span>本局累计</span><b id="prg-run">0</b></div>
       <div class="off-stat"><span>晋升线</span><b id="prg-need">0</b></div>
-      <div class="off-stat"><span>可得职级点</span><b id="prg-gain">0/1 PP</b></div>
-      <div class="off-stat"><span>可得研究点</span><b id="prg-rpg">0/1</b></div>
-      <div class="off-stat"><span>可得永恒碎片</span><b id="prg-esg">0/1</b></div>
-      <div class="off-stat"><span>可得回响</span><b id="prg-echo">0/1</b></div>
       <div class="prestige-bar" id="prg-bar"><div id="prg-bar-fill" style="width:0%"></div></div>
       <div class="prg-tasks-head">本章职守 <span id="prg-task-count"></span></div>
       <div id="prg-tasks"></div>
@@ -158,10 +168,16 @@ export function renderPrestige(container) {
     container.querySelector('#prg-tasks').innerHTML = basicTasks(ch).map(t => taskRowHtml(t)).join('');
     container.querySelector('#prg-hidden').innerHTML = hiddenTasks(ch).map(t => taskRowHtml(t, true)).join('');
   }
+  // 已完成职守默认收起，点击行可展开/收起（v4.8.7）
+  if (!container._prgFoldBound) {
+    container._prgFoldBound = true;
+    container.addEventListener('click', (ev) => {
+      const row = ev.target && ev.target.closest ? ev.target.closest('.prg-task.done[data-prg-fold]') : null;
+      if (row) row.classList.toggle('collapsed');
+    });
+  }
   const need = prestigeNeed();
   const gain = prestigeGain();
-  const rpg = prestigeRpGain();
-  const esg = esGain();
   const abyssLock = !!(S._collapseAt || S.collapsed || S._collapseChoicePending);
   const tasksReady = prestigeTasksReady();
   const ready = !abyssLock && tasksReady && gain >= 1;
@@ -170,10 +186,6 @@ export function renderPrestige(container) {
   const set = (sel, text) => { const el = container.querySelector(sel); if (el) el.textContent = text; };
   set('#prg-run', fmt(S.runEarned));
   set('#prg-need', fmt(need));
-  set('#prg-gain', gain < 1 ? '0/1 PP' : gain + ' PP');
-  set('#prg-rpg', rpg < 1 ? '0/1' : rpg);
-  set('#prg-esg', esg < 1 ? '0/1' : esg);
-  set('#prg-echo', prestigeEchoGain());
   const bar = container.querySelector('#prg-bar-fill');
   if (bar) bar.style.width = pct + '%';
   // 职守进度（终局指标不计入晋升前置，单独标「里程碑」）
@@ -220,7 +232,7 @@ function taskRowHtml(t, hidden) {
   const name = hidden && !done ? '？？？' : t.name;
   const desc = hidden && !done ? '尚未共鸣。它不会主动来找你。' : t.desc;
   const tag = t.capstone ? '<span class="prg-task-tag">里程碑</span>' : '';
-  return `<div class="prg-task${done ? ' done' : ''}" id="prg-task-${t.id}">
+  return `<div class="prg-task${done ? ' done collapsed' : ''}" id="prg-task-${t.id}"${done ? ' data-prg-fold="1" title="点击展开/收起"' : ''}>
     <div class="prg-task-top"><span class="prg-task-name">${done ? '✓ ' : ''}${name}</span>${tag}<span class="prg-task-num" id="prg-task-${t.id}-num"></span></div>
     <div class="prg-task-desc">${desc}</div>
     <div class="prg-task-bar"><div class="prg-task-fill" id="prg-task-${t.id}-bar"></div></div>
@@ -233,7 +245,18 @@ function updateTaskRow(container, t) {
   const cur = taskProgress(t);
   const pct = Math.min(100, (cur / t.goal) * 100);
   const done = cur >= t.goal;
+  const wasDone = row.classList.contains('done');
   row.classList.toggle('done', done);
+  // v4.8.7：新完成的职守默认收起；退回到未完成则展开
+  if (done && !wasDone) {
+    row.classList.add('collapsed');
+    row.dataset.prgFold = '1';
+    row.title = '点击展开/收起';
+  } else if (!done) {
+    row.classList.remove('collapsed');
+    delete row.dataset.prgFold;
+    row.removeAttribute('title');
+  }
   const num = container.querySelector(`#prg-task-${t.id}-num`);
   if (num) num.textContent = done ? '已完成' : `${fmt(cur)} / ${fmt(t.goal)}`;
   const bar = container.querySelector(`#prg-task-${t.id}-bar`);

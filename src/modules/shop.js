@@ -10,14 +10,17 @@ import { UPGRADES } from '../data/upgrades.js';
 import { OFF_UPGRADES } from '../data/offlineUpgrades.js';
 import { CROSSROAD_BUILDINGS, buildingCost, buildingLevel, buildingMaxed, V21_BUILDINGS, v21Level, v21Maxed, unlockRpV21, unlockMilestoneV21, capOf, crossroadById, crossroadOwned } from '../data/buildings.js';
 import { getBuildings, getTechs } from '../core/provider.js';
-import { computeCps, costMult, globalMult, fmt, unitCost, bulkCostCalc, vehicleDmPerMin, vehicleEpPerDm, vehicleRateMult, probeFlowPerSec, CAP_EXPANSION_IDS, hasTech, v21BuildingCost, totalDrainPerSec, epStorageCap, epCapAfterBuy, rpCap, dmCap, ptCap, rpCapParts, ptCapParts, dmCapParts, staffOutputPerSec, staffSalaryPerSec, rpEffScale, prestigeBoost, spendRes, buyRes, rpDistillRate } from './economy.js'; // v2.8.30 ③：禁购检查 // v3.0.8：epCapAfterBuy 存储文案统一口径 // v3.0.9：线程产出/薪资变化量 // v3.1.1 反馈⑤：探采汇率递增 // v3.3.3 反馈③：RP 效率递增 // v3.10.5：rpCapParts/ptCapParts/dmCapParts 上限构成分解 // v3.12.13：资源增减/升级统计（任务进度口径） // v4.3.5 反馈⑤：prestigeBoost 工坊总计口径 // v4.3.7 反馈④：rpDistillRate 蒸馏按钮并入开关行
+import { computeCps, costMult, globalMult, fmt, unitCost, bulkCostCalc, vehicleDmPerMin, vehicleEpPerDm, vehicleRateMult, probeFlowPerSec, CAP_EXPANSION_IDS, hasTech, v21BuildingCost, totalDrainPerSec, epStorageCap, epCapAfterBuy, rpCap, dmCap, ptCap, rpCapParts, ptCapParts, dmCapParts, staffOutputPerSec, staffSalaryPerSec, rpEffScale, rpProdPerSec, spendRes, buyRes, rpDistillRate } from './economy.js'; // v2.8.30 ③：禁购检查 // v3.0.8：epCapAfterBuy 存储文案统一口径 // v3.0.9：线程产出/薪资变化量 // v3.1.1 反馈⑤：探采汇率递增 // v3.3.3 反馈③：RP 效率递增 // v3.10.5：rpCapParts/ptCapParts/dmCapParts 上限构成分解 // v3.12.13：资源增减/升级统计（任务进度口径） // v4.3.5 反馈⑤：prestigeBoost 工坊总计口径 // v4.3.7 反馈④：rpDistillRate 蒸馏按钮并入开关行
 import { BALANCE } from '../data/balance.js';
+// v4.8.8：卡面速率与真实结算同源——流修饰器（效能编排 × 领导）直接取 flowMultiplier。
+import { flowMultiplier } from '../core/flowEngine.js';
 import { signedDesc } from '../core/format.js'; // v3.12.0 反馈⑮：效果文案正负号兜底单一真源
 import { buildOwnedSection, pushBoughtOrder, scheduleMoveToOwned, ownedItemHtml, boughtOrderIndex } from './listkit.js';
 import { chainSplit, renderChainedGroups, anchorShown, anchorDone, riftShown, starChartUnlocked, CHAIN_PREVIEW, BADGE_ICON_HOARD } from './disclosure.js'; // v2.0.0：囤囤鼠认证徽章图形 // v2.5 ①：裂隙门控（riftShown）接管探采平台/深渊商店
 import { gateOpen } from '../core/chapterGates.js'; // v4.3.35 反馈①：研究项章节门禁（政策研究绑第 7 章）
 import { accessCheck, accessStage } from '../core/access.js'; // v2.3.0：购买权限唯一出口（离线升级 / 岔路口设施）
 import { dirty, log } from '../core/runtime.js'; // v3.0.0 测试性解耦：侧效工具下沉到 DOM 无关的 core
+import { prestigePanelVisible } from './prestige.js'; // v4.8.12 反馈①：晋升期内容（RP 加成 / 研究与事件）显示门控
 import { ptHatchUpgCost } from './pets.js'; // v3.3.1 反馈②：孵化升级卡移入设施区（成本口径与异兽页一致）
 import { converterEnabled, setConverterEnabled, converterThreadBoost, converterUnlocked } from './threadBinding.js';
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块 // v3.3.1：蒸馏开关与班组/快捷开关同口径 // v4.3.7 反馈③：探采页头开关加载具解锁门
@@ -25,6 +28,7 @@ import { autoBuildUnlocked, autoBuildActivateCost, autoBuildActivable, activateA
 // v2.3.2 反馈②：命名彩蛋移除后 checkEasterEggs 在本模块零调用，import 一并清理
 import { loadStoryline, lockStorylineSwitch } from '../core/storylineManager.js';
 import { getStorylinePackage } from '../core/storylineManager.js';
+import { warpMastered } from '../data/relativity.js'; // v4.8.14：相对论论文链掌握后才开放「跃迁理论」
 import { museumStationProgress, hoarderStorageProgress } from './progression.js'; // v2.0.0：囤囤鼠认证实时进度 // v4.3.25 反馈①：馆藏认证按当前工位实时复核
 
 // v2.3.1 ⑥（rev18 9.4）：倍率交互整节移除——bulkN / setBulk / getBulk 删除，
@@ -261,8 +265,9 @@ export function renderRpFamily(container) {
   rpFamilyContainer = container;
   const RP_IDS = RP_FAMILY_SRC_IDS;
   // v3.1.1 反馈①：晋升 RP 加成是晋升期内容——完成首次晋升（P3/ES 锚点同源）后才开放，前期不展示
+  // v4.8.12 反馈①：改用「本局晋升是否已开启」门控——新章节经济门槛未达时同样收起，避免提前露出。
   const preTitle = document.getElementById('rp-upgrade-title');
-  const preShown = (S.prestige || 0) >= 1;
+  const preShown = prestigePanelVisible(S);
   if (preTitle) preTitle.style.display = preShown ? '' : 'none';
   // v4.2.5 反馈①：标题显示时按 foldState 重放容器折叠态，清掉此前「越界折叠」残留的 none
   if (preShown) container.style.display = foldDisplayFor(preTitle);
@@ -317,16 +322,16 @@ export function renderAtriumDistill(container) {
   const epRate = BALANCE.atrium.epRate || 150, rate = BALANCE.atrium.rate || 0.15;
   const cost = owned ? atriumUpgCost(n) : Math.ceil(base); // 已购：下一级升级成本；未购：首购价
   const afford = (S.ep || 0) >= cost;
-  // v4.3.5 反馈⑤：卡面速率对齐真实结算——EP 侧 epRate×n²（与 atriumDrainPerSec 同式），
-  //   RP 侧 rate×n×绑定(≤2)×职级（与 rpProdPerSec 同式，rpEffScale 是蒸馏换汇价不是产出折减）。
-  //   未购时按 n=1 展示基准值。
+  // v4.8.8 反馈：卡面速率必须与真实结算一致——含绑定/职级加成，且按效率递增折算
+  //   （旧版只写 prestigeBoost，漏掉 ÷rpEffScale 与领导/编排，导致「显示 +4.2/s 实际达不到」）。
   const atFullOwned = owned && (S.rp || 0) >= rpCap();
-  const rpPerS = (rate * n * Math.min(converterThreadBoost('atrium'), 2) * prestigeBoost()); // v3.4.6 反馈⑤：绑定加成封顶 ×2，与 tick/rpProdPerSec 同口径（修复「+0 RP/s」文案） // v4.3.5 反馈⑤：去 rpEffScale 误除
+  const rpPerS = owned ? rpProdPerSec() / rpEffScale() * flowMultiplier('rp', { S }) : rate;
+  const stall = owned && S._atriumStalled ? '（EP 不足，暂停）' : '';
   // v4.2.7 反馈⑤：卡面文案去掉「自动蒸馏：」前缀与「→」箭头，只留数值本体
   //   （标题行已写「灵感工坊 · 自动蒸馏」，重复前缀是噪音；箭头换空格分隔更紧凑）。
   const desc = atFullOwned
-    ? `RP 已满仓：每 5s 涓流 -5万 EP  +${fmt(rpPerS)} RP/s`
-    : `-${fmt(owned ? epRate * n * n : epRate)} EP/s  +${fmt(owned ? rpPerS : rate)} RP/s`;
+    ? 'RP 已满仓：暂停蒸馏（不消耗 EP）'
+    : `-${fmt(owned ? epRate * n * n : epRate)} EP/s  +${fmt(rpPerS)} RP/s${stall}`;
   if (!el) {
     el = document.createElement('div');
     el.className = 'atrium-distill item';
@@ -363,7 +368,9 @@ export function renderAtriumDistill(container) {
   el.innerHTML = `<div class="name"><span>灵感工坊</span>${owned ? `<span class="count mono">×${n}</span>` : ''}</div>
     <div class="desc">${desc}</div>
     <div class="cost mono">${fmt(cost)} EP</div>`;
-  el.title = owned ? '点击升级灵感工坊' : '点击购入灵感工坊';
+  el.title = owned
+    ? `点击升级灵感工坊（效率系数 ×${rpEffScale().toFixed(2)}：产出越高，每点 RP 越贵）`
+    : '点击购入灵感工坊';
   el.classList.toggle('cant', !afford);
 }
 // v3.0.3 第四批③：灵感工坊升级成本——EP 指数曲线（参考研究升级项），消耗大幅增多
@@ -398,15 +405,10 @@ export function renderAtriumSwitch(host) {
   }
   host.style.display = '';
   const on = converterEnabled('atrium');
-  // v4.3.5 反馈⑤：总计口径对齐真实结算——
-  //   EP 侧 atriumDrainPerSec 是 epRate×n²（v3.12.13 反馈⑫ 平方增长），原卡面 epRate×n 线性，
-  //   3 级工坊显示 -450/s 实扣 -1350/s，即用户反馈「总计值不对」的根因；
-  //   RP 侧 rpProdPerSec = rate×n×绑定加成(≤2)×职级加成，rpEffScale 是蒸馏换汇价（EP/RP 变贵）
-  //   不是产出折减，原卡面误除导致产出显示偏小。已满仓时真实结算走满仓涓流（非连续速率），
-  //   消耗显示 0 并标注，与顶栏连续消耗口径一致。
+  // v4.8.8 反馈：RP 侧与真实结算同源——含绑定/职级加成并按 rpEffScale 折算；关闭时两侧都归零。
   const atFull = (S.rp || 0) >= rpCap();
-  const epS = atFull ? 0 : (BALANCE.atrium.epRate || 150) * n * n;
-  const rpS = (BALANCE.atrium.rate || 0.15) * n * Math.min(converterThreadBoost('atrium'), 2) * prestigeBoost(); // v3.4.6 反馈⑤：绑定加成封顶 ×2 // v3.12.0 反馈⑫：职级加成
+  const epS = (atFull || !on) ? 0 : (BALANCE.atrium.epRate || 150) * n * n;
+  const rpS = on ? rpProdPerSec() / rpEffScale() * flowMultiplier('rp', { S }) : 0;
   // v4.3.7 反馈④：①标题去「 · 自动蒸馏」（开关文案已自表意）②开关按钮文案固定「自动」、
   //   状态用颜色表达（绿=开 / 红=关）+ aria-pressed 供读屏与测试判定
   // v4.3.1 反馈⑤：速率文案改「总计 -X EP/s +Y RP/s」（与灵感工坊升级卡同款），去「EP 不足自动暂停，回升继续」括注
@@ -418,7 +420,7 @@ export function renderAtriumSwitch(host) {
   //   反馈①：自动蒸馏开关改用全站统一滑块（原来是红绿实心按钮，与 ⚡转化弹层的文字开关、集市的胶囊滑块三套长相）。
   host.innerHTML = `<div class="atrium-row">
     <span style="font-size:12px;color:var(--text-2)">灵感工坊 ×${n}</span>
-    <span style="font-size:11px;color:var(--text-3)">${atFull && on ? 'RP 已满仓：每 5s 涓流 -5万 EP' : `总计  -${fmt(epS)} EP/s  +${fmt(rpS)} RP/s`}</span>
+    <span style="font-size:11px;color:var(--text-3)">${atFull && on ? 'RP 已满仓：暂停蒸馏' : !on ? '已关闭' : `总计  -${fmt(epS)} EP/s  +${fmt(rpS)} RP/s`}</span>
     <span class="atrium-row-act">
       ${distillBtn()}
       ${switchHtml({ on, attrs: 'data-atrium-switch="1"', label: on ? '自动开' : '自动关', aria: '自动蒸馏' })}
@@ -449,13 +451,18 @@ export function renderHatchUpgrade(container) {
   const lv = S.ptHatchLv || 1;
   const cost = ptHatchUpgCost(lv);
   const afford = (S.ep || 0) >= cost;
-  // v4.3.20 反馈③：卡面口径对齐实扣（15000×lv EP/s → 0.1×lv×绑定 PT/s，与 pt:hatch 流同式）——
-  //   旧式 5000×lv → 0.15×lv（EP/PT=33333）与实扣 EP/PT=150000 矛盾 4.5 倍
-  // v2.8.0 反馈④：文案去掉「自动孵化」字样，速率与实扣同源（BALANCE.hatch）
+  // v4.8.9 反馈⑤：速率门槛——每级饵料仓库只放行 2 级孵化（首发 ×2 不受限）。
+  //   上限侧（饵料仓库）同时下调价格/提高每级容量，形成「先扩仓、再提速」的顺序。
+  const hatchVaultLv = (S.upgrades && S.upgrades.pt_vault) || 0;
+  const hatchMaxLv = 2 + 2 * hatchVaultLv;
+  const vaultBlocked = lv >= hatchMaxLv;
+  // v4.8.8 反馈：与 pt:hatch 流同式——班组绑定 + 效能编排/领导都要计入卡面（旧版只写裸速率）。
   const hEp = BALANCE.hatch?.epPerSec || 1500;
   const hPt = (hEp / Math.max(BALANCE.hatch?.epPerPt || 120000, 1));
+  const hBoost = converterThreadBoost('hatch');
+  const hMult = flowMultiplier('pt', { S });
   const desc = unlocked
-    ? `-${fmt(hEp * lv)} EP/s → +${fmt(hPt * lv)} PT/s`
+    ? `-${fmt(hEp * lv * hBoost)} EP/s → +${fmt(hPt * lv * hBoost * hMult)} PT/s`
     : `-${fmt(hEp)} EP/s → +${fmt(hPt)} PT/s`;
   if (!el) {
     el = document.createElement('div');
@@ -468,6 +475,8 @@ export function renderHatchUpgrade(container) {
         const t = ev.target.closest ? ev.target.closest('[data-hatch-upg]') : null;
         if (!t) return;
         const lvl = S.ptHatchLv || 1;
+        const vaultLv = (S.upgrades && S.upgrades.pt_vault) || 0;
+        if (lvl >= 2 + 2 * vaultLv) return; // v4.8.9：先扩饵料仓库
         const c = ptHatchUpgCost(lvl);
         if ((S.ep || 0) < c) return;
         S.ep -= c; spendRes('ep', c);
@@ -476,7 +485,7 @@ export function renderHatchUpgrade(container) {
         S.totalBuys = (S.totalBuys || 0) + 1;
         S.lazySince = null;
         save(S);
-        log(`异兽孵化工坊 ×${S.ptHatchLv}：-${fmt(hEp * (S.ptHatchLv || 1))} EP/s → +${fmt(hPt * (S.ptHatchLv || 1))} PT/s`, 'good');
+        // v4.8.14 用户反馈：不再打「异兽孵化工坊 ×N：-X EP/s → +Y PT/s」日志（卡面已实时展示）
         dirty.pets = true;
         renderHatchUpgrade(container);
       });
@@ -484,9 +493,9 @@ export function renderHatchUpgrade(container) {
   }
   el.innerHTML = `<div class="name"><span>异兽孵化工坊</span>${unlocked ? `<span class="count mono">×${lv}</span>` : ''}</div>
     <div class="desc">${desc}</div>
-    <div class="cost mono">${fmt(cost)} EP</div>`;
-  el.title = unlocked ? '点击升级孵化工坊' : '点击购入并解锁孵化';
-  el.classList.toggle('cant', !afford);
+    <div class="cost mono">${vaultBlocked ? `需饵料仓库 Lv.${lv - 1}` : `${fmt(cost)} EP`}</div>`;
+  el.title = vaultBlocked ? `下一级需饵料仓库 Lv.${lv - 1}（先扩 PT 上限）` : unlocked ? '点击升级孵化工坊' : '点击购入并解锁孵化';
+  el.classList.toggle('cant', !afford || vaultBlocked);
 }
 let rpFamilyItemEls = new Map();
 
@@ -983,9 +992,11 @@ export function renderDmShop(container) {
 // ========== 渲染：离线升级（一次性项：E 分区；v1.3 修复——补上购买入口） ==========
 let offSection = null;
 let offChainSplit = null; // v2.3：离线链窗口缓存（购后判定是否需要结构性重入）
+let offContainer = null;
 
 export function renderOfflineUpgrades(container) {
   if (!container) return;
+  offContainer = container;
   container.innerHTML = '';
   offSection = buildOwnedSection('off-upg', container, '解锁');
   // v4.3.5 反馈⑩：远程协作（offline1）未研究时整链隐藏——离线收益本体都未解锁，
@@ -1027,6 +1038,7 @@ export function renderOfflineUpgrades(container) {
     if (!o) return;
     if (buyOfflineUpgrade(o)) {
       pushBoughtOrder(S, o.id);
+      refreshOfflineAffordability(); // v4.8.12 反馈⑤：买掉一项后其余离线升级立即按新余额灰显
       // v2.3：链头推进（购入的是链内下一项）→ 窗口可能前移，整列表重入；
       // 非链头购入保持 v1.3 原地更新路径（1s 折叠区动画不破坏）
       const wasChainNext = offChainSplit && OFF_UPGRADES.indexOf(o) === offChainSplit.chainNextIdx;
@@ -1037,6 +1049,21 @@ export function renderOfflineUpgrades(container) {
       scheduleMoveToOwned(el, offSection.box, () => offSection.updateCount(OFF_UPGRADES.filter(x => S.offUpgrades[x.id]).length));
     }
   });
+}
+
+// v4.8.12 反馈⑤：离线升级可购态 300ms 快刷——此前只有购后单卡更新，其他卡买不起却不灰显。
+export function refreshOfflineAffordability() {
+  if (!offContainer || typeof offContainer.querySelectorAll !== 'function') return;
+  for (const el of offContainer.querySelectorAll('.off-upg[data-buy]')) {
+    const o = OFF_UPGRADES.find(x => x.id === el.dataset.buy);
+    if (!o) continue;
+    const reqOk = !o.req || !!S.offUpgrades[o.req];
+    const resOk = (S.rp || 0) >= o.cost && (S.ep || 0) >= (o.epCost || 0);
+    const can = reqOk && resOk;
+    el.style.cursor = can ? 'pointer' : 'not-allowed';
+    el.style.opacity = can ? '' : '0.5';
+    el.style.borderColor = can ? 'var(--accent,#4a9eff)' : '';
+  }
 }
 
 // ========== 渲染：设施（v1.3 模块 B：一次性多级功能建筑，套 E 分区规范） ==========
@@ -1493,7 +1520,10 @@ export function renderV21Buildings(container) {
   container.innerHTML = '';
   v21ItemEls.clear();
   v21Section = buildOwnedSection('v21-bld-list', container, '满级'); // v2.8.18：verb 去重复「已」
-  const real = v21RealList();
+  // v4.8.12 反馈①：晋升未开启时，「线程与职级」（E/I）与「研究与事件」（F/H）整组不进入列表
+  //   （含已拥有卡），避免提前露出晋升期内容。
+  const prestigeOn = prestigePanelVisible(S);
+  const real = v21RealList().filter(b => prestigeOn || !['E', 'F', 'H', 'I'].includes(b.cat || ''));
   const maxed = real.filter(b => v21Maxed(b, S));
   maxed.sort((a, b) => boughtOrderIndex(S, b.id) - boughtOrderIndex(S, a.id));
   for (const b of maxed) {
@@ -1756,6 +1786,9 @@ export const RESEARCH_RES_ANCHORS = Object.freeze({ faith: 'faith' });
 //   「深渊协议」组解锁（prod 累计 4 级）会一次性带出集市/远征/载具/AI 相关升级，
 //   但这些玩法各自有自己的解锁链；宿主未开就摆出升级卡，玩家既买不了（或买了没处用）也看不懂。
 //   谓词只读已持久化字段（与 policies unlock 同口径），模块解锁当帧由既有门控刷新链带动重建。
+// v4.8.14（用户 12-07）：AI 助手面板与「购买助手」解锁同步——研究 ai_core 后立刻开放「助手扩编协议」，
+//   不再等「深渊协议」累计 4 级；其余 AI 相关升级（拟我协议等）仍按原节奏后续解锁。
+const RES_GROUP_IDS = ['rp_wage', 'rp_dm', 'rp_faith', 'rp_policy', 'rp_crew', 'rp_expedition', 'rp_bazaar', 'rp_singularity', 'rp_offline'];
 const RESEARCH_MODULE_GATES = {
   // v4.2.8：星尘精炼门控收紧——裂隙触发只解锁探采平台，DM 真实入账（顶栏出现）才显示该项；
   //   旧口径 _riftSeen 会在玩家尚未购入载具时提前摆出（用户实测：DM 未解锁即见「星尘精炼」）
@@ -1767,7 +1800,8 @@ const RESEARCH_MODULE_GATES = {
   rp_dm:         (s) => converterUnlocked('vehicles', s),               // 载具 DM：已购任一载具（采集真实可用）
   rp_expedition: (s) => starChartUnlocked(s),                           // 远征：星图已开启
   rp_bazaar:     (s) => !!(s.bazaar && s.bazaar.unlocked),              // 集市：职级点买断后
-  rp_ai:         (s) => !!(s.tech && s.tech.ai_core),                   // AI 助手：科技树「AI 管理核心」（rp_ai_unit 已挂 requiresTech，双保险）
+  // v4.8.14：拟我协议（AI 效率）仍在「深渊协议」累计 4 级后开放；助手扩编协议在 ai_core 后立即开放（见 rp_ai_unit.requiresTech）。
+  rp_ai:         (s) => !!(s.tech && s.tech.ai_core) && RES_GROUP_IDS.reduce((n, id) => n + ((s.rpTheories && s.rpTheories[id]) || 0), 0) >= 4,
   // v4.2.8：星际资源类研究——星图开启只代表「能去」，星际专属资源真实入账（首支远征返航）才算「已有」；
   //   未派过远征时星际资源全为 0，+6% 产出的升级卡提前出现属于未解锁资源提前解锁
   rp_starres:    (s) => (s.expeditionsDone || 0) > 0,                   // 星蕴提纯：星际专属资源（首支远征返航）
@@ -1785,6 +1819,9 @@ const RESEARCH_MODULE_GATES = {
   //   门禁与 policies.js:policyOpenGroups() 同源（同一 gateOpen('policy')），
   //   章节推进当帧由 frameSystems 置 dirty.rp 立即重建；老玩家已买等级照常生效（不回收）。
   rp_policy:     (s) => gateOpen('policy', s),                          // 律令演绎：周期政策（第 3 章）开放后
+  // v4.8.14：跃迁理论是「掌握跃迁」之后的持续效率长线——论文链未完成前不摆出，
+  //   避免玩家先买效率却用不了跃迁；旧档以 rp_jump 等级/跃迁次数视为已掌握，卡片照常可见。
+  rp_jump:       (s) => warpMastered(s),
 };
 export function researchResourceUnlocked(u, state = S) {
   const key = RESEARCH_RES_ANCHORS[u && u.fx ? u.fx.key : ''];
@@ -1837,14 +1874,16 @@ export const RP_GROUPS = [ // v3.6.0：导出供单测校验「研究项全部�
   //   abyss = 深渊终局两根核心轴；ai = AI 助手（效率 + 扩编）；star = 星际（研究点已解锁 + 星图已开启 双门控）。
   // v4.0.9 反馈⑨：「存储扩容」独立成类（rp_storage 自深渊协议移出）——各类存储上限提升单独归组，玩家找扩容项不用翻混在玩法协议里。
   { key: 'store', name: '储备扩容',  ids: ['rp_storage'],                                                                                      unlock: { prev: 'prod', need: 4 } }, // v4.2.9 反馈⑦：「存储扩容」→「储备扩容」（研究点语境：扩的是资源储备上限而非 EP 存储仓）
-  { key: 'res',   name: '深渊协议', ids: ['rp_wage', 'rp_dm', 'rp_faith', 'rp_policy', 'rp_crew', 'rp_expedition', 'rp_bazaar', 'rp_singularity', 'rp_offline'], unlock: { prev: 'prod', need: 4 } }, // v3.12.13 反馈①：并入奇点推演/离线协议（自「产出强化」移出）；v4.0.9 反馈⑨：rp_storage 移出至「存储扩容」
+  { key: 'res',   name: '深渊协议', ids: RES_GROUP_IDS, unlock: { prev: 'prod', need: 4 } }, // v3.12.13 反馈①：并入奇点推演/离线协议（自「产出强化」移出）；v4.0.9 反馈⑨：rp_storage 移出至「存储扩容」
   { key: 'abyss', name: '深渊扩展',  ids: ['rp_delve', 'rp_rift'],                                                                                              unlock: { prev: 'res', need: 4 } },
   // v3.12.12 反馈⑧：AI 助手单独成组——拟我协议（效率）+ 助手扩编协议（购买/扩编，需 ai_core），
   // 「自动能力」与「购买」同处一个研究点类目，解锁仍留在升级商店科技树。
   // v4.3.1 反馈②：原设计「rp_ai 不挂 ai_core 可提前买入」导致未研究核心时整组空壳（组内两项
   //   分别被 requiresTech 过滤后只剩标题、0 可购买项）。改为整组 requireTech:'ai_core'——
   //   AI 助手组与科技树 ai_core 同步出现，研究核心后 buyTech 置 dirty.rp 即时刷新。
-  { key: 'ai',    name: 'AI 助手',   requireTech: 'ai_core', ids: ['rp_ai', 'rp_ai_unit'],                                                                    unlock: { prev: 'res', need: 4 } },
+  // v4.8.14（用户 12-07）：AI 面板解锁与「购买助手」解锁同步——研究 ai_core 即整组出现（助手扩编协议可买），
+  //   取消原先「深渊协议累计 4 级」的整组门槛；拟我协议仍由 rp_ai 的门控压后，相关升级后续再解锁。
+  { key: 'ai',    name: 'AI 助手',   requireTech: 'ai_core', ids: ['rp_ai', 'rp_ai_unit'] },
   // v3.12.0 反馈⑤：本组需要「研究点已解锁 + 星图已开启」双门控，过去只看前组累计 4 级，
   //   导致星图还没开，研究点里就冒出「星际」一整组。
   // v3.12.12 ⑧：拟我移入独立 AI 组后，本组更名「星际」（v3.6.0 时旧名「星际与拟我」）。

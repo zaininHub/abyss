@@ -97,11 +97,11 @@ test('researchMult：faith 键（圣颂研究）线性生效', () => {
 
 test('researchMult：ep 线性 + global 复利', () => {
   S.rpTheories = {};
-  S.rpTheories.rp_entropy = 1; // v=0.05
-  assert.ok(Math.abs(researchMult('ep') - 1.05) < 1e-9);
+  S.rpTheories.rp_entropy = 1; // v=0.03（v4.8.10 削减 EP 乘区）
+  assert.ok(Math.abs(researchMult('ep') - 1.03) < 1e-9);
   S.rpTheories = {};
-  S.rpTheories.rp_singularity = 2; // v=0.04，global 复利
-  assert.ok(Math.abs(researchMult('global') - Math.pow(1.04, 2)) < 1e-9);
+  S.rpTheories.rp_singularity = 2; // v=0.025，global 复利
+  assert.ok(Math.abs(researchMult('global') - Math.pow(1.025, 2)) < 1e-9);
 });
 
 // ============ ③ 裂隙凝视深渊升级购买链路 ============

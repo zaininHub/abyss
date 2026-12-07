@@ -95,8 +95,8 @@ test('F4 购买价格需要累计：圣印首价至少攒 20 分钟（v4.2.0 组
   assert.ok(sealUpgradeCost(0) / rate >= 1200, '圣印首价需累计 ≥20 分钟');
 });
 
-test('F5 单位 FP 的 EP 成本为阶梯基价 7200：只放慢时间，不偷偷改购买代价', () => {
-  assert.equal(TEMPLE.faithEpPerUnit, 7200); // v4.6.24：EP 单价阶梯 FP>PT
+test('F5 单位 FP 的 EP 成本为阶梯基价 8000：只放慢时间，不偷偷改购买代价', () => {
+  assert.equal(TEMPLE.faithEpPerUnit, 8000); // v4.8.14：购买降价、持续 EP 提价，仍满足阶梯 FP>PT
   atLevel(3);
   const rate = templeFaithPerSec();
   assert.equal(rate, TEMPLE.faithPerSec * 3, '无额外乘区时产出 = 每级产出 × 级数');

@@ -108,7 +108,8 @@ test('R6 三处原位置开关静默（蒸馏/探采/孵化）——v4.3.21 反�
   assert.ok(!/log\(`载具探采/.test(shop), '探采开关日志应删除（v4.3.21 反馈⑤）');
   const pets = stripComments(read('src/modules/pets.js'));
   assert.ok(!/log\(`异兽孵化/.test(pets), '孵化开关日志应删除（v4.3.21 反馈⑤）');
-  assert.ok(!/import \{ log \} from '\.\.\/core\/runtime\.js';/.test(read('src/modules/pets.js')), 'pets 的 log import 应一并清理');
+  // v4.8.7：log 重新用于隐藏异兽的含蓄提示，不再要求清理该 import
+  assert.ok(/enqueueHiddenPets|hiddenPetLogTick/.test(pets), 'log 仅用于隐藏异兽提示');
 });
 
 // ============ 反馈⑦ 深空探测章节门禁 ============

@@ -1,5 +1,5 @@
 import { S, save } from '../state.js';
-import { RES_PROJECTS, MAX_PROJECTS, PENDING_EXPIRE, PROJECT_SPAWN_COOLDOWN } from '../data/projects.js';
+import { RES_PROJECTS, MAX_PROJECTS, PENDING_EXPIRE, PROJECT_SPAWN_COOLDOWN, PROJECT_TIERS, PROJECT_PENALTY_TIERS, PROJECT_PENALTY_CHANCE } from '../data/projects.js';
 import {
   computeCps, fmt, addEp, addRp, projRewardMult, epStorageCap, clickMult, staffCost,
   rpProdPerSec, rpCap, totalDrainPerSec, vehicleDmPerMin,
@@ -12,10 +12,7 @@ import { gateOpen } from '../core/chapterGates.js'; // v4.6.25：ES spend 任务
 import { accessCheck } from '../core/access.js';    // v4.6.25：eternal.buy 的完整权限口径
 import { fxValue } from '../core/effectEngine.js'; // v2.1 建筑驱动：项目平行台
 import { BALANCE } from '../data/balance.js';
-import { SEC_PER_DAY } from '../core/time.js'; // v4.6.32 反馈④：陪伴任务目标按游戏秒折算
-
-// v4.6.32 反馈④：1 现实秒 = 86400/SEC_PER_DAY 游戏秒（1 游戏天 = SEC_PER_DAY 现实秒）
-const GAME_SEC_PER_REAL = 86400 / SEC_PER_DAY;
+import { MS_PER_DAY, GAME_SEC_PER_REAL } from '../core/time.js'; // v4.6.32 反馈④：陪伴任务目标按游戏秒折算 // v4.8.12：任务限时改游戏天 // v4.8.14：现实→游戏秒换算收口到 time.js
 
 // v3.12.13：资源驱动任务系统。
 // 任务只针对「已解锁资源」生成（spawnProject 按 RES_PROJECTS + anchorDone 门控），
@@ -84,6 +81,15 @@ export function availableResKinds() { // v2.8.0：导出供反馈测试断言「
     };
     for (const kind of Object.values(def.kinds)) {
       if (!kindGate(kind)) continue;
+      // v4.8.12 反馈②：晋升会清空 FP/PT/DM 等资源——余额为 0 且当前无产出/无法消费时，
+      //   不再发该类货币任务（否则刚开局就会收到「消耗 DM / 消耗 FP」这类当天做不完的任务）。
+      //   资源重建（载具/圣所/蒸馏）后 rate 恢复，任务会自动回到候选池。PT 由异兽体系单独门控，不在此列。
+      if ((kind.metric === 'gain' || kind.metric === 'spend' || kind.metric === 'buy') &&
+          (key === 'rp' || key === 'dm' || key === 'fp' || key === 'es')) {
+        const bal = Number(S[key === 'fp' ? 'faith' : key]) || 0;
+        const rate = resRatePerSec(key, kind.metric) || 0;
+        if (bal <= 0 && rate <= 0) continue;
+      }
       // v2.8.0 反馈⑥：一次性 kind 一旦刷过就不再进候选池
       if (kind.once && S._projOnce && S._projOnce[`${key}.${kind.metric}`]) continue;
       out.push({ key, metric: kind.metric, name: kind.name, desc: kind.desc, resLabel: def.label, once: !!kind.once });
@@ -108,38 +114,44 @@ function activeKindKeys() {
 
 // v2.0：tickProjects 返回本帧是否有状态变化（changed），
 // 由 main.js 主循环消费：changed === true 时置 dirty.projects 触发任务面板重绘。
-function rollReward(now) {
+// v4.8.12 反馈：奖励随任务等级提升——等级越高，RP 权重与奖励倍率越大，buff 持续更久。
+//   惩罚性任务不再从这里产出（spawnProject 按 PROJECT_PENALTY_TIERS 单独生成）。
+function rollReward(now, tier) {
   const cps = computeCps();
+  const tierId = (tier && tier.id) || 1;
+  const mult = (tier && tier.rewardMult) || 1;
   const hasBuff = now < S.buffUntil && S.buffMult >= 1;
-  const hasDebuff = now < S.buffUntil && S.buffMult < 1;
-  // v3.12.13：奖励整体下调（balance.js 已调小 projEpRatio / projEpCapRatio / projRpMin/Max）
+  const rpP = [0.27, 0.37, 0.47, 0.57][tierId - 1] || 0.27;
+  const buffP = 0.07;
   const roll = Math.random();
   let reward;
-  if (roll < 0.55) {
+  if (roll < 1 - rpP - buffP) {
     // 奖励量级 = 窗口基线产出 × 比例；不再一次灌满整仓
     let amt = cps * 600 * (BALANCE.projEpRatio || 0.18);
     if (!isFinite(amt) || amt < 50) amt = 50;
-    amt *= projRewardMult();
+    amt *= projRewardMult() * mult;
     amt = Math.min(amt, epStorageCap() * (BALANCE.projEpCapRatio || 0.12));
     reward = { kind: 'ep', amount: amt };
-  } else if (roll < 0.8) {
+  } else if (roll < 1 - buffP) {
     // RP 奖励（已解锁才给；未解锁资源不可能出现 RP 任务，这里仅作双保险回退 EP）
     if (anchorDone('rp', S)) {
       // v4.2.9 反馈⑥：按 RP 上限进度缩放——2~5 RP 固定奖励在中后期（研究升级 50~4800 RP）
       // 形同虚设；基准 2~5 ×(上限/2500)^0.6，下限 2（早期量级不变），封顶 ×40 防爆炸。
       const sc = Math.min(40, Math.pow((rpCap() / (BALANCE.projRpScaleBase || 2500)) || 1, BALANCE.projRpScalePow ?? 0.6));
       const base = BALANCE.projRpMin + Math.floor(Math.random() * (BALANCE.projRpMax - BALANCE.projRpMin + 1));
-      reward = { kind: 'rp', amount: Math.max(2, Math.ceil(base * sc * projRewardMult())) };
+      reward = { kind: 'rp', amount: Math.max(2, Math.ceil(base * sc * projRewardMult() * mult)) };
     } else {
       let amt = cps * 600 * (BALANCE.projEpRatio || 0.18);
       if (!isFinite(amt) || amt < 50) amt = 50;
-      amt *= projRewardMult();
+      amt *= projRewardMult() * mult;
       amt = Math.min(amt, epStorageCap() * (BALANCE.projEpCapRatio || 0.12));
       reward = { kind: 'ep', amount: amt };
     }
-  } else if (roll < 0.9 && !hasBuff) reward = { kind: 'buff', buffMult: 2, dur: 300 };
-  else if (!hasDebuff) reward = { kind: 'debuff', buffMult: 0.8, dur: 0 };
-  else reward = { kind: 'ep', amount: 100 };
+  } else if (!hasBuff) {
+    reward = { kind: 'buff', buffMult: 2, dur: 300 * tierId };
+  } else {
+    reward = { kind: 'ep', amount: 100 };
+  }
   return reward;
 }
 
@@ -168,14 +180,29 @@ function petActCur(metric) {
   return petActBase(metric);
 }
 
-export function spawnProject() {
+// v4.8.12 反馈：任务等级抽取（权重随机）与整数天时长。
+function pickWeightedTier(tiers) {
+  const total = tiers.reduce((a, t) => a + (t.weight || 0), 0);
+  let r = Math.random() * total;
+  for (const t of tiers) {
+    r -= t.weight || 0;
+    if (r < 0) return t;
+  }
+  return tiers[tiers.length - 1];
+}
+function tierDurationMs(tier) {
+  const [lo, hi] = tier.days;
+  return (lo + Math.floor(Math.random() * (hi - lo + 1))) * MS_PER_DAY;
+}
+
+export function spawnProject(opts = {}) {
   lastSpawnAt = Date.now();
   const now = Date.now();
   // v2.7.4 ⑤：手动激活=新手任务——游戏刚开始（首次生成）必出一次，此后不再出现
   // （替代 v2.5 ② 的 80/20 随机加权；click 任务仅保留新手引导价值）
   if (!S._clickTutorialDone) {
     S._clickTutorialDone = true;
-    const duration = (1 + Math.random() * 7) * 3600000; // 1-8小时
+    const duration = (6 + Math.floor(Math.random() * 43)) * MS_PER_DAY; // v4.8.12：6~48 个整数游戏天
     // v3.0.4 反馈①：新手任务固定 20 次点击（原 20~49 随机，配合下方奖励精确对齐线程 1 价格）
     const goal = 20;
     const reward = { kind: 'ep', amount: Math.max(50, Math.round(staffCost() - goal * clickMult())) };
@@ -193,12 +220,21 @@ export function spawnProject() {
   // v2.8.2 反馈：把「已经在列表里」的同类型剔掉（active / pending 都算占位），
   //   于是同一时刻每种任务最多一条；全都占满时不刷，等既有任务领走或过期再补。
   const occupied = activeKindKeys();
-  const avail = availableResKinds().filter(k => !occupied.has(`${k.key}.${k.metric}`));
+  let avail = availableResKinds().filter(k => !occupied.has(`${k.key}.${k.metric}`));
+  // v4.8.12 反馈②：晋升后资源清零——新一轮首个任务只从 EP 类抽，保证开局立刻能推进；
+  //   后续任务由 availableResKinds 的「余额/产出可行性」门控继续兜底。
+  if (opts.fresh) avail = avail.filter(k => k.key === 'ep');
   if (!avail.length) return false;
   const pick = avail[Math.floor(Math.random() * avail.length)];
 
-  const durationMs = (2 + Math.random() * 28) * 60000; // v3.12.13：限时 2-30 分钟（短窗更易在单局内完成，展示也紧凑）
-  const windowSec = Math.min(durationMs / 1000, 600);
+  // v4.8.12 反馈：任务分级——先判定惩罚任务，再抽等级与整数天时长。
+  //   普通任务 4 级（2~30 天，越高级越稀有、奖励越高、卡框颜色不同）；惩罚任务 2 级（黄/红）。
+  const hasDebuff = now < S.buffUntil && S.buffMult < 1;
+  const isPenalty = !hasDebuff && Math.random() < PROJECT_PENALTY_CHANCE;
+  const tier = isPenalty ? pickWeightedTier(PROJECT_PENALTY_TIERS) : pickWeightedTier(PROJECT_TIERS);
+  const durationMs = tierDurationMs(tier);
+  // 目标窗口 = 任务时长的 40%：短任务与旧口径接近，超长任务的目标同步放大，避免白给。
+  const windowSec = durationMs / 1000 * 0.4;
 
   // v4.2.9 反馈⑥：spend 类目标 = 产出速率代理会严重低估 RP——玩家攒一仓 RP 是为了
   //   买几十~几千 RP 的科技/研究升级，按「产出 × 窗口 × 0.4」估目标只给 1~5 RP，
@@ -246,7 +282,9 @@ export function spawnProject() {
     S._projOnce[`${pick.key}.${pick.metric}`] = true;
   }
 
-  const reward = rollReward(now);
+  const reward = isPenalty
+    ? { kind: 'debuff', buffMult: tier.buffMult, dur: 0 }
+    : rollReward(now, tier);
   S.projects.push({
     type: 'res', resKey: pick.key, metric: pick.metric,
     name: pick.name, desc: pick.desc,
@@ -254,6 +292,7 @@ export function spawnProject() {
     startsAt: now, deadline: now + durationMs,
     reward, status: 'active', pendingAt: 0,
     base,
+    tier: tier.id, tierName: tier.name, tierColor: tier.color, penalty: isPenalty,
   });
 
   // debuff 任务立即生效
@@ -334,8 +373,8 @@ export function tickProjects() {
   // v2.8.28：任务版无论任务状态如何（active 进行中 / pending 完成未领取）都占位——
   // 完成多个任务但未领取奖励时不再发放新任务，领取（claimed）或过期（expired）后才腾出位置。
   const occupiedCount = S.projects.length;
-  // v2.4.2：任务发放减速——冷却 10 分钟 + 1% 概率（原 120s + 2%，反馈「任务发放速率减缓」）
-  if (occupiedCount < maxProjects() && now - lastSpawnAt > PROJECT_SPAWN_COOLDOWN && Math.random() < 0.01) {
+  // v4.8.12 反馈②：任务刷新减速——冷却 2 游戏天 + 0.5% 概率（原 1 游戏天 + 1%）
+  if (occupiedCount < maxProjects() && now - lastSpawnAt > PROJECT_SPAWN_COOLDOWN && Math.random() < 0.005) {
     if (spawnProject()) changed = true; // v2.8.2：同类型已占位时不刷，也不触发重绘
   }
   return changed;

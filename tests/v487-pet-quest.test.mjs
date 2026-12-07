@@ -28,17 +28,21 @@ function base(overrides = {}) {
   S._petActs = { feed: 0, food: 0, care: 0 };
 }
 
-test('Q1 数值：每级 3~5 次、需求随等级每 20 级 +1、专用 2 倍进度', () => {
+test('Q1 数值：每级 3~5 次、Lv1=2 点且每级 +2 点、专用 2 倍进度', () => {
   assert.equal(PET_QUEST.minPerLevel, 3);
   assert.equal(PET_QUEST.maxPerLevel, 5);
   assert.equal(PET_QUEST.specialPoints, 2);
   assert.equal(petQuestNeed(1), 2);
-  assert.equal(petQuestNeed(20), 2);
-  assert.equal(petQuestNeed(21), 3);
-  assert.equal(petQuestNeed(41), 4);
-  assert.equal(petQuestNeed(61), 5);
-  assert.equal(petQuestNeed(81), 6);
-  assert.equal(petQuestNeed(100), 6);
+  assert.equal(petQuestNeed(3), 6);
+  assert.equal(petQuestNeed(5), 10);
+  assert.equal(petQuestNeed(10), 20);
+  assert.equal(petQuestNeed(21), 42);
+  assert.equal(petQuestNeed(41), 82);
+  assert.equal(petQuestNeed(61), 122);
+  assert.equal(petQuestNeed(81), 162);
+  assert.equal(petQuestNeed(100), 200);
+  // v4.8.7：3 级任务不再一包专用零食做完（6 点 = 3 包专用）
+  assert.ok(petQuestNeed(3) / PET_QUEST.specialPoints >= 3, '3 级任务至少 3 包专用零食');
   const seen = new Set();
   for (let i = 0; i < 200; i++) seen.add(petQuestCount());
   assert.deepEqual([...seen].sort((a, b) => a - b), [3, 4, 5]);
@@ -66,25 +70,26 @@ test('Q3 任务冻结经验但继续吃粮：饥饿回满、口粮扣减、经�
 });
 
 test('Q4 通用零食 +1 点、专用零食 +2 点，任务态不涨经验', () => {
-  base({ exp: 300, quest: { total: 3, done: 0, need: 4, prog: 0 } });
+  base({ exp: 300, quest: { total: 3, done: 0, need: 10, prog: 0 } });
   S.petSnack = 2;
   assert.ok(P.feedPet('hamster'));
-  assert.equal(S.pets.hamster.quest.prog, 1, '通用零食 +1');
+  assert.equal(S.pets.hamster.quest.prog, 1.07, '通用零食按专用价格换算（2×80/150≈1.07）');
   assert.equal(S.pets.hamster.exp, 300, '任务态不涨经验');
   assert.equal(P.petQuestActive(S.pets.hamster), true);
 
   S.petSnackSpecial.hamster = 1;
   assert.ok(P.feedPet('hamster'));
-  assert.equal(S.pets.hamster.quest.prog, 3, '专用零食 +2');
+  assert.ok(Math.abs(S.pets.hamster.quest.prog - 3.07) < 1e-9, '专用零食 +2');
   assert.equal(S.pets.hamster.exp, 300, '任务态仍不涨经验');
   assert.equal(P.petQuestActive(S.pets.hamster), true, '未投满仍激活');
 
-  S.petSnackSpecial.hamster = 1;
-  assert.ok(P.feedPet('hamster'));
+  // v4.8.7：10 点需求 → 再投 4 包专用（8 点）才满
+  S.petSnackSpecial.hamster = 4;
+  for (let i = 0; i < 4; i++) assert.ok(P.feedPet('hamster'));
   assert.equal(P.petQuestActive(S.pets.hamster), false, '投满即完成');
   assert.equal(S.pets.hamster.quest.done, 1);
   assert.equal(S.pets.hamster.quest.prog, 0, '完成后进度清零');
-  assert.equal(S._petActs.feed, 3, '加餐时光口径照常累计');
+  assert.equal(S._petActs.feed, 6, '加餐时光口径照常累计');
 });
 
 test('Q5 完成后恢复涨经验，直到下一个分段节点', () => {
@@ -119,6 +124,14 @@ test('Q7 旧档懒初始化：已积累经验不倒退，满经验档不会凭�
   assert.equal(p.quest.done, p.quest.total, '已越过全部分段节点');
   assert.equal(P.petQuestActive(p), false, '满经验档不凭空冻结');
   assert.ok(p.exp <= P.petExpNeed(1), '经验不倒退也不越上限');
+});
+
+test('Q9 旧档已激活任务：需求只升不降，按新公式补齐', () => {
+  base({ level: 5, quest: { total: 3, done: 0, need: 2, prog: 0 } });
+  S.petSnack = 5;
+  P.feedPet('hamster');
+  assert.equal(S.pets.hamster.quest.need, petQuestNeed(5), '旧任务需求上调到新值');
+  assert.ok(S.pets.hamster.quest.prog < S.pets.hamster.quest.need, '不会因旧进度直接完成');
 });
 
 test('Q8 悬浮文案：专属互动文案 + 兜底，不显式说明投喂', () => {

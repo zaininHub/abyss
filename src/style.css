@@ -905,12 +905,38 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
 
 /* 隐藏投喂任务：经验条转「？？？」，不显示真实进度 */
 .pet-grid .pet-card .pet-xp.quest {
-  background: repeating-linear-gradient(90deg, var(--border) 0 6px, transparent 6px 12px);
+  overflow: visible;
+  background: rgba(177, 140, 255, .12);
+  border: 1px solid rgba(177, 140, 255, .35);
 }
 .pet-grid .pet-card .pet-xp.quest > span {
   color: var(--purple, #b18cff);
   letter-spacing: 2px;
 }
+/* v4.8.7：零食任务经验条悬浮互动文案（不再用分段背景） */
+.pet-grid .pet-card .pet-xp.quest::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  min-width: 150px;
+  max-width: 260px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #141821;
+  border: 1px solid var(--border);
+  color: var(--text-1);
+  font-size: 11px;
+  line-height: 1.55;
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .12s;
+  z-index: 30;
+}
+.pet-grid .pet-card .pet-xp.quest:hover::after { opacity: 1; }
 
 /* v3.3.9 反馈⑥：卡面显示异兽实际加成 + 升级倒计时 */
 .pet-grid .pet-card .pet-fx {
@@ -940,15 +966,14 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
   pointer-events: none;
 }
 .pet-float .pet-item {
-  --pet-hue: 272;
   position: relative;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   padding: 0;
-  border: 1px solid hsla(var(--pet-hue), 78%, 75%, .58);
-  border-radius: 50%;
-  background: radial-gradient(circle at 33% 27%, hsla(var(--pet-hue), 84%, 76%, .24), rgba(26, 14, 45, .96) 58%, rgba(12, 7, 24, .98));
-  box-shadow: 0 2px 9px rgba(0,0,0,.48), 0 0 9px hsla(var(--pet-hue), 84%, 65%, .24), inset 0 1px rgba(255,255,255,.11);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: rgba(20, 24, 33, .92);
+  box-shadow: 0 1px 4px rgba(0,0,0,.35), inset 0 1px rgba(255,255,255,.04);
   color: var(--text-1);
   display: grid;
   place-items: center;
@@ -957,19 +982,15 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
   cursor: pointer;
   pointer-events: auto;
   animation: petFloatA 5.2s ease-in-out infinite;
-  transition: border-color .16s, filter .16s, box-shadow .16s;
+  transition: border-color .16s, background .16s, box-shadow .16s, transform .1s;
 }
-.pet-float .pet-item:nth-child(2) { --pet-hue: 191; animation-delay:-1.8s; }
-.pet-float .pet-item:nth-child(3) { --pet-hue: 34; animation-delay:-3.4s; }
-.pet-aura { position:absolute; inset:-4px; border-radius:50%; background:radial-gradient(circle, hsla(var(--pet-hue), 92%, 74%, .28), transparent 68%); filter:blur(2px); animation:petAura 2.8s ease-in-out infinite; pointer-events:none; }
-.pet-orbit { position:absolute; inset:2px; border:1px solid hsla(var(--pet-hue), 91%, 85%, .45); border-left-color:transparent; border-radius:50%; animation:petOrbit 7s linear infinite; pointer-events:none; }
-.pet-icon { position:relative; z-index:1; display:grid; place-items:center; font-size:19px; line-height:1; filter:drop-shadow(0 1px 2px rgba(0,0,0,.55)); }
+.pet-float .pet-item:nth-child(2) { animation-delay:-1.8s; }
+.pet-float .pet-item:nth-child(3) { animation-delay:-3.4s; }
+.pet-icon { position:relative; z-index:1; display:grid; place-items:center; font-size:18px; line-height:1; }
 .pet-meta { display:none; }
-.pet-float .pet-item:hover { border-color:hsla(var(--pet-hue), 97%, 86%, .96); box-shadow:0 3px 13px rgba(0,0,0,.55), 0 0 15px hsla(var(--pet-hue), 89%, 67%, .42); filter:brightness(1.15); }
-.pet-float .pet-item:active { transform:scale(.92); }
+.pet-float .pet-item:hover { border-color:var(--accent); background:rgba(30, 36, 49, .96); box-shadow:0 2px 8px rgba(0,0,0,.45); }
+.pet-float .pet-item:active { transform:scale(.9); }
 .pet-float .pet-item.starving { filter:grayscale(.86) brightness(.68); opacity:.68; animation-play-state:paused; }
-@keyframes petAura { 0%,100% { transform:scale(.9); opacity:.45; } 50% { transform:scale(1.08); opacity:.88; } }
-@keyframes petOrbit { to { transform:rotate(360deg); } }
 
 /* v2.7.5 ③：hover 蠕动帧（像素克苏鲁触感：左右扭动 + 上下抽） */
 @keyframes petWrithe {
@@ -1027,7 +1048,10 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
 .prg-tasks-head { display:flex; justify-content:space-between; align-items:baseline; margin:14px 0 6px; font-size:12px; font-weight:600; color:var(--text-2); }
 .prg-tasks-head span { font-size:11px; font-weight:400; color:var(--text-3); }
 .prg-task { border:1px solid var(--border); border-radius:6px; padding:8px 10px; margin-bottom:6px; background:#101218; }
-.prg-task.done { border-color: rgba(63,185,80,.35); background: rgba(63,185,80,.06); }
+.prg-task.done { border-color: rgba(63,185,80,.35); background: rgba(63,185,80,.06); cursor:pointer; }
+.prg-task.done.collapsed .prg-task-desc,
+.prg-task.done.collapsed .prg-task-bar { display:none; }
+.prg-task.done.collapsed .prg-task-top { margin-bottom:0; }
 .prg-task-top { display:flex; align-items:baseline; gap:6px; }
 .prg-task-name { font-size:12.5px; font-weight:600; color:var(--text-1); }
 .prg-task.done .prg-task-name { color: var(--good); }
@@ -1647,6 +1671,7 @@ body.paused .pet-grid .pet-card {
 .religion-opt .desc { font-size: 11px; color: var(--text-3); margin-top: 3px; }
 .religion-seal-row { display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,.04); border-radius: 8px; padding: 8px 10px; margin: 4px 0; }
 .religion-seal-row span { font-size: 13px; color: var(--text-1); }
+.religion-seal-row.locked { opacity: .55; filter: grayscale(.35); }
 /* v4.0.0 反馈①：圣印 / 信仰圣所 / 赞颂与超验 / 隐密圣学 / 神谕塔与圣战军
    五个小节标题统一为同一格式（此前圣印与圣所用灰色、其余用 accent 粗体，视觉割裂）。
    「信仰圣所总计」按用户要求移出括号、靠右：.religion-sec-total 用 margin-left:auto 推到行尾。 */
@@ -2078,7 +2103,7 @@ h3.foldable-h3 .rp-fold-arrow { display: inline-block; width: 14px; text-align: 
 @keyframes petIconBreathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }
 @keyframes petOnHalo { 0%,100% { opacity: .35; } 50% { opacity: .75; } }
 
-/* 浮动异兽的光环/轨道已由 .pet-aura/.pet-orbit 承担；勿在此覆写挂件外形。 */
+/* 浮动异兽现为方角细边徽记（见 .pet-float .pet-item）；不再有光环/轨道层。 */
 
 /* 许愿池：井水高光闪动（水面反光）+ 中奖残留光环 */
 .wish-water { animation: wishWater 2.6s ease-in-out infinite, wishShimmer 4s ease-in-out infinite; }

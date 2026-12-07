@@ -66,9 +66,9 @@ test('D6 结算 EP 扣费 = 150×n²（源码级：rp:atrium 流 epNeed 口径�
   assert.ok(/\* atriumN \* atriumN \* dt/.test(body), `epNeed 应为 150×n²×dt（平方口径）：${(body.match(/const epNeed[^\n]*/) || [''])[0]}`);
 });
 
-test('D7 RP 产出保持线性（nominal=150×n×dt 独立于 epNeed，v4.6.52 欠供停产不折算）', () => {
+test('D7 RP 产出与卡面同源（rpProdPerSec÷rpEffScale，独立于 epNeed；v4.6.52 欠供停产不折算）', () => {
   const body = atriumFlowBody();
-  assert.ok(/const nominal = \(BALANCE\.atrium\.epRate \|\| 150\) \* atriumN \* dt;/.test(body), 'RP 名义扣费保持 ×n 线性');
+  assert.ok(/const rpGain = rpProdPerSec\(\) \* dt \/ rpEffScale\(\) \* mult \* scale;/.test(body), 'RP 产出 = 名义产出 ÷ 效率递增 × 流修饰器');
   assert.ok(/const scale = funded \? 1 : 0;/.test(body), 'v4.6.52：欠供停产 scale 二值（不再按 used/epNeed 比例折算）');
   assert.ok(/S\._atriumStalled = !funded;/.test(body), '欠供状态写入 _atriumStalled（气泡定性标注用）');
 });

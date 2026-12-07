@@ -1,4 +1,6 @@
 // 主线剧情 24 章（v3.7.0 追加 22~24 番外）
+import { BUILDINGS } from './faithBuildings.js'; // v4.8.7：发源地计入章门时只认组织建筑，通用香火不计
+
 // v4.5.0 章节节奏重做（用户口径：禁止用游戏天/真实天限制内容）：
 //   章节推进不再有任何「驻留天数」门槛（minDays 全表移除），改由三条与内容量绑定的规则控节奏：
 //     ① 本章基础职守全部清空（data/tasks.js，弹性绑定本章新系统）；
@@ -25,8 +27,9 @@ const delveRan = s => ((s.delve && s.delve.xp) || 0) > 0;
 // v4.6.28 宗教多路径章门（用户拍板：晋升可加入 FP 相关产量或建筑的要求）——
 //   宗教独立成编制玩法后，纯 faith 存量门会卡死不点宗教的玩家（ch16/17 无备选）；
 //   三路径并存：存量（faith）/ 建筑（发源地建成数）/ 编制（朝圣者数）——殊途同归皆「神格」。
-const faithOriginBuilt = s => Object.values((s.religion && s.religion.buildings) || {}).some(b => b && b.lv >= 1);
-const faithOrigins = s => Object.values((s.religion && s.religion.buildings) || {}).filter(b => b && b.lv >= 1).length;
+const ORG_BUILDING_IDS = new Set(BUILDINGS.map(b => b.id));
+const faithOriginBuilt = s => Object.entries((s.religion && s.religion.buildings) || {}).some(([id, b]) => ORG_BUILDING_IDS.has(id) && b && b.lv >= 1);
+const faithOrigins = s => Object.entries((s.religion && s.religion.buildings) || {}).filter(([id, b]) => ORG_BUILDING_IDS.has(id) && b && b.lv >= 1).length;
 const faithPilgrims = s => (s.cultists || []).filter(c => c.org).length;
 const faithGateMet = s => Object.values((s.religion && s.religion.chron && s.religion.chron.lines) || {}).some(l => l && l.gateMet);
 

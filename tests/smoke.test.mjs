@@ -209,25 +209,25 @@ t('R1：线程裸产出不再叠加全局乘数（单线程基础 3 × 0.8 = 2.4
   assert.ok(Math.abs(staffOutputPerSec() - 2.4) < 1e-9, `线程产出 ${staffOutputPerSec()}`);
   S.prestigePoints = 0; S.cultists = [];
 });
-t('v3.4.6 ⑫：存储节点/备用粮仓曲线对调（粮仓 12K/+4000×1.18/20 级封顶；存储节点 45K/+12000/无限）', () => {
+t('v4.8.10：存储节点/备用粮仓曲线保持，EP 门槛统一下调（粮仓 9.6K/20 级；存储节点 36K/无限）', () => {
   const st = UPGRADES.find(u => u.id === 'storage');
   const rb = UPGRADES.find(u => u.id === 'reserve_bin');
   assert.ok(st && rb, 'UPGRADES 应含 storage/reserve_bin 项');
-  assert.equal(st.base, 45000); // v3.4.6 ⑫：存储节点改后期大宗（原粮仓曲线）
+  assert.equal(st.base, 36000); // v4.8.10 反馈⑥：存储节点 base ×0.8
   assert.equal(st.growth, 1.20);
   assert.ok(!st.maxLevel, '存储节点无限升级');
   assert.equal(BALANCE.storage.capPer, 12000);
   assert.equal(BALANCE.storage.capGrowth, 1.15); // v3.4.7 反馈②：存储节点加成也逐级 ×1.15 递增
-  assert.equal(rb.base, 12000); // v3.4.6 ⑫：粮仓改前期关键件（原存储节点曲线）
+  assert.equal(rb.base, 9600); // v4.8.10 反馈⑥：粮仓 base ×0.8
   assert.equal(rb.growth, 1.45);
   assert.equal(rb.maxLevel, 20);
   assert.equal(BALANCE.reserveBin.capPer, 4000);
   assert.equal(BALANCE.reserveBin.capGrowth, 1.18);
   // 前期防死锁：粮仓首购被 30% 钳制为 600（cap 2000），前期可负担
   S.upgrades = { reserve_bin: 0 }; S.milesDone = {};
-  assert.equal(unitCost(rb, 0), 600, '粮仓首购 12000 被 30% 防死锁钳制为 600（cap 2000）');
+  assert.equal(unitCost(rb, 0), 600, '粮仓首购被 30% 防死锁钳制为 600（cap 2000）');
   S.upgrades = { reserve_bin: 25 }; S.milesDone = {};
-  assert.equal(unitCost(rb, 0), Math.min(Math.ceil(12000 * Math.pow(1.45, 25)), Math.floor(epStorageCap() * 0.3)), '粮仓 25 级仍按钳制价可购（20 级封顶在购买入口拦截）');
+  assert.equal(unitCost(rb, 0), Math.min(Math.ceil(9600 * Math.pow(1.45, 25) * 0.85), Math.floor(epStorageCap() * 0.3)), '粮仓 25 级仍按钳制价可购（20 级封顶在购买入口拦截）');
   S.upgrades = {};
 });
 t('v2.0.2：防死锁——新档 storage 首购 ≤ 上限×30%', () => {
@@ -530,7 +530,7 @@ t('A：三开关——预留线拦截 / net<0 停止招募 / 关闭后无动作�
 t('A：预留线三档 + AI 核心科技定义（数值）', () => {
   const aiCore = TECHS.find(x => x.id === 'ai_core');
   assert.ok(aiCore, '科技树应含 ai_core');
-  assert.equal(aiCore.cost && aiCore.cost.rp, 50, 'AI 管理核心 50 RP（v2.8.7 多资源成本）');
+  assert.equal(aiCore.cost && aiCore.cost.rp, 300, 'AI 管理核心 300 RP（v4.8.9：中期 RP 需求继续抬高）');
   // v4.4 节奏重标定：早期科技 EP 成本按「1 游戏天=10 分钟」的新经济下调（1e6→3e5），
   //   RP 成本不动（ch3 techCount 门槛仍锁在 231 RP 的攒取节奏上）。
   assert.equal(aiCore.cost && aiCore.cost.ep, 3e5, 'AI 管理核心 +30万 EP（v4.4 节奏重标定）');
@@ -576,7 +576,7 @@ t('L1：退潮期科技 RP 价 = 基准 ×0.8（v2.8.7 多资源对象）', () =
   const tt = { cost: { rp: 50, ep: 1e6 } };
   S.tidePhase = 1;
   assert.equal(techCostOf(tt).rp, 50, '平潮原价');
-  assert.equal(techCostOf(tt).ep, 1e6, 'EP 成本不受潮汐影响');
+  assert.equal(techCostOf(tt).ep, 8e5, 'EP 成本统一 ×0.8（v4.8.10 反馈⑥），且不受潮汐影响');
   S.tidePhase = 2; // 退潮
   assert.equal(techCostOf(tt).rp, 40, '退潮 ×0.8 = 40');
   // buyTech 走潮汐价（源码断言）
@@ -898,7 +898,7 @@ t('5.2：非扩容项（intern）不受 30% 约束', () => {
   resetCapState();
   S.upgrades['intern'] = 40; // v3.0.3 后续：产出阶梯 growth 1.30→1.55
   const g = UPGRADES.find(x => x.id === 'intern').growth || 1.30;
-  const raw = Math.ceil(6e5 * Math.pow(g, 40)); // v2.8.27：intern base ×3；growth 随数据
+  const raw = Math.ceil(6e5 * Math.pow(g, 40) * 0.85); // v2.8.27：intern base ×3；v4.8.10：全局 EP 成本 ×0.85
   const capLimit = Math.floor(epStorageCap() * 0.3);
   const u = UPGRADES.find(x => x.id === 'intern');
   assert.ok(unitCost(u, 0) === raw && raw > capLimit, `非扩容项应按原价 ${raw}（> 上限30% ${capLimit}），实际 ${unitCost(u, 0)}`);

@@ -24,8 +24,11 @@ import { SEC_PER_DAY, SEC_PER_GAMEHOUR } from '../core/time.js';
 import {
   BUILDINGS, buildingCost, buildingDays, orgsOfLine, lineByOrg,
   ORG_UPG, ORG_UPG_FP_EFF, ORG_UPG_RELIC_DISCOUNT, ORG_UPG_RELIC_DISCOUNT_CAP,
-  ORG_UPG_CHIP_MULT, ORG_UPG_SLOT, RIVALRY, UNITY_LOYALTY_PER_POINT
+  ORG_UPG_CHIP_MULT, ORG_UPG_SLOT, RIVALRY, UNITY_LOYALTY_PER_POINT,
+  CORE_BUILDINGS, coreBuildingCost, coreBuildingDays, coreBuildingsByLine,
+  splitChapterOf, coreBuildingUnlocked, CORE_UNLOCK_LV, coreRelicDiscount, coreLoyalBonus,
 } from '../data/faithBuildings.js';
+import { enqueueHiddenPets, petReligionRelicDiscount, petReligionEpMult } from '../data/pets.js'; // v4.8.7：隐藏异兽的含蓄日志与宗教系效果
 import { religionUnlocked, templeFaithPerSec, secretSanctumLv, faithCap } from '../data/religions.js';
 import {
   RELIC_FP_GATE, SYNC_COST, BEAT_GAPS, beatGapAt, chainComplete,
@@ -33,6 +36,11 @@ import {
   GATE_PROGRESS, DEFAULT_ORG_BY_LINE,
   DUTY, ORG_SLOT_BASE, dutyTierOf, RECAP_DAYS,
 } from '../data/faithCampaigns.js';
+
+// 隐藏异兽：残页/分宗达成时先入队，由异兽帧按游戏天逐条写日志（不暴露具体条件）
+function flushHiddenPetLogs(st = S) {
+  enqueueHiddenPets(st);
+}
 
 // 通知注入：religions.js 在模块加载时把自己的 rlog/toastFn 接进来（避免反向 import 成环）。
 let notifyFn = null;
@@ -224,7 +232,11 @@ export function buyRelicPage(lineId, idx) {
   if (idx > 0 && line.days < (line.nextAt || 0)) {
     return { ok: false, reason: `下一页需再等 ${Math.ceil((line.nextAt || 0) - line.days)} 游戏天（在线节拍，攒资源快不了）` };
   }
-  const cost = Math.max(1, Math.round(relic.cost * (1 - relicDiscount(line.org)))); // §5.1 堂口折扣（-5%/级，cap -15%）
+  const disc = Math.min(0.30, relicDiscount(line.splitOrg || line.org) + coreRelicDiscount(lineId, S));
+  // v4.8.7 残页蠹：出战时残页寻访再 -8%（乘法叠加，避免被 30% 上限吃掉）
+  const petDisc = petReligionRelicDiscount(S);
+  const totalDisc = 1 - (1 - disc) * (1 - petDisc);
+  const cost = Math.max(1, Math.round(relic.cost * (1 - totalDisc))); // §5.1 堂口折扣 + v4.8.7 藏经阁/缮写室/图腾柱寻访折扣
   if ((S.faith || 0) < cost) return { ok: false, reason: `FP 不足（需 ${fmt(cost)}，当前 ${fmt(S.faith || 0)}）` };
   S.faith -= cost;
   spendRes('fp', cost); buyRes('fp');
@@ -251,6 +263,7 @@ export function buyRelicPage(lineId, idx) {
       toastText = `⚔️ 残页补全——「${def.name}」战线正式开放`;
     }
   }
+  flushHiddenPetLogs(S);
   save(S);
   dirty.religion = true;
   notify(`[宗教] ${relic.title}：寻访完成（${line.pages}/${relics.length}）`, 'good', toastText);
@@ -265,7 +278,12 @@ export function ensureBuildings(st = S) {
   if (!st.religion.buildings) st.religion.buildings = {};
   if (!st.religion.orgs) st.religion.orgs = {};
   if (!st.religion.rivalry) st.religion.rivalry = {};
+  if (!st.religion.npc) st.religion.npc = {};
   for (const b of BUILDINGS) {
+    if (!st.religion.buildings[b.id]) st.religion.buildings[b.id] = { lv: 0, startedAt: null, startLv: 0 };
+  }
+  // v4.8.7：共同香火通用建筑建档（分宗前共用）
+  for (const b of CORE_BUILDINGS) {
     if (!st.religion.buildings[b.id]) st.religion.buildings[b.id] = { lv: 0, startedAt: null, startLv: 0 };
   }
   // v4.6.64：组织忠诚度字段幂等迁移（宗室线程产忠诚度，投喂筹码消耗）
@@ -279,6 +297,24 @@ export function dutyDays(st = S) {
   return (st.religion && st.religion.duty && st.religion.duty.days) || 0;
 }
 
+// v4.8.7：当前线路线的玩家组织（分宗后才有；未分宗返回 null）
+export function chosenOrgOfLine(lineId, st = S) {
+  const line = st.religion && st.religion.chron && st.religion.chron.lines && st.religion.chron.lines[lineId];
+  return (line && line.splitOrg) || null;
+}
+// 组织是否属于玩家当前路线：分宗后只认 splitOrg；未分宗沿用旧档（已建发源地即可操作）
+export function orgChosen(orgId, st = S) {
+  const def = BUILDINGS.find(b => b.org === orgId);
+  if (!def) return false;
+  const line = st.religion && st.religion.chron && st.religion.chron.lines && st.religion.chron.lines[def.line];
+  if (line && line.splitOrg) return line.splitOrg === orgId;
+  return orgLive(orgId, st);
+}
+// 路线 + 发源地双门：真正可经营/可招募的玩家组织
+export function orgActive(orgId, st = S) {
+  return orgChosen(orgId, st) && orgLive(orgId, st);
+}
+
 // 建筑开工（建造/升级同管道）：即付 FP，N 游戏天完工（离线不推进——days 是在线节拍钟）
 export function buyBuilding(bid, st = S) {
   if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
@@ -288,7 +324,11 @@ export function buyBuilding(bid, st = S) {
   const chron = ensureChron();
   const line = chron.lines[def.line];
   // §3：建筑随战线显现（gateMet=显形门）后即可营建——建造即解锁对应组织（line.org 只是战线初始阵营叙事）
-  if (!line || !line.gateMet) return { ok: false, reason: '该战线尚未显现——斋志仍在感应' };
+  if (!line || (!line.splitOrg && !line.gateMet)) return { ok: false, reason: '该战线尚未显现——斋志仍在感应' };
+  // v4.8.7：分宗后互斥——只有所选路线的发源地可营建
+  if (line.splitOrg && line.splitOrg !== def.org) {
+    return { ok: false, reason: `本线已归 ${orgName(line.splitOrg)}，另一路线不可营建` };
+  }
   const rec = st.religion.buildings[bid];
   if (rec.startedAt !== null) return { ok: false, reason: '已在营建中' };
   const nextLv = rec.lv + 1;
@@ -304,12 +344,86 @@ export function buyBuilding(bid, st = S) {
   return { ok: true, cost };
 }
 
+// v4.8.7：共同香火通用建筑开工——分宗前共用；同线同时只开一个工地
+export function buyCoreBuilding(bid, st = S) {
+  if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
+  ensureBuildings(st);
+  const def = CORE_BUILDINGS.find(b => b.id === bid);
+  if (!def) return { ok: false, reason: '未知建筑' };
+  const lineDef = FAITH_LINES.find(l => l.id === def.line);
+  if (!lineDef) return { ok: false, reason: '未知战线' };
+  if (chapterNumOf(S) < (lineDef.gateChapter || 0)) return { ok: false, reason: '该战线尚未开放' };
+  const rec = st.religion.buildings[bid];
+  if (rec.startedAt !== null) return { ok: false, reason: '已在营建中' };
+  if (!coreBuildingUnlocked(def, st)) {
+    const list = coreBuildingsByLine(def.line);
+    const prev = list[list.findIndex(b => b.id === def.id) - 1];
+    return { ok: false, reason: `需先将「${prev ? prev.name : '前置建筑'}」升至 ${CORE_UNLOCK_LV} 级` };
+  }
+  const nextLv = rec.lv + 1;
+  if (nextLv > def.maxLv) return { ok: false, reason: '已达最高规模' };
+  if (coreBuildingsByLine(def.line).some(b => (st.religion.buildings[b.id] || {}).startedAt !== null && b.id !== bid)) {
+    return { ok: false, reason: '本条战线已有工事在建' };
+  }
+  const cost = coreBuildingCost(def, nextLv);
+  if ((S.faith || 0) < cost) return { ok: false, reason: `FP 不足（需 ${fmt(cost)}，当前 ${fmt(S.faith || 0)}）` };
+  S.faith -= cost;
+  spendRes('fp', cost); buyRes('fp');
+  rec.startedAt = dutyDays(st);
+  rec.startLv = rec.lv;
+  const days = coreBuildingDays(def, nextLv);
+  chronFeed(`「${def.name}」开工（${days} 游戏天后落成）`, '营造');
+  save(S); dirty.religion = true;
+  return { ok: true, cost, days };
+}
+
+// v4.8.7：分宗——一次性路线选择；选定后另一路线转为系统 NPC 对立组织
+export function splitLine(lineId, orgId, st = S) {
+  if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
+  const def = FAITH_LINES.find(l => l.id === lineId);
+  if (!def || !def.ready) return { ok: false, reason: '该战线尚未开放' };
+  const chron = ensureChron();
+  const line = chron.lines[lineId];
+  if (!line) return { ok: false, reason: '该战线尚未开放' };
+  if (line.splitOrg) return { ok: false, reason: `本线已分宗至 ${orgName(line.splitOrg)}` };
+  const needCh = splitChapterOf(lineId);
+  if (chapterNumOf(S) < needCh) return { ok: false, reason: `需推进至第 ${needCh} 章才能分宗` };
+  const orgs = orgsOfLine(lineId);
+  if (!orgs.includes(orgId)) return { ok: false, reason: '该组织不属于本线' };
+  line.splitOrg = orgId;
+  line.org = orgId; // 叙事/旧字段同步
+  line.splitAt = dutyDays(st);
+  const rival = orgs.find(o => o !== orgId) || null;
+  st.religion.npc = st.religion.npc || {};
+  st.religion.npc[lineId] = { org: rival, power: 0, wins: 0, losses: 0, streak: 0, pity: 0 };
+  chronFeed(`「${def.name}」分宗：${orgName(orgId)} 立为本线正统，${orgName(rival)} 转入对立。`, '组织');
+  notify(`[宗教] 分宗 · ${def.name}`, 'good', `⚖️ 「${def.name}」已分宗：${orgName(orgId)}`);
+  flushHiddenPetLogs(S);
+  save(S); dirty.religion = true;
+  return { ok: true, org: orgId, rival };
+}
+
+// NPC 对立组织（分宗后惰性建账；未分宗返回 null）
+export function npcOf(lineId, st = S) {
+  const line = st.religion && st.religion.chron && st.religion.chron.lines && st.religion.chron.lines[lineId];
+  const playerOrg = line && line.splitOrg;
+  if (!playerOrg) return null;
+  const orgs = orgsOfLine(lineId);
+  const rival = orgs.find(o => o !== playerOrg) || orgs[0];
+  st.religion.npc = st.religion.npc || {};
+  const n = st.religion.npc[lineId] || (st.religion.npc[lineId] = { org: rival, power: 0, wins: 0, losses: 0, streak: 0, pity: 0 });
+  if (n.org !== rival) n.org = rival;
+  return n;
+}
+
 // 团结度（组织强度）：Σ 建筑属性点
 export function unityOf(orgId, st = S) {
   ensureBuildings(st);
   let u = 0;
   for (const b of BUILDINGS) {
     if (b.org !== orgId) continue;
+    const line = st.religion && st.religion.chron && st.religion.chron.lines && st.religion.chron.lines[b.line];
+    if (line && line.splitOrg && line.splitOrg !== b.org) continue; // 分宗后未选路线不再提供强度
     const rec = st.religion.buildings[b.id];
     u += (rec ? rec.lv : 0) * (b.unityPerLv || 0);
   }
@@ -322,6 +436,8 @@ export function rallyChipsOf(orgId, st = S) {
   let c = 0;
   for (const b of BUILDINGS) {
     if (b.org !== orgId) continue;
+    const line = st.religion && st.religion.chron && st.religion.chron.lines && st.religion.chron.lines[b.line];
+    if (line && line.splitOrg && line.splitOrg !== b.org) continue;
     const rec = st.religion.buildings[b.id];
     c += (rec ? rec.lv : 0) * (b.chipsPerLv || 0);
   }
@@ -358,6 +474,7 @@ export function feedChips(orgId, n = 1, st = S) {
   ensureBuildings(st);
   const def = BUILDINGS.find(b => b.org === orgId);
   if (!def) return { ok: false, reason: '未知组织' };
+  if (!orgChosen(orgId, st)) return { ok: false, reason: '本线已归另一路线，无法供奉' };
   const rec = st.religion.buildings[def.id];
   if (!rec || rec.lv < 1) return { ok: false, reason: '发源地尚未落成' };
   const o = st.religion.orgs[orgId] || (st.religion.orgs[orgId] = { lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0, loyalty: 0 });
@@ -375,7 +492,7 @@ export function feedChips(orgId, n = 1, st = S) {
 export function upgradeOrg(orgId, st = S) {
   if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
   ensureBuildings(st);
-  if (!orgLive(orgId, st)) return { ok: false, reason: '发源地尚未落成' };
+  if (!orgActive(orgId, st)) return { ok: false, reason: '发源地尚未落成' };
   const o = st.religion.orgs[orgId] || (st.religion.orgs[orgId] = { lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0 });
   if (o.startedAt !== null) return { ok: false, reason: '已在营建中' };
   const next = ORG_UPG.find(u => u.lv === (o.lv || 0) + 1);
@@ -399,6 +516,16 @@ export function stepBuildings(dt, st = S) {
   ensureBuildings(st);
   const days = dutyDays(st);
   let changed = false;
+  // v4.8.7：共同香火通用建筑完工
+  for (const def of CORE_BUILDINGS) {
+    const rec = st.religion.buildings[def.id];
+    if (rec && rec.startedAt !== null && days >= rec.startedAt + coreBuildingDays(def, rec.startLv + 1)) {
+      rec.lv = rec.startLv + 1;
+      rec.startedAt = null;
+      chronFeed(`「${def.name}」落成（${rec.lv} 级）——${def.desc}`, '营造');
+      changed = true;
+    }
+  }
   for (const def of BUILDINGS) {
     const rec = st.religion.buildings[def.id];
     if (rec.startedAt !== null && days >= rec.startedAt + buildingDays(def.line)) {
@@ -422,11 +549,84 @@ export function stepBuildings(dt, st = S) {
   if (changed) { save(S); dirty.religion = true; }
 }
 
+// v4.8.7：分宗后的 NPC 对立组织对决——玩家只经营一侧，另一侧由系统按曲线成长。
+//   NPC 战力锚在玩家 0.9×（+章节/天数下限），每场双方 ±15% 临场浮动；连败保底、连胜回拉，
+//   目标胜率约 60%~65%（赢多于输，但不会一直赢）。
+function stepNpcRivalry(lineId, line, dt, st) {
+  const days = dutyDays(st);
+  const playerOrg = line.splitOrg;
+  const npc = npcOf(lineId, st);
+  if (!npc) return;
+  const playerPow = powerOf(playerOrg, st);
+  const ch = chapterNumOf(S);
+  const base = 30 + ch * 8 + days * 0.35;
+  let target = Math.max(base, playerPow * 0.9);
+  if (npc.pity > 0) target *= 0.85; // 连败保底：下一场压制 NPC 声势（对决后清零）
+  const dtDays = dt / SEC_PER_DAY;
+  npc.power += (target - npc.power) * Math.min(1, dtDays * 2);
+  if (npc.power < 0) npc.power = 0;
+  if (playerPow === 0 && npc.power === 0) return;
+  const r = st.religion.rivalry[lineId] || (st.religion.rivalry[lineId] = { diff: 0 });
+  if ((r.coolUntil || 0) > days) {
+    r.diff = (r.diff || 0) - (r.diff || 0) * RIVALRY.decayPerDay * dtDays;
+    return;
+  }
+  r.diff = (r.diff || 0) + (playerPow - npc.power) * dtDays;
+  r.diff -= (r.diff || 0) * RIVALRY.decayPerDay * dtDays;
+  if (Math.abs(r.diff) < RIVALRY.threshold) return;
+  // 对决：双方各带 -15%~+15% 临场浮动
+  const rollP = playerPow * (0.85 + Math.random() * 0.3);
+  const rollN = npc.power * (0.85 + Math.random() * 0.3);
+  const playerWins = rollP >= rollN;
+  const po = st.religion.orgs[playerOrg] || (st.religion.orgs[playerOrg] = { lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0, loyalty: 0 });
+  const pName = orgName(playerOrg);
+  const nName = orgName(npc.org);
+  if (playerWins) {
+    po.wins = (po.wins || 0) + 1;
+    po.epBonus = (po.epBonus || 0) + RIVALRY.winEpMult;
+    po.streak = (po.streak || 0) + 1;
+    po.chips = Math.max(0, (po.chips || 0) * 0.75);
+    npc.losses = (npc.losses || 0) + 1;
+    npc.streak = 0;
+    npc.power *= po.streak >= 3 ? 1.10 : 0.88; // 连胜时回拉 NPC，避免玩家一路碾压
+    npc.pity = 0;
+    chronFeed(`对决！${pName} 压过 ${nName}——胜方声势大涨（拍点奖励 +${Math.round(RIVALRY.winEpMult * 100)}%），${nName} 退守。`, '对决');
+  } else {
+    // 玩家败：逐出 1~2 名宗室 + 冷静期；NPC 连败保底，避免玩家一直输
+    const kicked = Math.round(RIVALRY.loserKick[0] + Math.random() * (RIVALRY.loserKick[1] - RIVALRY.loserKick[0]));
+    const pool = dutyPool(st).filter(c => c.org === playerOrg);
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    let kickedN = 0;
+    for (const c of pool) {
+      if (kickedN >= Math.min(kicked, pool.length)) break;
+      const idx = (st.cultists || []).indexOf(c);
+      if (idx >= 0) st.cultists.splice(idx, 1);
+      kickedN++;
+    }
+    po.chips = Math.max(0, (po.chips || 0) * (kickedN > 0 ? 0.75 : 0.5));
+    po.streak = 0;
+    po._coolUntil = days + DUTY.coolDays;
+    npc.wins = (npc.wins || 0) + 1;
+    npc.streak = (npc.streak || 0) + 1;
+    npc.power *= 1.06;
+    if (npc.streak >= 2) npc.pity = 1;
+    chronFeed(`对决！${nName} 压过 ${pName}——败方 ${kickedN} 名宗室离散，组织进入冷静期。`, '对决');
+  }
+  r.coolUntil = days + RIVALRY.coolDays;
+  r.diff = 0;
+  save(S); dirty.religion = true;
+}
+
 // 对抗步进（§5.2）：ch6 起，线内差值累计；过阈值对决（必含随机，拍板 12/19）
 export function stepRivalry(dt, st = S) {
   ensureBuildings(st);
   if (chapterNumOf(S) < 6) return;
   for (const lineId of Object.keys(DEFAULT_ORG_BY_LINE)) {
+    const line = st.religion.chron && st.religion.chron.lines && st.religion.chron.lines[lineId];
+    if (line && line.splitOrg) { stepNpcRivalry(lineId, line, dt, st); continue; }
     const orgs = orgsOfLine(lineId);
     if (orgs.length < 2) continue;
     const [a, b] = orgs;
@@ -489,7 +689,8 @@ export function stepRivalry(dt, st = S) {
 
 // 线内拍点 EP 加成（胜场累计 +20%/场，线内值）
 export function lineEpBonus(lineId) {
-  const orgs = orgsOfLine(lineId);
+  const line = S.religion && S.religion.chron && S.religion.chron.lines && S.religion.chron.lines[lineId];
+  const orgs = line && line.splitOrg ? [line.splitOrg] : orgsOfLine(lineId);
   let bonus = 0;
   for (const orgId of orgs) {
     const o = oRec(orgId);
@@ -525,7 +726,7 @@ export function advanceStep(lineId, stepId) {
   line.claimed = line.claimed || {};
   const cDict = line.claimed[era.id] || (line.claimed[era.id] = {});
   const firstTime = !cDict[stepId];
-  const epGot = firstTime ? Math.round(step.epReward * (1 + bonus)) : 0;
+  const epGot = firstTime ? Math.round(step.epReward * (1 + bonus) * petReligionEpMult(S)) : 0;
   S.faith -= step.cost;
   spendRes('fp', step.cost); buyRes('fp');
   S.ep = (S.ep || 0) + epGot;
@@ -652,7 +853,7 @@ export function recruitPilgrim(orgId, st = S) {
   const lineDef = orgLineOf(orgId);
   if (!lineDef) return { ok: false, reason: '该组织尚未开放' };
   ensureChron();
-  if (!orgLive(orgId, st)) return { ok: false, reason: '发源地尚未落成——先营建组织的安身之所' };
+  if (!orgActive(orgId, st)) return { ok: false, reason: '发源地尚未落成——先营建组织的安身之所' };
   const dutyNow = S.religion && S.religion.duty;
   if (dutyNow && dutyNow.state === 'dead') return { ok: false, reason: '宗室断供——补足 FP 后再招募' };
   const o = st.religion && st.religion.orgs && st.religion.orgs[orgId];
@@ -763,7 +964,9 @@ export function loyaltyPerSecOf(c, st = S) {
   const o = st.religion && st.religion.orgs && st.religion.orgs[c.org];
   const lv = (o && o.lv) || 0;
   const unityBonus = 1 + unityOf(c.org, st) * UNITY_LOYALTY_PER_POINT;
-  return DUTY.loyaltyPerSec * dutyTierOf(c) * (1 + ORG_UPG_FP_EFF * lv) * moodMultFor(c) * unityBonus;
+  const lineId = lineByOrg(c.org);
+  const coreBonus = lineId ? coreLoyalBonus(lineId, st) : 0; // v4.8.7：斋堂/圣坛/祭所
+  return DUTY.loyaltyPerSec * dutyTierOf(c) * (1 + ORG_UPG_FP_EFF * lv) * moodMultFor(c) * unityBonus * (1 + coreBonus);
 }
 
 // ===== v4.4.0 P4：大世界 FP 产线（§六）——分支乘区退役后的可持续补偿口 =====

@@ -8,6 +8,7 @@ import { fmt, epStorageCap, addRp, addDm, addPt, ptCap, dmCap, rpCap, researchMu
 import { faithCap } from '../data/religions.js';
 import { log, toast, dirty } from '../core/runtime.js';
 import { accessCheck } from '../core/access.js'; // v2.3.0：宇宙探索权限唯一出口（星图 ∧ 深空探测 ∧ RP）
+import { hasAnchor, riftSeen } from '../core/unlocks.js'; // v4.8.12：工程按目标资源渐次露出
 
 // v3.4.6 反馈③：宇宙探索工程改消耗「星际燃料 CPS」（原巨量 EP）——CPS 由星图探索产出，
 // 呼应「CPS 用于升级星际探索的所有升级」。每项 baseCps 为 CPS 首价，growth 沿用；
@@ -36,8 +37,33 @@ export function cosmosUnlocked() {
   return accessCheck('cosmos.buy', S).ok;
 }
 
+// v4.8.15：探索星球过少时（<3 个）不展示宇宙探索——此时星图还只是「月球往返」，
+//   摆出跨资源兑换只会让玩家困惑。只影响展示，实际购买权限仍由 access 统一裁决。
+export function exploredPlanetCount() {
+  const done = S.galaxyDone || {};
+  return Object.keys(done).filter(k => (done[k] || 0) > 0).length;
+}
+export function cosmosShown() {
+  return cosmosUnlocked() && exploredPlanetCount() >= 3;
+}
+
 export function cosmosLv(id) {
   return (S.cosmos && S.cosmos.lv && S.cosmos.lv[id]) || 0;
+}
+
+// v4.8.12 反馈（星图 review）：宇宙工程按目标资源渐次露出——
+//   没开宗教不显示 FP 工程、没开深潜不显示 VS 工程、没载具不显示 DM 工程，
+//   避免「转不了却占着列表」的无效选项。RP/PT 在星图解锁时必然已具备。
+export function cosmosResUnlocked(key) {
+  switch (key) {
+    case 'rp':    return hasAnchor('rp', S);
+    case 'pt':    return hasAnchor('pt', S);
+    case 'dm':    return hasAnchor('dm', S);
+    case 'faith': return hasAnchor('faith', S);
+    case 'ember': return riftSeen(S) || (S.riftEmber || 0) > 0;
+    case 'vs':    return !!(S.delve && S.delve.unlocked) || (S.vs || 0) > 0;
+    default:      return false;
+  }
 }
 
 // 成本 = CPS 首价 × growth^已购级（v3.4.6 反馈③：货币从 EP 改为星际燃料 CPS）
@@ -75,6 +101,7 @@ export function buyCosmos(id) {
   if (!gate.ok) return { ok: false, reason: gate.reason };
   const p = COSMOS[id];
   if (!p) return { ok: false, reason: '未知工程' };
+  if (!cosmosResUnlocked(p.res)) return { ok: false, reason: `${COSMOS_RES_LABEL[p.res]} 尚未解锁` };
   const lv = cosmosLv(id);
   if (lv >= p.cap) return { ok: false, reason: `「${p.name}」已满级` };
   S.cosmos = S.cosmos || { lv: {} };
@@ -96,14 +123,12 @@ export function buyCosmos(id) {
 }
 
 export function renderCosmosHtml() {
-  if (!cosmosUnlocked()) {
-    return `<div style="margin-top:12px;border-top:1px solid var(--line, rgba(255,255,255,.08));padding-top:10px;color:var(--text-3);font-size:11.5px">
-      🌌 宇宙探索未解锁——科技树研究「深空探测」（消耗研究点）后开放：以星际燃料 CPS 一次性转化 PT/DM/信仰/余烬/VS/RP。</div>`;
-  }
+  // v4.8.15：未解锁或探索星球过少时整块不渲染，不提前展示锁定说明。
+  if (!cosmosShown()) return '';
   let html = `<div style="margin-top:14px;border-top:1px solid var(--line, rgba(255,255,255,.08));padding-top:10px">
-    <div style="color:var(--purple);font-size:12px;font-weight:600;margin-bottom:4px">🌌 宇宙探索
-      <span style="color:var(--text-2);font-weight:400;font-size:11px">（深空探测解锁 · 每项工程消耗星际燃料 CPS 一次性转化稀缺资源）</span></div>`;
+    <div style="color:var(--purple);font-size:12px;font-weight:600;margin-bottom:4px">🌌 宇宙探索</div>`;
   for (const p of Object.values(COSMOS)) {
+    if (!cosmosResUnlocked(p.res)) continue; // v4.8.12：目标资源未解锁的工程不提前露出
     const lv = cosmosLv(p.id);
     const full = lv >= p.cap;
     const cost = cosmosCost(p, lv);

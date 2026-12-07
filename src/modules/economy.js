@@ -388,6 +388,8 @@ export function echoWageMult(st = S) { return Math.pow(0.94, echoLv('echo_wage',
 
 export function costMult(st = S) {
   let m = 1;
+  // v4.8.10 反馈⑥：EP 获取乘区大幅削减后，升级/建筑成本统一下调 15%，保住章节节奏
+  m *= 0.85;
   // v2.1 建筑驱动：成本折扣族（议价坊 ×0.98^级 ~ 采购总署·极 ×0.88）
   m *= fxValue('costMul');
   if (st.runTalent === 'thrift') m *= 0.8;
@@ -643,7 +645,7 @@ export function techCostOf(t, st = S) {
   const c = t.cost || {};
   return {
     rp: Math.ceil((c.rp || 0) * tideMult('techCost', st)),
-    ep: c.ep || 0,
+    ep: Math.round((c.ep || 0) * 0.8), // v4.8.10 反馈⑥：科技树 EP 要求同步下调 20%
     dm: c.dm || 0,
     es: c.es || 0,
   };

@@ -53,7 +53,7 @@ export const BALANCE = {
   // 新口径：15000 EP/s/级 ÷ 15 万 EP/PT = 0.10 PT/s/级（boost 1）；原 5000 EP/s → 0.15 PT/s（3.3 万 EP/PT）。
   // 即：PT 产出 -33%，单位 PT 的 EP 成本 ×4.5；线程加成同时乘「消耗」与「产出」，EP/PT 恒定。
   // v2.8.0 反馈④：孵化工坊更贵、但持续 EP 消耗下调 20%（产出 0.1 PT/s 不变）
-  hatch: { epPerSec: 1500, epPerPt: 6000 }, // v4.5.1：EP→PT 从 12 万降到 6000（Lv1 同价 0.25 PT/s）；v4.6.35：epPerSec 3000→1500——用户反馈 ch3 PT 产出过多，
+  hatch: { epPerSec: 2000, epPerPt: 20000 }, // v4.8.10 反馈⑤：同级下 PT 速率必须低于 RP、EP 消耗高于 RP——0.10 PT/s/级、2000 EP/s/级（×10：1.0 PT/s / 20K EP/s vs RP 1.5 RP/s / 15K EP/s）
   //   期望「1~2 只异兽养活无压力、第三只略缺」；砍产出速率而非 epPerPt（12000 会破坏 rp<dm<pt<fp 单价阶梯）
   oracle: { base: 5e11, rate: 2 },
   thread: {
@@ -149,15 +149,15 @@ export const BALANCE = {
     // v3.7.4 反馈①「加成和价格不成比例、显示文案不同」：入门三座按 aBase 重排，全组 desc 走 aGain。
     //   价效阶梯（Lv.0 每 +1% 的单价）：入门三座 3e4 → 调度中枢 6e4 → 锚链 1e5~2.16e5，单调递增。
     { id: 'warmup_node',    name: '预热节点',   cat: 'A', cap: 5, base: aBase('globalAdd', 0.02), growth: A_GROWTH, unlockTech: 'warmup',    ...aGain('globalAdd', 0.02) },
-    { id: 'eff_tower',      name: '效能尖塔',   cat: 'A', cap: 9, base: aBase('globalAdd', 0.10), growth: A_GROWTH, unlockTech: 'eff2',      ...aGain('globalAdd', 0.10) },
-    { id: 'double_workshop',name: '双倍工坊',   cat: 'A', cap: 9, base: aBase('globalMul', 1.12), growth: A_GROWTH, unlockTech: 'speed2',    ...aGain('globalMul', 1.12) },
-    { id: 'dispatch_hub',   name: '调度中枢',   cat: 'A', cap: 9, base: 1.2e6, growth: 1.40, unlockTech: 'auto2',     ...aGain('globalAdd', 0.20) },
-    { id: 'quantum_stacker',name: '量子叠加器', cat: 'A', cap: 3, base: 2e9,   growth: 1.45, unlockTech: 'quantum2', minMile: 6,  ...aGain('globalMul', 1.20) },
-    { id: 'singularity_core',name: '奇点反应堆',cat: 'A', cap: 3, base: 2.6e6, growth: 1.48, unlockTech: 'singular',  ...aGain('globalMul', 1.25) },
-    { id: 'transcend_temple',name: '超越圣殿', cat: 'A', cap: 3, base: 3.2e6, growth: 1.48, unlockTech: 'transcend', ...aGain('globalMul', 1.20) },
-    { id: 'ascend_spire',   name: '飞升尖塔',   cat: 'A', cap: 3, base: 3.8e6, growth: 1.50, unlockTech: 'ascend',    ...aGain('globalMul', 1.20) },
-    { id: 'eternity_hall',  name: '永恒回廊',   cat: 'A', cap: 3, base: 4.6e6, growth: 1.50, unlockTech: 'eternity',  ...aGain('globalMul', 1.22) },
-    { id: 'end_shrine',     name: '终焉圣殿',   cat: 'A', cap: 3, base: 5.4e6, growth: 1.50, unlockTech: 'true_end',  ...aGain('globalMul', 1.25) },
+    { id: 'eff_tower',      name: '效能尖塔',   cat: 'A', cap: 9, base: aBase('globalAdd', 0.06), growth: A_GROWTH, unlockTech: 'eff2',      ...aGain('globalAdd', 0.06) },
+    { id: 'double_workshop',name: '双倍工坊',   cat: 'A', cap: 9, base: aBase('globalMul', 1.09), growth: A_GROWTH, unlockTech: 'speed2',    ...aGain('globalMul', 1.09) },
+    { id: 'dispatch_hub',   name: '调度中枢',   cat: 'A', cap: 9, base: 1.2e6, growth: 1.40, unlockTech: 'auto2',     ...aGain('globalAdd', 0.12) },
+    { id: 'quantum_stacker',name: '量子叠加器', cat: 'A', cap: 3, base: 2e9,   growth: 1.45, unlockTech: 'quantum2', minMile: 6,  ...aGain('globalMul', 1.14) },
+    { id: 'singularity_core',name: '奇点反应堆',cat: 'A', cap: 3, base: 2.6e6, growth: 1.48, unlockTech: 'singular',  ...aGain('globalMul', 1.18) },
+    { id: 'transcend_temple',name: '超越圣殿', cat: 'A', cap: 3, base: 3.2e6, growth: 1.48, unlockTech: 'transcend', ...aGain('globalMul', 1.14) },
+    { id: 'ascend_spire',   name: '飞升尖塔',   cat: 'A', cap: 3, base: 3.8e6, growth: 1.50, unlockTech: 'ascend',    ...aGain('globalMul', 1.14) },
+    { id: 'eternity_hall',  name: '永恒回廊',   cat: 'A', cap: 3, base: 4.6e6, growth: 1.50, unlockTech: 'eternity',  ...aGain('globalMul', 1.16) },
+    { id: 'end_shrine',     name: '终焉圣殿',   cat: 'A', cap: 3, base: 5.4e6, growth: 1.50, unlockTech: 'true_end',  ...aGain('globalMul', 1.18) },
     // ---- 组 B · 点击乘数（7 座）----
     // v2.6.3 反馈①：移除「点击与暴击」B 分区（弱化主动点击宗旨；field_1~4 / crit_furnace / crit_reactor / crit_reactor_2 全删；已购旧档乘区随 fx 表缺失自然失效）
     // ---- 组 C · 成本折扣（6 座）----
@@ -294,13 +294,13 @@ export const BALANCE = {
     // v4.0.3 反馈①：取消独立购买间隔档位（5/10/30/60s）与「下次购建 Xs」倒计时——
     //   自动购建与自动升级同一节拍（每个 AI 决策周期结算一次，间隔由 BALANCE.ai.interval 及缩减项统一决定）。
     aiAutoBuild: {
-      activateCost: 1000,           // 激活消耗（研究点 RP，一次性；v3.12.13 ⑥ 自动购建能力迁研究点，由 EP 改为 RP）
+      activateCost: 6000,           // 激活消耗（研究点 RP，一次性；v3.12.13 ⑥ 自动购建能力迁研究点，由 EP 改为 RP）——v4.8.9：4000→6000（中期 RP 需求继续抬高）
     },
     // v4.6.33 反馈：自动买粮与自动购建同款——研究点一次性购买激活（需 AI 助手已解锁 ∧ 已养异兽），
     //   未购买前动作卡不出现、AI 不会自动补粮。
     feedIntervalDays: 1,         // v4.6.44 用户反馈：自动买粮每游戏天检查一次（原跟随 5 游戏秒决策周期，频率过高）
     aiAutoFeed: {
-      activateCost: 1000,          // 激活消耗（研究点 RP，一次性）——v4.6.34：400→1000，与自动购建同档（都是改变 AI 能力的一次性解锁）
+      activateCost: 6000,          // 激活消耗（研究点 RP，一次性）——v4.6.34：400→1000，与自动购建同档（都是改变 AI 能力的一次性解锁）；v4.8.9：4000→6000
     },
   },
   // v3.6.0 星际探索：按星系分组的专属资源 + 跃迁（相对论）配置
@@ -337,11 +337,11 @@ export const BALANCE = {
   //   存储节点：+12,000/级起、逐级 ×1.15 累计（无限级）
   //   深井仓储：+800,000/级起、逐级 ×1.15 累计（终局大宗）
   //   缓存优化：+8,000/级起、逐级 ×1.15 累计（v3.4.7 反馈①：限购 5 级）
-  storage: { base: 45000, growth: 1.20, capPer: 12000, capGrowth: 1.15 },
+  storage: { base: 36000, growth: 1.20, capPer: 12000, capGrowth: 1.15 },
   // v3.4.6：备用粮仓升级曲线（原存储节点曲线整体平移过来）
-  reserveBin: { base: 12000, growth: 1.45, capPer: 4000, capGrowth: 1.18, maxLevel: 20 },
+  reserveBin: { base: 9600, growth: 1.45, capPer: 4000, capGrowth: 1.18, maxLevel: 20 },
   // v3.4.7：深井仓储 / 缓存优化的逐级递增加成配置（economy.epStorageCap 同源读）
-  deepBin: { base: 1.8e6, growth: 1.22, capPer: 8e5, capGrowth: 1.15 },
+  deepBin: { base: 1.44e6, growth: 1.22, capPer: 8e5, capGrowth: 1.15 },
   cacheUpg: { capPer: 8000, capGrowth: 1.15, maxLevel: 5 },
   storageMileBonus: 0.15,                                // 每个已达成里程碑：上限 +15%（乘算基座；v3.10.5 ④ 由 25% 放缓，抑制早期上限过快增长）
   // v3.6.4 反馈②：恢复「首次溢出后 ≈ 1~3 小时存满」的节奏，同时保留 v3.6.3 ① 的
@@ -491,33 +491,33 @@ export const BALANCE = {
     // 其余效果键由对应玩法模块消费；删除项不留死键（researchMult 按 fx.key 动态消费）。
     // 分组沿用既有 4 组（prod/res/abyss/star），RP_GROUPS 已同步。
     // —— 产出强化（开局显现）——
-    { id: 'rp_entropy',     name: '熵减研究',   cap: 10, base: 50,  growth: 1.6,  fx: { key: 'ep',      v: 0.05 }, desc: '基础 EP 产出 +5%/级' },
-    { id: 'rp_matrix',      name: '矩阵意识',   cap: 10, base: 60,  growth: 1.6,  fx: { key: 'thread',  v: 0.05 }, desc: '线程产出 +5%/级' },
-    { id: 'rp_singularity', name: '奇点推演',   cap: 10, base: 80,  growth: 1.65, fx: { key: 'global',  v: 0.04 }, desc: '全局产出 +4%/级' },
-    { id: 'rp_offline',     name: '离线协议',   cap: 5,  base: 150, growth: 1.8,  fx: { key: 'offline', v: 0.12 }, desc: '离线效率 +12%/级' },
+    { id: 'rp_entropy',     name: '熵减研究',   cap: 10, base: 75,  growth: 1.6,  fx: { key: 'ep',      v: 0.03 }, desc: '基础 EP 产出 +3%/级' },
+    { id: 'rp_matrix',      name: '矩阵意识',   cap: 10, base: 90,  growth: 1.6,  fx: { key: 'thread',  v: 0.05 }, desc: '线程产出 +5%/级' },
+    { id: 'rp_singularity', name: '奇点推演',   cap: 10, base: 120, growth: 1.65, fx: { key: 'global',  v: 0.025 }, desc: '全局产出 +2.5%/级' },
+    { id: 'rp_offline',     name: '离线协议',   cap: 5,  base: 225, growth: 1.8,  fx: { key: 'offline', v: 0.12 }, desc: '离线效率 +12%/级' },
     // —— 深渊协议（累计 4 级后显现）——
-    { id: 'rp_wage',        name: '薪酬协商',   cap: 4,  base: 600,  growth: 1.85, fx: { key: 'wage',    v: -0.04 }, desc: '线程消耗 -4%/s' },
-    { id: 'rp_storage',     name: '存储协议',   cap: 8,  base: 90,   growth: 1.65, fx: { key: 'storage', v: 0.12 }, desc: 'EP 存储上限 +12%/级' }, // v4.3.7 反馈②：0.08→0.12（满级 +96%，扩容量需显著高于 EP 购买上限的量级）
-    { id: 'rp_dm',          name: '星尘精炼',   cap: 8,  base: 100,  growth: 1.65, fx: { key: 'dm',     v: 0.08 }, desc: '载具 DM 采集 +8%/级' },
-    { id: 'rp_faith',       name: '圣颂研究',   cap: 5,  base: 200,  growth: 1.8,  fx: { key: 'faith',   v: 0.10 }, desc: 'FP 产出 +10%/级' },
-    { id: 'rp_policy',      name: '律令演绎',   cap: 8,  base: 520,  growth: 1.70, fx: { key: 'policy',  v: 0.06 }, desc: '政策效果 +6%/级' },
-    { id: 'rp_crew',        name: '班组扩编',   cap: 8,  base: 3200, growth: 1.88, fx: { key: 'crew',    v: 0.10 }, desc: '全局产出 +10%/级' }, // v4.3.14 反馈②：领导固定 +1% 不再吃本放大；乘区改挂 economy.globalMult（原只放大领导加成）
-    { id: 'rp_expedition',  name: '远征后勤',   cap: 8,  base: 4000, growth: 1.90, fx: { key: 'expedition', v: 0.12 }, desc: '远征收益 +12%/级' },
-    { id: 'rp_bazaar',      name: '集市协议',   cap: 8,  base: 4800, growth: 1.92, fx: { key: 'bazaar',  v: 0.12 }, desc: '集市交易收益 +12%/级' },
+    { id: 'rp_wage',        name: '薪酬协商',   cap: 4,  base: 1800, growth: 1.85, fx: { key: 'wage',    v: -0.04 }, desc: '线程消耗 -4%/s' },
+    { id: 'rp_storage',     name: '存储协议',   cap: 8,  base: 135,  growth: 1.65, fx: { key: 'storage', v: 0.12 }, desc: 'EP 存储上限 +12%/级' }, // v4.3.7 反馈②：0.08→0.12（满级 +96%，扩容量需显著高于 EP 购买上限的量级）
+    { id: 'rp_dm',          name: '星尘精炼',   cap: 8,  base: 150,  growth: 1.65, fx: { key: 'dm',     v: 0.08 }, desc: '载具 DM 采集 +8%/级' },
+    { id: 'rp_faith',       name: '圣颂研究',   cap: 5,  base: 600,  growth: 1.8,  fx: { key: 'faith',   v: 0.10 }, desc: 'FP 产出 +10%/级' },
+    { id: 'rp_policy',      name: '律令演绎',   cap: 8,  base: 1560, growth: 1.70, fx: { key: 'policy',  v: 0.06 }, desc: '政策效果 +6%/级' },
+    { id: 'rp_crew',        name: '班组扩编',   cap: 8,  base: 9600, growth: 1.88, fx: { key: 'crew',    v: 0.06 }, desc: '全局产出 +6%/级' }, // v4.3.14 反馈②：领导固定 +1% 不再吃本放大；乘区改挂 economy.globalMult（原只放大领导加成）
+    { id: 'rp_expedition',  name: '远征后勤',   cap: 8,  base: 12000, growth: 1.90, fx: { key: 'expedition', v: 0.12 }, desc: '远征收益 +12%/级' },
+    { id: 'rp_bazaar',      name: '集市协议',   cap: 8,  base: 14400, growth: 1.92, fx: { key: 'bazaar',  v: 0.12 }, desc: '集市交易收益 +12%/级' },
     // —— 深渊扩展（累计 4 级后显现）——反馈⑤：深渊研究定位为「扩展玩法」而非单纯 +X%/级，
     //   desc 改写为解锁/推进深渊玩法机制，但仍保留 delve/rift 乘区供既有消费点读取（不破 v342/v360 断言）。
-    { id: 'rp_delve',       name: '深渊观测',   cap: 8,  base: 650,  growth: 1.8,  fx: { key: 'delve',   v: 0.10 }, desc: '深潜观测协议：+10% 深潜产出，并拓展一层可观测深潜区' },
-    { id: 'rp_rift',        name: '裂隙数学',   cap: 8,  base: 800,  growth: 1.8,  fx: { key: 'rift',    v: 0.15 }, desc: '裂隙数学：+15% 余烬析出，并稳定一层裂隙相位' },
+    { id: 'rp_delve',       name: '深渊观测',   cap: 8,  base: 1950, growth: 1.8,  fx: { key: 'delve',   v: 0.10 }, desc: '深潜观测协议：+10% 深潜产出，并拓展一层可观测深潜区' },
+    { id: 'rp_rift',        name: '裂隙数学',   cap: 8,  base: 2400, growth: 1.8,  fx: { key: 'rift',    v: 0.15 }, desc: '裂隙数学：+15% 余烬析出，并稳定一层裂隙相位' },
     // —— 星际（研究点已解锁 + 星图已开启 双门控；拟我已移入独立 AI 助手组）——
-    { id: 'rp_jump',        name: '跃迁理论',   cap: 8,  base: 600,  growth: 1.70, fx: { key: 'jump',    v: 0.06 }, desc: '星际跃迁效率 +6%/级' },
-    { id: 'rp_starres',     name: '星蕴提纯',   cap: 8,  base: 700,  growth: 1.70, fx: { key: 'starres', v: 0.06 }, desc: '星际专属资源产出 +6%/级' },
-    { id: 'rp_colony2',     name: '星殖民拓',   cap: 8,  base: 800,  growth: 1.75, fx: { key: 'colony',  v: 0.08 }, desc: '星殖民产出 +8%/级' },
-    { id: 'rp_cosmos2',     name: '宇宙工程',   cap: 8,  base: 1100, growth: 1.80, fx: { key: 'cosmos',  v: 0.08 }, desc: '宇宙工程星力 +8%/级' },
-    { id: 'rp_ai',          name: '拟我协议',   cap: 8,  base: 900,  growth: 1.75, fx: { key: 'ai',      v: 0.08 }, desc: 'AI 助手效率 +8%/级' },
+    { id: 'rp_jump',        name: '跃迁理论',   cap: 8,  base: 900,  growth: 1.70, fx: { key: 'jump',    v: 0.06 }, desc: '星际跃迁效率 +6%/级' },
+    { id: 'rp_starres',     name: '星蕴提纯',   cap: 8,  base: 1050, growth: 1.70, fx: { key: 'starres', v: 0.06 }, desc: '星际专属资源产出 +6%/级' },
+    { id: 'rp_colony2',     name: '星殖民拓',   cap: 8,  base: 1200, growth: 1.75, fx: { key: 'colony',  v: 0.08 }, desc: '星殖民产出 +8%/级' },
+    { id: 'rp_cosmos2',     name: '宇宙工程',   cap: 8,  base: 1650, growth: 1.80, fx: { key: 'cosmos',  v: 0.08 }, desc: '宇宙工程星力 +8%/级' },
+    { id: 'rp_ai',          name: '拟我协议',   cap: 8,  base: 5400, growth: 1.80, fx: { key: 'ai',      v: 0.08 }, desc: 'AI 助手效率 +8%/级' },
     // v3.12.12 反馈⑧：AI 助手「购买（扩编）」从 EP 直接购买按钮迁至研究点单独类目——
     // 每级 +1 名助手（绑定动作后自动执行），需先研究科技树「AI 管理核心」（解锁仍留在升级商店）。
-    { id: 'rp_ai_unit',     name: '助手扩编协议', cap: 20, base: 200, growth: 1.15, fx: null, requiresTech: 'ai_core', desc: '每级 +1 名 AI 助手（绑定动作后自动执行）' },
-    { id: 'rp_sync',        name: '星图同调',   cap: 1,  base: 2000, growth: 1.5,  fx: { key: 'sync', v: 1 }, requiresTech: 'deep_space', desc: '启用 RP/PT 上限随 EP 上限联动（产出基座）' },
+    { id: 'rp_ai_unit',     name: '助手扩编协议', cap: 20, base: 1200, growth: 1.20, fx: null, requiresTech: 'ai_core', desc: '每级 +1 名 AI 助手' },
+    { id: 'rp_sync',        name: '星图同调',   cap: 1,  base: 3000, growth: 1.5,  fx: { key: 'sync', v: 1 }, requiresTech: 'deep_space', desc: '启用 RP/PT 上限随 EP 上限联动（产出基座）' },
   ],
   corruption: {
     accumulateRate: 0.1,       // 每秒按溢出比例累积
@@ -541,4 +541,6 @@ export const BALANCE = {
 //   （工坊级数 n²、车队 ×1.06/辆、孵化速率、圣所 ×1.35/级），使任何章节
 //   的首购负担都落在「几秒~几分钟收入」带内。新增转换资源时必须插入
 //   大于上一档的值（守卫：tests/v483-ep-cost-ladder.test.mjs）。
-export const EP_UNIT_COST_LADDER = { rp: 1000, dm: 4500, pt: 6000, fp: 7200 };
+// v4.8.10：PT 作为 RP 之后的资源，单价必须高于 RP（且高于 FP）——阶梯顺序调整为 rp < dm < fp < pt。
+// v4.8.14：圣所 EP 单价基准 7200→8000（购买降价、持续消耗提价），阶梯仍保持 rp < dm < fp < pt。
+export const EP_UNIT_COST_LADDER = { rp: 1000, dm: 4500, fp: 8000, pt: 20000 };

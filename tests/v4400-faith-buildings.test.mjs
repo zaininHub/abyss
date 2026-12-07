@@ -8,7 +8,7 @@ globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: 
 globalThis.window = { addEventListener() {} };
 globalThis.requestAnimationFrame = () => {};
 
-const { BUILDINGS, buildingCost, buildingDays, orgsOfLine, lineByOrg, ORG_UPG, RIVALRY } =
+const { BUILDINGS, CORE_BUILDINGS, buildingCost, buildingDays, orgsOfLine, lineByOrg, ORG_UPG, RIVALRY } =
   await import('../src/data/faithBuildings.js');
 const {
   ensureChron, ensureBuildings, buyBuilding, stepBuildings, upgradeOrg,
@@ -269,7 +269,7 @@ test('B8 ensureBuildings 幂等 + 老档兼容', () => {
   establishLine();
   ensureChron();
   assert.ok(S.religion.buildings && S.religion.orgs && S.religion.rivalry, '三账本齐备（S.religion 下）');
-  assert.equal(BUILDINGS.length, Object.keys(S.religion.buildings).length, '六建筑全建档');
+  assert.equal(BUILDINGS.length + CORE_BUILDINGS.length, Object.keys(S.religion.buildings).length, '组织发源地 + 共同香火全建档');
   S.religion.buildings.xuelang.lv = 4;
   ensureBuildings();
   assert.equal(S.religion.buildings.xuelang.lv, 4, '幂等不覆盖');

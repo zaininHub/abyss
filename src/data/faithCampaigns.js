@@ -231,6 +231,7 @@ export function initChronLine(chapterNum, eras) {
   return {
     days: 0, pages: 0, nextAt: beatGapAt(0), ann: 0,
     eraIdx, eraState, steps, lastCh: chapterNum,
+    splitOrg: null, splitAt: null, // v4.8.7：分宗路线（ch5/9/12 一次性二选一）
   };
 }
 

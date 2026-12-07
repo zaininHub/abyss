@@ -1,6 +1,7 @@
 // v3.7.0 review：等级里程碑 / 休战判定下沉为纯函数（data 层无依赖，不会产生循环 import）。
 // 之前 economy.js 与 modules/pets.js 各有一份 petMult（同名双实现）：UI 算了里程碑、
 // 真实产出却没算；日志说「PT 耗尽加成失效」，computeCps() 却仍在加。现统一为单一真源。
+import { SEC_PER_DAY } from '../core/time.js';
 export const PET_LEVEL_MILESTONES = [[25, 1.25], [50, 1.5], [80, 1.8], [100, 2.2]];
 
 export function petLevelMilestoneMult(level) {
@@ -40,17 +41,64 @@ export function hungerState(h) {
 // v4.6.53 用户反馈「食物涨价」：口粮单价整体上调——干粮 1.0→1.5 PT/份、鲜肉 0.8→1.4、秘酿 0.6→1.05；
 //   叠加进食速率减半（一口吃饱吃双倍），养宠的 PT 消耗约 ×3，第三章不再「粮白送」。
 // v3.12.16 用户反馈「食物消耗可以上涨点」：进食速率 5→4（见 HUNGER_EAT_RATE），单只平均口粮消耗 0.08→0.10 粮/s。
-export const PET_FOOD_PACK = { per: 50, price: 75 };   // 兼容旧调用（= 干粮袋；仍须贵不过通用零食 80）
+export const PET_FOOD_PACK = { per: 50, price: 30 };   // 兼容旧调用（= 干粮袋；v4.8.10：PT 产出减半后同步降价）
 // v4.6.32 反馈②：口粮分三档（同一种粮，不同包装与性价比）——大宗囤货更划算，
 //   给「攒一笔 PT 一次囤够」的节奏；AI 自动买粮仍买最便宜的干粮袋。
+// v4.8.10 反馈⑤：PT 速率下调到 0.10/s/级，三档口粮价格同步 ×0.4（75/420/2100 → 30/170/850）。
 export const PET_FOOD_GOODS = [
-  { id: 'dry',  icon: '🌾', name: '干粮袋', price: 75,   per: 50 },
-  { id: 'meat', icon: '🍖', name: '鲜肉箱', price: 420,  per: 300 },
-  { id: 'brew', icon: '🍯', name: '秘酿桶', price: 2100, per: 2000 },
+  { id: 'dry',  icon: '🌾', name: '干粮袋', price: 30,   per: 50 },
+  { id: 'meat', icon: '🍖', name: '鲜肉箱', price: 170,  per: 300 },
+  { id: 'brew', icon: '🍯', name: '秘酿桶', price: 850,  per: 2000 },
 ];
-export const PET_SNACK = { price: 80, exp: 60 };       // 通用零食：入库存，在异兽卡上投喂时该异兽 +60 经验（v4.6.33 反馈①：单价须贵于口粮卡——口粮 1.05~1.5 PT/份，零食 80 PT/份）
+export const PET_SNACK = { price: 32, exp: 60 };       // 通用零食：入库存，在异兽卡上投喂时该异兽 +60 经验（v4.8.10：80→32，随 PT 速率同步）
 export const PET_SNACK_SPECIAL_EXP = 240;              // 专用零食：单只 +240 经验（买即投喂，不占库存）
-export function snackSpecialPrice(tier) { return 150 * Math.max(1, tier || 1); } // v4.6.33 反馈①：专用零食同步提价（150×tier，始终贵于通用零食 80）
+export function snackSpecialPrice(tier) { return 60 * Math.max(1, tier || 1); } // v4.8.10：150×tier→60×tier（保持与通用零食的价格比）
+
+// v4.8.9 反馈③：口粮/零食分档解锁——先买够前者，才解锁后者（让专用零食的价值立起来）。
+//   计数持久化在 S._petBuys（跨晋升保留，避免每次重开都要重新解锁）。
+// v4.8.12 反馈①：专用零食也按档位「一只一只」解锁——先买够上一只（低档）的专用零食，
+//   下一只（更高档）的专用零食才会出现；专供货架逐格放出，压住高级异兽的速升节奏。
+export const PET_GOODS_GATE = { meat: 30, brew: 15, special: 30, specialStep: 5 };
+export function petBuyCount(st, id) {
+  return ((st && st._petBuys && st._petBuys[id]) || 0);
+}
+export function petGoodsUnlocked(st, id) {
+  if (id === 'dry' || id === 'snack') return true;
+  if (id === 'meat') return petBuyCount(st, 'dry') >= PET_GOODS_GATE.meat;
+  if (id === 'brew') return petBuyCount(st, 'meat') >= PET_GOODS_GATE.brew;
+  if (id === 'special') return petBuyCount(st, 'snack') >= PET_GOODS_GATE.special;
+  return true;
+}
+export function petGoodsGateHint(id) {
+  if (id === 'meat') return `购买干粮袋 ×${PET_GOODS_GATE.meat} 后解锁`;
+  if (id === 'brew') return `购买鲜肉箱 ×${PET_GOODS_GATE.brew} 后解锁`;
+  if (id === 'special') return `购买通用零食 ×${PET_GOODS_GATE.special} 后解锁`;
+  return '';
+}
+
+// 专用零食解锁链：已拥有异兽按「档位从低到高」排队（同档按基础表顺序），
+//   第一只默认开放；之后每只要先买够上一只专用零食 ×specialStep 才出现。
+function petTierRank(st, id) {
+  const p = st && st.pets && st.pets[id];
+  if (p && p.tier) return p.tier;
+  const def = PETS.find(x => x.id === id);
+  return def ? (def.tier || 1) : 6; // 融合/无静态定义按最高档
+}
+export function petSpecialChain(st) {
+  const ids = Object.keys((st && st.pets) || {});
+  const order = (id) => { const i = PETS.findIndex(x => x.id === id); return i < 0 ? PETS.length : i; };
+  return ids.sort((a, b) => (petTierRank(st, a) - petTierRank(st, b)) || (order(a) - order(b)));
+}
+export function petSpecialUnlocked(st, id) {
+  if (!petGoodsUnlocked(st, 'special')) return false; // 先买够通用零食，专用货架才开张
+  if (petBuyCount(st, 'sp_' + id) > 0) return true;    // 买过就永久解锁，不因后来买入低档异兽被收回
+  const chain = petSpecialChain(st);
+  const idx = chain.indexOf(id);
+  if (idx < 0) return false;
+  if (idx === 0) return true; // 第一只默认开放
+  const prev = chain[idx - 1];
+  return petBuyCount(st, 'sp_' + prev) >= PET_GOODS_GATE.specialStep;
+}
 
 // v4.6.31 反馈③：专用零食「风味化」——不点名适合谁（玩家自己发现），名字走经典联想：
 //   庭鼠→芝士块（猫和老鼠）、影猫→毛线球、机巧兵→备用电池、窥视者→水晶球、深渊龙→闪亮宝石、深潜者→星尘罐。
@@ -62,6 +110,9 @@ export const PET_TREATS = {
   ghost:   { icon: '🔮', name: '水晶球', flavor: '凝视它太久的东西，也会回望你。' },
   dragon:  { icon: '💎', name: '闪亮宝石', flavor: '睡在宝物上的家伙，连梦都是亮的。' },
   pixel:   { icon: '🌌', name: '星尘罐', flavor: '来自很深的地方——深到光都记得回声。' },
+  relic_moth:      { icon: '📄', name: '旧纸屑', flavor: '只有真正翻过残页的人，才找得到它藏身的那一页。' },
+  schism_witness:  { icon: '🕯️', name: '半截蜡烛', flavor: '分宗那夜剩下的那截灯芯，一直没舍得点。' },
+  table_guest:     { icon: '🥣', name: '空碗', flavor: '碗底还留着一点汤渍，像是有人刚吃完。' },
 };
 
 // ===== 隐藏投喂任务 =====
@@ -71,8 +122,8 @@ export const PET_TREATS = {
 export const PET_QUEST = {
   minPerLevel: 3,
   maxPerLevel: 5,
-  baseNeed: 2,        // 单任务基础需求（通用零食 = 1 点）
-  levelStep: 20,      // 每 20 级需求 +1 点
+  baseNeed: 2,        // 1 级单任务需求（通用零食 = 1 点）
+  levelGrowth: 2,     // 每升 1 级需求 +2 点：Lv1=2、Lv5=10
   specialPoints: 2,   // 专用零食进度 = 通用 ×2
 };
 export function petQuestCount(rng = Math.random) {
@@ -80,7 +131,7 @@ export function petQuestCount(rng = Math.random) {
   return PET_QUEST.minPerLevel + Math.floor((rng ? rng() : Math.random()) * span);
 }
 export function petQuestNeed(level) {
-  return PET_QUEST.baseNeed + Math.floor((Math.max(1, level || 1) - 1) / PET_QUEST.levelStep);
+  return PET_QUEST.baseNeed + PET_QUEST.levelGrowth * (Math.max(1, level || 1) - 1);
 }
 // 互动文案：不提「投喂零食」，只让玩家从异兽的反应里察觉它想要什么。
 export const PET_QUEST_HINTS = {
@@ -90,6 +141,9 @@ export const PET_QUEST_HINTS = {
   ghost: '窥视者把视线从远处收回，久久停在你身上。',
   dragon: '深渊龙把下巴搁在宝物堆上，喉咙里滚出一声低鸣。',
   pixel: '深潜者的触须微微发亮，朝某个方向轻轻摆动。',
+  relic_moth: '残页蠹把翅膀贴在纸页上，微微发烫。',
+  schism_witness: '分宗见证者把灯芯转向你，像在等一句迟到的判词。',
+  table_guest: '斋堂食客敲了敲空碗，眼巴巴地看着你的口袋。',
   logic_dove: '逻辑鸽收起翅膀，歪着头看你，像在等一个不存在的回信。',
   little_chaos: '小混沌转了个圈，颜色变得比刚才更期待了一点。',
   holy_moth: '圣光蛾落在你手边，翅粉一亮一暗，像在催促什么。',
@@ -101,8 +155,8 @@ export function petQuestHint(id, name) {
 // v4.6.29 仓库（库存系统）：解锁 PT（购买饵料仓库 pt_vault）同步解锁初始仓——粮食 200 / 零食 20，
 //   消耗 PT 升级扩容（每级容量 ×2）。
 export const PET_SILO = {
-  foodBase: 200, foodGrowth: 2, foodCostBase: 100, foodCostGrowth: 1.8,
-  snackBase: 20, snackGrowth: 2, snackCostBase: 60, snackCostGrowth: 1.9,
+  foodBase: 200, foodGrowth: 2, foodCostBase: 40, foodCostGrowth: 1.8,
+  snackBase: 20, snackGrowth: 2, snackCostBase: 24, snackCostGrowth: 1.9,
 };
 export function petSiloFoodCap(lv) { return Math.round(PET_SILO.foodBase * Math.pow(PET_SILO.foodGrowth, lv || 0)); }
 export function petSiloSnackCap(lv) { return Math.round(PET_SILO.snackBase * Math.pow(PET_SILO.snackGrowth, lv || 0)); }
@@ -116,13 +170,89 @@ export function siloSnackCost(lv) { return Math.round(PET_SILO.snackCostBase * M
 //  出战型（默认，无 kind 字段）：v3.13.0 废除 v4.6.50 双轨——不出战/断粮 = 零加成，上阵才有价值。
 export const PETS = [
   // v2.8.17 ③：anim 字段——idle 动画类（a 上浮摇摆 / b 左右飘移 / c 呼吸脉冲 / d 旋转游弋）+ 点击粒子字符（差异化反馈，不再统一爱心）
-  {id:'hamster',icon:'🐀',name:'庭鼠',price:10,tier:1,desc:'出战 全局 +3%',anim:'a',spark:'·'},
-  {id:'cat',icon:'🐈',name:'影猫',price:50,tier:1,desc:'出战 点击 +12%',anim:'b',spark:'✦'},
-  {id:'robot',icon:'🦾',name:'机巧兵',price:400,tier:2,kind:'resident',desc:'常驻 全局 +6%',anim:'c',spark:'⚙'},
-  {id:'ghost',icon:'👁',name:'窥视者',price:2500,tier:3,desc:'出战 经验 +12%',anim:'d',spark:'✦'},
-  {id:'dragon',icon:'🐲',name:'深渊龙',price:12000,tier:4,kind:'resident',desc:'常驻 全局 +15%',anim:'b',spark:'❖',req:['hamster','cat','robot','ghost']},
-  {id:'pixel',icon:'🦑',name:'深潜者',price:36000,tier:5,desc:'出战 事件 +12%',anim:'a',spark:'❋',req:['dragon']},
+  {id:'hamster',icon:'🐀',name:'庭鼠',price:4,tier:1,desc:'出战 全局 +3%',anim:'a',spark:'·'},
+  {id:'cat',icon:'🐈',name:'影猫',price:20,tier:1,desc:'出战 点击 +12%',anim:'b',spark:'✦'},
+  {id:'robot',icon:'🦾',name:'机巧兵',price:160,tier:2,kind:'resident',desc:'常驻 全局 +6%',anim:'c',spark:'⚙'},
+  {id:'ghost',icon:'👁',name:'窥视者',price:1000,tier:3,desc:'出战 经验 +12%',anim:'d',spark:'✦'},
+  {id:'dragon',icon:'🐲',name:'深渊龙',price:4800,tier:4,kind:'resident',desc:'常驻 全局 +15%',anim:'b',spark:'❖',req:['hamster','cat','robot','ghost']},
+  {id:'pixel',icon:'🦑',name:'深潜者',price:14400,tier:5,desc:'出战 事件 +12%',anim:'a',spark:'❋',req:['dragon']},
+  // v4.8.7 隐藏异兽：达成隐藏条件才在商店出现；不展示条件，只在系统日志里留含糊提示。
+  {id:'relic_moth',icon:'🪲',name:'残页蠹',price:6400,tier:4,desc:'出战 残页寻访 FP -8%',anim:'c',spark:'✧',hidden:true,scope:'religion',
+    cond: (st) => _relLines(st).some(l => (l.pages || 0) >= 3),
+    near: (st) => _relLines(st).some(l => (l.pages || 0) >= 2),
+    hint: '旧纸堆深处传来细碎的啃食声，等你靠近时又停了。',
+    reveal: '一只沾着纸灰的小虫从残页里钻出来，抖了抖翅膀，落在你的袖口。'},
+  {id:'schism_witness',icon:'🕯️',name:'分宗见证者',price:9600,tier:5,desc:'出战 本线拍点 EP +10%',anim:'b',spark:'❖',hidden:true,scope:'religion',
+    cond: (st) => _relLines(st).some(l => !!l.splitOrg),
+    near: (st) => parseInt(st && st.chapter, 10) >= 5,
+    hint: '远处有人压低声音争论「正统」二字，灯影里多了一道不属于任何一派的影子。',
+    reveal: '一盏旧灯在你分宗的战线尽头亮起，灯芯里蜷着一个小小的身影。'},
+  {id:'table_guest',icon:'🍽️',name:'斋堂食客',price:32000,tier:3,desc:'出战 通用零食经验翻倍',anim:'a',spark:'·',hidden:true,scope:'world',
+    cond: (st) => ((st && st._petActs && st._petActs.feed) || 0) >= 100,
+    near: (st) => ((st && st._petActs && st._petActs.feed) || 0) >= 50,
+    hint: '你投喂时，桌脚边总有什么东西在偷偷舔食碎屑。',
+    reveal: '桌脚下钻出一只圆滚滚的小东西——它已经蹭了你一百顿饭。'},
 ];
+
+function _relLines(st) {
+  return Object.values((st && st.religion && st.religion.chron && st.religion.chron.lines) || {});
+}
+export const HIDDEN_PETS = PETS.filter(p => p.hidden);
+// 隐藏异兽的日志事件：条件未达成但接近时给一句含糊提示；达成时给一次揭示。
+// 由动作侧（投喂 / 残页 / 分宗 / 打开异兽面板）调用，写入系统日志。
+export function hiddenPetEvents(st) {
+  if (!st) return [];
+  st._hiddenPetSeen = st._hiddenPetSeen || {};
+  st._hiddenPetHinted = st._hiddenPetHinted || {};
+  const out = [];
+  for (const p of HIDDEN_PETS) {
+    const ok = typeof p.cond === 'function' && p.cond(st);
+    if (ok) {
+      if (!st._hiddenPetSeen[p.id]) {
+        st._hiddenPetSeen[p.id] = true;
+        out.push({ type: 'reveal', id: p.id, scope: p.scope, text: p.reveal });
+      }
+      continue;
+    }
+    if (typeof p.near === 'function' && p.near(st) && !st._hiddenPetHinted[p.id]) {
+      st._hiddenPetHinted[p.id] = true;
+      out.push({ type: 'hint', id: p.id, scope: p.scope, text: p.hint });
+    }
+  }
+  return out;
+}
+
+// 隐藏异兽日志入队：不立即刷屏，交给 hiddenPetLogTick 按游戏天逐条吐出
+export function enqueueHiddenPets(st) {
+  const evs = hiddenPetEvents(st);
+  if (!evs.length) return;
+  st._hiddenPetLogQueue = st._hiddenPetLogQueue || [];
+  st._hiddenPetLogQueue.push(...evs);
+}
+// 每个游戏天最多吐一条；返回事件或 null
+export function hiddenPetLogTick(st, dt) {
+  const q = st && st._hiddenPetLogQueue;
+  if (!Array.isArray(q) || !q.length) { if (st) st._hiddenPetLogClock = 0; return null; }
+  st._hiddenPetLogClock = (st._hiddenPetLogClock || 0) + (dt || 0);
+  if (st._hiddenPetLogClock < SEC_PER_DAY) return null;
+  st._hiddenPetLogClock -= SEC_PER_DAY;
+  return q.shift() || null;
+}
+
+// 隐藏异兽的分类与效果入口（宗教系 → 宗教机制；大世界系 → 玩法规则，不进数值乘区）
+export function petIsActive(st, id) {
+  return !!(st && Array.isArray(st.activePets) && st.activePets.includes(id));
+}
+export function petReligionRelicDiscount(st) {
+  return petIsActive(st, 'relic_moth') ? 0.08 : 0;
+}
+export function petReligionEpMult(st) {
+  return petIsActive(st, 'schism_witness') ? 1.10 : 1;
+}
+// 大世界玩法：斋堂食客出战时，通用零食投喂经验翻倍（不改任务进度/产出数值）
+export function petGenericSnackExpMult(st) {
+  return petIsActive(st, 'table_guest') ? 2 : 1;
+}
 
 // v3.13.0 用户反馈「下调宠物所有的加成，低级宠物加成过高」：全线 base ×0.6
 //  （庭鼠 1.05→1.03、影猫 1.20→1.12、机巧兵 1.10→1.06、窥视者 1.20→1.12、深渊龙 1.25→1.15、
@@ -137,6 +267,7 @@ export function petBaseMult(petId, key) {
   if (petId === 'ghost' && key === 'exp') return 1.12;
   if (petId === 'dragon' && key === 'global') return 1.15;
   if (petId === 'pixel' && key === 'event') return 1.12;
+  // v4.8.7 隐藏异兽不走数值乘区：宗教系改走宗教机制，大世界系改走玩法规则
   // v3.7.0：三条故事线的专属异兽（由 provider 的 pets 变体表接线，只在对应线可购买）
   if (petId === 'logic_dove' && key === 'offline') return 1.07;
   if (petId === 'little_chaos' && key === 'event') return 1.09;

@@ -1,7 +1,7 @@
 import { S, save, reset, SAVE_KEY, SAVE_VERSION } from './state.js'; // v2.5 ⑤：SAVE_KEY/SAVE_VERSION 供存档导出/导入
 import { fxBest, fxValue } from './core/effectEngine.js'; // v2.1 建筑驱动：点击暴击掷骰参数 // v4.6.51 反馈②：fxValue 供 DM 气泡建筑加成行
 import { fmtDepletionEta, epDepletionSec, fmtMultDelta, fmtRate } from './core/format.js'; // v3.12.0 反馈⑮：倍率 → 带符号百分比 // v3.10.2 ②：顶栏 EP 耗尽预估（纯函数） // v4.6.48 反馈①：极小数速率口径（DM 气泡 +0/s 修复）
-import { daysSince } from './core/time.js';
+import { daysSince, MS_PER_DAY } from './core/time.js';
 import { fillChapterResources, fillChapterPromotion } from './core/devCheat.js'; // v4.3.31 隐藏测试命令（控制台一键补齐章节资源）// v4.3.37：fillChapterPromotion 只备「晋升出去」的条件，不代写章节
 import { switchHtml } from './core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块（独立可点版）
 import {computeCps, staffSalaryPerSec, staffOutputPerSec, staffNetPerSec, cpsBreakdown, displayedDrainBreakdown, displayedDrainPerSec, totalDrainPerSec,
@@ -13,7 +13,7 @@ import {computeCps, staffSalaryPerSec, staffOutputPerSec, staffNetPerSec, cpsBre
   cancelCollapse, purgeCostFor, purgeDmFor, addDm, // v2.9.0：吞噬自救 + 主动净化经济
   wageDebtMult, wageKeepCostMult, // v1.3 C：四态徽章展示用（v4.2.3：wageLoseChance 随文案精简移出——概率不再对玩家展示）
   isLazy, lazyPendSec, // v2.7.1：线程懒惰态（EP 满上限惩罚）；倍率值直接读 BALANCE.lazy（v4.0.3 徽章只留状态名）// v4.6.53 反馈①：怠工前倒计时（将怠工态）
-  rpDistillRate, vehicleDmPerMin, vehicleEpPerDm, vehicleRateMult, probeFlowPerSec, rpEffScale, abyssFishbowlLevel, hasAbyssMarket, // v2.7.4 ⑦：RP 蒸馏效率 // v3.2.2 ①：DM 探采快捷开关解锁判定 // v3.3.3 反馈③：RP 效率递增 // v4.6.51 反馈②：DM 气泡乘区行
+  rpDistillRate, vehicleDmPerMin, vehicleEpPerDm, vehicleRateMult, probeFlowPerSec, rpEffScale, rpProdPerSec, abyssFishbowlLevel, hasAbyssMarket, // v2.7.4 ⑦：RP 蒸馏效率 // v3.2.2 ①：DM 探采快捷开关解锁判定 // v3.3.3 反馈③：RP 效率递增 // v4.6.51 反馈②：DM 气泡乘区行 // v4.8.8：RP 气泡与工坊卡同源
   multBreakdown, drainMultBreakdown, addRp, addPt, rpCap, dmCap, ptCap, focusPerLevel, unitCost, fmtRes,
   corruptionCap, researchMult, clampRunResourceBalances, spendRes, esCost, esGain } from './modules/economy.js'; // v3.10.2 ④：上限回落钳制 // v3.7.0 QA：腐化上限 / 研究读侧 // v2.8.22 ④：加成明细悬浮 + v2.8.30 专注曲线 // v3.4.1 ④：资源数值统一口径 // v3.12.13：资源增减统计（任务进度口径） // v4.2.6：esCost 走 economy 单参包装（闭包读 S.eternal，QA 钩子与产品读侧同源） // v4.2.8：esGain 供分章节推演累计晋升 ES 奖励（纯读函数）
 // v2.0：特殊任务 + 彩蛋系统（从 events.js 提取，打破 main.js ↔ events.js 循环依赖）
@@ -59,7 +59,7 @@ import { relicsUnlocked, RELICS, relicLevel, relicMult } from './data/relics.js'
 import { relicsTabOpen } from './core/unlocks.js'; // v2.4.0：遗物/探采 tab 只按「章节 ∧ 裂隙」开放（DM 不再是入口前置）
 import { accessStage } from './core/access.js'; // v2.6.0：解锁三态（open / gated=???灰显 / hidden=不显示）
 import { renderPetGrid, renderPetFloat, gainPetExp, activePetIds, refreshPetsAffordability, petStarving, ptHatchUpgCost, setPetDeathNotify } from './modules/pets.js'; // v4.6.1：孵化价 QA 钩子 // v2.8.26：PT 灰态每秒刷新 // v3.2.3 反馈⑥：休战过渡日志 // v4.6.30：饿死通知（维持结算移入 resourceFlows，v4.6.42 改「饿了才吃」口径）
-import { renderPrestige, renderTalentModal, doPrestige, canPrestige } from './modules/prestige.js';
+import { renderPrestige, renderTalentModal, doPrestige, canPrestige, prestigeEchoGain, prestigePanelVisible } from './modules/prestige.js';
 import { gateTasks, taskDone, taskProgress, prestigeTasksReady, chapterTasksReady, prestigeGateOpen, tasksFor as chapterTasks } from './modules/tasks.js'; // v4.5.0：晋升/章节职守门
 import { renderEchoShop } from './modules/echoShop.js'; // v4.2.X：轮回移除，回响商店并入晋升面板
 import { moduleVisible, buyModuleUnlock } from './modules/moduleUnlocks.js'; // v3.12.0 反馈⑬：职级点买断大模块
@@ -81,7 +81,7 @@ import { PETS } from './data/pets.js';
 import { MOOD_MULT, CONVERTERS } from './data/threads.js'; // v3.6.5 ⑤：招募自动安置的岗位名
 import { BALANCE } from './data/balance.js';
 // v3.8.0 核心玩法抽象：资源流引擎（声明 → 求值 → 消费），主循环不再内联任何结算公式
-import { runFlows, flowStats, flowLedger, flowErrors, FLOW_PHASES } from './core/flowEngine.js';
+import { runFlows, flowStats, flowLedger, flowErrors, FLOW_PHASES, flowMultiplier } from './core/flowEngine.js';
 import './systems/resourceFlows.js'; // 副作用：注册全部资源流（必须在 tick 之前完成）
 // v3.9.0 核心玩法抽象（控制流层）：帧系统调度 + 声明式面板分发
 import { runSystems, systemStats, systemErrors, FRAME_PHASES } from './core/systemScheduler.js';
@@ -561,9 +561,10 @@ function renderTop() {
   for (let i = 0; i < discStatIds.length; i++) {
     const el = document.getElementById(discStatIds[i]);
     if (!el || !el.parentElement) continue;
-    // v2.7.0 / v3.10.2 ③：PT 与 FP 顶栏显示走即时门控（anchorDone：本局制、转生清空），
-    // 与「FP 相关研究项」的门控谓词严格同源，避免资源未解锁却出现对应研究升级。
-    const shown = (discAnchorKeys[i] === 'pt' || discAnchorKeys[i] === 'faith')
+    // v2.7.0 / v3.10.2 ③：PT / FP / ES 顶栏显示走即时门控（anchorDone：本局制、转生清空），
+    // 与对应模块/研究项的门控谓词严格同源，避免资源未解锁却出现在顶栏。
+    // v4.8.12 反馈④：ES 未解锁（首次晋升前）时顶部不显示——不再被隐藏章节任务的盲获得标记提前点亮。
+    const shown = (discAnchorKeys[i] === 'pt' || discAnchorKeys[i] === 'faith' || discAnchorKeys[i] === 'es')
       ? anchorDone(discAnchorKeys[i], S) : anchorShown(discAnchorKeys[i], S);
     el.parentElement.style.display = shown ? '' : 'none';
   }
@@ -696,7 +697,9 @@ function renderTide() {
   if (!el) return;
   const info = tidePhaseInfo(S.tidePhase);
   // v4.3.29 反馈①：暂停期间用暂停起点作为「现在」，天数在暂停中也不推进（恢复时 startedAt 已顺延）。
-  const day = Math.floor(daysSince(S.startedAt, S.paused ? (S.pausedAt || Date.now()) : Date.now()));
+  // v4.8.12 反馈①：天数改读本局基准 runStartedAt——晋升后从第 0 天重新计；旧档缺省回落到账号级 startedAt。
+  const dayStart = S.runStartedAt || S.startedAt;
+  const day = Math.floor(daysSince(dayStart, S.paused ? (S.pausedAt || Date.now()) : Date.now()));
   el.innerHTML = `<span class="tide-day mono">${day}天</span><span class="tide-icon ${info.cssClass}">${info.icon}</span><span>${info.name}</span><span class="tide-time mono">${fmtTime(S.tideTimer)}</span>`;
   updateTideTip();
   document.body.classList.remove('tide-flood', 'tide-calm', 'tide-ebb', 'tide-chaos');
@@ -1161,7 +1164,7 @@ function resourceTipHtml(kind) {
   if (kind === 'rp') {
     const n = (S.upgrades && S.upgrades.atrium) || 0;
     if (n > 0 && S.atriumOn !== false && (S.rp || 0) < rpCap()) {
-      const rate = n * (BALANCE.atrium.rate || 0.15) / Math.max(1, rpEffScale());
+      const rate = rpProdPerSec() / Math.max(1, rpEffScale()) * flowMultiplier('rp', { S }); // v4.8.8：与工坊卡/真实结算同源
       // v4.6.52 反馈①：欠供定性标注（不给缺口数字）——EP 不足整轮蒸馏时停产，EP 回升自动恢复
       const stall = S._atriumStalled ? '（EP 不足，暂停）' : '';
       produce.push(`灵感工坊 +${fmt(rate)}/s${stall}`);
@@ -1170,7 +1173,9 @@ function resourceTipHtml(kind) {
     if (S.ptAutoHatch === true && S.ptDistillOn === true && (S.pt || 0) < ptCap()) {
       const lv = S.ptHatchLv || 1;
       const stall = S._hatchStalled ? '（EP 不足，暂停）' : ''; // v4.6.52 反馈①：欠供定性标注
-      produce.push(`异兽孵化 +${fmt(BALANCE.hatch.epPerSec * lv / BALANCE.hatch.epPerPt)}/s${stall}`);
+      // v4.8.8：PT 气泡与孵化卡/真实结算同源（班组绑定 + 编排/领导）
+      const ptRate = (BALANCE.hatch.epPerSec / BALANCE.hatch.epPerPt) * lv * converterThreadBoost('hatch') * flowMultiplier('pt', { S });
+      produce.push(`异兽孵化 +${fmt(ptRate)}/s${stall}`);
     }
   } else if (kind === 'dm') {
     const perMin = vehicleDmPerMin();
@@ -1532,6 +1537,29 @@ function renderHero() {
   }
 }
 
+// v4.8.12 反馈②：任务计时按整数游戏天显示（1 游戏天 = MS_PER_DAY = 10 分钟现实时间）。
+//   倒计时向上取整，3 天→2 天→1 天，避免小数天。
+function fmtGameDays(msLeft) {
+  return `${Math.max(0, Math.ceil(Math.max(0, msLeft) / MS_PER_DAY))}天`;
+}
+
+// v4.8.12 反馈：任务倒计时最后 1 天转黄，最后半天转红。
+function projectTimeColor(msLeft) {
+  if (msLeft <= 0.5 * MS_PER_DAY) return 'var(--bad)';
+  if (msLeft <= MS_PER_DAY) return 'var(--warn)';
+  return 'var(--text-2)';
+}
+
+// v4.8.14：陪伴散步的进度是「累计出战时长（游戏秒）」——原始数字不可读，按游戏天展示；
+//   其余资源型任务仍走 fmt 原口径。目标/进度同除以 86400（1 游戏天 = 86400 游戏秒）。
+function projectProgText(p) {
+  if (p.metric === 'petcare') {
+    const d = (v) => ((v || 0) / 86400).toFixed(2);
+    return `${p.desc}：${d(p.progress)} / ${d(p.goal)} 游戏天`;
+  }
+  return `${p.desc}：${fmt(p.progress)} / ${fmt(p.goal)}`;
+}
+
 function renderProjects() {
   const el = document.getElementById('projects');
   if (!el) return;
@@ -1548,22 +1576,25 @@ function renderProjects() {
     const r = p.reward;
     const rw = rewardText(r);
     const rwColor = r.kind === 'debuff' ? 'var(--bad)' : 'var(--good)';
+    // v4.8.12：等级只体现在卡框颜色上，不标注任务等级/类型（玩家自行探索；旧档无 tier 时保持默认）
+    const tierColor = p.tierColor || '';
+    if (tierColor) div.style.borderColor = tierColor;
     if (p.status === 'pending') {
-      const left = Math.max(0, Math.ceil((3600000 - (now - p.pendingAt)) / 1000));
+      const leftMs = Math.max(0, 3600000 - (now - p.pendingAt));
       // v2.1 R2：领取按钮不再逐节点挂监听，统一由容器级事件委托处理
       div.innerHTML = `<div class="pn"><span style="color:var(--good)">✓ ${p.name}</span><span class="mono" style="color:${rwColor}">${rw}</span></div>
-        <div style="font-size:11px;color:var(--text-2);margin:2px 0">领取有效期 <span class="pend-left">${fmtTime(left)}</span></div>
+        <div style="font-size:11px;color:var(--text-2);margin:2px 0">领取有效期 <span class="pend-left" style="color:${projectTimeColor(leftMs)}">${fmtGameDays(leftMs)}</span></div>
         <button class="btn" data-claim="${i}" style="width:100%;font-size:11px;padding:3px;margin-top:2px">领取奖励</button>`;
     } else {
-      const left = Math.max(0, Math.ceil((p.deadline - now) / 1000));
+      const leftMs = Math.max(0, p.deadline - now);
       const pct = p.goal > 0 ? Math.min(100, p.progress / p.goal * 100) : 0;
       // v3.14.5：进度文案「desc：当前 / 目标」（用户反馈去百分比）——百分比语义由右侧进度条承担
-      const progTxt = `${p.desc}：${fmt(p.progress)} / ${fmt(p.goal)}`;
+      const progTxt = projectProgText(p);
       div.innerHTML = `<div class="pn"><span>${p.name}</span><span class="mono" style="color:${rwColor}">${rw}</span></div>
         <div class="prog-txt" style="font-size:11px;color:var(--text-2)">${progTxt}</div>
         <div style="display:flex;align-items:center;gap:6px;margin-top:4px">
           <div class="pt" style="flex:1"><div style="width:${pct}%"></div></div>
-          <div class="pr mono deadline-left" style="font-size:11px;min-width:60px;text-align:right">${fmtTime(left)}</div>
+          <div class="pr mono deadline-left" style="font-size:11px;min-width:60px;text-align:right;color:${projectTimeColor(leftMs)}">${fmtGameDays(leftMs)}</div>
         </div>`;
     }
     el.appendChild(div);
@@ -1580,15 +1611,23 @@ function updateProjectProgress() {
     if (!div) return;
     if (p.status === 'pending') {
       const leftEl = div.querySelector('.pend-left');
-      if (leftEl) leftEl.textContent = fmtTime(Math.max(0, Math.ceil((3600000 - (now - p.pendingAt)) / 1000)));
+      const leftMs = Math.max(0, 3600000 - (now - p.pendingAt));
+      if (leftEl) {
+        leftEl.textContent = fmtGameDays(leftMs);
+        leftEl.style.color = projectTimeColor(leftMs);
+      }
     } else {
       const pct = p.goal > 0 ? Math.min(100, p.progress / p.goal * 100) : 0;
       const bar = div.querySelector('.pt > div');
       if (bar) bar.style.width = pct + '%';
       const txt = div.querySelector('.prog-txt');
-      if (txt) txt.textContent = `${p.desc}：${fmt(p.progress)} / ${fmt(p.goal)}`;
+      if (txt) txt.textContent = projectProgText(p);
       const leftEl = div.querySelector('.deadline-left');
-      if (leftEl) leftEl.textContent = fmtTime(Math.max(0, Math.ceil((p.deadline - now) / 1000)));
+      const leftMs = Math.max(0, p.deadline - now);
+      if (leftEl) {
+        leftEl.textContent = fmtGameDays(leftMs);
+        leftEl.style.color = projectTimeColor(leftMs);
+      }
     }
   });
 }
@@ -1611,7 +1650,6 @@ function policyTickRefresh() {
     if (_policyOpenHash && fresh.length) {
       for (const g of fresh) {
         toast(`🏛 新政策组开放：${g.name}${g.hint ? `（${g.hint}）` : ''}`);
-        log(`政策组「${g.name}」已开放${g.hint ? `——${g.hint}` : ''}，可到政策页选用`, 'good');
       }
     }
     refreshTabVisibility();
@@ -1741,7 +1779,7 @@ function renderQuickSwitches() {
     items.push(qsOption('hatch', '孵化', converterEnabled('hatch'), '异兽孵化：EP → PT（与「异兽」页开关同步）'));
   }
   if (converterUnlocked('temple')) {
-    items.push(qsOption('temple', '圣所', converterEnabled('temple'), '信仰圣所：EP → FP（与「宗教」页开关同步）'));
+    items.push(qsOption('temple', '圣所', converterEnabled('temple'), '圣所：EP → FP（与「宗教」页开关同步）'));
   }
   // v4.3.3 反馈⑧：无限深入开关 unified 到裂隙科技树（与自动封印/自动拥抱三项互斥同源），
   //   此处不再重复——避免两个入口的开关状态不同步。
@@ -1812,10 +1850,18 @@ function renderRpPanel() {
 
 // v3.7.3 反馈⑤：晋升模块显隐的唯一判定源——与 btn-prestige 的 P3 阶段门控同源。
 // P3（游玩 1 天）之前整块面板（含标题/进度条/轮回区块）不展示，达标后即时出现。
-function prestigePanelVisible() { return isStageUnlocked('P3', S) && prestigeGateOpen(S); } // v4.6.0：再加经济准入（本章累计产出达门槛才出现）
+// v4.8.12：谓词下沉到 prestige.js（研究点「晋升 RP 加成」/商店「研究与事件」共用），这里只做显隐。
+//   门控开合时同步标脏研究点与商店，让晋升期内容即时出现/收起。
+let _prestigePanelShown = null;
 function syncPrestigePanelVisibility() {
+  const shown = prestigePanelVisible();
+  if (shown !== _prestigePanelShown) {
+    _prestigePanelShown = shown;
+    dirty.rp = true;
+    dirty.shop = true;
+  }
   const el = document.getElementById('tab-prestige');
-  if (el) el.style.display = prestigePanelVisible() ? '' : 'none';
+  if (el) el.style.display = shown ? '' : 'none';
 }
 
 // v2.0：渐进开放标签页锁定状态更新
@@ -2446,8 +2492,10 @@ function bindEvents() {
       const gain = prestigeGain();
       const rpg = prestigeRpGain();
       const esg = esGain();
+      const eg = prestigeEchoGain();
       const lines = [`职级点（PP）：+${gain}`, `研究点（RP）：+${rpg}`];
       if (esg >= 1) lines.push(`永恒碎片（ES）：+${esg}`);
+      if (eg >= 1) lines.push(`深渊回响：+${eg}`);
       askConfirm('确认重写？', `本局产出将清零，职级/研究点/永恒资产保留。\n下一局开局携带：\n${lines.map(l => '· ' + l).join('\n')}\n\n确认后选择本局天赋（不可撤销）。`, () => openTalentModal());
       return;
     }

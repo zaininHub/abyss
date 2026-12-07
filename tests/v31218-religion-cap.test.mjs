@@ -13,7 +13,7 @@ const { faithCap, sealUpgradeCost, vaultLvFor } = await import('../src/data/reli
 const { UPGRADES } = await import('../src/data/upgrades.js');
 const { bulkGeomCost } = await import('../src/core/pricing.js');
 const { capHint } = await import('../src/modules/religions.js');
-const { fmt } = await import('../src/modules/economy.js');
+const { fmt, costMult } = await import('../src/modules/economy.js');
 
 function fresh(unlocked = true) {
   const d = defaultState();
@@ -91,6 +91,6 @@ test('T5 capHint 价格段与反解等级一致（文本口径锁定）', () => 
   const n = vaultLvFor(cost);
   const hint = capHint(cost);
   assert.ok(hint.includes(`圣龛 Lv.${n}`), `提示应指向 Lv.${n}：${hint}`);
-  const price = vaultPriceAt(n);
+  const price = bulkGeomCost({ base: vaultCard.base, growth: vaultCard.growth, owned: n - 1, qty: 1, mult: costMult(S) });
   assert.ok(hint.includes(fmt(price)), `提示应含第 ${n} 级价格的 fmt 形态 ${fmt(price)}：${hint}`);
 });

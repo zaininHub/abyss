@@ -129,7 +129,11 @@ test('D1 CSS 固定高度 246px（Chrome 实测 76px 卡 + 6px 间距）', () =>
 console.log('[E] 晋升模块与 P3 渐进开放节点同源');
 
 test('E1 判定源 = P3 阶段 + 经济准入门槛（v4.6.0）', () => {
-  assert.match(MAIN, /function prestigePanelVisible\(\) \{ return isStageUnlocked\('P3', S\) && prestigeGateOpen\(S\); \}/, 'P3 阶段与 btn-prestige 同口径，并叠加本章累计产出门槛');
+  // v4.8.12：谓词下沉到 prestige.js，研究与事件/RP 加成共用；main.js 只消费
+  const PRESTIGE = read('src/modules/prestige.js');
+  assert.match(PRESTIGE, /export function prestigePanelVisible\(st = S\)/);
+  assert.match(PRESTIGE, /isStageUnlocked\('P3', st\) && prestigeGateOpen\(st\)/, 'P3 阶段与 btn-prestige 同口径，并叠加本章累计产出门槛');
+  assert.match(MAIN, /import \{[^}]*prestigePanelVisible[^}]*\} from '\.\/modules\/prestige\.js'/, 'main 复用同一谓词');
   const calls = (MAIN.match(/syncPrestigePanelVisibility\(\)/g) || []).length;
   assert.ok(calls >= 3, '定义 + 首屏 updateTabLocks + 周期 dirty.prestige 均接线');
 });

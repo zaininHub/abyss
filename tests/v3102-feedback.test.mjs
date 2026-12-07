@@ -269,8 +269,8 @@ test('D2 行为：转生 / 轮回后上限回落 2500，隐式保留的余额同
   assert.equal(eco.rpCap(), 2500, 'RP 上限回到新档 2,500');
   assert.equal(eco.ptCap(), 1000, 'PT 同构回落（研究项清零后无产出基座）');
   assert.equal(S.rp, 0, 'v3.12.0 反馈⑪：RP 余额本局制，重置后归零');
-  assert.equal(S.pt, eco.ptCap());
-  assert.equal(S.dm, eco.dmCap());
+  assert.equal(S.pt, 0, 'v4.8.12：PT 改为本局制，重置后归零（不再钳到旧上限）');
+  assert.equal(S.dm, 0, 'v4.8.12：DM 改为本局制，重置后归零（不再钳到旧上限）');
   assert.ok(eco.rpCap() < 3000 + 400 * 2, '之后靠买仓库升级缓慢增长');
 });
 

@@ -36,7 +36,7 @@ export const RES_PROJECTS = {
       //   只有已拥有异兽的玩家才刷出（gate: 'petsOwned'，projects.js 的 kindGate 判定）。
       petfeed: { name: '加餐时光', desc: '限时内在异兽卡上投喂零食', metric: 'petfeed', gate: 'petsOwned' },
       petfood: { name: '囤粮计划', desc: '限时内购买口粮', metric: 'petfood', gate: 'petsOwned' },
-      petcare: { name: '陪伴散步', desc: '限时内让异兽出战陪伴', metric: 'petcare', gate: 'petsOwned' },
+      petcare: { name: '陪伴散步', desc: '限时内让异兽出战陪伴（累计出战时长）', metric: 'petcare', gate: 'petsOwned' },
     },
   },
   dm: {
@@ -66,6 +66,25 @@ export const RES_PROJECTS = {
   },
 };
 
+import { MS_PER_DAY } from '../core/time.js'; // v4.8.12：任务时长/刷新冷却统一按游戏天
+
 export const MAX_PROJECTS = 3;
-export const PENDING_EXPIRE = 3600000; // 1小时
-export const PROJECT_SPAWN_COOLDOWN = 600000; // v2.4.2：生成冷却 10 分钟（原 120s 发放过快）
+export const PENDING_EXPIRE = 3600000; // 1小时（6 游戏天）
+// v4.8.12 反馈②：降低刷新频率——冷却由 1 游戏天提高到 2 游戏天（配合 2~30 天的分级任务时长）
+export const PROJECT_SPAWN_COOLDOWN = 2 * MS_PER_DAY;
+
+// v4.8.12 反馈：任务等级——等级越高时长越长、奖励倍率越高、卡框颜色不同。
+//   days 为整数游戏天区间；weight 为出现权重（普通多、超长少）。
+export const PROJECT_TIERS = Object.freeze([
+  { id: 1, name: '普通', days: [2, 3],   rewardMult: 1.0, color: '#6b7280', weight: 55 },
+  { id: 2, name: '精良', days: [4, 6],   rewardMult: 1.6, color: '#3b82f6', weight: 28 },
+  { id: 3, name: '稀有', days: [8, 12],  rewardMult: 2.4, color: '#a855f7', weight: 13 },
+  { id: 4, name: '史诗', days: [15, 30], rewardMult: 3.6, color: '#f59e0b', weight: 4 },
+]);
+
+// 惩罚性任务单独 2 级：轻度 / 重度（时长与产出减益不同，卡框黄/红）。
+export const PROJECT_PENALTY_TIERS = Object.freeze([
+  { id: 1, name: '轻度惩罚', days: [2, 3], buffMult: 0.85, color: '#eab308', weight: 70 },
+  { id: 2, name: '重度惩罚', days: [4, 6], buffMult: 0.70, color: '#ef4444', weight: 30 },
+]);
+export const PROJECT_PENALTY_CHANCE = 0.08;

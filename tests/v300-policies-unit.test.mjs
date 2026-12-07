@@ -190,3 +190,32 @@ test('v2.9.0 未解锁资源的卡片标注：policyDeadKeys 指出具体键', (
   setup({ chapter: '3', _riftSeen: true });
   assert.deepEqual(pol.policyDeadKeys(abyssRoute), [], '见过裂隙后正常生效');
 });
+
+// ---------- v4.8.12：组间选择间隔 1 游戏年（365 游戏天） ----------
+const { MS_PER_DAY } = await import('../src/core/time.js');
+const { selectPolicy } = await import('../src/modules/policies.js');
+
+test('v4.8.12 组间冷却：距上次不足 365 游戏天→冷却，满一年放行', () => {
+  setup({ chapter: '7', prestige: 1, religion: { unlocked: true }, policies: {}, paused: false });
+  S.runStartedAt = Date.now() - 400 * MS_PER_DAY;
+  S.policyPickDay = 350;
+  const cd = pol.policyPickCooldown();
+  assert.equal(cd.active, true);
+  assert.equal(cd.remain, 315, '400-350=50 天，还差 315 天');
+  S.policyPickDay = 35;
+  assert.equal(pol.policyPickCooldown().active, false, '已过 365 天，冷却结束');
+});
+
+test('v4.8.12 选定第一组后，第二组立即被拦下；满一年后才可选', () => {
+  setup({ chapter: '7', prestige: 1, religion: { unlocked: true }, policies: {}, paused: false });
+  S.runStartedAt = Date.now() - 400 * MS_PER_DAY;
+  S.policyPickDay = -1;
+  assert.equal(selectPolicy('route', 'order_route').ok, true, '第一组可立即选');
+  assert.ok(Math.abs(S.policyPickDay - 400) < 0.01, '记录本次选择时的游戏天');
+  const r = selectPolicy('faith', 'ascetic');
+  assert.equal(r.ok, false, '同一天不能接着选第二组');
+  assert.match(r.reason, /还需 \d+ 游戏天/);
+  assert.equal(pol.hasPendingPolicy(), false, '冷却中不挂待选感叹号');
+  S.runStartedAt = Date.now() - 800 * MS_PER_DAY;
+  assert.equal(selectPolicy('faith', 'ascetic').ok, true, '满一个游戏年后放行');
+});

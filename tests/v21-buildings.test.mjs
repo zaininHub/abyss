@@ -182,16 +182,16 @@ t('加法效果：warmup_node 5 级 = +10% 全局', () => {
   assert.ok(Math.abs(fxValue('globalAdd') - 0.10) < 1e-12);
   S.buildings = {};
 });
-t('乘算效果：double_workshop 9 级 = ×1.12^9 ≈ ×2.66（v2.8.3 收敛）', () => {
+t('乘算效果：double_workshop 9 级 = ×1.09^9 ≈ ×2.17（v4.8.10 乘区削减）', () => {
   S.buildings = { double_workshop: 9 };
-  assert.ok(Math.abs(fxValue('globalMul') - Math.pow(1.12, 9)) < 1e-9);
+  assert.ok(Math.abs(fxValue('globalMul') - Math.pow(1.09, 9)) < 1e-9);
   S.buildings = {};
 });
 t('多建筑叠加：加法求和、乘算连乘', () => {
   S.buildings = { warmup_node: 5, eff_tower: 9 };
-  assert.ok(Math.abs(fxValue('globalAdd') - (0.10 + 0.90)) < 1e-9);
+  assert.ok(Math.abs(fxValue('globalAdd') - (0.10 + 0.54)) < 1e-9);
   S.buildings = { quantum_stacker: 3, singularity_core: 3 };
-  assert.ok(Math.abs(fxValue('globalMul') - Math.pow(1.20, 3) * Math.pow(1.25, 3)) < 1e-9); // v2.8.3 收敛
+  assert.ok(Math.abs(fxValue('globalMul') - Math.pow(1.14, 3) * Math.pow(1.18, 3)) < 1e-9);
   S.buildings = {};
 });
 t('离线续航改由离线升级承担（v3.4.5 off_eff1~3 接力；v3.4.6 ⑧ 上限硬封顶 10h，off_cap2 已删）', () => {
@@ -272,7 +272,7 @@ t('钳制只作用于组D 三梯 + storage/cache，非扩容建筑不受 30% 约
   const b = V21_BUILDINGS.find(x => x.id === 'end_shrine');
   // 首级价 5.4e6 远超开局 30%×4600，但非扩容项不钳制——按原价
   const cost = v21BuildingCost(b);
-  assert.equal(cost, Math.ceil(5.4e6 * Math.pow(1.5, 0)), '非扩容建筑价格不得被 30% 钳制');
+  assert.equal(cost, Math.ceil(5.4e6 * Math.pow(1.5, 0) * 0.85), '非扩容建筑价格不得被 30% 钳制（v4.8.10：全局 EP 成本 ×0.85）');
 });
 
 console.log('[7] 解锁链路');

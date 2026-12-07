@@ -6,6 +6,7 @@ import { S } from '../state.js';
 import { relicMult } from './relics.js'; // v2.7.0：永暗祷文——信仰产出乘区
 import { FP_BALANCE } from './balance.js'; // v3.12.10 ③：FP 节奏基准（产出 / 上限同源）
 import { geomSeriesSum } from '../core/pricing.js'; // 仓库逐级增量统一走几何级数原语
+import { coreFpPerSec } from './faithBuildings.js'; // v4.8.7：共同香火通用建筑 FP 产出
 
 // 圣印（升级点）：随进度解锁等级上限——基础 3 / RP 后 5 / DM 后 8 / ES 后 10
 export function sealMaxLevel() {
@@ -28,8 +29,12 @@ export function sealUpgradeCost(level) {
 //   配合「单位 FP 的 EP 消耗随级递增」双管，避免无限连点堆等级（此前 1.35 每级只贵 35%，可买几十级）
 // v3.12.10 ③：每级 FP 产出 0.05 → 0.01（降低获取速度）；单位 FP 的 EP 消耗保持 2000 不变，
 //   于是「攒到某价格要多少 EP」没变，只是时间拉长——这正是「购买价格需要累计一段时间」的落点。
-export const TEMPLE = { id: 'faith_temple', name: '信仰圣所', base: 5e5, growth: 1.70, cap: Infinity,
-  faithPerSec: FP_BALANCE.ratePerTempleLv, faithEpPerUnit: 7200, epPerUnitGrowth: 0.25 }; // v4.6.28 review：0.35 让 lv5+ 单位经济恶化 3.45×，0.25 缓解中期负担; // v4.6.24：EP 单价阶梯——FP 高于 PT（6000），信仰是比异兽更高级的 EP 消耗
+// v4.8.14（用户 12-07）：圣所经济重心从「一次性购买」转向「持续消耗」——
+//   购买成本下调（base 5e5→3e5、growth 1.70→1.55），每秒 EP 消耗上调且随等级指数变陡
+//   （基准 7200→8000，单位 FP 的 EP 系数改 ×1.18^(级-1)）。等级越高，每秒扣的 EP 与产出的 FP 都更多，
+//   但 EP/FP 比值增长更快（Lv10 约 3.5万 EP/FP，旧线性仅 2.3万）。
+export const TEMPLE = { id: 'faith_temple', name: '圣所', base: 3e5, growth: 1.55, cap: Infinity,
+  faithPerSec: FP_BALANCE.ratePerTempleLv, faithEpPerUnit: 8000, epPerUnitGrowth: 0.18 }; // v4.8.14：指数基数（旧 0.25 线性）
 export function templeCost() {
   const lv = (S.religion && S.religion.temple) || 0;
   return Math.round(TEMPLE.base * Math.pow(TEMPLE.growth, lv));
@@ -44,6 +49,8 @@ export function templeFaithPerSec() {
   // v2.8.25 ②：圣颂研究（研究点）——信仰产出 +10%/级（内联读取，避免 religions→economy 循环依赖）
   const flv = (S.rpTheories && S.rpTheories.rp_faith) || 0;
   if (flv > 0) r *= (1 + 0.10 * flv);
+  // v4.8.7：共同香火通用建筑（香堂/修道院/篝火营地）——线内固定 FP 产出，不进全局乘区
+  r += coreFpPerSec(S);
   return r;
 }
 
@@ -101,6 +108,16 @@ export function faithCap() {
   const va = secretSanctumLv('void_altar');
   if (va > 0) cap *= (1 + 0.5 * va);
   return Math.round(cap);
+}
+
+// v4.8.7：圣龛升级后的 FP 上限增量（只显示增加量，不显示总容量）
+export function faithCapNextDelta() {
+  const lv = (S.upgrades && S.upgrades.faith_vault) || 0;
+  const cur = geomSeriesSum({ first: FP_BALANCE.capPerVaultLv, growth: FP_BALANCE.capVaultGrowth, n: lv });
+  const next = geomSeriesSum({ first: FP_BALANCE.capPerVaultLv, growth: FP_BALANCE.capVaultGrowth, n: lv + 1 });
+  const va = secretSanctumLv('void_altar');
+  const mult = va > 0 ? (1 + 0.5 * va) : 1;
+  return Math.round((next - cur) * mult);
 }
 
 // v3.12.18 反馈②：反解「容量装下 target 还差几级誓约圣龛」——纯读当前 S，不改任何状态。

@@ -76,15 +76,16 @@ test('P3 通用零食：入零食仓；专用零食入仓专用货架；投喂�
   assert.equal(S.petSnack, 0);
   assert.equal(P.feedPet('hamster'), false, '零食仓（专用/通用）都没有存货不能投喂');
   // 专用：价格按档位、买入专用货架（不即时加经验、不占通用零食仓）
-  // v4.6.33 反馈①：零食价格须贵于口粮（口粮 0.6~1 PT/份；通用 80、专用 150×tier）
-  assert.equal(PET_SNACK.price, 80, '通用零食 80 PT（贵于干粮袋 50）');
-  assert.ok(PET_SNACK.price > PET_FOOD_PACK.price, '通用零食贵于口粮卡');
-  assert.equal(snackSpecialPrice(1), 150);
-  assert.equal(snackSpecialPrice(4), 600);
+  // v4.8.10：PT 速率降到 0.10/s/级，零食/口粮价格同步 ×0.4
+  assert.equal(PET_SNACK.price, 32, '通用零食 32 PT');
+  assert.ok(PET_SNACK.price > PET_FOOD_PACK.price, '通用零食 32 贵于干粮袋 30');
+  assert.equal(snackSpecialPrice(1), 60);
+  assert.equal(snackSpecialPrice(4), 240);
   S.pets.hamster.exp = 0;
+  S._petBuys = { snack: 30 }; // v4.8.10：先买够通用零食才解锁专用
   const pt1 = S.pt;
   assert.equal(P.buySnackSpecial('hamster'), true);
-  assert.equal(S.pt, pt1 - 150);
+  assert.equal(S.pt, pt1 - 60);
   assert.equal(S.pets.hamster.exp, 0, '专用零食购买后入仓，不即时投喂');
   assert.equal(S.petSnack, 0, '专用零食不占通用零食仓');
   assert.equal(S.petSnackSpecial.hamster, 1, '入专用货架');
@@ -126,12 +127,16 @@ test('P5 休战判定与面板文案（粮仓独立分区、零食双轨、仓�
   S.petFood = 20;
   assert.equal(P.petStarving(), false);
   const src = readFileSync(new URL('../src/modules/pets.js', import.meta.url), 'utf8');
-  assert.ok(/>粮仓（口粮：\$\{food\}\/\$\{fCap\}）</.test(src), 'v4.6.43 粮仓标题 =「粮仓（口粮：X/Y）」（纯读数，无提示语）');
-  assert.ok(/>乐园（零食：\$\{snackStock\}\/\$\{sCap\}）</.test(src), '乐园标题合并读数「零食：X/Y」（专用+通用一起统计，v4.6.46 不再追加「· 专用 N」）');
+  assert.ok(/>粮仓 · 口粮 \$\{food\}\/\$\{fCap\}<\//.test(src), 'v4.8.9 粮仓标题 =「粮仓 · 口粮 X/Y」（去括号）');
+  assert.ok(/>乐园 · 零食 \$\{snackStock\}\/\$\{sCap\}<\//.test(src), 'v4.8.9 乐园标题 =「乐园 · 零食 X/Y」（去括号）');
   assert.ok(!/· 专用 \$\{/.test(src), '专用计数不再单独展示');
   assert.ok(/snackTotalStock\(\) >= petSnackCap\(\)/.test(src), '专用零食同样占零食仓合并容量');
   assert.ok(!/买了入仓/.test(src), 'v4.6.43：去掉「买了入仓…」提示语');
   assert.ok(/data-pets-food-head/.test(src) && /data-pets-snack-head/.test(src), '标题计数走 refreshPetGridLive 实时刷新');
+  // v4.8.11：实时刷新必须与首渲同格式（点号），否则购买后标题会变回括号
+  assert.ok(/foodHead\.textContent = `粮仓 · 口粮 \$\{foodNow\}\/\$\{foodCapNow\}`/.test(src), '粮仓实时刷新用「粮仓 · 口粮」');
+  assert.ok(/snackHead\.textContent = `乐园 · 零食 \$\{snackNow \+ specTotalNow\}\/\$\{snackCapNow\}`/.test(src), '乐园实时刷新用「乐园 · 零食」');
+  assert.ok(!/粮仓（口粮：/.test(src) && !/乐园（零食：/.test(src), '不再回写括号格式');
   // v4.6.32 反馈①：卡面粮食条改显示「果腹度」
   assert.ok(/果腹 \$\{hgPct\}%/.test(src) && !/粮食 \$\{foodPct\}%/.test(src), '卡面条显示果腹度而非粮仓水位');
   // v4.6.32 反馈②：三档口粮（干粮袋/鲜肉箱/秘酿桶）
@@ -175,13 +180,13 @@ test('P9 自动买粮购买激活（与自动购建同款）', () => {
   S.rp = 10;
   assert.equal(ai.autoFeedActivable(), false, 'RP 不足不可激活');
   S.rp = 10000;
-  // 激活：扣 1000 RP（v4.6.34 与自动购建同档）、解锁并默认开启
+  // 激活：扣 6000 RP（v4.8.9 与自动购建同档再提价）、解锁并默认开启
   const r = ai.activateAutoFeed();
   assert.equal(r.ok, true, '激活成功');
-  assert.equal(r.cost, 1000, '激活价 1000 RP（v4.6.34 涨价，与自动购建同档）');
+  assert.equal(r.cost, 6000, '激活价 6000 RP（v4.8.9 中期 RP 需求上调）');
   assert.equal(S.ai.autoFeedUnlocked, true);
   assert.equal(S.ai.autoFeed, true, '激活即默认开启');
-  assert.equal(S.rp, 10000 - 1000);
+  assert.equal(S.rp, 10000 - 6000);
   assert.equal(ai.actionAvailable('feed'), true, '激活后 feed 前置通过');
   // 重复激活拒绝
   assert.equal(ai.activateAutoFeed().ok, false);

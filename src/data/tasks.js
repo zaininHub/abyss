@@ -118,7 +118,7 @@ export const CHAPTER_TASKS = [
 
   // ── 第六章 · 神格 ────────────────────────────────────────────────
   { id: 'ch6_temple', chapter: 6, name: '立起圣所', goal: 3, progress: s => templeLv(s),
-    desc: '升级信仰圣所' },
+    desc: '升级圣所' },
   { id: 'ch6_faith', chapter: 6, name: '听见跪拜', goal: 20, progress: s => s.faith || 0,
     desc: '积累信仰' },
   { id: 'ch6_eternal', chapter: 6, name: '第一块永恒', goal: 1, progress: s => eternalCount(s),

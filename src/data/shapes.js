@@ -60,6 +60,8 @@ export function shapeUpkeepPerSec(lv) {
 export function shapeGateOpen(st, def) {
   // v4.4.0 P3：组织解锁=发源地建成（§3「建造即解锁组织」——line.org 只是战线初始阵营叙事）。
   const rec = st && st.religion && st.religion.buildings;
+  const line = st && st.religion && st.religion.chron && st.religion.chron.lines && st.religion.chron.lines[def.line];
+  if (line && line.splitOrg && line.splitOrg !== def.org) return false; // v4.8.7：分宗后另一路线封存
   const bDef = BUILDINGS && BUILDINGS.find ? BUILDINGS.find(b => b.org === def.org) : null;
   const built = !!(bDef && rec && rec[bDef.id] && rec[bDef.id].lv >= 1);
   if (!built) return false;

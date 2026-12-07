@@ -5,7 +5,7 @@
 // 流水 st.crewFeed 持久化（cap 40，随存档落盘），跨刷新保留——流失的线程不会被遗忘。
 import { S } from '../state.js';
 import { fmtMultDelta } from '../core/format.js';
-import { dutyPool, orgLive, orgLineOf, loyaltyPerSecOf } from './faithChronicle.js'; // v4.6.28：宗教编制子页 // v4.6.64：宗室只读展示（操作集中在宗教面板） // v4.6.66b：班组侧宗室不再显示编制/堂口/忠诚行
+import { dutyPool, orgActive, orgLineOf, loyaltyPerSecOf } from './faithChronicle.js'; // v4.6.28：宗教编制子页 // v4.6.64：宗室只读展示（操作集中在宗教面板） // v4.6.66b：班组侧宗室不再显示编制/堂口/忠诚行 // v4.8.7：分宗后只显示本线可经营组织
 import { religionUnlocked } from '../data/religions.js'; // v4.6.28：宗教子 tab 显隐
 import { FAITH_ORGS, FAITH_LINES, DUTY, dutyTierOf } from '../data/faithCampaigns.js'; // v4.6.28：组织/战线清单
 import { ensureChron } from './faithChronicle.js'; // v4.6.28：编制子页账本
@@ -70,12 +70,12 @@ function renderFaithSub(container, st = S) {
   const duty = (st.religion && st.religion.duty) || { state: 'ok', off: {} };
   const orgs = Object.values(FAITH_ORGS)
     .map(o => ({ def: o, line: orgLineOf(o.id) ? chron.lines[orgLineOf(o.id).id] : null }))
-    .filter(x => x.line && (x.line.org === x.def.id || orgLive(x.def.id)));
+    .filter(x => x.line && x.line.splitOrg && orgActive(x.def.id));
   const pool = dutyPool();
   const rows = orgs.map(({ def: o }) => {
     const members = pool.filter(c => c.org === o.id);
     const off = duty.off && duty.off[o.id];
-    const live = orgLive(o.id);
+    const live = orgActive(o.id);
     // v4.6.66b（用户 12-05 第 1 条）：班组侧宗室不显示「编制/堂口/忠诚」信息行；线程卡字号颜色与班组卡对齐
     //   （数值 b 用 c-out/c-sal 着色，负消耗与班组「-Y EP/s」同式）。
     const cards = members.map(c => {
@@ -141,10 +141,21 @@ function crewTabBarHtml(active) {
   </div>`;
 }
 
+// v4.8.12 反馈②：班组旁的「宗室」子页只在宗室真正可用（已分宗且组织发源地落成）后出现；
+//   宗教已唤醒但还没分宗/没建发源地时，不再挂一个空的宗室页。
+function faithSubReady(st = S) {
+  const chron = ensureChron();
+  return Object.values(FAITH_ORGS).some(o => {
+    const line = orgLineOf(o.id) ? chron.lines[orgLineOf(o.id).id] : null;
+    return !!(line && line.splitOrg && orgActive(o.id, st));
+  });
+}
+
 export function renderCrewPanel(container, st = S) {
   if (!container) return;
   // v4.6.28：平级子 tab——宗教觉醒后显示「宗教」页（朝圣者编制管理）；未觉醒只渲染班组，零新增。
-  const faithTab = religionUnlocked();
+  // v4.8.12 反馈②：宗室未解锁（未分宗/发源地未落成）时不展示「宗室」子页。
+  const faithTab = religionUnlocked() && faithSubReady(st);
   if (!faithTab) crewSubTab = 'crew';
   if (crewSubTab === 'faith' && faithTab) { renderFaithSub(container, st); return; }
   // v3.6.3 反馈③：只展示已解锁岗位（超线程恒解锁）；筛选目标若是已隐藏的旧岗位则回到「全部」

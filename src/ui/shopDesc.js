@@ -84,10 +84,8 @@ export function createShopDesc(deps) {
       const before = deps.epStorageCap();
       const after = deps.epCapAfterBuy(u.id);
       const delta = after - before;
-      // v4.6.65 反馈②：总量为主、增量为辅——满仓时时间基座 floor 会压缩增量（甚至为 0），
-      //   旧「+增量」单口径在满仓时数值漂移，玩家看到「+-」/「+0」误以为算错。
-      const total = `EP 存储上限 ${deps.fmt(after)}`;
-      return delta > 0 ? `${total}（+${deps.fmt(delta)}）` : `${total}（本级无提升）`;
+      // v4.8.7：只显示升级后的上限增量（不再显示总容量）
+      return delta > 0 ? `EP上限 +${deps.fmt(delta)}` : 'EP上限 本级无提升';
     } catch { return u.desc || ''; }
   }
 

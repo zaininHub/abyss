@@ -90,7 +90,8 @@ test('E4 线内对抗两阵营门控（源码守卫）：orgs.length >= 2 才渲
   const i = src.indexOf('rivalryHtml = `');
   assert.ok(i > 0, '应存在线内对抗渲染');
   const head = src.slice(Math.max(0, i - 1200), i);
-  assert.match(head, /orgs\.length >= 2/, '两个阵营都解锁前不展示');
+  assert.match(head, /splitOrg/, '分宗后走玩家 vs NPC 对立组织');
+  assert.match(src, /orgs\.length >= 2/, '未分宗时两阵营都解锁才展示线内对抗');
 });
 
 test('E5 宗室区块只留总览：组织行两行式、无线程卡、开关在操作组末尾', async () => {

@@ -21,6 +21,7 @@ const { RES_PROJECTS } = await import('../src/data/projects.js');
 const { S } = await import('../src/state.js');
 const projects = await import('../src/modules/projects.js');
 const pets = await import('../src/modules/pets.js');
+const { GAME_SEC_PER_REAL } = await import('../src/core/time.js');
 
 const srcRoot = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const read = p => readFileSync(join(srcRoot, p), 'utf8');
@@ -104,6 +105,7 @@ test('D. 推进：真实行为驱动进度并可达成', () => {
     assert.ok(pf, 'petfood 任务已刷出');
     pets.tickProjects ? projects.tickProjects() : null;
     assert.equal(pf.progress, 0);
+    S._petBuys = { dry: 30 }; // v4.8.10：先买够干粮袋才解锁鲜肉箱
     const bought = pets.buyFoodGoods('meat'); // +300 口粮
     assert.ok(bought && bought.ok);
     projects.tickProjects();
@@ -125,7 +127,7 @@ test('D. 推进：真实行为驱动进度并可达成', () => {
     assert.ok(task.progress >= 1, `投喂计数入进度（progress=${task.progress}）`);
   });
   withPetFixture(() => {
-    // 陪伴：出战且有粮挂 30 游戏秒 → petcare +30
+    // 陪伴：出战挂 30 现实秒 → care += 30 × 144 游戏秒（v4.8.14 修正单位：目标按游戏秒，进度也按游戏秒）
     S.projects = []; S._petActs = { feed: 0, food: 0, care: 0 };
     const keys = projects.availableResKinds().map(k => `${k.key}.${k.metric}`);
     const idx = keys.indexOf('pt.petcare');
@@ -135,9 +137,10 @@ test('D. 推进：真实行为驱动进度并可达成', () => {
     const task = S.projects.find(p => p.metric === 'petcare');
     assert.ok(task, 'petcare 任务已刷出');
     S.petFood = 100;
-    pets.gainPetExp(30); // 出战 + 有粮：care += 30
+    pets.gainPetExp(30); // 出战：care += 30 × GAME_SEC_PER_REAL
     projects.tickProjects();
-    assert.equal(task.progress, 30, `陪伴时长入进度（progress=${task.progress}）`);
+    const expect = 30 * GAME_SEC_PER_REAL;
+    assert.equal(task.progress, expect, `陪伴时长入进度（progress=${task.progress}，应 ${expect}）`);
   });
 });
 

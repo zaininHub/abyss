@@ -25,7 +25,7 @@ import { tickRift, riftEtaSec, fmtEta, riftUpgradeLevel,
   riftPurgeCostMult, refreshRiftAffordability } from '../modules/rift.js'; // v4.3.14 反馈③：renderRiftLevelTech 移除（裂隙等级迁入裂隙模块）
 import { tickVehicleCollect } from '../modules/vehicles.js';
 import { tickProjects } from '../modules/projects.js';
-import { tickExpeditions, tickColonies, refreshExpeditionAffordability } from '../modules/expedition.js';
+import { tickExpeditions, tickColonies, refreshExpeditionAffordability, updateExpeditionProgress } from '../modules/expedition.js';
 import { maybeTriggerEvent, peekNextEvent } from '../modules/events.js';
 import { gainPetExp, renderPetGrid, refreshPetsAffordability } from '../modules/pets.js';
 import { renderShapeGrid } from '../modules/shapes.js'; // v4.1.0：异形分区 1s 快刷（与异兽商店同点）
@@ -40,8 +40,8 @@ import { orchestrationUnlocked, orchestrationState, effectiveModeId,
   TIDE_PHASE_NAMES, MODE_BY_ID } from '../core/orchestration.js';
 import { tickResonance } from '../core/resonance.js'; // v3.10.0：相位共鸣推进
 import { syncMirrorMerit } from '../modules/mirror.js'; // v2.5.0：镜像战功结算（本局产出 siphon）
-import { refreshShopAffordability, refreshShopChain } from '../modules/shop.js';
-import { refreshTechState } from '../modules/tech.js';
+import { refreshShopAffordability, refreshShopChain, refreshOfflineAffordability } from '../modules/shop.js';
+import { refreshTechState, refreshEternalAffordability } from '../modules/tech.js';
 import { refreshRelicAffordability } from '../modules/relics.js';
 import { crewShown, renderCrewPanel } from '../modules/crew.js';
 import { RELICS, relicsUnlocked, relicLevel } from '../data/relics.js';
@@ -218,13 +218,20 @@ export function registerFrameSystems(deps = {}) {
       const S = ctx.S;
       const exBefore = S.expeditions.length;
       const exDoneBefore = S.expeditionsDone;
-      tickExpeditions();
+      tickExpeditions(ctx.dt); // v4.8.13：在线游戏天推进（暂停/离线不调用 → 冻结）
       tickColonies(ctx.dt);
       if (S.expeditions.length !== exBefore || S.expeditionsDone !== exDoneBefore) {
         ctx.dirty.expedition = true;
         if (typeof D.refreshTabVisibility === 'function') D.refreshTabVisibility();
       }
     },
+  });
+
+  // v4.8.13：远征面板倒计时/进度条每秒原地刷新（不重建 DOM，避免吞点击）
+  registerSystem({
+    id: 'expedition-progress', phase: FRAME, order: 81, intervalMs: 1000,
+    enabled: (ctx) => (ctx.S.expeditions || []).length > 0,
+    run: () => { updateExpeditionProgress(); },
   });
 
   // 章节推进 + 图鉴持久化 + 章节馈赠
@@ -473,7 +480,9 @@ export function registerFrameSystems(deps = {}) {
     id: 'affordability', phase: FRAME, order: 330, intervalMs: 300,
     run: () => {
       refreshTechState();
+      refreshEternalAffordability(); // v4.8.12 反馈⑤：永恒矩阵 ES 余额变化即时灰显
       refreshShopAffordability();
+      refreshOfflineAffordability(); // v4.8.12 反馈⑤：离线升级 RP/EP 余额变化即时灰显
       refreshRelicAffordability();
       refreshPetsAffordability();
       refreshReligionAffordability();
@@ -622,7 +631,7 @@ export const FRAME_SYSTEM_IDS = Object.freeze([
   'wages', 'threads', 'crew-earned',
   'religion', 'policy-refresh', 'delve', 'bazaar', 'mirror',
   'tab-visibility', 'panel-check', 'rift', 'auto-purify', 'vehicle', 'projects',
-  'project-progress', 'expeditions', 'chapter', 'gates', 'tide', 'corruption',
+  'project-progress', 'expeditions', 'expedition-progress', 'chapter', 'gates', 'tide', 'corruption',
   'code-rain', 'tide-schedule', 'crossroad', 'events', 'prophecy', 'pet-exp', 'pet-ui',
   'special-tasks', 'easter-eggs', 'idle', 'milestones', 'achievements',
   'discover', 'ai', 'dirty-tide', 'dirty-corruption', 'dirty-wage', 'collapse-ui',

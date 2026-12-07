@@ -1,7 +1,6 @@
 // v3.6.0 扩充内容单元测试：研究点接线 / 剧情 3-7 天/章 / 星际缩放 / AI 按类型分配
 import test from 'node:test';
 import assert from 'node:assert';
-import { MS_PER_DAY } from '../src/core/time.js';
 
 // Node 环境无 localStorage，save() 需要 → 注入最小桩
 globalThis.localStorage = {
@@ -138,24 +137,25 @@ test('v3.6.0 ⑧ 跃迁 β 随研究提升但恒 <c（相对论硬约束）', ()
   assert.ok(E.jumpSpeedKmS() < 299792.458, '跃迁速度恒低于真空光速');
   S.rpTheories = {};
 });
-test('v3.6.0 ⑧ 跃迁消耗专属资源并压缩在途等待（γ 倍）', () => {
+test('v3.6.0 ⑧ 跃迁消耗专属资源并压缩在途等待（γ 倍，游戏天口径）', () => {
   const moon = E.GALAXIES[0];
-  S.rpTheories = {};
+  S.rpTheories = { rp_jump: 4 }; // v4.8.14：旧档已掌握跃迁（有跃迁理论等级）→ 跃迁放行
   S.jumpUses = 0;
   S.starRes = { stardust: 1000 };
-  const dur = E.galaxyDur(moon) * 1000; // 内部按毫秒存（Date.now() 同口径）
-  S.expeditions = [{ galaxyId: 'moon', startsAt: Date.now(), duration: dur, pets: 0 }];
+  S.starchart = { day: 0, fuelUnlocked: false };
+  const durDays = E.galaxyDurDays(moon); // v4.8.13：内部按在线游戏天存
+  S.expeditions = [{ galaxyId: 'moon', startDay: E.starDay(), durDays, pets: 0 }];
   const beforeRes = E.starResAmount('stardust');
   const cost = E.warpCost(moon);
   const r = E.warpExpedition(0);
   assert.equal(r.ok, true, '跃迁成功');
   assert.equal(E.starResAmount('stardust'), beforeRes - cost, '扣除该星系群专属资源');
-  const left = dur - (Date.now() - S.expeditions[0].startsAt);
-  assert.ok(left < dur / 1.2 && left > 0, `剩余等待由 γ=1.25 压缩（${Math.round(left / 1000)}s < ${Math.round(dur / 1000)}s）`);
+  const left = durDays - (E.starDay() - S.expeditions[0].startDay);
+  assert.ok(left < durDays / 1.2 && left > 0, `剩余等待由 γ=1.25 压缩（${left.toFixed(3)}天 < ${durDays}天）`);
   assert.ok(E.warpCost(moon) > cost, '跃迁次数递增使燃料成本上涨');
   S.starRes = { stardust: 0 };
   assert.equal(E.warpExpedition(0).ok, false, '专属资源不足时拒绝跃迁');
-  S.expeditions = []; S.starRes = {}; S.jumpUses = 0;
+  S.expeditions = []; S.starRes = {}; S.jumpUses = 0; S.starchart = undefined;
 });
 
 // ===== T5 AI 助手（v3.10.5 改为一次性消耗品）=====

@@ -79,6 +79,7 @@ test('P4 自动开关统一为滑块（v4.3.30 反转：红绿按钮 → 全站�
 test('P5 暂停期间顶栏天数按暂停起点计算（暂停中也不涨）', () => {
   const tide = MAIN.slice(MAIN.indexOf('function renderTide()'));
   const body = tide.slice(0, tide.indexOf('\n}', 1));
-  assert.match(body, /daysSince\(S\.startedAt, S\.paused \? \(S\.pausedAt \|\| Date\.now\(\)\) : Date\.now\(\)\)/,
+  assert.match(body, /const dayStart = S\.runStartedAt \|\| S\.startedAt;/, 'v4.8.12：天数以本局基准 runStartedAt 为准');
+  assert.match(body, /daysSince\(dayStart, S\.paused \? \(S\.pausedAt \|\| Date\.now\(\)\) : Date\.now\(\)\)/,
     '暂停中天数必须以 pausedAt 为「现在」，否则跨日暂停的瞬间会多显示一天');
 });
