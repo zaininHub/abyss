@@ -67,6 +67,7 @@ test('W4 星区：进攻削减驻军，归零后控制并产生收益', () => {
 
 test('W5 基础任务：派遣 → 游戏天推进 → 自动发放星核/CPS', () => {
   base();
+  starState().starCore = 10; // 先有星核，星际任务才开放
   const core0 = starState().starCore;
   const cps0 = S.starCps;
   assert.equal(W.startStarTask('scout').ok, true);

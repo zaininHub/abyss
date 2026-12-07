@@ -25,7 +25,7 @@ function applyResourceCard(card, gained) {
 
 /** 抽 1 / 10 次。返回 { ok, results }。 */
 export function pullStarGacha(count = 1) {
-  if (!gachaUnlocked()) return { ok: false, reason: '累计完成 3 次星际探索后开放星际征召' };
+  if (!gachaUnlocked()) return { ok: false, reason: '获得星核后开放星际征召' };
   const n = count >= 10 ? 10 : 1;
   const cost = gachaCost(n);
   const st = starState();

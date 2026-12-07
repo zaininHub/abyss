@@ -4,7 +4,6 @@
 import { S } from '../state.js';
 
 export const STAR_UNLOCK = Object.freeze({
-  gacha: 3,
   fleet: 8,
   war: 12,
   tech: 16,
@@ -84,7 +83,12 @@ export function addStarCore(n) {
 export function expeditionsDone() {
   return Number(S.expeditionsDone) || 0;
 }
-export function gachaUnlocked() { return expeditionsDone() >= STAR_UNLOCK.gacha; }
+// v5.0 反馈：抽卡不再按固定探索次数一次性解锁——先拿到星核才出现征召。
+//   花光星核后（已有抽卡记录）仍保留入口，避免「用完就消失」。
+export function gachaUnlocked() {
+  const st = starState();
+  return (st.starCore || 0) > 0 || ((st.gacha && st.gacha.total) || 0) > 0;
+}
 export function fleetUnlocked() { return expeditionsDone() >= STAR_UNLOCK.fleet; }
 export function warLineUnlocked() { return expeditionsDone() >= STAR_UNLOCK.war; }
 export function techLineUnlocked() { return expeditionsDone() >= STAR_UNLOCK.tech; }

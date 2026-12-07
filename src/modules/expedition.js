@@ -22,7 +22,7 @@ import {
 } from './starState.js';
 import { pullStarGacha, getLastGachaResults, gachaPityInfo } from './starGacha.js';
 import {
-  starLineState, starLineUnlocked, starLineSlots, starLineBonusOf,
+  ownedStarThreads, starLineState, starLineUnlocked, starLineSlots, starLineBonusOf,
   starDrainPerSec, starLinePerSec, activeStarThreadsInLine, upgradeStarLine,
 } from './starThreads.js';
 import {
@@ -434,7 +434,7 @@ function relativityBlockHtml() {
   });
 }
 
-function renderExpeditionContent(container) {
+function renderExpeditionContent(container, extraHtml = '') {
   if (!container) return;
   const st = starState();
   const day = st.day;
@@ -451,7 +451,8 @@ function renderExpeditionContent(container) {
         : `<button class="btn-mini${(S.starCps || 0) < FUEL_UNLOCK_COST ? ' cant' : ''}" data-fuel-unlock style="margin-left:auto;cursor:pointer;border:1px solid var(--border);border-radius:4px;padding:4px 14px;font-size:12px;color:var(--text-3)">解锁燃料模式（${fmt(FUEL_UNLOCK_COST)} CPS）</button>`}
     </div>
   </div>`;
-  // v5.0：相对论论文链移入「科技」子页；远征页只保留探索本体。
+  // v5.0 反馈：总揽内按条件渐次插入征召 / 线路 / 相对论等核心玩法。
+  html += extraHtml;
   // v4.8.13：星系分组在首次获得专属资源前没有阅读价值——延迟到有资源后再露出。
   if (starResSeen()) {
     html += panelShell({
@@ -634,20 +635,24 @@ export function updateExpeditionProgress() {
 }
 
 // =====================================================================
-// v5.0 星际子页：远征 / 征召 / 线路 / 战争 / 科技
+// v5.0 星际子页：总揽（核心/基础玩法）+ 按星际线解锁的独立页（目前只有星球大战）
 // =====================================================================
-let starSubTab = 'expedition';
+let starSubTab = 'overview';
 
 function starSubTabs() {
-  const tabs = [{ id: 'expedition', name: '远征' }];
-  if (gachaUnlocked()) {
-    tabs.push({ id: 'gacha', name: '征召' });
-    tabs.push({ id: 'lines', name: '线路' });
-  }
-  if (warUnlocked()) tabs.push({ id: 'war', name: '战争' });
-  // 科技页常驻：相对论前两篇在星际接入后即可研读；科技线/跃迁在 16 次探索后解锁。
-  tabs.push({ id: 'tech', name: '科技' });
+  const tabs = [{ id: 'overview', name: '总揽' }];
+  // 参考宗室：不同星际线单独成页；目前只有星球大战线有完整玩法。
+  if (warUnlocked()) tabs.push({ id: 'war', name: '星球大战' });
   return tabs;
+}
+
+// 总揽内的核心/基础玩法按条件渐次出现，不一次性铺开。
+function overviewExtrasHtml() {
+  let html = '';
+  if (gachaUnlocked()) html += gachaSectionHtml();           // 先有星核，才有征召与基础任务
+  if (ownedStarThreads().length > 0) html += linesSectionHtml(); // 先有线程，才显示线路进度
+  if ((S.expeditionsDone || 0) >= 1) html += techSectionHtml();  // 首次远征返回后开放相对论
+  return html;
 }
 
 function starTabBarHtml(active) {
@@ -823,20 +828,15 @@ function techSectionHtml() {
 export function renderExpeditions(container) {
   if (!container) return;
   const tabs = starSubTabs();
-  if (!tabs.some(t => t.id === starSubTab)) starSubTab = 'expedition';
+  if (!tabs.some(t => t.id === starSubTab)) starSubTab = 'overview';
   ensureStarDelegation(container);
   const bar = starTabBarHtml(starSubTab);
-  if (starSubTab === 'expedition') {
-    renderExpeditionContent(container);
+  if (starSubTab === 'overview') {
+    renderExpeditionContent(container, overviewExtrasHtml());
     container.insertAdjacentHTML('afterbegin', bar);
     return;
   }
-  let body = '';
-  if (starSubTab === 'gacha') body = gachaSectionHtml();
-  else if (starSubTab === 'lines') body = linesSectionHtml();
-  else if (starSubTab === 'war') body = warSectionHtml();
-  else if (starSubTab === 'tech') body = techSectionHtml();
-  container.innerHTML = bar + body;
+  container.innerHTML = bar + (starSubTab === 'war' ? warSectionHtml() : '');
 }
 
 function ensureStarDelegation(container) {

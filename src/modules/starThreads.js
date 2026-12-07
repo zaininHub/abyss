@@ -3,12 +3,13 @@
 import { S, save } from '../state.js';
 import { fmt } from './economy.js';
 import { log, toast, dirty } from '../core/runtime.js';
-import { starState, gachaUnlocked, expeditionsDone } from './starState.js';
+import { starState, expeditionsDone } from './starState.js';
 import { STAR_THREADS, STAR_THREAD_BY_ID, starThreadOutput, starThreadDrain } from '../data/starThreads.js';
 import { STAR_LINE_BY_ID, lineUpgradeCost, lineSlots, lineBonus, MAX_LINE_LEVEL } from '../data/starLines.js';
 import { moodMultFor } from '../data/threads.js';
 
-export function starThreadsUnlocked() { return gachaUnlocked(); }
+// v5.0 反馈：班组「星际」子页参考宗室——真正拥有星际线程后才出现。
+export function starThreadsUnlocked() { return ownedStarThreads().length > 0; }
 
 export function ownedStarThreads() {
   const st = starState();

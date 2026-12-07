@@ -19,7 +19,7 @@ const {
 const { STAR_LINES, STAR_LINE_IDS, lineBonus, lineUpgradeCost, lineSlots } = await import('../src/data/starLines.js');
 const { pullStarGacha, upgradeStarThread, gachaPityInfo } = await import('../src/modules/starGacha.js');
 const { gachaUnlocked, warLineUnlocked, techLineUnlocked, deathStarRevealed, fleetUnlocked } = await import('../src/modules/starState.js');
-const { starThreadEffectiveOutput } = await import('../src/modules/starThreads.js');
+const { starThreadEffectiveOutput, starThreadsUnlocked } = await import('../src/modules/starThreads.js');
 const E = await import('../src/modules/expedition.js');
 
 function reset(patch = {}) {
@@ -112,18 +112,32 @@ test('D8 EP ×5：星际探索发射成本显著提高，殖民折扣仍生效',
   S.colonies = {};
 });
 
-test('D9 渐进解锁：3 抽卡 / 8 舰队 / 12 战争 / 16 科技 / 24 死星', () => {
+test('D9 渐进解锁：星核→抽卡 / 8 舰队 / 12 战争 / 16 科技 / 24 死星', () => {
   reset();
+  S.starchart = { starCore: 0, gacha: { total: 0 } };
+  assert.equal(gachaUnlocked(), false, '没有星核时抽卡不出现');
+  S.starchart.starCore = 1;
+  assert.equal(gachaUnlocked(), true, '拿到星核后开放抽卡');
+  S.starchart.starCore = 0;
+  S.starchart.gacha.total = 1;
+  assert.equal(gachaUnlocked(), true, '花光星核后已有抽卡记录仍保留入口');
   const at = (n) => {
     S.expeditionsDone = n;
-    return [gachaUnlocked(), fleetUnlocked(), warLineUnlocked(), techLineUnlocked(), deathStarRevealed()];
+    return [fleetUnlocked(), warLineUnlocked(), techLineUnlocked(), deathStarRevealed()];
   };
-  assert.deepEqual(at(2), [false, false, false, false, false]);
-  assert.deepEqual(at(3), [true, false, false, false, false]);
-  assert.deepEqual(at(8), [true, true, false, false, false]);
-  assert.deepEqual(at(12), [true, true, true, false, false]);
-  assert.deepEqual(at(16), [true, true, true, true, false]);
-  assert.deepEqual(at(24), [true, true, true, true, true]);
+  assert.deepEqual(at(7), [false, false, false, false]);
+  assert.deepEqual(at(8), [true, false, false, false]);
+  assert.deepEqual(at(12), [true, true, false, false]);
+  assert.deepEqual(at(16), [true, true, true, false]);
+  assert.deepEqual(at(24), [true, true, true, true]);
+});
+
+test('D9b 班组「星际」页：有线程才出现', () => {
+  reset();
+  S.starchart = { threads: {} };
+  assert.equal(starThreadsUnlocked(), false);
+  S.starchart.threads.st_luke = { lv: 1, dupe: 0, mood: '正常', active: false };
+  assert.equal(starThreadsUnlocked(), true);
 });
 
 test('D10 模块抽卡：扣星核、线程入池、重复只加共鸣、升级扣 CPS', () => {

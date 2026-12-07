@@ -5,7 +5,7 @@ import { fmt, spendRes, gainRes, researchMult } from './economy.js';
 import { log, toast, dirty } from '../core/runtime.js';
 import { chapterAtLeast } from '../core/chapterGates.js';
 import { SEC_PER_DAY } from '../core/time.js';
-import { galacticState, starState, expeditionsDone } from './starState.js';
+import { galacticState, starState, expeditionsDone, gachaUnlocked } from './starState.js';
 import {
   FACTIONS, FACTION_SWITCH_COST, SECTORS, SECTOR_BY_ID, SHIPS, SHIP_IDS,
   HEROES, WAR, STAR_TASKS, DEATH_STAR_PHASES,
@@ -167,7 +167,7 @@ export function taskState(type) {
 }
 
 export function startStarTask(type) {
-  if (expeditionsDone() < 3) return { ok: false, reason: '累计完成 3 次探索后开放星际任务' };
+  if (!gachaUnlocked()) return { ok: false, reason: '获得星核后开放星际任务' };
   const def = STAR_TASKS[type];
   if (!def) return { ok: false, reason: '未知任务' };
   const g = galacticState();
