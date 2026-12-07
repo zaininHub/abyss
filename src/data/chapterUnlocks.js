@@ -19,7 +19,7 @@ export const CHAPTER_UNLOCKS = Object.freeze([
   { chapter: 3,  id: 'religion',  name: '宗教',                announce: '信仰苏醒——宗教面板可唤醒信仰' },
   { chapter: 3,  id: 'policy',    name: '周期政策',            announce: '周期政策开放——集结分身，自主立法' },
   // 第 4 章：星图（含探采高级：深渊商店 + 后三档载具）+ 首次晋升留下的跨局货币 ES
-  { chapter: 4,  id: 'starchart', name: '星图 / 探采高级',      announce: '星图接入：远征队可以出发，深渊商店与高级载具解锁' },
+  { chapter: 4,  id: 'starchart', name: '星际 / 探采高级',      announce: '星际接入：远征队可以出发，深渊商店与高级载具解锁' },
   { chapter: 4,  id: 'es',        name: '永恒碎片（ES）',      announce: '永恒碎片沉淀——晋升开始留下跨局货币' },
   // 第 5 章：分支岔路 + 相位共鸣（共鸣前置只是项目/晋升，压到 10 章纯属排期浪费）
   { chapter: 5,  id: 'crossroad', name: '岔路口',              announce: '命运的岔路口出现——深渊已在低语中显形' },

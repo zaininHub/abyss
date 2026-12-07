@@ -1,0 +1,91 @@
+// v5.0 星际运行时状态（懒初始化，不 bump SAVE_VERSION）。
+// 所有字段按需补齐；旧档无需迁移。
+// 跨晋升保留：S.starchart / S.galactic 不在 RUN_RESET_KEYS 中，晋升时原样保留。
+import { S } from '../state.js';
+
+export const STAR_UNLOCK = Object.freeze({
+  gacha: 3,
+  fleet: 8,
+  war: 12,
+  tech: 16,
+  deathStar: 24,
+});
+
+function defaultLines() {
+  return {
+    explore: { lv: 1, points: 0 },
+    fleet:   { lv: 0, points: 0 },
+    war:     { lv: 0, points: 0 },
+    tech:    { lv: 0, points: 0 },
+  };
+}
+
+/** 星际主状态：探索天数、燃料、星核、抽卡、线程、线路。 */
+export function starState() {
+  if (!S.starchart || typeof S.starchart !== 'object') S.starchart = {};
+  const st = S.starchart;
+  if (!Number.isFinite(st.day)) st.day = 0;
+  if (typeof st.fuelUnlocked !== 'boolean') st.fuelUnlocked = !!S.fuelMode;
+  if (!st.papers || typeof st.papers !== 'object') st.papers = {};
+  if (!Number.isFinite(st.starCore)) st.starCore = 0;
+  if (!st.gacha || typeof st.gacha !== 'object') {
+    st.gacha = { pity5: 0, pity4: 0, total: 0, seed: 0, owned: {} };
+  }
+  const g = st.gacha;
+  if (!Number.isFinite(g.pity5)) g.pity5 = 0;
+  if (!Number.isFinite(g.pity4)) g.pity4 = 0;
+  if (!Number.isFinite(g.total)) g.total = 0;
+  if (!Number.isFinite(g.seed)) g.seed = 0;
+  if (!g.owned || typeof g.owned !== 'object') g.owned = {};
+  if (!st.threads || typeof st.threads !== 'object') st.threads = {};
+  if (!st.lines || typeof st.lines !== 'object') st.lines = defaultLines();
+  for (const [id, def] of Object.entries(defaultLines())) {
+    if (!st.lines[id] || typeof st.lines[id] !== 'object') st.lines[id] = def;
+    if (!Number.isFinite(st.lines[id].lv)) st.lines[id].lv = def.lv;
+    if (!Number.isFinite(st.lines[id].points)) st.lines[id].points = 0;
+  }
+  if (typeof st.supplyCut !== 'boolean') st.supplyCut = false;
+  return st;
+}
+
+/** 战争线状态。 */
+export function galacticState() {
+  if (!S.galactic || typeof S.galactic !== 'object') S.galactic = {};
+  const g = S.galactic;
+  if (g.faction === undefined) g.faction = null;
+  if (!Number.isFinite(g.credits)) g.credits = 0;
+  if (!Number.isFinite(g.kyber)) g.kyber = 0;
+  if (!g.sectors || typeof g.sectors !== 'object') g.sectors = {};
+  if (!g.fleet || typeof g.fleet !== 'object') g.fleet = {};
+  if (!g.heroes || typeof g.heroes !== 'object') g.heroes = {};
+  if (!Array.isArray(g.builds)) g.builds = [];
+  if (!g.tasks || typeof g.tasks !== 'object') g.tasks = {};
+  if (!Number.isFinite(g.lastRaidDay)) g.lastRaidDay = 0;
+  if (!Number.isFinite(g.raidsRepelled)) g.raidsRepelled = 0;
+  if (!g.deathStar || typeof g.deathStar !== 'object') g.deathStar = { progress: 0, phase: 0, won: false, penalized: false, assaulted: false };
+  const ds = g.deathStar;
+  if (!Number.isFinite(ds.progress)) ds.progress = 0;
+  if (!Number.isFinite(ds.phase)) ds.phase = 0;
+  if (typeof ds.won !== 'boolean') ds.won = false;
+  if (typeof ds.penalized !== 'boolean') ds.penalized = false;
+  if (typeof ds.assaulted !== 'boolean') ds.assaulted = false;
+  return g;
+}
+
+export function starCoreCount() {
+  return starState().starCore || 0;
+}
+export function addStarCore(n) {
+  const st = starState();
+  st.starCore = Math.max(0, (st.starCore || 0) + (Number(n) || 0));
+  return st.starCore;
+}
+
+export function expeditionsDone() {
+  return Number(S.expeditionsDone) || 0;
+}
+export function gachaUnlocked() { return expeditionsDone() >= STAR_UNLOCK.gacha; }
+export function fleetUnlocked() { return expeditionsDone() >= STAR_UNLOCK.fleet; }
+export function warLineUnlocked() { return expeditionsDone() >= STAR_UNLOCK.war; }
+export function techLineUnlocked() { return expeditionsDone() >= STAR_UNLOCK.tech; }
+export function deathStarRevealed() { return expeditionsDone() >= STAR_UNLOCK.deathStar; }

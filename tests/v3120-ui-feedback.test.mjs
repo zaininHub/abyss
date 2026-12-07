@@ -96,7 +96,7 @@ test('B3 卡面渲染接入 signedDesc 兜底单一真源', () => {
 
 test('B4 各模块倍率文案统一消费 fmtMultDelta（v4.2.0 组织时代：religions.js 分支退役后无倍率文案，移出名单）', () => {
   const files = [
-    'src/modules/bazaar.js', 'src/modules/cosmos.js', 'src/modules/crew.js',
+    'src/modules/bazaar.js', 'src/modules/crew.js',
     'src/modules/relics.js', 'src/modules/expedition.js',
     'src/main.js',
   ];

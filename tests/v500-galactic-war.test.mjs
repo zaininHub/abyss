@@ -1,0 +1,139 @@
+// v5.0 战争线：阵营 / 星区 / 舰队 / 帝国反攻 / 死星，以及章节 OR 备用路径。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {}, clear() {} };
+globalThis.window = { addEventListener() {} };
+globalThis.document = { getElementById: () => null, createElement: () => ({ style: {}, classList: { add() {}, remove() {} } }), body: { classList: { add() {}, remove() {} } }, addEventListener() {} };
+
+const { S, defaultState } = await import('../src/state.js');
+const { CHAPTERS } = await import('../src/data/chapters.js');
+const { SECTORS, SHIPS, WAR, STAR_TASKS } = await import('../src/data/galacticWar.js');
+const W = await import('../src/modules/galacticWar.js');
+const { starState, galacticState } = await import('../src/modules/starState.js');
+
+function reset(patch = {}) {
+  for (const k of Object.keys(S)) delete S[k];
+  Object.assign(S, JSON.parse(JSON.stringify(defaultState())), patch);
+}
+function base(patch = {}) {
+  reset(Object.assign({
+    chapter: '9', expeditionsDone: 24, ep: 1e9, starCps: 1e6, prestige: 0,
+    starchart: { day: 0, starCore: 0, gacha: { pity5: 0, pity4: 0, total: 0, seed: 1, owned: {} }, papers: {}, threads: {}, lines: { explore: { lv: 1, points: 0 }, fleet: { lv: 0, points: 0 }, war: { lv: 0, points: 0 }, tech: { lv: 0, points: 0 } } },
+  }, patch));
+}
+
+test('W1 战争线解锁：12 次探索 ∧ 第 5 章', () => {
+  base({ expeditionsDone: 11 });
+  assert.equal(W.warUnlocked(), false);
+  S.expeditionsDone = 12;
+  assert.equal(W.warUnlocked(), true);
+  S.chapter = '4';
+  assert.equal(W.warUnlocked(), false);
+});
+
+test('W2 阵营：首次免费选择，星区母港默认控制', () => {
+  base();
+  assert.equal(W.faction(), null);
+  assert.equal(W.chooseFaction('rebel').ok, true);
+  assert.equal(W.faction(), 'rebel');
+  assert.equal(W.sectorState('local').controlled, true, '母港默认控制');
+  assert.equal(W.sectorState('mars').controlled, false);
+});
+
+test('W3 舰队：建造扣信用点/CPS，游戏天推进后入列，战力生效', () => {
+  base();
+  W.chooseFaction('rebel');
+  galacticState().credits = 10000;
+  const before = W.fleetPower();
+  assert.equal(W.buildShip('assault').ok, true);
+  starState().day += 3; // assault 建造 2 天
+  W.tickGalactic(0);
+  assert.equal(W.fleetCount('assault'), 1);
+  assert.ok(W.fleetPower() > before);
+  assert.ok(W.fleetCount('assault') * SHIPS.assault.power >= SHIPS.assault.power);
+});
+
+test('W4 星区：进攻削减驻军，归零后控制并产生收益', () => {
+  base();
+  W.chooseFaction('rebel');
+  galacticState().fleet.assault = 5; // 450 战力
+  const income0 = W.sectorIncomePerSec();
+  const r = W.attackSector('mars'); // 驻军 30
+  assert.equal(r.ok, true);
+  assert.equal(W.sectorState('mars').controlled, true);
+  assert.ok(W.sectorIncomePerSec() > income0);
+});
+
+test('W5 基础任务：派遣 → 游戏天推进 → 自动发放星核/CPS', () => {
+  base();
+  const core0 = starState().starCore;
+  const cps0 = S.starCps;
+  assert.equal(W.startStarTask('scout').ok, true);
+  starState().day += STAR_TASKS.scout.durDays + 0.1;
+  W.tickGalactic(0);
+  assert.equal(starState().starCore, core0 + STAR_TASKS.scout.reward.starCore);
+  assert.equal(S.starCps, cps0 + STAR_TASKS.scout.reward.cps);
+});
+
+test('W6 帝国反攻：防御不足丢星区，防御足够计入击退次数', () => {
+  base({ chapter: '8' });
+  W.chooseFaction('rebel');
+  W.attackSector('mars');
+  galacticState().sectors.mars.controlled = true;
+  galacticState().lastRaidDay = -100;
+  // 无舰队 → 反攻成功，火星失守
+  starState().day = 0;
+  W.tickGalactic(0);
+  assert.equal(W.sectorState('mars').controlled, false);
+  // 有强大舰队 → 击退
+  galacticState().sectors.mars.controlled = true;
+  galacticState().fleet.destroyer = 5;
+  galacticState().lastRaidDay = -100;
+  const repelled0 = galacticState().raidsRepelled || 0;
+  W.tickGalactic(0);
+  assert.equal(galacticState().raidsRepelled, repelled0 + 1);
+});
+
+test('W7 死星：24 次探索 + 第 8 章揭示，满进度触发惩罚，第 9 章可攻坚', () => {
+  base({ chapter: '8', expeditionsDone: 24 });
+  starState().day = 0;
+  assert.equal(W.deathStarStatus().revealed, true);
+  galacticState().deathStar.progress = WAR.deathStarGoal - 1;
+  starState().day = 10; // 2/天
+  W.tickGalactic(600);
+  assert.equal(galacticState().deathStar.penalized, true, '满 100 触发惩罚');
+  assert.equal(W.sectorIncomePerSec(), 0, '惩罚期间星区收益停摆');
+  S.chapter = '9';
+  for (const id of ['local', 'mars', 'jupiter', 'centauri']) W.sectorState(id).controlled = true;
+  galacticState().fleet.destroyer = 3; // 2400 战力
+  const r = W.assaultDeathStar();
+  assert.equal(r.ok, true);
+  assert.equal(galacticState().deathStar.won, true);
+});
+
+test('W8 章节 OR 备用路径：控制星区 / 击退反攻 / 参与攻坚', () => {
+  base({ prestige: 0 });
+  const ch7 = CHAPTERS.find(c => c.id === 7);
+  const ch8 = CHAPTERS.find(c => c.id === 8);
+  const ch9 = CHAPTERS.find(c => c.id === 9);
+  assert.equal(ch7.cond(S), false);
+  W.sectorState('mars').controlled = true; // 母港 + 火星 = 2
+  assert.equal(ch7.cond(S), true, '控制 1 个星区（+母港）可推进第 7 章');
+  galacticState().raidsRepelled = 1;
+  assert.equal(ch8.cond(S), true, '击退 1 次反攻可推进第 8 章');
+  galacticState().deathStar.assaulted = true;
+  assert.equal(ch9.cond(S), true, '参与 1 次攻坚可推进第 9 章');
+});
+
+test('W9 战争线只使用星际货币：不直接改动大世界资源', () => {
+  base();
+  W.chooseFaction('rebel');
+  galacticState().credits = 1e6;
+  galacticState().fleet.assault = 5;
+  const main = { ep: S.ep, rp: S.rp, pt: S.pt, dm: S.dm, faith: S.faith, es: S.es, vs: S.vs };
+  W.attackSector('mars');
+  W.buildShip('scout');
+  W.tickGalactic(0);
+  for (const k of Object.keys(main)) assert.equal(S[k], main[k], `战争线不得改动 ${k}`);
+});

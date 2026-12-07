@@ -40,7 +40,7 @@ export const rules = {
     return { id: 'rift', test: (s) => riftSeen(s), why: () => why || '需先触发裂隙' };
   },
   starChart(why) {
-    return { id: 'starchart', test: (s) => starChartOpen(s), why: () => why || '星图尚未开启' };
+    return { id: 'starchart', test: (s) => starChartOpen(s), why: () => why || '星际尚未开启' };
   },
   resource(key, why) {
     return { id: `res:${key}`, test: (s) => !!(s && s.resDiscovered && s.resDiscovered[key]), why: () => why || `需先发现资源 ${key.toUpperCase()}` };
@@ -99,7 +99,7 @@ export const ACCESS = Object.freeze({
     label: '载具（高级）',
     chapter: null,
     stageChapter: 'starchart', // v2.6.0：本章不可能解锁时整项不显示（灰显/隐藏三态见 accessStage）
-    requires: [rules.rift('需先触发裂隙'), rules.starChart('高级载具需先开启星图')],
+    requires: [rules.rift('需先触发裂隙'), rules.starChart('高级载具需先开启星际')],
   },
   'dm.shop': {
     label: '深渊商店',
@@ -107,7 +107,7 @@ export const ACCESS = Object.freeze({
     stageChapter: 'starchart',
     // v2.6.1：再叠一层「这个资源到手了没有」——星图开了但 DM 一次没见过时，商店里没有任何
     //   东西买得起（深渊升级全用 DM 计价），三态应停在 gated 而不是 open。
-    requires: [rules.rift('需先触发裂隙'), rules.starChart('深渊商店需先开启星图'), rules.resource('dm', '需先获得深渊物质（DM）')],
+    requires: [rules.rift('需先触发裂隙'), rules.starChart('深渊商店需先开启星际'), rules.resource('dm', '需先获得深渊物质（DM）')],
   },
   // 遗物 tab 自身的可见性：章节 + 裂隙，**不要 DM**（v2.4.0 拆掉「先有 DM 才看得到探采平台」的死锁）。
   'relic.tab': { label: '遗物 / 探采入口', chapter: 'relics', requires: [rules.rift('需先触发裂隙')] },
@@ -138,19 +138,14 @@ export const ACCESS = Object.freeze({
     requires: [rules.es(3, '需转生 ES ≥ 3'), rules.any(rules.resource('dm'), rules.upgradeAtLeast('dm_vault', 1)), rules.flag('religion.unlocked', '需先信奉一个宗教分支')],
   },
   'delve.upgrade': { label: '深潜升级', chapter: null, requires: [rules.flag('delve.unlocked', '深潜尚未解锁')] },
-  'cosmos.buy': {
-    label: '宇宙探索',
-    chapter: null,
-    requires: [rules.starChart('星图尚未开启'), rules.tech('deep_space', '需科技「深空探测」'), rules.resource('rp', '需 RP 已发现')],
-  },
 
   // —— 远征 / 殖民 ——
-  'expedition.launch': { label: '远征出发', chapter: null, stageChapter: 'starchart', requires: [rules.starChart('星图尚未开启')] },
+  'expedition.launch': { label: '远征出发', chapter: null, stageChapter: 'starchart', requires: [rules.starChart('星际尚未开启')] },
   'colony.claim': {
     label: '深空殖民',
     chapter: 'expedition',
     chapterWhy: '深空殖民需推进至第 12 章「造物」',
-    requires: [rules.starChart('星图尚未开启'), rules.tech('deep_space', '需科技「深空探测」')],
+    requires: [rules.starChart('星际尚未开启'), rules.tech('deep_space', '需科技「深空探测」')],
   },
 
   // —— 集市 / 异兽 / AI / 回响 ——

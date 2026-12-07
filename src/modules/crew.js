@@ -15,6 +15,15 @@ import { dirty } from '../core/runtime.js';
 import { fmt, isLazy, staffSalaryFor, threadOutMult } from './economy.js'; // v4.2.7：个人消耗显示复用薪资真源（函数提升使 crew↔economy 循环 import 安全）；v4.3.18 反馈②：产线乘数补齐卡面产出口径；v4.3.23 反馈①：领导津贴下线
 import { moodMultFor, CONVERTERS, HYPER_CONVERTER_ID } from '../data/threads.js';
 import { BALANCE } from '../data/balance.js';
+// v5.0：星际线程独立池（参考宗室，不占本职班组、不与宗室抢人）
+import {
+  starThreadsUnlocked, ownedStarThreads, starLineState, starLineUnlocked,
+  starLineSlots, starLinePerSec, starDrainPerSec,
+  starThreadEffectiveOutput, toggleStarThread,
+} from './starThreads.js';
+import { upgradeStarThread } from './starGacha.js';
+import { STAR_LINES, lineUpgradeCost } from '../data/starLines.js';
+import { starThreadDrain, STAR_THREAD_MAX_LV } from '../data/starThreads.js';
 import {
   threadProfession, isLeader, isLazyProfession, threadLevel,
   autoAssignThreads, bindThread, unbindThread, releaseAllThreads, threadLevelMult, threadBindOutputFactor,
@@ -102,7 +111,7 @@ function renderFaithSub(container, st = S) {
   }).join('');
   const deadTip = duty.state === 'dead' ? `<div style="font-size:12px;color:var(--bad,#f85149);margin:6px 0">⚠️ 宗室断供——全部线程停产，FP 补足自动恢复</div>` : '';
   container.innerHTML = `
-    ${crewTabBarHtml('faith', true)}
+    ${crewTabBarHtml('faith', true, starThreadsUnlocked())}
     ${orgs.length === 0 ? '<div style="color:var(--text-3);font-size:12px;padding:8px 0">宗室尚未开启——在宗教面板确立组织后，此处可查看编制。</div>'
       : `${deadTip}<div>${rows}</div>`}`;
   if (!container._pilgrimDelegated) {
@@ -110,9 +119,82 @@ function renderFaithSub(container, st = S) {
     container.addEventListener('click', (ev) => {
       const tab = ev.target.closest && ev.target.closest('[data-sub-tab]');
       if (tab) {
-        crewSubTab = tab.dataset.subTab === 'faith' ? 'faith' : 'crew';
+        const v = tab.dataset.subTab;
+        crewSubTab = v === 'faith' ? 'faith' : v === 'star' ? 'star' : 'crew';
         crewFilterOpen = false; // v4.6.65：切页时筛选保持收起
         container._lastSig = ''; // v4.6.65：子页互切强制整页重建
+        renderCrewPanel(container, st);
+      }
+    });
+  }
+}
+
+// v5.0：班组第三子页「星际」——抽卡获得的独立线程池，参考宗室只读/调度语义。
+function renderStarSub(container, st = S) {
+  const owned = ownedStarThreads();
+  const groups = STAR_LINES.map(line => {
+    const list = owned.filter(x => x.def.line === line.id);
+    const unlocked = starLineUnlocked(line.id);
+    const state = starLineState(line.id);
+    const slots = starLineSlots(line.id);
+    const cards = list.map(({ def, t }) => {
+      const out = starThreadEffectiveOutput(def, t);
+      const drain = starThreadDrain(def, t);
+      const canUp = t.lv < STAR_THREAD_MAX_LV;
+      return `<div class="crew-card">
+        <div class="crew-line crew-line-id">
+          <span class="crew-avatar" title="${escAttr(def.name)} · ${'★'.repeat(def.rarity)} · Lv.${t.lv}">${def.icon}</span>
+          <span class="crew-name">${escAttr(def.name)}</span> <span class="crew-lv">Lv.${t.lv}</span>
+          <span style="color:var(--gold,#e3b341);font-size:10.5px;margin-left:auto">${'★'.repeat(def.rarity)}</span>
+        </div>
+        <div class="crew-line crew-line-num">
+          <span class="crew-num">进度 +<b class="c-out">${out.toFixed(2)}</b>/s</span>
+          <span class="crew-num">-<b class="c-sal">${drain.toFixed(2)}</b> CPS/s</span>
+        </div>
+        <div class="crew-line crew-line-act" style="display:flex;gap:6px">
+          <button class="btn" data-star-toggle="${def.id}" style="font-size:11px;padding:1px 8px">${t.active ? '停用' : '上阵'}</button>
+          ${canUp ? `<button class="btn" data-star-up="${def.id}" style="font-size:11px;padding:1px 8px">升级</button>` : '<span style="font-size:10.5px;color:var(--text-3)">满级</span>'}
+          <span style="font-size:10.5px;color:var(--text-3)">共鸣 ${t.dupe}/6</span>
+        </div>
+      </div>`;
+    }).join('');
+    const nextCost = lineUpgradeCost(state.lv);
+    return `<div style="margin:2px 0 10px;${unlocked ? '' : 'opacity:.55'}">
+      <div style="font-size:12px;font-weight:bold;color:var(--text);margin-bottom:4px">${line.icon} ${line.name}线 Lv.${state.lv} · 上阵 ${list.filter(x => x.t.active).length}/${slots}${unlocked ? '' : ` · 累计 ${line.unlock} 次探索解锁`}</div>
+      ${cards ? `<div class="crew-grid">${cards}</div>` : '<div style="font-size:11px;color:var(--text-3)">尚无该线路的星际线程</div>'}
+      <div style="font-size:10.5px;color:var(--text-3);margin-top:2px">${Math.floor(state.points)} 进度点 · 升级需 ${fmt(nextCost)} · 产出 ${starLinePerSec(line.id).toFixed(1)}/s</div>
+    </div>`;
+  }).join('');
+  const deadTip = st.starchart && st.starchart.supplyCut
+    ? `<div style="font-size:12px;color:var(--bad,#f85149);margin:6px 0">⚠️ 星际燃料断供——全部星际线程停产，CPS 补足自动恢复</div>` : '';
+  container.innerHTML = `
+    ${crewTabBarHtml('star', religionUnlocked() && faithSubReady(st), true)}
+    ${owned.length === 0
+      ? '<div style="color:var(--text-3);font-size:12px;padding:8px 0">尚无星际线程——在「星际 → 征召」抽卡获得 4★/5★ 线程。</div>'
+      : `${deadTip}<div style="font-size:11px;color:var(--text-3);margin-bottom:6px">总消耗 ${starDrainPerSec().toFixed(1)} CPS/s · 线程只产线路进度，不产大世界资源</div><div>${groups}</div>`}`;
+  if (!container._starDelegated) {
+    container._starDelegated = true;
+    container.addEventListener('click', (ev) => {
+      const tab = ev.target.closest && ev.target.closest('[data-sub-tab]');
+      if (tab) {
+        const v = tab.dataset.subTab;
+        crewSubTab = v === 'faith' ? 'faith' : v === 'star' ? 'star' : 'crew';
+        crewFilterOpen = false;
+        container._lastSig = '';
+        renderCrewPanel(container, st);
+        return;
+      }
+      const tg = ev.target.closest && ev.target.closest('[data-star-toggle]');
+      if (tg) {
+        const r = toggleStarThread(tg.dataset.starToggle);
+        if (!r.ok) crewPush(r.reason, 'bad');
+        renderCrewPanel(container, st);
+        return;
+      }
+      const up = ev.target.closest && ev.target.closest('[data-star-up]');
+      if (up) {
+        const r = upgradeStarThread(up.dataset.starUp);
+        if (!r.ok) crewPush(r.reason, 'bad');
         renderCrewPanel(container, st);
       }
     });
@@ -133,11 +215,12 @@ if (typeof document !== 'undefined') {
 
 // v4.6.64：班组/宗室两 tab（选中高亮）——班组页与宗室页共用
 // v4.6.65（用户 12-05）：高亮改为实色 accent（bg-3 在深色背景上几乎看不出来）
-function crewTabBarHtml(active) {
+function crewTabBarHtml(active, showFaith = true, showStar = false) {
   const sel = 'background:var(--accent,#4a9eff);color:#0b0e14;font-weight:600;border-color:var(--accent,#4a9eff)';
   return `<div class="orch-block-title crew-block-title" style="display:flex;align-items:center;gap:4px">
     <button class="btn" data-sub-tab="crew" style="padding:2px 10px${active === 'crew' ? ';' + sel : ''}">班组</button>
-    <button class="btn" data-sub-tab="faith" style="padding:2px 10px${active === 'faith' ? ';' + sel : ''}">宗室</button>
+    ${showFaith ? `<button class="btn" data-sub-tab="faith" style="padding:2px 10px${active === 'faith' ? ';' + sel : ''}">宗室</button>` : ''}
+    ${showStar ? `<button class="btn" data-sub-tab="star" style="padding:2px 10px${active === 'star' ? ';' + sel : ''}">星际</button>` : ''}
   </div>`;
 }
 
@@ -155,9 +238,13 @@ export function renderCrewPanel(container, st = S) {
   if (!container) return;
   // v4.6.28：平级子 tab——宗教觉醒后显示「宗教」页（朝圣者编制管理）；未觉醒只渲染班组，零新增。
   // v4.8.12 反馈②：宗室未解锁（未分宗/发源地未落成）时不展示「宗室」子页。
+  // v5.0：累计 3 次星际探索后出现第三子页「星际」。
   const faithTab = religionUnlocked() && faithSubReady(st);
-  if (!faithTab) crewSubTab = 'crew';
+  const starTab = starThreadsUnlocked();
+  if (!faithTab && crewSubTab === 'faith') crewSubTab = 'crew';
+  if (!starTab && crewSubTab === 'star') crewSubTab = 'crew';
   if (crewSubTab === 'faith' && faithTab) { renderFaithSub(container, st); return; }
+  if (crewSubTab === 'star' && starTab) { renderStarSub(container, st); return; }
   // v3.6.3 反馈③：只展示已解锁岗位（超线程恒解锁）；筛选目标若是已隐藏的旧岗位则回到「全部」
   const visibleTypes = unlockedConverterIds();
   if (crewFilter && crewFilter !== 'free' && !visibleTypes.includes(crewFilter)) crewFilter = '';
@@ -281,7 +368,7 @@ export function renderCrewPanel(container, st = S) {
   // v3.3.1 反馈⑦：班组面板不再展示事件流水（日志区已承担记录；班组只保留人员与调度）
   // v4.6.64（用户 12-05）：班组/宗室平级两 tab、选中高亮；旧「班组 ▼」折叠标题退役（折叠与切页重复）。
   container.innerHTML = `
-    ${faithTab ? crewTabBarHtml('crew') : '<div class="orch-block-title crew-block-title"><span>班组</span></div>'}
+    ${(faithTab || starTab) ? crewTabBarHtml('crew', faithTab, starTab) : '<div class="orch-block-title crew-block-title"><span>班组</span></div>'}
     <div class="crew-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
       <button class="btn" data-autobind="1" ${(st.cultists || []).some(c => isLeader(c)) ? '' : 'disabled'} title="${(st.cultists || []).some(c => isLeader(c)) ? '按设施容量分配：先把所有已解锁且开启的资源岗位按容量填满，放不下的才转入超线程；优先安排空闲线程，再纠正错位岗位；原本手动设定的超线程也会被拉回来优先补资源岗位' : '需先晋升一名领导（★）——领导是全局加成位、恒空闲，没有领导时全班组都在岗位上，没有可调配的全局位'}">智能分配</button>
       <button class="btn" data-release-all="1" title="把所有线程从岗位撤离，全部置为空闲（消耗恢复）">一键收回</button>
@@ -378,7 +465,8 @@ export function renderCrewPanel(container, st = S) {
       //   班组视图点「宗教」按钮无任何响应——编制功能从首页不可达。补班组侧分支。
       const tabBtn = ev.target.closest ? ev.target.closest('[data-sub-tab]') : null;
       if (tabBtn) {
-        crewSubTab = tabBtn.dataset.subTab === 'faith' ? 'faith' : 'crew';
+        const v = tabBtn.dataset.subTab;
+        crewSubTab = v === 'faith' ? 'faith' : v === 'star' ? 'star' : 'crew';
         crewFilterOpen = false; // v4.6.65：切页时筛选保持收起
         container._lastSig = ''; // v4.6.65：子页互切必须整页重建（faith 子页不更新 _lastSig，否则切回班组被增量刷新挡掉）
         renderCrewPanel(container, st);

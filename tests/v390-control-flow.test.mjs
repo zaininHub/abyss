@@ -201,13 +201,13 @@ test('C1 主循环只剩 7 次阶段调用，且执行顺序与 v3.8.0 逐字对
   assert.ok(!body.includes('snap-modal'), 'v4.2.3：不可达的存档模态暂停分支已清退');
 });
 
-test('C2 45 条系统声明与 FRAME_SYSTEM_IDS 清单双向对齐', () => {
+test('C2 46 条系统声明与 FRAME_SYSTEM_IDS 清单双向对齐', () => {
   const declared = [...SYS.matchAll(/registerSystem\(\{[\s\S]{0,120}?id: '([a-z0-9-]+)'/g)].map(m => m[1]);
   const idBlock = SYS.slice(SYS.indexOf('export const FRAME_SYSTEM_IDS'));
   const listed = [...idBlock.matchAll(/'([a-z0-9-]+)'/g)].map(m => m[1]);
   assert.equal(new Set(declared).size, declared.length, '系统 id 重复注册');
   assert.equal(new Set(listed).size, listed.length, '清单内有重复 id');
-  assert.equal(declared.length, 45);
+  assert.equal(declared.length, 46);
   assert.deepEqual(new Set(declared), new Set(listed), '声明与清单不一致（漏注册 / 幽灵 id）');
   assert.ok(listed.includes('tide-schedule'), '新玩法「潮汐预案同步」以新增一条系统注册落地');
   assert.ok(listed.includes('render') && listed.includes('affordability'));

@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'fs';
 
 import { GALAXIES, galaxyUnlocked, galaxyUnlockReason, galaxyDur, launchExpedition } from '../src/modules/expedition.js';
-import { cosmosResUnlocked } from '../src/modules/cosmos.js';
 import { SEC_PER_DAY } from '../src/core/time.js';
 import { S } from '../src/state.js';
 
@@ -67,19 +66,4 @@ test('v4.8.12 星图不再用当前 CPS 余额当解锁门槛（避免花掉 CPS
   assert.ok(!/cpsReq/.test(wiki), 'Wiki 不再宣传 CPS 阈值');
 });
 
-test('v4.8.12 宇宙工程按目标资源渐次露出', () => {
-  Object.assign(S, {
-    upgrades: { rp_vault: 1, pt_vault: 1, scooter: 1 },
-    religion: {}, delve: {}, riftEmber: 0, _riftSeen: false, vs: 0,
-  });
-  assert.equal(cosmosResUnlocked('rp'), true, 'RP 在星图解锁时已具备');
-  assert.equal(cosmosResUnlocked('pt'), true, 'PT 锚点随星图开启');
-  assert.equal(cosmosResUnlocked('dm'), true, '有载具才显示 DM 工程');
-  assert.equal(cosmosResUnlocked('faith'), false, '未开宗教不显示 FP 工程');
-  assert.equal(cosmosResUnlocked('ember'), false, '未见裂隙不显示余烬工程');
-  assert.equal(cosmosResUnlocked('vs'), false, '未开深潜不显示 VS 工程');
-  S.religion = { unlocked: true }; S.delve = { unlocked: true }; S._riftSeen = true;
-  assert.equal(cosmosResUnlocked('faith'), true);
-  assert.equal(cosmosResUnlocked('ember'), true);
-  assert.equal(cosmosResUnlocked('vs'), true);
-});
+

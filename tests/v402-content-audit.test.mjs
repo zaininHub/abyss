@@ -35,6 +35,7 @@ const STATE_KEYS = new Set([
   ...Object.keys(S),
   'cultists', 'policies', 'projects', 'pets', 'activePets', 'colonies',
   'cosmos', 'orchestration', 'resonance', 'religion', 'bazaar', 'ai', 'delve',
+  'starchart', 'galactic', 'galaxyDone', 'starRes', 'starCps',
   'upgrades', 'buildings', 'tech', 'unlockedBuildings', 'prestigePoints',
   'allTimeEp', 'totalClicks', 'gotOffline', 'abyssGazeUnlocked',
   'storyline', '_easterEggsFound', 'wishCoins', 'wishWon', 'collapsed',

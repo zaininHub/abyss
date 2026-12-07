@@ -1806,7 +1806,7 @@ const RESEARCH_MODULE_GATES = {
   //   未派过远征时星际资源全为 0，+6% 产出的升级卡提前出现属于未解锁资源提前解锁
   rp_starres:    (s) => (s.expeditionsDone || 0) > 0,                   // 星蕴提纯：星际专属资源（首支远征返航）
   rp_colony2:    (s) => Object.keys(s.colonies || {}).some(k => s.colonies[k]), // 星殖民拓：已拥有殖民地
-  rp_cosmos2:    (s) => Object.keys(s.colonies || {}).some(k => s.colonies[k]), // 宇宙工程：已拥有殖民地
+  rp_fleet:      (s) => Object.keys(s.colonies || {}).some(k => s.colonies[k]), // 舰队工程：已拥有殖民地
   // v4.3.5 反馈②：未解锁资源的同源研究项补门控——离线协议挂「远程协作」（与 ⑩ 离线升级同病根：
   //   远程协作未研究时离线收益本体都未解锁，+12%/级 提前摆出）；深渊观测挂深潜解锁、
   //   裂隙数学挂裂隙已触发（深渊两轴的消费主体未出现时升级卡不提前）。
@@ -1887,7 +1887,7 @@ export const RP_GROUPS = [ // v3.6.0：导出供单测校验「研究项全部�
   // v3.12.0 反馈⑤：本组需要「研究点已解锁 + 星图已开启」双门控，过去只看前组累计 4 级，
   //   导致星图还没开，研究点里就冒出「星际」一整组。
   // v3.12.12 ⑧：拟我移入独立 AI 组后，本组更名「星际」（v3.6.0 时旧名「星际与拟我」）。
-  { key: 'star',  name: '星际',      anchor: 'rp', requireStar: true, ids: ['rp_jump', 'rp_starres', 'rp_colony2', 'rp_cosmos2', 'rp_sync'],                      unlock: { prev: 'res', need: 4 } },
+  { key: 'star',  name: '星际',      anchor: 'rp', requireStar: true, ids: ['rp_jump', 'rp_starres', 'rp_colony2', 'rp_fleet', 'rp_sync'],                      unlock: { prev: 'res', need: 4 } },
 ];
 let rpFold = {}; // 类目折叠状态（会话级，不落盘）
 

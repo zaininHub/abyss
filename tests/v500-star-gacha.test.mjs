@@ -1,0 +1,162 @@
+// v5.0 星际征召 / 星际线程 / 线路：抽卡保底、伪随机复现、线程数控制、线路只加成星际。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {}, clear() {} };
+globalThis.window = { addEventListener() {} };
+globalThis.document = { getElementById: () => null, createElement: () => ({ style: {}, classList: { add() {}, remove() {} } }), body: { classList: { add() {}, remove() {} } }, addEventListener() {} };
+globalThis.performance = globalThis.performance || { now: () => Date.now() };
+
+const { S, defaultState } = await import('../src/state.js');
+const {
+  GACHA, drawGacha, defaultGachaState, fiveRateAt, gachaCost,
+} = await import('../src/data/gacha.js');
+const {
+  FIVE_STAR_THREADS, FOUR_STAR_THREADS, STAR_RESOURCE_CARDS, STAR_THREADS,
+  starThreadOutput, starThreadDrain,
+} = await import('../src/data/starThreads.js');
+const { STAR_LINES, STAR_LINE_IDS, lineBonus, lineUpgradeCost, lineSlots } = await import('../src/data/starLines.js');
+const { pullStarGacha, upgradeStarThread, gachaPityInfo } = await import('../src/modules/starGacha.js');
+const { gachaUnlocked, warLineUnlocked, techLineUnlocked, deathStarRevealed, fleetUnlocked } = await import('../src/modules/starState.js');
+const { starThreadEffectiveOutput } = await import('../src/modules/starThreads.js');
+const E = await import('../src/modules/expedition.js');
+
+function reset(patch = {}) {
+  for (const k of Object.keys(S)) delete S[k];
+  Object.assign(S, JSON.parse(JSON.stringify(defaultState())), patch);
+}
+const src = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
+
+test('D1 卡池完整性：5★/4★ 线程归属合法线路，3★ 全是资源卡', () => {
+  assert.ok(FIVE_STAR_THREADS.length >= 6, '5★ 线程池至少 6 个');
+  assert.ok(FOUR_STAR_THREADS.length >= 10, '4★ 线程池至少 10 个');
+  for (const t of STAR_THREADS) {
+    assert.ok(STAR_LINE_IDS.includes(t.line), `${t.id} 的线路非法`);
+    assert.ok(t.rarity === 4 || t.rarity === 5, '线程池只允许 4★/5★');
+    assert.ok(t.output > 0 && t.cps > 0, `${t.id} 产出/耗速应为正`);
+  }
+  for (const c of STAR_RESOURCE_CARDS) assert.equal(c.rarity, undefined, '3★ 资源卡不带 rarity（永不新增线程）');
+  assert.ok(Math.abs(GACHA.fiveRate + GACHA.fourRate + 0.855 - 1) < 1e-9);
+});
+
+test('D2 伪随机可复现：同一固定种子两次十连结果逐项一致', () => {
+  const a = defaultGachaState(20251207);
+  const b = defaultGachaState(20251207);
+  const ra = drawGacha(a, 10);
+  const rb = drawGacha(b, 10);
+  assert.deepEqual(ra.map(r => [r.rarity, r.id]), rb.map(r => [r.rarity, r.id]));
+  assert.equal(a.seed, b.seed);
+  assert.ok(!/Math\.random\s*\(/.test(src('src/data/gacha.js')), '抽卡不得使用 Math.random');
+});
+
+test('D3 保底：70 抽硬保底必出 5★；软保底概率递增', () => {
+  const g = defaultGachaState(1);
+  g.pity5 = GACHA.fiveHardPity - 1;
+  const r = drawGacha(g, 1);
+  assert.equal(r[0].rarity, 5, '第 70 抽必出 5★');
+  assert.equal(g.pity5, 0, '出 5★ 后保底清零');
+  assert.ok(fiveRateAt(60) > GACHA.fiveRate, '60 抽起软保底概率高于基础值');
+  assert.equal(fiveRateAt(69), 1, '硬保底前一抽概率为 1');
+});
+
+test('D4 4★ 保底与十连保底：每 10 抽至少 1 个 4★/5★', () => {
+  const g = defaultGachaState(9);
+  g.pity4 = GACHA.fourPity - 1;
+  const one = drawGacha(g, 1);
+  assert.ok(one[0].rarity >= 4, '4★ 保底触发');
+  for (let seed = 1; seed <= 40; seed++) {
+    const gg = defaultGachaState(seed);
+    const ten = drawGacha(gg, 10);
+    assert.ok(ten.some(r => r.rarity >= 4), `种子 ${seed} 的十连应有 4★/5★`);
+  }
+});
+
+test('D5 线程数控制：3★ 永不出线程；单次十连新增线程 ≤10', () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    const g = defaultGachaState(seed);
+    const ten = drawGacha(g, 10);
+    assert.ok(ten.filter(r => r.type === 'thread').length <= 10);
+    for (const r of ten) {
+      if (r.rarity === 3) assert.equal(r.type, 'resource');
+      if (r.type === 'thread') assert.ok(r.rarity >= 4);
+    }
+  }
+});
+
+test('D6 抽卡成本：单抽 10 / 十连 90', () => {
+  assert.equal(gachaCost(1), 10);
+  assert.equal(gachaCost(10), 90);
+});
+
+test('D7 线路加成只作用于星际：绝不包含大世界资源键', () => {
+  const forbidden = ['ep', 'rp', 'pt', 'dm', 'faith', 'fp', 'ember', 'vs', 'es'];
+  for (const line of STAR_LINES) {
+    const b = lineBonus(line.id, 5);
+    for (const k of forbidden) assert.equal(b[k], undefined, `${line.id} 不得加成 ${k}`);
+  }
+  assert.ok(lineBonus('explore', 5).cps > 0);
+  assert.ok(lineBonus('fleet', 5).power > 0);
+  assert.ok(lineBonus('war', 5).income > 0);
+  assert.ok(lineBonus('tech', 5).paperCost > 0);
+  assert.equal(lineSlots(3), 4, '槽位 = 1 + 线路等级');
+  assert.equal(lineUpgradeCost(0), 100);
+});
+
+test('D8 EP ×5：星际探索发射成本显著提高，殖民折扣仍生效', () => {
+  reset();
+  const moon = E.GALAXIES[0];
+  assert.equal(E.galaxyCost(moon).ep, moon.cost.ep * 5);
+  S.colonies = { moon: true };
+  assert.equal(E.galaxyCost(moon).ep, Math.round(moon.cost.ep * 0.1 * 5));
+  S.colonies = {};
+});
+
+test('D9 渐进解锁：3 抽卡 / 8 舰队 / 12 战争 / 16 科技 / 24 死星', () => {
+  reset();
+  const at = (n) => {
+    S.expeditionsDone = n;
+    return [gachaUnlocked(), fleetUnlocked(), warLineUnlocked(), techLineUnlocked(), deathStarRevealed()];
+  };
+  assert.deepEqual(at(2), [false, false, false, false, false]);
+  assert.deepEqual(at(3), [true, false, false, false, false]);
+  assert.deepEqual(at(8), [true, true, false, false, false]);
+  assert.deepEqual(at(12), [true, true, true, false, false]);
+  assert.deepEqual(at(16), [true, true, true, true, false]);
+  assert.deepEqual(at(24), [true, true, true, true, true]);
+});
+
+test('D10 模块抽卡：扣星核、线程入池、重复只加共鸣、升级扣 CPS', () => {
+  reset({ expeditionsDone: 3, starCps: 1e6 });
+  S.starchart = { day: 0, starCore: 100, gacha: { pity5: 0, pity4: 0, total: 0, seed: 12345, owned: {} }, papers: {}, threads: {}, lines: { explore: { lv: 1, points: 0 }, fleet: { lv: 0, points: 0 }, war: { lv: 0, points: 0 }, tech: { lv: 0, points: 0 } } };
+  assert.equal(gachaUnlocked(), true);
+  const r = pullStarGacha(10);
+  assert.equal(r.ok, true);
+  const gainedCore = r.results.reduce((sum, x) => sum + (x.type === 'resource' ? (x.starCore || 0) : 0), 0);
+  assert.equal(S.starchart.starCore, 100 - 90 + gainedCore, '扣十连成本，资源卡另返还星核');
+  const ownedIds = Object.keys(S.starchart.threads);
+  assert.ok(ownedIds.length <= 10, '十连新增线程 ≤10');
+  assert.equal(Object.keys(S.starchart.gacha.owned).length, ownedIds.length);
+  if (ownedIds.length) {
+    const id = ownedIds[0];
+    const before = S.starchart.threads[id].lv;
+    const cpsBefore = S.starCps;
+    S.starCps = 1e6;
+    const up = upgradeStarThread(id);
+    assert.equal(up.ok, true);
+    assert.equal(S.starchart.threads[id].lv, before + 1);
+    assert.ok(S.starCps < 1e6);
+    assert.ok(cpsBefore >= 0);
+  }
+  const info = gachaPityInfo();
+  assert.equal(info.total, 10);
+});
+
+test('D11 成长口径：等级 / 共鸣提高线程产出，耗速随等级提高', () => {
+  const def = FIVE_STAR_THREADS[0];
+  const lv1 = { lv: 1, dupe: 0, mood: '正常' };
+  const lv10 = { lv: 10, dupe: 6, mood: '正常' };
+  assert.ok(starThreadOutput(def, lv10) > starThreadOutput(def, lv1));
+  assert.ok(starThreadDrain(def, lv10) > starThreadDrain(def, lv1));
+  assert.ok(starThreadEffectiveOutput(def, lv1) > 0);
+});

@@ -433,7 +433,7 @@ test('E4 内容扩充数量与 UI 分组一一对应（无死数据）', () => {
   const grouped = RP_GROUPS.flatMap(g => g.ids).sort();
   assert.deepEqual(grouped, BALANCE.researchUpgs.map(u => u.id).sort(),
     'RP_GROUPS ↔ researchUpgs：新增研究项必须玩家可见可买');
-  assert.ok(SHOP_SRC.includes('rp_entropy') && SHOP_SRC.includes('rp_cosmos2'));
+  assert.ok(SHOP_SRC.includes('rp_entropy') && SHOP_SRC.includes('rp_fleet'));
 });
 
 test('E5 新增事件 / 章节 / 政策条件全部可执行且类型合法', () => {

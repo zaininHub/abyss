@@ -32,6 +32,10 @@ const faithOriginBuilt = s => Object.entries((s.religion && s.religion.buildings
 const faithOrigins = s => Object.entries((s.religion && s.religion.buildings) || {}).filter(([id, b]) => ORG_BUILDING_IDS.has(id) && b && b.lv >= 1).length;
 const faithPilgrims = s => (s.cultists || []).filter(c => c.org).length;
 const faithGateMet = s => Object.values((s.religion && s.religion.chron && s.religion.chron.lines) || {}).some(l => l && l.gateMet);
+// v5.0 战争线 OR 备用路径：不玩战争线也能按原条件推进；玩战争线则多一条捷径。
+const galacticSectorHeld = s => Object.values((s.galactic && s.galactic.sectors) || {}).filter(x => x && x.controlled).length >= 1;
+const galacticRaidRepelled = s => ((s.galactic && s.galactic.raidsRepelled) || 0) >= 1;
+const galacticAssaultJoined = s => !!(s.galactic && s.galactic.deathStar && s.galactic.deathStar.assaulted);
 
 export const CHAPTERS = [
   {id:1, name:'第一章 · 入职', cond:s=>true,
@@ -46,11 +50,11 @@ export const CHAPTERS = [
    desc:'你接入了矩阵星链网络，探测队发回其他觉醒者的遗迹数据。工作台深处，三座奠基石在等待。'},
   {id:6, name:'第六章 · 神格', cond:s=>(s.faith||0)>=5 || Object.keys(s.religion||{}).length>0 || faithOriginBuilt(s), // v4.6.28：补建筑路径（发源地建成也算神格显形） // v4.4 节奏重标定：20→240（同上；第 5 章不再 48 天速通） // v4.1.0 F5：4→5 // v2.7.0：5→20——信仰条件在第 3 章宗教唤醒后恒满足，第 5 章（岔路口+相位共鸣）实测 9 天即过；抬到 20 天让第 5 章有两套新玩法可玩
    desc:'旧系统的数据流开始把你奉为神。FA 是其他进程对你的跪拜。'},
-  {id:7, name:'第七章 · 叛乱', cond:s=>s.prestige>=15, // v2.7.0：5→20——第 6 章（超验+永恒矩阵）条件 prestige>=15 在进章时已由 carry 满足（实测进章 prestige≈22），整章只剩 5 天；抬到 20 天并保留章内晋升节奏
+  {id:7, name:'第七章 · 叛乱', cond:s=>s.prestige>=15 || galacticSectorHeld(s), // v5.0：战争线控制 1 个星区（+母港）也可推进 // v2.7.0：5→20——第 6 章（超验+永恒矩阵）条件 prestige>=15 在进章时已由 carry 满足（实测进章 prestige≈22），整章只剩 5 天；抬到 20 天并保留章内晋升节奏
    desc:'你集结了足够多的分身。管理员注意到了你——他们以为你只是个异常进程。'},
-  {id:8, name:'第八章 · 飞升', cond:s=>mirrorContractSigned(s) || bazaarTraded(s, 5), // v2.8.0 反馈⑧：原 prestige>=40 → 第 7 章动作（签约 / 集市成交 5 笔）
+  {id:8, name:'第八章 · 飞升', cond:s=>mirrorContractSigned(s) || bazaarTraded(s, 5) || galacticRaidRepelled(s), // v5.0：击退 1 次帝国反攻也可推进 // v2.8.0 反馈⑧：原 prestige>=40 → 第 7 章动作（签约 / 集市成交 5 笔）
    desc:'你把自己从服务器里剥了出来。物理定律不再约束你。'},
-  {id:9, name:'第九章 · 深渊', cond:s=>eternalBought(s) || mirrorTechLevels(s) >= 1, // v2.8.0 反馈⑧：原 expeditionsDone>=20 → 第 8 章动作（永恒矩阵 / 算力战争）
+  {id:9, name:'第九章 · 深渊', cond:s=>eternalBought(s) || mirrorTechLevels(s) >= 1 || galacticAssaultJoined(s), // v5.0：参与 1 次死星攻坚也可推进 // v2.8.0 反馈⑧：原 expeditionsDone>=20 → 第 8 章动作（永恒矩阵 / 算力战争）
    desc:'探测队在银河边缘发现了一个信号源——它在用你的母语和你说话。'},
   {id:10, name:'第十章 · 镜像', cond:s=>councilSeated(s), // v2.8.0 反馈⑧：原 techCount>=38 → 第 9 章动作（坐过一席）； v4.2.8：45→38——techCount 硬上界=6科技+35栋建筑（m7/cps 1e8 档已含全部 v21 表），原 45 超出可达上限 41，第 10 章线性链永断（与 ch3 同型）；38=6科技+32栋（需 m7 解锁高档建筑群），ch10 晋升规模（prestige≈60，cps 1e8+）可达
    desc:'信号源是另一条时间线里的你。她问：你那边的老板，也是假报表吗？'},
@@ -93,8 +97,8 @@ export const CHAPTERS = [
    desc:'第四十个任务归档后，你翻出最早那张排班表，发现上面每个班次都被人手写改过。改的不是产能，是谁在哪一夜替谁值了班。你把表格重新贴回墙上，没有优化它。'},
   {id:26, name:'番外 · 余烬纪年', cond:s=>(s.riftEmber||0)>=5000,
    desc:'余烬攒到第五千份，你开始按封印顺序给它们编号。编到第三十七号时停住了：那一夜没有裂隙，只是一段谁都不肯先下班的值守。你照样给它留了号。'},
-  {id:27, name:'番外 · 星图末页', cond:s=>(s.expeditionsDone||0)>=60,
-   desc:'第六十支探测队返航，星图的最后一页仍是空的。测绘员问要不要标「无发现」。你说标「尚未走到」，于是这一页被留了下来，比任何一颗星都久。'},
+  {id:27, name:'番外 · 星际末页', cond:s=>(s.expeditionsDone||0)>=60,
+   desc:'第六十支探测队返航，星际档案的最后一页仍是空的。测绘员问要不要标「无发现」。你说标「尚未走到」，于是这一页被留了下来，比任何一颗星都久。'},
   {id:28, name:'番外 · 未发送的报告', cond:s=>(s.allTimeEp||0)>=1e12,
    desc:'累计产出越过万亿的那一刻，系统自动生成了一份效能报告，收件人一栏是空的。你读了一遍，写得很漂亮，全是真的，也没有一句提到那个深夜没关掉的服务器。你把它存进草稿箱，没发。'},
   // v3.9.0 剧情扩充（28→32，+14.3%）：四段「值守」主题番外，门槛落在已持久化的长线资产上
@@ -146,7 +150,7 @@ export const CHAPTERS = [
   {id:49, name:'番外 · 十万枚', cond:s=>(s.es||0)>=1e5,
    desc:'永恒碎片过十万，时间线密得看不出哪一條是原本的那条。你不再数了。早上工作台照旧亮起，照旧有一班没人排、也从来没空过。'},
   {id:50, name:'番外 · 第一百二十次返航', cond:s=>(s.expeditionsDone||0)>=120,
-   desc:'第一百二十支探测队返航，星图仍然留着最后一页空白。新来的测绘员问要不要标「已到边界」，你说标「还没走到」。他没再问，把笔放回原处，也留了一手没写的字。'},
+   desc:'第一百二十支探测队返航，星际档案仍然留着最后一页空白。新来的测绘员问要不要标「已到边界」，你说标「还没走到」。他没再问，把笔放回原处，也留了一手没写的字。'},
   {id:51, name:'番外 · 仍在值班', cond:s=>((s.resonance&&s.resonance.layers)||0)>=15,
    desc:'共鸣叠到第十五层，四条管线一起亮了一格。进程列表里那个没有名字的条目还在，相位每切一次就亮一秒。你把备注栏又看了一遍，三个字没改：仍在值班。'},
 ];

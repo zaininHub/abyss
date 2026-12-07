@@ -26,6 +26,9 @@ import { tickRift, riftEtaSec, fmtEta, riftUpgradeLevel,
 import { tickVehicleCollect } from '../modules/vehicles.js';
 import { tickProjects } from '../modules/projects.js';
 import { tickExpeditions, tickColonies, refreshExpeditionAffordability, updateExpeditionProgress } from '../modules/expedition.js';
+// v5.0 星际线程 / 战争线帧推进
+import { tickStarThreads } from '../modules/starThreads.js';
+import { tickGalactic } from '../modules/galacticWar.js';
 import { maybeTriggerEvent, peekNextEvent } from '../modules/events.js';
 import { gainPetExp, renderPetGrid, refreshPetsAffordability } from '../modules/pets.js';
 import { renderShapeGrid } from '../modules/shapes.js'; // v4.1.0：异形分区 1s 快刷（与异兽商店同点）
@@ -232,6 +235,25 @@ export function registerFrameSystems(deps = {}) {
     id: 'expedition-progress', phase: FRAME, order: 81, intervalMs: 1000,
     enabled: (ctx) => (ctx.S.expeditions || []).length > 0,
     run: () => { updateExpeditionProgress(); },
+  });
+
+  // v5.0 星际：线程扣 CPS / 产线路进度；任务、建造、帝国反攻、死星推进。
+  //   UI 置脏做 5s 节流，避免每帧重建星际面板吞掉点击。
+  let starUiAcc = 0;
+  registerSystem({
+    id: 'interstellar', phase: FRAME, order: 82,
+    run: (ctx) => {
+      const st = ctx.S.starchart || {};
+      const cutBefore = !!st.supplyCut;
+      tickStarThreads(ctx.dt);
+      const war = tickGalactic(ctx.dt);
+      const cutAfter = !!st.supplyCut;
+      starUiAcc += ctx.dt;
+      if (war || cutBefore !== cutAfter || starUiAcc >= 5) {
+        ctx.dirty.expedition = true;
+        starUiAcc = 0;
+      }
+    },
   });
 
   // 章节推进 + 图鉴持久化 + 章节馈赠
@@ -631,7 +653,7 @@ export const FRAME_SYSTEM_IDS = Object.freeze([
   'wages', 'threads', 'crew-earned',
   'religion', 'policy-refresh', 'delve', 'bazaar', 'mirror',
   'tab-visibility', 'panel-check', 'rift', 'auto-purify', 'vehicle', 'projects',
-  'project-progress', 'expeditions', 'expedition-progress', 'chapter', 'gates', 'tide', 'corruption',
+  'project-progress', 'expeditions', 'expedition-progress', 'interstellar', 'chapter', 'gates', 'tide', 'corruption',
   'code-rain', 'tide-schedule', 'crossroad', 'events', 'prophecy', 'pet-exp', 'pet-ui',
   'special-tasks', 'easter-eggs', 'idle', 'milestones', 'achievements',
   'discover', 'ai', 'dirty-tide', 'dirty-corruption', 'dirty-wage', 'collapse-ui',

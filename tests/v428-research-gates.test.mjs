@@ -4,7 +4,7 @@
 //   ① rp_dm（星尘精炼）：v4.3.9 换源 converterUnlocked('vehicles')——加成只作用于载具采集，
 //     旧 anchorDone('dm') 有金库旁路（买金库≠采集解锁，用户实测「采集未解锁星尘精炼就解锁了」）
 //   ② rp_starres（星蕴提纯）：首支远征返航（expeditionsDone>0）才显示——星图开启只代表「能去」
-//   ③ rp_colony2 / rp_cosmos2：已拥有殖民地才显示——未殖民时 +N% 无处生效
+//   ③ rp_colony2 / rp_fleet：已拥有殖民地才显示——未殖民时 +N% 无处生效
 //   ④ 签名接线：modSig 消费 RESEARCH_MODULE_GATES（门控位变化当帧重建）
 //   ⑤ 渲染/购买/分组标题多处消费同一谓词（v3102 C4 范式沿用）
 import assert from 'node:assert/strict';
@@ -81,10 +81,10 @@ test('G2 星蕴提纯：未派远征不显示，首支远征返航后放行', ()
 test('G3 星殖民拓/宇宙工程：无殖民地不显示，殖民地到位放行', () => {
   const chartOn = { ...S, tech: { deep_space: true }, chapter: '3', upgrades: { atrium: 1 }, pt: 5, expeditionsDone: 1 };
   assert.equal(shop.researchResourceUnlocked(u('rp_colony2'), chartOn), false, '零殖民地 → 不显示');
-  assert.equal(shop.researchResourceUnlocked(u('rp_cosmos2'), chartOn), false, '零殖民地 → 不显示');
+  assert.equal(shop.researchResourceUnlocked(u('rp_fleet'), chartOn), false, '零殖民地 → 不显示');
   const colonized = { ...chartOn, colonies: { moon: true } };
   assert.equal(shop.researchResourceUnlocked(u('rp_colony2'), colonized), true, '有殖民地 → 显示');
-  assert.equal(shop.researchResourceUnlocked(u('rp_cosmos2'), colonized), true, '有殖民地 → 显示');
+  assert.equal(shop.researchResourceUnlocked(u('rp_fleet'), colonized), true, '有殖民地 → 显示');
 });
 
 test('G4 渲染/购买/签名/分组标题多处消费同一谓词（沿用 v3102 C4 范式）', () => {

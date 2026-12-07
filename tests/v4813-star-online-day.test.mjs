@@ -12,7 +12,6 @@ global.window = { addEventListener() {} };
 
 const { S } = await import('../src/state.js');
 const E = await import('../src/modules/expedition.js');
-const cosmos = await import('../src/modules/cosmos.js');
 
 function setup(extra = {}) {
   Object.assign(S, {
@@ -96,14 +95,4 @@ test('v4.8.13 相对论说明块已删除；燃料解锁入口存在', () => {
   assert.ok(src.includes('FUEL_UNLOCK_COST'), '买断成本应有单一常量');
 });
 
-test('v4.8.13 宇宙探索未解锁/星球过少时不提前露出', () => {
-  const src = readFileSync(new URL('../src/modules/cosmos.js', import.meta.url), 'utf8');
-  assert.match(src, /if \(!cosmosShown\(\)\) return '';/, '未解锁或探索星球不足时不渲染');
-  const C = cosmos;
-  Object.assign(S, { tech: { deep_space: true }, upgrades: { rp_vault: 1, pt_vault: 1 }, resDiscovered: { rp: true }, chapter: '12', galaxyDone: {} });
-  assert.equal(C.cosmosShown(), false, '未探索星球时隐藏');
-  S.galaxyDone = { moon: 1, mars: 1 };
-  assert.equal(C.cosmosShown(), false, '仅探索 2 个星球时仍隐藏');
-  S.galaxyDone = { moon: 1, mars: 1, jupiter: 1 };
-  assert.equal(C.cosmosShown(), true, '探索 3 个星球后展示');
-});
+

@@ -17,7 +17,6 @@ import { S } from '../src/state.js';
 import { moduleVisible, moduleBuyState, moduleUnlockDef } from '../src/modules/moduleUnlocks.js';
 import { relicsUnlocked } from '../src/data/relics.js';
 import { relicsTabOpen } from '../src/core/unlocks.js';
-import { cosmosUnlocked } from '../src/modules/cosmos.js';
 import { delvePrereqOk, delvePrereqReason } from '../src/modules/delve.js';
 import { starColoniesUnlocked, launchExpedition } from '../src/modules/expedition.js';
 import { canUnlockReligion } from '../src/modules/religions.js';
@@ -101,7 +100,6 @@ test('C1 购买函数首行调用 accessCheck：门禁动作已接线', () => {
     'src/modules/relics.js': ['relic.buy', 'purifier.buy'],
     'src/modules/tech.js': ['tech.buy', 'eternal.buy'],
     'src/modules/delve.js': ['delve.unlock', 'delve.upgrade'],
-    'src/modules/cosmos.js': ['cosmos.buy'],
     'src/modules/expedition.js': ['expedition.launch', 'colony.claim'],
     'src/modules/bazaar.js': ['bazaar.trade'],
     // moduleUnlocks 用动态 id（`${key}.unlock`）覆盖未来模块，故单独断言
@@ -154,11 +152,10 @@ test('D1 遗物：章节 ∧ DM 已发现 ∧ 裂隙已触发，三条件缺一�
   }
 });
 
-test('D2 宇宙 / 深潜 / 殖民 / 宗教 / 共鸣 / 政策与访问层同判', () => {
+test('D2 深潜 / 殖民 / 宗教 / 共鸣 / 政策与访问层同判', () => {
   const keep = { chapter: S.chapter, tech: S.tech, resDiscovered: S.resDiscovered, religion: S.religion, es: S.es, projectsDone: S.projectsDone, prestige: S.prestige };
   try {
     Object.assign(S, { chapter: '1', tech: {}, resDiscovered: {}, religion: {}, es: 0, projectsDone: 0, prestige: 0 });
-    assert.equal(cosmosUnlocked(), accessCheck('cosmos.buy', S).ok);
     assert.equal(delvePrereqOk(), accessCheck('delve.unlock', S).ok);
     assert.equal(starColoniesUnlocked(), accessCheck('colony.claim', S).ok);
     assert.equal(canUnlockReligion(), accessCheck('religion.unlock', S).ok);
@@ -225,7 +222,7 @@ test('F1 探采：基础载具随裂隙（第 1 章即可），高级载具与�
     Object.assign(S, { _riftSeen: true });
     assert.equal(accessCheck('vehicle.buy', S).ok, true, '裂隙一出现就能买基础载具（不再等 DM）');
     assert.equal(accessCheck('vehicle.advanced', S).ok, false);
-    assert.match(accessCheck('vehicle.advanced', S).reason, /星图/, '高级载具的原因应指向星图');
+    assert.match(accessCheck('vehicle.advanced', S).reason, /星际/, '高级载具的原因应指向星际');
     assert.equal(accessCheck('dm.shop', S).ok, false, '深渊商店属于探采高级');
     Object.assign(S, { chapter: '4', tech: { deep_space: true }, upgrades: { rp_vault: 1, pt_vault: 1 } });
     assert.equal(accessCheck('vehicle.advanced', S).ok, true);

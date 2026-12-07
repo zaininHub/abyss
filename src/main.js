@@ -1666,7 +1666,7 @@ const switchTab = createTabRouter({
 
 // v3.3.3 反馈⑨：未开放大模块不再隐藏——以「??？」锁定态常驻展示（可发现性）
 // v3.12.3 反馈③：锁定态不再挂任何解锁条件文案（title / toast 全部移除，只表达「不可用」）
-const TAB_LABELS = { 'btn-expedition': '星图', 'btn-relics': '遗物', 'btn-religion': '宗教', 'btn-policy': '政策', 'btn-delve': '深潜', 'btn-rift-tab': '裂隙', 'btn-bazaar': '集市', 'btn-mirror': '镜像' };
+const TAB_LABELS = { 'btn-expedition': '星际', 'btn-relics': '遗物', 'btn-religion': '宗教', 'btn-policy': '政策', 'btn-delve': '深潜', 'btn-rift-tab': '裂隙', 'btn-bazaar': '集市', 'btn-mirror': '镜像' };
 function setTabLocked(btn, locked) {
   if (!btn) return;
   const base = TAB_LABELS[btn.id] || btn.textContent;
@@ -1907,7 +1907,7 @@ function updateTabLocks() {
       if (id === 'btn-tech') btn.textContent = '科技树';
       else if (id === 'btn-pets') btn.textContent = '异兽';
       else if (id === 'btn-prestige') btn.textContent = '晋升';
-      else if (id === 'btn-expedition') btn.textContent = '星图';
+      else if (id === 'btn-expedition') btn.textContent = '星际';
       else if (id === 'btn-storyline') btn.textContent = '故事线';
     }
   }
