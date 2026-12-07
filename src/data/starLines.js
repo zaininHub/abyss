@@ -8,19 +8,19 @@ export const MAX_LINE_LEVEL = 5;
 // 线路解锁：累计完成远征次数（与星际内部渐进解锁同源）
 export const STAR_LINES = Object.freeze([
   {
-    id: 'explore', name: '远航', icon: '🛰', unlock: 3,
+    id: 'explore', name: '远航', icon: '🛰', unlock: 3, chapter: 4,
     desc: '缩短远征时间，提高远征 CPS / 星核 / 星尘产出',
   },
   {
-    id: 'fleet', name: '船坞', icon: '🚀', unlock: 8,
+    id: 'fleet', name: '船坞', icon: '🚀', unlock: 8, chapter: 5,
     desc: '降低造舰成本，提高舰队战力与容量',
   },
   {
-    id: 'war', name: '银河', icon: '⚔️', unlock: 12,
+    id: 'war', name: '银河', icon: '⚔️', unlock: 12, chapter: 5,
     desc: '提高星区收益、任务成功率与帝国反攻防御',
   },
   {
-    id: 'tech', name: '跃迁', icon: '⚛️', unlock: 16,
+    id: 'tech', name: '跃迁', icon: '⚛️', unlock: 16, chapter: 5,
     desc: '降低相对论研究成本，提高跃迁效率、降低跃迁燃料',
   },
 ]);

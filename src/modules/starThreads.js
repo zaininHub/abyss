@@ -4,6 +4,7 @@ import { S, save } from '../state.js';
 import { fmt } from './economy.js';
 import { log, toast, dirty } from '../core/runtime.js';
 import { starState, expeditionsDone } from './starState.js';
+import { chapterAtLeast } from '../core/chapterGates.js';
 import { STAR_THREADS, STAR_THREAD_BY_ID, starThreadOutput, starThreadDrain } from '../data/starThreads.js';
 import { STAR_LINE_BY_ID, lineUpgradeCost, lineSlots, lineBonus, MAX_LINE_LEVEL } from '../data/starLines.js';
 import { moodMultFor } from '../data/threads.js';
@@ -26,7 +27,9 @@ export function starLineState(lineId) {
 
 export function starLineUnlocked(lineId) {
   const def = STAR_LINE_BY_ID[lineId];
-  return !!def && expeditionsDone() >= def.unlock;
+  if (!def) return false;
+  // v5.0 反馈：参考宗教——剧情（章节）与探索里程碑双条件，未到章不提前出现。
+  return chapterAtLeast(def.chapter || 1, S) && expeditionsDone() >= def.unlock;
 }
 
 export function starLineSlots(lineId) {
