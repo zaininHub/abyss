@@ -27,3 +27,11 @@ test('暂停 modal 位于代码雨和悬浮气泡之上', async () => {
   assert.ok(Number.isFinite(pauseZ), 'pause modal stacking level is declared');
   assert.ok(pauseZ > rainZ, `pause modal z-index ${pauseZ} must exceed code-rain ${rainZ}`);
 });
+
+test('v4.7.x 二次确认弹框位于暂停 modal 之上（暂停内快照管理的 askConfirm 可见）', async () => {
+  const css = await read('src/style.css');
+  const pauseZ = Number(css.match(/#pause-modal\s*\{[^}]*z-index:\s*(\d+)/)?.[1]);
+  const confirmZ = Number(css.match(/#confirm-modal\s*\{[^}]*z-index:\s*(\d+)/)?.[1]);
+  assert.ok(Number.isFinite(confirmZ), 'confirm modal stacking level is declared（不能只靠 .modal 默认 200）');
+  assert.ok(confirmZ > pauseZ, `confirm modal z-index ${confirmZ} must exceed pause modal ${pauseZ}——否则暂停界面触发二次确认时确认框被压在下面`);
+});

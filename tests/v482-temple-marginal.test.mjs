@@ -45,16 +45,17 @@ test('T2 边际 EP 消耗 = 买后新总消耗 − 当前总消耗（含单位 F
   const dAfter = R.faithDrainPerSec();
   S.religion.temple = 2;
   assert.ok(Math.abs((dAfter - dNow) - marg.ep) < 1e-6, `边际 EP ${marg.ep} ≠ 差值 ${dAfter - dNow}`);
-  // 用户场景标定（M=1）：新总消耗 0.030×3400=102 − 旧 0.020×2700=54 → 边际 48
-  //   （买一级连既有 2 级的单位消耗也涨：+34 旧产出 +139 新产出 = +173，不是 naive 的 34）
-  assert.ok(Math.abs(marg.ep - (0.030 * 12240 - 0.020 * 9720)) < 1e-6, `边际 EP 应为 172.8，实际 ${marg.ep}`);
+  // 用户场景标定（M=1）：买一级连既有 2 级的单位消耗也涨（v4.8.14 指数 ×1.18，lv2→lv3）：
+  //   lv2 单价 8000×1.18=9440，lv3 单价 8000×1.18²=11139.2
+  //   新 0.030×11139.2=334.176 − 旧 0.020×9440=188.8 → 边际 145.376
+  assert.ok(Math.abs(marg.ep - (0.030 * 11139.2 - 0.020 * 9440)) < 1e-6, `边际 EP 应为 145.376，实际 ${marg.ep}`);
 });
 
 test('T3 Lv0（首次建造）也有正确的边际', () => {
   base(0);
   const marg = R.templeMarginalNext();
   assert.ok(Math.abs(marg.fp - 0.010) < 1e-9, `Lv0 边际 FP 应为 0.010，实际 ${marg.fp}`);
-  assert.ok(Math.abs(marg.ep - 0.010 * 7200) < 1e-6, `Lv0 边际消耗应为 72 EP/s，实际 ${marg.ep}`);
+  assert.ok(Math.abs(marg.ep - 0.010 * 8000) < 1e-6, `Lv0 边际消耗应为 80 EP/s，实际 ${marg.ep}`);
   S.religion.temple = 1;
   assert.ok(Math.abs(templeFaithPerSec() - marg.fp) < 1e-9, '买 1 级后总计 = 边际');
 });
@@ -79,5 +80,5 @@ test('T5 头部文案包含真实边际与价格，不再出现「单位 FP 系�
   assert.ok(!/下一级 \$\{\s*TEMPLE\.faithPerSec\.toFixed/.test(src), '不再写名义值');
   assert.ok(!/templeEpPerUnit\(\)\)\} EP）/.test(src), '不再把单位 FP 系数当价格展示');
   assert.equal(typeof templeCost, 'function');
-  assert.ok(TEMPLE.faithEpPerUnit === 7200 && TEMPLE.epPerUnitGrowth === 0.35);
+  assert.ok(TEMPLE.faithEpPerUnit === 8000 && TEMPLE.epPerUnitGrowth === 0.18); // v4.8.14：购买降价、单位 EP 提到 8000 且改指数 ×1.18
 });

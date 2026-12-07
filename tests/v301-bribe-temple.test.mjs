@@ -122,7 +122,7 @@ test('问题4⑦：圣所面板含开关滑块 + templeOff 状态展示', () => 
   assert.ok(/switchHtml\(\{[\s\S]{0,400}?'data-religion-toggle="1"/.test(src), '圣所开关应使用统一滑块组件');
   assert.ok(src.includes("? '已关闭' : '运行中'"), '开关文案应为「已关闭 / 运行中」');
   assert.ok(src.includes('损失 30% FP + 15% 虔诚'), '关闭代价仍写在 title 中');
-  assert.ok(src.includes('已关闭（停止产出'), 'templeOff 时显示"已关闭"状态');
+  assert.ok(src.includes('停止 FP 产出与 EP 消耗'), 'templeOff 状态说明保留在开关 title（v4.6.30 起状态由滑块文案承担，标题行不再重复）');
   // bindReligionPanel 绑定 toggle
   assert.ok(/data-religion-toggle[\s\S]*?toggleTemple/.test(src), 'bindReligionPanel 绑定 toggle→toggleTemple');
 });

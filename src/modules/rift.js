@@ -9,7 +9,7 @@ import { S, save } from '../state.js';
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块
 import { computeCps, fmt, epStorageCap, sealDmReward, embraceDurMs, vehicleTier, echoLv, corruptionCap } from './economy.js';
 // v2.7.3 ⑤：回响·裂隙共鸣（余烬 ×2/级）
-function emberMul() { return (1 + (echoLv('echo_rift') || 0)) * policyMult('ember') * researchMult('rift') * (1 + 0.12 * riftUpgradeLevel('wellspring')) * ((S.religion && S.religion.abyss) ? 2 : 1); } // v3.6.0：余烬井喷 + 深渊崇拜分支 // v2.8.6 B2a：虚无主义 + v2.8.25 ②：裂隙数学（此前未接线）
+function emberMul() { return (1 + (echoLv('echo_rift') || 0)) * policyMult('ember') * researchMult('rift') * (1 + 0.12 * riftUpgradeLevel('wellspring')); } // v4.2.0 组织时代：深渊崇拜分支退役（原余烬 ×2） // v2.8.6 B2a：虚无主义 + v2.8.25 ②：裂隙数学
 import { BALANCE } from '../data/balance.js';
 import { policyMult } from '../data/policies.js';
 import { progressBar } from '../ui/widgets.js'; // v3.6.1 抽出共性 UI 构件（进度条）

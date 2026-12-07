@@ -37,26 +37,26 @@ function mkState(extra = {}) {
 // ========== V1 注释最终版 ==========
 {
   const src = readFileSync('src/modules/wages.js', 'utf-8');
-  rec('V1 头注释：休眠进入 60s（v2.8.1 放缓）', src.includes('连续欠薪 ≥60s'), 'comment');
+  rec('V1 头注释：休眠进入 2.4 游戏时（v4.4.0 游戏时口径）', src.includes('连续欠薪 ≥2.4 游戏时'), 'comment');
   rec('V1 头注释：休眠产出 ×0.3（非旧 ×0）', src.includes('产出 ×0.3 温和产出'), 'comment');
-  rec('V1 头注释：缓冲 60s（v2.8.1）', src.includes('缓冲 60s'), 'comment');
-  rec('V1 头注释：补偿触发 60s（×1.5/120s，v2.8.1）', src.includes('持续 ≥60s 后恢复') && src.includes('默认 ×1.5/120s'), 'comment');
+  rec('V1 头注释：缓冲 0.6 游戏时（v4.4.0）', src.includes('缓冲 0.6 游戏时'), 'comment');
+  rec('V1 头注释：补偿触发 2.4 游戏时（×1.5/4.8 游戏时，v4.4.0）', src.includes('持续 ≥2.4 游戏时后恢复') && src.includes('产出 ×1.5 持续 4.8 游戏时'), 'comment');
 }
 
 // ========== V2 losing 恢复补偿 ==========
 {
-  // 流失预警（losing，dormantSec 400s）→ EP 补足 → 恢复触发补偿 buff（×1.5 60s）
-  Object.assign(S, mkState({ ep: 1e9, wageState: { state: 'losing', debtSec: 0, dormantSec: 400, bufferSec: 0, loseTimer: 0 } }));
+  // 流失预警（losing，dormantSec 16 游戏时）→ EP 补足 → 恢复触发补偿 buff（×1.5 / 4.8 游戏时）
+  Object.assign(S, mkState({ ep: 1e9, wageState: { state: 'losing', debtSec: 0, dormantSec: 16, bufferSec: 0, loseTimer: 0, _gh: 2 } }));
   S.restBonusMult = undefined; S.restBonusUntil = 0;
   tickWages(0.5);
   const W = BALANCE.thread.wages;
   rec('V2 流失预警恢复：触发休眠补偿 buff（产出 ×1.5）', S.restBonusMult === (W.restBonusMult || 1.5) && S.restBonusUntil > 0, `mult=${S.restBonusMult}`);
-  rec('V2 流失预警恢复：经 20s 缓冲回满薪（state=debt）', S.wageState.state === 'debt' && S.wageState.bufferSec === W.bufferSec, `state=${S.wageState.state},buffer=${S.wageState.bufferSec}`);
-  // dormantSec < 30（快速恢复）→ 不触发补偿（正常转机门控）
-  Object.assign(S, mkState({ ep: 1e9, wageState: { state: 'losing', debtSec: 0, dormantSec: 10, bufferSec: 0, loseTimer: 0 } }));
+  rec('V2 流失预警恢复：经 0.6 游戏时缓冲回满薪（state=debt）', S.wageState.state === 'debt' && S.wageState.bufferSec === W.bufferGh, `state=${S.wageState.state},buffer=${S.wageState.bufferSec}`);
+  // dormantSec < 2.4 游戏时（快速恢复）→ 不触发补偿（正常转机门控）
+  Object.assign(S, mkState({ ep: 1e9, wageState: { state: 'losing', debtSec: 0, dormantSec: 1, bufferSec: 0, loseTimer: 0, _gh: 2 } }));
   S.restBonusMult = undefined;
   tickWages(0.5);
-  rec('V2 流失预警快速恢复（<30s）不触发补偿（门控正确）', S.restBonusMult === undefined, `mult=${S.restBonusMult}`);
+  rec('V2 流失预警快速恢复（<2.4 游戏时）不触发补偿（门控正确）', S.restBonusMult === undefined, `mult=${S.restBonusMult}`);
   // dormant 恢复原有行为保持（v2.5.3 既有）
   Object.assign(S, mkState({ ep: 1e9, wageState: { state: 'dormant', debtSec: 0, dormantSec: 300, bufferSec: 0, loseTimer: 0 } }));
   S.restBonusMult = undefined;

@@ -4,9 +4,16 @@
 // v3.7.2 反馈③：卡面不再展示共事时长（信息噪音，且与岗位调度无关）。
 // 流水 st.crewFeed 持久化（cap 40，随存档落盘），跨刷新保留——流失的线程不会被遗忘。
 import { S } from '../state.js';
-import { fmtMultDelta } from '../core/format.js'; // v3.12.0 反馈⑮：倍率 → 带符号百分比
+import { fmtMultDelta } from '../core/format.js';
+import { dutyPool, orgActive, orgLineOf, loyaltyPerSecOf } from './faithChronicle.js'; // v4.6.28：宗教编制子页 // v4.6.64：宗室只读展示（操作集中在宗教面板） // v4.6.66b：班组侧宗室不再显示编制/堂口/忠诚行 // v4.8.7：分宗后只显示本线可经营组织
+import { religionUnlocked } from '../data/religions.js'; // v4.6.28：宗教子 tab 显隐
+import { FAITH_ORGS, FAITH_LINES, DUTY, dutyTierOf } from '../data/faithCampaigns.js'; // v4.6.28：组织/战线清单
+import { ensureChron } from './faithChronicle.js'; // v4.6.28：编制子页账本
+import { save } from '../state.js';
+import { dirty } from '../core/runtime.js';
+// v4.6.28：宗教编制失败提示走 crewPush（班组流水，crew 自有日志，不引 toast 防模块环） // v3.12.0 反馈⑮：倍率 → 带符号百分比
 import { fmt, isLazy, staffSalaryFor, threadOutMult } from './economy.js'; // v4.2.7：个人消耗显示复用薪资真源（函数提升使 crew↔economy 循环 import 安全）；v4.3.18 反馈②：产线乘数补齐卡面产出口径；v4.3.23 反馈①：领导津贴下线
-import { MOOD_MULT, CONVERTERS, HYPER_CONVERTER_ID } from '../data/threads.js';
+import { moodMultFor, CONVERTERS, HYPER_CONVERTER_ID } from '../data/threads.js';
 import { BALANCE } from '../data/balance.js';
 import {
   threadProfession, isLeader, isLazyProfession, threadLevel,
@@ -27,6 +34,9 @@ const STATE_META = {
 const PAGE_SIZE = 6; // v3.2.3 反馈①：班组档案卡分页浏览；v3.12.13 反馈#172：一页 5 条；v4.0.1 反馈③：一页 6 条
 let crewPage = 1; // v4.3.6b：语义 = 已展示 chunk 数（累积加载，非翻页替换，1 起步）——已展示 = crewPage * PAGE_SIZE 条
 let crewFilter = ''; // v3.4.6 反馈⑥：岗位筛选（'' = 全部；'free' = 空闲；其余 = converter id）——会话级，不落盘
+let crewFilterOpen = false; // v4.6.65（用户 12-05）：岗位筛选默认收起，点「筛选」按钮展开——会话级，不落盘
+// v4.6.28：线程管理平级子 tab——'crew'（班组，原样）| 'faith'（宗教编制）。会话级，不落盘。
+let crewSubTab = 'crew';
 
 // 班组流水：cap 40 滚动窗口，随存档持久化
 export function crewPush(msg, cls = '', st = S) {
@@ -52,13 +62,108 @@ export function crewStateMeta(st = S) {
   return STATE_META[(st.wageState || {}).state] || STATE_META.ok;
 }
 
+// v4.6.64（用户 12-05）：班组边的「宗教」子页改为「宗室」只读总览——
+//   招募/解散/停用/投喂筹码全部收归宗教面板内的宗室区块；此处与「班组」平级两 tab，选中高亮。
+//   文案去掉「EP 供给换 FP 香火 · 薪资减半 · 不占本职班组」——线程=宗室，运行吃 FP、产忠诚度。
+function renderFaithSub(container, st = S) {
+  const chron = ensureChron();
+  const duty = (st.religion && st.religion.duty) || { state: 'ok', off: {} };
+  const orgs = Object.values(FAITH_ORGS)
+    .map(o => ({ def: o, line: orgLineOf(o.id) ? chron.lines[orgLineOf(o.id).id] : null }))
+    .filter(x => x.line && x.line.splitOrg && orgActive(x.def.id));
+  const pool = dutyPool();
+  const rows = orgs.map(({ def: o }) => {
+    const members = pool.filter(c => c.org === o.id);
+    const off = duty.off && duty.off[o.id];
+    const live = orgActive(o.id);
+    // v4.6.66b（用户 12-05 第 1 条）：班组侧宗室不显示「编制/堂口/忠诚」信息行；线程卡字号颜色与班组卡对齐
+    //   （数值 b 用 c-out/c-sal 着色，负消耗与班组「-Y EP/s」同式）。
+    const cards = members.map(c => {
+      const lvl = threadLevel(c);
+      const out = loyaltyPerSecOf(c);
+      const fp = DUTY.fpDrainPerSec * dutyTierOf(c);
+      return `<div class="crew-card">
+        <div class="crew-line crew-line-id">
+          <span class="crew-avatar" title="${escAttr(c.name)} · Lv.${lvl} · ${escAttr(c.mood || '正常')}" aria-label="${escAttr(c.name)} Lv.${lvl}">${MOOD_ICON[c.mood] || '🙂'}</span>
+          <span class="crew-name">${escAttr(c.name)}</span> <span class="crew-lv">Lv.${lvl}</span>
+        </div>
+        <div class="crew-line crew-line-num">
+          <span class="crew-num">忠诚 +<b class="c-out">${out.toFixed(2)}</b>/s</span>
+          <span class="crew-num">-<b class="c-sal">${fp.toFixed(2)}</b> FP/s</span>
+        </div>
+      </div>`;
+    }).join('');
+    // v4.6.67（用户 12-05）：不再套 .religion-seal-row 的底色罩子——与班组页一致：普通标题行 + 卡片栅格；
+    //   组织名用班组卡同款 12px 加粗，字号/颜色与班组 UI 对齐。
+    return `<div style="margin:2px 0 10px">
+      <div style="font-size:12px;font-weight:bold;color:var(--text);margin-bottom:4px">${o.icon} ${o.name}${off ? ' · <span class="religion-sec-off">已停用</span>' : ''}${live ? '' : ' · <span class="religion-sec-off">发源地未落成</span>'}</div>
+      ${cards ? `<div class="crew-grid">${cards}</div>` : '<div style="font-size:11px;color:var(--text-3)">尚无宗室线程</div>'}
+    </div>`;
+  }).join('');
+  const deadTip = duty.state === 'dead' ? `<div style="font-size:12px;color:var(--bad,#f85149);margin:6px 0">⚠️ 宗室断供——全部线程停产，FP 补足自动恢复</div>` : '';
+  container.innerHTML = `
+    ${crewTabBarHtml('faith', true)}
+    ${orgs.length === 0 ? '<div style="color:var(--text-3);font-size:12px;padding:8px 0">宗室尚未开启——在宗教面板确立组织后，此处可查看编制。</div>'
+      : `${deadTip}<div>${rows}</div>`}`;
+  if (!container._pilgrimDelegated) {
+    container._pilgrimDelegated = true;
+    container.addEventListener('click', (ev) => {
+      const tab = ev.target.closest && ev.target.closest('[data-sub-tab]');
+      if (tab) {
+        crewSubTab = tab.dataset.subTab === 'faith' ? 'faith' : 'crew';
+        crewFilterOpen = false; // v4.6.65：切页时筛选保持收起
+        container._lastSig = ''; // v4.6.65：子页互切强制整页重建
+        renderCrewPanel(container, st);
+      }
+    });
+  }
+}
+
+// v4.6.66（用户 12-05 第 6 条）：宗教面板「招募」成功后把班组侧自动切到「宗室」子页。
+//   跨模块用自定义事件而非 import 回调——religions↔crew 经 economy 已有环，避免再加一条。
+if (typeof document !== 'undefined') {
+  document.addEventListener('crew:switch-subtab', (ev) => {
+    const tab = ev && ev.detail && ev.detail.tab;
+    crewSubTab = tab === 'faith' ? 'faith' : 'crew';
+    crewFilterOpen = false;
+    const host = document.getElementById('crew-panel');
+    if (host) { host._lastSig = ''; renderCrewPanel(host); }
+  });
+}
+
+// v4.6.64：班组/宗室两 tab（选中高亮）——班组页与宗室页共用
+// v4.6.65（用户 12-05）：高亮改为实色 accent（bg-3 在深色背景上几乎看不出来）
+function crewTabBarHtml(active) {
+  const sel = 'background:var(--accent,#4a9eff);color:#0b0e14;font-weight:600;border-color:var(--accent,#4a9eff)';
+  return `<div class="orch-block-title crew-block-title" style="display:flex;align-items:center;gap:4px">
+    <button class="btn" data-sub-tab="crew" style="padding:2px 10px${active === 'crew' ? ';' + sel : ''}">班组</button>
+    <button class="btn" data-sub-tab="faith" style="padding:2px 10px${active === 'faith' ? ';' + sel : ''}">宗室</button>
+  </div>`;
+}
+
+// v4.8.12 反馈②：班组旁的「宗室」子页只在宗室真正可用（已分宗且组织发源地落成）后出现；
+//   宗教已唤醒但还没分宗/没建发源地时，不再挂一个空的宗室页。
+function faithSubReady(st = S) {
+  const chron = ensureChron();
+  return Object.values(FAITH_ORGS).some(o => {
+    const line = orgLineOf(o.id) ? chron.lines[orgLineOf(o.id).id] : null;
+    return !!(line && line.splitOrg && orgActive(o.id, st));
+  });
+}
+
 export function renderCrewPanel(container, st = S) {
   if (!container) return;
+  // v4.6.28：平级子 tab——宗教觉醒后显示「宗教」页（朝圣者编制管理）；未觉醒只渲染班组，零新增。
+  // v4.8.12 反馈②：宗室未解锁（未分宗/发源地未落成）时不展示「宗室」子页。
+  const faithTab = religionUnlocked() && faithSubReady(st);
+  if (!faithTab) crewSubTab = 'crew';
+  if (crewSubTab === 'faith' && faithTab) { renderFaithSub(container, st); return; }
   // v3.6.3 反馈③：只展示已解锁岗位（超线程恒解锁）；筛选目标若是已隐藏的旧岗位则回到「全部」
   const visibleTypes = unlockedConverterIds();
   if (crewFilter && crewFilter !== 'free' && !visibleTypes.includes(crewFilter)) crewFilter = '';
   // v3.4.6 反馈⑥：岗位筛选——先过滤再分页（'' 全部 / 'free' 空闲 / converter id）
-  const all = st.cultists;
+  // v4.6.28：朝圣者（c.org）不在班组页显示——编制管理在「宗教」子页
+  const all = st.cultists.filter(c => !c.org);
   const filtered = !crewFilter ? all : all.filter(c => crewFilter === 'free' ? !c.boundTo : c.boundTo === crewFilter);
   const n = filtered.length;
   const nTotal = all.length;
@@ -77,7 +182,7 @@ export function renderCrewPanel(container, st = S) {
   //   晋升/卸任后 detail 未变走增量刷新，灰显不解除
   // v4.3.23 反馈①：领导等级 = 普通等级（c.level 已入 detail），独立 leadlv 段下线
   const hasLeaderNow = (st.cultists || []).some(c => isLeader(c));
-  const sig = `${n}|${crewPage}|${detail}|${crewFilter}|${visibleTypes.join(',')}|fold:${container.dataset.crewFold || '0'}|lead:${hasLeaderNow ? 1 : 0}`;
+  const sig = `${n}|${crewPage}|${detail}|${crewFilter}|${visibleTypes.join(',')}|lead:${hasLeaderNow ? 1 : 0}|f:${crewFilterOpen ? 1 : 0}`; // v4.6.65：筛选展开态入签名，否则点「筛选」走增量刷新不重建下拉
   // 原生 <select> 展开期间绝不能改写其所在 DOM：无论重渲染来自 1s shop-unlock
   // 还是外部 dirty，innerHTML 重建都会让浏览器立刻关闭下拉。动态数字在 refreshCrewDyn
   // 仍会更新；待 focusout 后下一帧再允许按签名重建。
@@ -174,20 +279,18 @@ export function renderCrewPanel(container, st = S) {
     ? (approxH > container.clientHeight ? `<div class="crew-pager crew-pager-maybe"><span>下滑加载更多</span></div>` : '')
     : (pageCount > 1 ? `<div class="crew-pager"><span>已全部展示 ${n} 条线程${crewFilter && n !== nTotal ? `（筛选自全班组 ${nTotal}）` : ''}</span></div>` : '');
   // v3.3.1 反馈⑦：班组面板不再展示事件流水（日志区已承担记录；班组只保留人员与调度）
-  // v4.2.7 反馈③：产出/薪资行删除（顶栏已有同口径），改为与效能编排同构的可折叠类目标题「班组 ▼」。
-  //   产出/薪资仍是真实玩法数值，只是不在班组卡头重复；数字仍在顶栏 h-ep/h-salary 实时显示。
-  const foldArrow = container.dataset.crewFold === '1' ? '▶' : '▼';
+  // v4.6.64（用户 12-05）：班组/宗室平级两 tab、选中高亮；旧「班组 ▼」折叠标题退役（折叠与切页重复）。
   container.innerHTML = `
-    <div class="orch-block-title crew-block-title" data-crew-fold role="button" tabindex="0" aria-expanded="${container.dataset.crewFold === '1' ? 'false' : 'true'}"><span class="rp-fold-arrow">${foldArrow}</span> 班组</div>
-    <div class="crew-fold-body" style="${container.dataset.crewFold === '1' ? 'display:none' : ''}">
+    ${faithTab ? crewTabBarHtml('crew') : '<div class="orch-block-title crew-block-title"><span>班组</span></div>'}
     <div class="crew-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
       <button class="btn" data-autobind="1" ${(st.cultists || []).some(c => isLeader(c)) ? '' : 'disabled'} title="${(st.cultists || []).some(c => isLeader(c)) ? '按设施容量分配：先把所有已解锁且开启的资源岗位按容量填满，放不下的才转入超线程；优先安排空闲线程，再纠正错位岗位；原本手动设定的超线程也会被拉回来优先补资源岗位' : '需先晋升一名领导（★）——领导是全局加成位、恒空闲，没有领导时全班组都在岗位上，没有可调配的全局位'}">智能分配</button>
       <button class="btn" data-release-all="1" title="把所有线程从岗位撤离，全部置为空闲（消耗恢复）">一键收回</button>
-      <select data-crew-filter-select title="按线程类型（在岗岗位）筛选" style="font-size:12px;padding:3px 8px;margin-left:4px;max-width:180px">
+      <button class="btn" data-crew-filter-toggle="1" title="按线程类型（在岗岗位）筛选" style="font-size:12px">${crewFilter ? `筛选 · ${crewFilter === 'free' ? '空闲' : CONVERTERS[crewFilter].name}` : '筛选'} ${crewFilterOpen ? '▴' : '▾'}</button>
+      ${crewFilterOpen ? `<select data-crew-filter-select title="按线程类型（在岗岗位）筛选" style="font-size:12px;padding:3px 8px;margin-left:4px;max-width:180px">
         <option value="" ${crewFilter === '' ? 'selected' : ''}>全部</option>
         <option value="free" ${crewFilter === 'free' ? 'selected' : ''}>空闲</option>
         ${visibleTypes.map(t => `<option value="${t}" ${crewFilter === t ? 'selected' : ''}>${CONVERTERS[t].name}</option>`).join('')}
-      </select>
+      </select>` : ''}
     </div>
     <div class="crew-grid">${cards}</div>
     ${pager}
@@ -218,21 +321,13 @@ export function renderCrewPanel(container, st = S) {
       if (sp) sp.textContent = `已全部展示 ${n} 条线程${crewFilter && n !== nTotal ? `（筛选自全班组 ${nTotal}）` : ''}`;
     } else if (!pagerEl) {
       // 填充后仍不可滚且还有更多（罕见：卡高异常）→ 兜底补 pager
-      const body = container.querySelector('.crew-fold-body');
-      if (body && crewPage < pageCount) body.insertAdjacentHTML('beforeend', '<div class="crew-pager crew-pager-maybe"><span>下滑加载更多</span></div>');
+      if (crewPage < pageCount) container.insertAdjacentHTML('beforeend', '<div class="crew-pager crew-pager-maybe"><span>下滑加载更多</span></div>');
     }
   }
   // v3.2.3 反馈①：分页按钮事件委托（容器级，重建不丢）
   if (!container._crewDelegated) {
     container._crewDelegated = true;
     container.addEventListener('click', (ev) => {
-      // v4.2.7 反馈③：「班组」类目标题折叠（与效能编排同构，箭头切换 + 内容体显隐）
-      const fold = ev.target.closest ? ev.target.closest('[data-crew-fold]') : null;
-      if (fold) {
-        container.dataset.crewFold = container.dataset.crewFold === '1' ? '0' : '1';
-        renderCrewPanel(container);
-        return;
-      }
       // v4.3.5 反馈③：移除 data-crew-page 按钮点击委托——按钮已删，滚动是唯一翻页入口
       //   （自动化脚本兼容：列表 scrollTop = scrollHeight 触发滚动翻页）
       const lb = ev.target.closest ? ev.target.closest('[data-leader]') : null;
@@ -277,6 +372,23 @@ export function renderCrewPanel(container, st = S) {
         const k = autoAssignThreads();
         crewPush(k > 0 ? `智能分配：调整 ${k} 条线程（先填满资源岗位，其余转入超线程）` : '智能分配：当前分配已是最优，无需调整', k > 0 ? 'good' : '');
         renderCrewPanel(container);
+        return;
+      }
+      // v4.6.28 可玩性修复：子 tab 切换原来只挂在 _pilgrimDelegated（faith 子页渲染后才绑定），
+      //   班组视图点「宗教」按钮无任何响应——编制功能从首页不可达。补班组侧分支。
+      const tabBtn = ev.target.closest ? ev.target.closest('[data-sub-tab]') : null;
+      if (tabBtn) {
+        crewSubTab = tabBtn.dataset.subTab === 'faith' ? 'faith' : 'crew';
+        crewFilterOpen = false; // v4.6.65：切页时筛选保持收起
+        container._lastSig = ''; // v4.6.65：子页互切必须整页重建（faith 子页不更新 _lastSig，否则切回班组被增量刷新挡掉）
+        renderCrewPanel(container, st);
+        return;
+      }
+      // v4.6.65（用户 12-05）：岗位筛选默认收起，点「筛选」展开/收起下拉框
+      const fToggle = ev.target.closest ? ev.target.closest('[data-crew-filter-toggle]') : null;
+      if (fToggle) {
+        crewFilterOpen = !crewFilterOpen;
+        renderCrewPanel(container, st);
         return;
       }
       // v3.7.2 反馈②：一键收回——所有线程撤离岗位，全部置于空闲
@@ -348,7 +460,7 @@ export function renderCrewPanel(container, st = S) {
     // v4.3.6b：累积式加载——触底「追加」下一组（旧卡保留），重建后恢复滚动位置（不跳顶）。
     // v4.3.12 反馈②：10s 无操作回缩——与成就面板同款（累积组 10s 无滚动收起回第一页）。
     container.addEventListener('scroll', () => {
-      if (container._crewScrollLock || container.dataset.crewFold === '1') return;
+      if (container._crewScrollLock) return;
       // 任何滚动都算「操作」：刷新回缩计时（crewPage=1 时不挂计时器）
       clearTimeout(container._crewIdleTimer);
       if (crewPage > 1) {
@@ -401,7 +513,7 @@ function refreshCrewDyn(container, start = 0, pageCultists = null, st = S) {
     //   动态刷新只跳产出行；普通线程产出行照刷（同 staffOutputParts 口径）。
     if (c.leader !== true) {
       // v4.3.18 反馈②：与 staffOutputParts 的 one×factor 同式（outMult 口径对齐），显示=实扣
-      const out = (c.output || 3) * 0.8 * (MOOD_MULT[c.mood] || 1) * outLine * threadLevelMult(threadLevel(c)) * threadBindOutputFactor(c);
+      const out = (c.output || 3) * 0.8 * moodMultFor(c, st) * outLine * threadLevelMult(threadLevel(c)) * threadBindOutputFactor(c); // v4.4.0 P2 心境迁移
       outEls[i].textContent = fmt(out);
     }
     // 个人消耗与 economy.staffSalaryPerSec 的同一权重算法对齐（空闲1 / 上岗2 / 领导5）。

@@ -18,7 +18,8 @@ export function defaultState() {
   return {
     // 基础资源
     ep: BALANCE.initialEp, rp: 0, es: 0, fa: 0, pt: 0, dm: 0,
-    startedAt: Date.now(), // v3.6.0 方向⑦：模块解锁按游玩天数推进的基准
+    startedAt: Date.now(), // v3.6.0 方向⑦：模块解锁按游玩天数推进的基准（账号级，晋升不清）
+    runStartedAt: Date.now(), // v4.8.12 反馈①：本局游戏天基准——晋升后归零，顶栏天数从第 0 天重新计
     // 统计
     totalClicks: 0, totalBuys: 0,
     runEarned: 0, allTimeEp: 0,
@@ -55,13 +56,14 @@ export function defaultState() {
     tasks: { cleared: {}, rewarded: {}, done: {} }, chapterPrestigeAt: 0, _taskChapter: 0, _echoBonus: 0, chPrestigeCount: 0, chPpAwarded: 0, chEsAwarded: 0,
     // v3.12.13：资源增减 / 升级购买全局统计（任务进度口径，按资源键聚合；跨局由 stateSchema 兜底）
     _gainRes: {}, _spentRes: {}, _buyRes: {}, _petActs: { feed: 0, food: 0, care: 0 },
+    _petBuys: {}, // v4.8.9：口粮/零食分档解锁计数（dry/meat/brew/snack，跨晋升保留）
     _projOnce: {}, // v2.8.0 反馈⑥：一次性任务 kind 的已刷记录（key = `${res}.${metric}`）
     // 探索/宗教
     expeditions: [], expeditionsDone: 0, galaxyDone: {}, // v3.12.7 ⑦：按星系的探索回数（深空殖民入口门槛；星际里程碑已并入成就）
     cosmos: { lv: {} }, // v3.0.3 后续反馈④：宇宙探索工程等级（本局制，晋升重置）
     chaptersUnlocked: {}, // v2.8.5 A3：故事线章节解锁持久化（图鉴）
     devotion: 0, transcend: 0, secretSanctums: {}, // v2.8.6 B1a：虔诚/超验/隐密圣学（跨周期）
-    policies: {}, policyRerolls: {}, vowPolicyBoost: false, policyRuns: [], // v2.8.6 B2a：周期政策（每轮重选）+ 政策走向历史
+    policies: {}, policyRerolls: {}, vowPolicyBoost: false, policyRuns: [], policyPickDay: -1, // v2.8.6 B2a：周期政策（每轮重选）+ 政策走向历史；v4.8.12：上次选择的本局游戏天（-1=本局未选，组间冷却）
     // v3.12.3 反馈②：摊位（lineup）/ 品质（quality）/ 30 分钟整体刷新计时器；旧档 shuffleTimer/regenTimer 已废弃
     bazaar: { unlocked: false, trades: 0, refreshCount: 0, marketTimer: 0, rates: {}, stock: {}, quality: {}, lineup: [] }, // v3.0.0：深渊集市（成交笔数跨周期，摊位/库存/汇率每轮重置）
     moduleUnlocks: { bazaar: false }, // v3.12.0 反馈⑬：首次晋升后用职级点买断的大模块（跨局保留）；v4.2.X 轮回项已移除
@@ -104,7 +106,7 @@ export function defaultState() {
     // v2.0 矩阵腐化
     corruption: 0,
     // v1.3 模块 C：线程薪资四态状态机（替代 staffUnhappy；旧字段保留读兼容）
-    wageState: { state: 'ok', debtSec: 0, dormantSec: 0, bufferSec: 0, loseTimer: 0 },
+    wageState: { state: 'ok', debtSec: 0, dormantSec: 0, bufferSec: 0, loseTimer: 0, _gh: 2 }, // v4.4.0：计时字段游戏时口径（_gh=2 迁移闩）
     // v1.3 模块 B：功能建筑持有等级
     buildings: {},
     // v3.3.0 线程绑定系统：转化器开关（关闭→释放绑定→线程消耗恢复、EP 产出恢复）
@@ -118,7 +120,7 @@ export function defaultState() {
     ptAutoHatch: false,    // 自动孵化能力：购「异兽孵化工坊」解锁——EP 购买属本局投入，随本局重置
     ptHatchLv: 1,          // 孵化工坊级数（懒初始化字段转正，与 ptAutoHatch 同寿命）
     riftAuto: null,        // 裂隙自动动作选择（依赖的 riftUpgrades 跨局保留，但「本轮选哪个动作」是本局决策）
-    autoPurify: false,     // 自动净化开关（依赖的 riftUpgrades.auto_purify 跨局保留，开关本身每局重置）
+    autoPurify: false,     // 历史字段：v4.6.67 起自动净化无开关（买断自动净化仪即常开），仅保留声明兼容旧档
     // v2.1 建筑驱动：已解锁建筑标记 + 旧档超封溢出记账 + 溢出池统计
     unlockedBuildings: {},
     buildingOverflow: {},
@@ -376,6 +378,9 @@ export function load() {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return defaultState();
     const migrated = migrateSave(raw);
+    // v4.8.12 反馈①：旧档没有本局天数基准时沿用账号级 startedAt——更新后不因缺字段瞬间归零，
+    //   只有之后的晋升才把 runStartedAt 重置到第 0 天。
+    if (migrated.runStartedAt === undefined) migrated.runStartedAt = migrated.startedAt;
     // v3.10.0：跨局保留 / 缺失补齐 / 嵌套兜底三份清单全部由 core/stateSchema.js 单一真源派生，
     // 不再在 load() 内联白名单（新增字段只需在 schema 声明一次）。
     const base = defaultState();

@@ -64,8 +64,10 @@ export function createShopDesc(deps) {
     if (u.id === 'cache') {
       const capBefore = deps.epStorageCap();
       const capAfter = deps.epCapAfterBuy(u.id);
+      const capDelta = capAfter - capBefore;
       const s = deltaStr(deps.withTempLv('upgrades', u.id, deps.staffSalaryPerSec) - deps.staffSalaryPerSec(), ' EP/s', deps.fmt);
-      return `EP 存储上限 +${deps.fmt(capAfter - capBefore)}${s ? '，线程消耗 ' + s : ''}`;
+      const capStr = capDelta > 0 ? `EP 存储上限 +${deps.fmt(capDelta)}` : 'EP 存储上限 本级无提升';
+      return `${capStr}${s ? '，线程消耗 ' + s : ''}`;
     }
     const metric = isOut ? deps.staffOutputPerSec : deps.staffSalaryPerSec;
     const d = deltaStr(deps.withTempLv('upgrades', u.id, metric) - metric(), ' EP/s', deps.fmt);
@@ -80,7 +82,10 @@ export function createShopDesc(deps) {
     if (!EP_STORAGE_IDS.includes(u.id)) return u.desc || '';
     try {
       const before = deps.epStorageCap();
-      return `EP 存储上限 +${deps.fmt(deps.epCapAfterBuy(u.id) - before)}`;
+      const after = deps.epCapAfterBuy(u.id);
+      const delta = after - before;
+      // v4.8.7：只显示升级后的上限增量（不再显示总容量）
+      return delta > 0 ? `EP上限 +${deps.fmt(delta)}` : 'EP上限 本级无提升';
     } catch { return u.desc || ''; }
   }
 

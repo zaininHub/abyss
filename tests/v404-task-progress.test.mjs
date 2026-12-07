@@ -180,3 +180,16 @@ test('D2 v4.2.4 反馈②：未研究「远程协作」时离线结算全为 0�
   assert.equal(S.rp, rpBefore, 'RP 余额不动');
   assert.equal(S.offHistory.length, 0, '不产生离线记录');
 }));
+
+test('v4.6.28 review 三：chExpStart 兜底与章切换基线同语义（升级队列防绕过）', async () => {
+  const sync = (await import('../src/modules/tasks.js')).syncTasks;
+  // 模拟 v4.5.0~v4.6.27 老档：_taskChapter 已持久化（不触发章切换基线块）、终身远征 20、无 chExpStart
+  const s = { chapter: '5', _taskChapter: '5', expeditionsDone: 20, allTimeEp: 0, prestige: 5 };
+  sync(s, { done: {} });
+  assert.equal(s.chExpStart, 20, '兜底应写当前终身值（=本章起点），而非 0');
+  const st5 = { done: {} };
+  sync(s, st5);
+  const p5 = st5.lastProgress && st5.lastProgress.ch5_body;
+  // ch5_body goal 6：若按终身计数 20≥6 即刻完成；章内增量应为 0
+  assert.ok(!st5.done['5'] || !st5.done['5'].ch5_body, '中途升级档 ch5_body 不应被终身远征数直接完成');
+});

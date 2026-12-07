@@ -209,25 +209,25 @@ t('R1：线程裸产出不再叠加全局乘数（单线程基础 3 × 0.8 = 2.4
   assert.ok(Math.abs(staffOutputPerSec() - 2.4) < 1e-9, `线程产出 ${staffOutputPerSec()}`);
   S.prestigePoints = 0; S.cultists = [];
 });
-t('v3.4.6 ⑫：存储节点/备用粮仓曲线对调（粮仓 12K/+4000×1.18/20 级封顶；存储节点 45K/+12000/无限）', () => {
+t('v4.8.10：存储节点/备用粮仓曲线保持，EP 门槛统一下调（粮仓 9.6K/20 级；存储节点 36K/无限）', () => {
   const st = UPGRADES.find(u => u.id === 'storage');
   const rb = UPGRADES.find(u => u.id === 'reserve_bin');
   assert.ok(st && rb, 'UPGRADES 应含 storage/reserve_bin 项');
-  assert.equal(st.base, 45000); // v3.4.6 ⑫：存储节点改后期大宗（原粮仓曲线）
+  assert.equal(st.base, 36000); // v4.8.10 反馈⑥：存储节点 base ×0.8
   assert.equal(st.growth, 1.20);
   assert.ok(!st.maxLevel, '存储节点无限升级');
   assert.equal(BALANCE.storage.capPer, 12000);
   assert.equal(BALANCE.storage.capGrowth, 1.15); // v3.4.7 反馈②：存储节点加成也逐级 ×1.15 递增
-  assert.equal(rb.base, 12000); // v3.4.6 ⑫：粮仓改前期关键件（原存储节点曲线）
+  assert.equal(rb.base, 9600); // v4.8.10 反馈⑥：粮仓 base ×0.8
   assert.equal(rb.growth, 1.45);
   assert.equal(rb.maxLevel, 20);
   assert.equal(BALANCE.reserveBin.capPer, 4000);
   assert.equal(BALANCE.reserveBin.capGrowth, 1.18);
   // 前期防死锁：粮仓首购被 30% 钳制为 600（cap 2000），前期可负担
   S.upgrades = { reserve_bin: 0 }; S.milesDone = {};
-  assert.equal(unitCost(rb, 0), 600, '粮仓首购 12000 被 30% 防死锁钳制为 600（cap 2000）');
+  assert.equal(unitCost(rb, 0), 600, '粮仓首购被 30% 防死锁钳制为 600（cap 2000）');
   S.upgrades = { reserve_bin: 25 }; S.milesDone = {};
-  assert.equal(unitCost(rb, 0), Math.min(Math.ceil(12000 * Math.pow(1.45, 25)), Math.floor(epStorageCap() * 0.3)), '粮仓 25 级仍按钳制价可购（20 级封顶在购买入口拦截）');
+  assert.equal(unitCost(rb, 0), Math.min(Math.ceil(9600 * Math.pow(1.45, 25) * 0.85), Math.floor(epStorageCap() * 0.3)), '粮仓 25 级仍按钳制价可购（20 级封顶在购买入口拦截）');
   S.upgrades = {};
 });
 t('v2.0.2：防死锁——新档 storage 首购 ≤ 上限×30%', () => {
@@ -356,25 +356,25 @@ function wageSetup(ep) {
   S.tidePhase = 1; S.tideTimer = 150;
   S.cultists = [{ id: 1, name: '测试线程', output: 3, mood: '正常', moodTimer: 60 }];
   S.ep = ep;
-  S.wageState = { state: 'ok', debtSec: 0, dormantSec: 0, bufferSec: 0, loseTimer: 0 };
+  S.wageState = { state: 'ok', debtSec: 0, dormantSec: 0, bufferSec: 0, loseTimer: 0, _gh: 2 };
   return staffSalaryPerSec();
 }
 
-t('C1：EP < 10s 薪资 → 5s 过渡后欠薪降效 ×0.7（v2.8.7 状态转换需时间）', () => {
+t('C1：EP < 1.2 游戏时薪资 → 0.2 游戏时过渡后欠薪降效 ×0.7（v4.4.0 游戏时口径）', () => {
   const salary = wageSetup(0);
   assert.ok(salary > 0, '薪资应为正');
   tickWages(1);
-  assert.equal(S.wageState.state, 'ok', 'v2.8.7：EP 跌破黄线后需 5s 过渡才进入欠薪');
+  assert.equal(S.wageState.state, 'ok', 'v4.4.0：EP 跌破黄线后需 0.2 游戏时过渡才进入欠薪');
   tickWages(5);
   assert.equal(S.wageState.state, 'debt', '过渡结束应迁移到欠薪');
   assert.ok(Math.abs(wageOutputMult() - 0.7) < 1e-9, `欠薪产出系数应为 0.7，实际 ${wageOutputMult()}`);
   assert.equal(S.ep, 0, '欠薪扣薪按余额比例扣（可扣至 0）');
 });
-t('C2（v2.8.1）：连续欠薪 60s → 强制休眠 ×0.3，保命成本 = 0.3×薪资（数值）', () => {
+t('C2（v4.4.0 游戏时口径）：连续欠薪 2.4 游戏时 → 强制休眠 ×0.3，保命成本 = 0.3×薪资（数值）', () => {
   const salary = wageSetup(1);
-  S.wageState = { state: 'debt', debtSec: 59.9, dormantSec: 0, bufferSec: 0, loseTimer: 0 };
+  S.wageState = { state: 'debt', debtSec: 2.395, dormantSec: 0, bufferSec: 0, loseTimer: 0, _gh: 2 };
   tickWages(0.2);
-  assert.equal(S.wageState.state, 'dormant', 'debtSec≥60 应迁移到休眠');
+  assert.equal(S.wageState.state, 'dormant', 'debtSec≥2.4 游戏时应迁移到休眠');
   assert.equal(wageOutputMult(), 0.3, '休眠产出 ×0.3（v2.5.3 温和产出）');
   const ep0 = S.ep;
   const tookBefore = ledgerPeek('ep');
@@ -386,14 +386,14 @@ t('C2（v2.8.1）：连续欠薪 60s → 强制休眠 ×0.3，保命成本 = 0.3
   const took = ledgerPeek('ep') - tookBefore;
   assert.ok(Math.abs(-took - salNow * 0.3) < 1e-6, `保命成本应 = 0.3×当前薪资（${salNow * 0.3}），流水增量实扣 ${-took}，余额差 ${ep0 - S.ep}`);
 });
-t('C3（v2.8.1）：休眠 1800s → 流失预警，每 60s roll 流失；维修坞免疫（数值）', () => {
+t('C3（v4.4.0 游戏时口径）：休眠 72 游戏时 → 流失预警，每 2.4 游戏时 roll 流失；维修坞免疫（数值）', () => {
   wageSetup(0);
-  S.wageState = { state: 'dormant', debtSec: 0, dormantSec: 1799.9, bufferSec: 0, loseTimer: 0 };
+  S.wageState = { state: 'dormant', debtSec: 0, dormantSec: 71.995, bufferSec: 0, loseTimer: 0, _gh: 2 };
   tickWages(0.2);
-  assert.equal(S.wageState.state, 'losing', 'dormantSec≥1800 应迁移到流失预警');
-  assert.equal(wageLoseChance(), 0.1, '无维修坞流失概率 10%/min');
+  assert.equal(S.wageState.state, 'losing', 'dormantSec≥72 游戏时应迁移到流失预警');
+  assert.equal(wageLoseChance(), 0.1, '无维修坞流失概率 10%/判定');
   // 强制命中 roll：Math.random → 0（< 0.1）
-  S.wageState.loseTimer = 60;
+  S.wageState.loseTimer = 2.4;
   const origRandom = Math.random; Math.random = () => 0;
   tickWages(0.1);
   Math.random = origRandom;
@@ -409,16 +409,29 @@ t('C3（v2.8.1）：休眠 1800s → 流失预警，每 60s roll 流失；维修
   assert.equal(S.cultists.length, 0, '维修坞下命中 roll 仍会流失（v2.8.3 移除免疫）');
   S.buildings = {};
 });
-t('C4：休眠恢复经 30s 缓冲回到满薪（数值）', () => {
+t('C4（v4.4.0 游戏时口径）：休眠恢复经 0.6 游戏时缓冲回到满薪（数值）', () => {
   const salary = wageSetup(1e9);
-  S.wageState = { state: 'dormant', debtSec: 0, dormantSec: 400, bufferSec: 0, loseTimer: 0 };
+  S.wageState = { state: 'dormant', debtSec: 0, dormantSec: 3, bufferSec: 0, loseTimer: 0, _gh: 2 };
   tickWages(0.1);
-  assert.equal(S.wageState.state, 'debt', 'EP≥60s薪资 应先回到欠薪（缓冲）');
-  assert.ok(Math.abs(S.wageState.bufferSec - 15) < 0.1, `缓冲应为 15s（v2.8.10，原 60s 过长），实际 ${S.wageState.bufferSec}`);
+  assert.equal(S.wageState.state, 'debt', 'EP≥2.4 游戏时薪资 应先回到欠薪（缓冲）');
+  assert.ok(Math.abs(S.wageState.bufferSec - 0.6) < 0.01, `缓冲应为 0.6 游戏时，实际 ${S.wageState.bufferSec}`);
   tickWages(5);
   assert.equal(S.wageState.state, 'debt', '缓冲期内不应直接满薪');
   tickWages(12);
   assert.equal(S.wageState.state, 'ok', '缓冲结束应回到满薪');
+});
+t('C5（v4.6.28 迁移覆盖）：旧秒值档（无 _gh 字段）首次 tick 自动 ÷25 游戏时化', () => {
+  const salary = wageSetup(0);
+  // v3.x 老档：秒值口径 + 无 _gh 闩——休眠已 60s（=2.4 Gh）、流失计时 300s（=12 Gh）
+  S.wageState = { state: 'dormant', debtSec: 0, dormantSec: 60, bufferSec: 0, loseTimer: 300 };
+  tickWages(0.1);
+  assert.equal(S.wageState._gh, 2, '首次 tick 应写 _gh 闩');
+  assert.ok(Math.abs(S.wageState.dormantSec - 2.4) < 0.05, `dormantSec 应迁移为 2.4 Gh，实际 ${S.wageState.dormantSec}`);
+  assert.ok(Math.abs(S.wageState.loseTimer - 12) < 0.05, `loseTimer 应迁移为 12 Gh，实际 ${S.wageState.loseTimer}`);
+  assert.equal(S.wageState.state, 'dormant', '迁移后状态保持休眠');
+  // 迁移只发生一次：再 tick 25s 按 Gh 口径应 +1 Gh（25/25），二次 ÷25 则只 +0.04
+  tickWages(25);
+  assert.ok(Math.abs(S.wageState.dormantSec - 3.4) < 0.05, `二次 tick 应按 Gh 累进（≈3.4），实际 ${S.wageState.dormantSec}`);
 });
 t('C-UI：四态徽章 + 倒计时 + tooltip 全覆盖（源码断言）', () => {
   const src = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
@@ -517,7 +530,7 @@ t('A：三开关——预留线拦截 / net<0 停止招募 / 关闭后无动作�
 t('A：预留线三档 + AI 核心科技定义（数值）', () => {
   const aiCore = TECHS.find(x => x.id === 'ai_core');
   assert.ok(aiCore, '科技树应含 ai_core');
-  assert.equal(aiCore.cost && aiCore.cost.rp, 50, 'AI 管理核心 50 RP（v2.8.7 多资源成本）');
+  assert.equal(aiCore.cost && aiCore.cost.rp, 300, 'AI 管理核心 300 RP（v4.8.9：中期 RP 需求继续抬高）');
   // v4.4 节奏重标定：早期科技 EP 成本按「1 游戏天=10 分钟」的新经济下调（1e6→3e5），
   //   RP 成本不动（ch3 techCount 门槛仍锁在 231 RP 的攒取节奏上）。
   assert.equal(aiCore.cost && aiCore.cost.ep, 3e5, 'AI 管理核心 +30万 EP（v4.4 节奏重标定）');
@@ -563,7 +576,7 @@ t('L1：退潮期科技 RP 价 = 基准 ×0.8（v2.8.7 多资源对象）', () =
   const tt = { cost: { rp: 50, ep: 1e6 } };
   S.tidePhase = 1;
   assert.equal(techCostOf(tt).rp, 50, '平潮原价');
-  assert.equal(techCostOf(tt).ep, 1e6, 'EP 成本不受潮汐影响');
+  assert.equal(techCostOf(tt).ep, 8e5, 'EP 成本统一 ×0.8（v4.8.10 反馈⑥），且不受潮汐影响');
   S.tidePhase = 2; // 退潮
   assert.equal(techCostOf(tt).rp, 40, '退潮 ×0.8 = 40');
   // buyTech 走潮汐价（源码断言）
@@ -885,7 +898,7 @@ t('5.2：非扩容项（intern）不受 30% 约束', () => {
   resetCapState();
   S.upgrades['intern'] = 40; // v3.0.3 后续：产出阶梯 growth 1.30→1.55
   const g = UPGRADES.find(x => x.id === 'intern').growth || 1.30;
-  const raw = Math.ceil(6e5 * Math.pow(g, 40)); // v2.8.27：intern base ×3；growth 随数据
+  const raw = Math.ceil(6e5 * Math.pow(g, 40) * 0.85); // v2.8.27：intern base ×3；v4.8.10：全局 EP 成本 ×0.85
   const capLimit = Math.floor(epStorageCap() * 0.3);
   const u = UPGRADES.find(x => x.id === 'intern');
   assert.ok(unitCost(u, 0) === raw && raw > capLimit, `非扩容项应按原价 ${raw}（> 上限30% ${capLimit}），实际 ${unitCost(u, 0)}`);

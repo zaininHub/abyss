@@ -54,7 +54,8 @@ test('R2c 领导零个人产出：staffOutputParts 跳过 leader', () => {
   assert.ok(/const\s+isLead\s*=\s*c\.leader\s*===\s*true/.test(eco), 'staffOutputParts 未判定领导');
   // v4.3.18 反转：领导产出仍为 0，薪资基数改按「Lv1 空闲线程同口径」计入（吃 mood/outMult，
   //   不吃等级/岗位系数）——v4.3.16 的 bare 固定裸基数实扣偏低 ~40%，玩家反馈「固定消耗少了」
-  assert.ok(/total \+= isLead \? 0 : one \* factor;/.test(eco), '领导个人产出应为 0（total 累加跳过）');
+  // v4.4.0 P2：驻扎线程（c.org）本职产出同跳（组织占用，改由 stepDuty 产 FP）
+  assert.ok(/total \+= \(isLead \|\| c\.org\) \? 0 : one \* factor;/.test(eco), '领导与驻扎线程个人产出应为 0（total 累加跳过）');
   assert.ok(!/bare\s*=\s*\(c\.output/.test(eco), 'bare 固定裸基数应已移除（v4.3.18 反转）');
   // v4.3.21 反转：薪资基数行改 oneSal（#390 薪资解耦专注后按 salaryOutMult 口径计薪）
   assert.ok(/salaryBase \+= oneSal \* \(c\.boundTo === HYPER_CONVERTER_ID \? 1 : factor\);/.test(eco), '薪资基数应计入领导份额');

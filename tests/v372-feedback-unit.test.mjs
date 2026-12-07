@@ -90,10 +90,10 @@ test('A4 对任意状态，模块解锁恒等于顶栏 PT 锚点', () => {
   for (const s of cases) assert.equal(petsModuleUnlocked(s), anchorDone('pt', s));
 });
 
-test('A5 接线：tab 与 switchTab 都走同一判定源，锁定提示已同步', () => {
+test('A5 接线：tab 与 switchTab 都走同一判定源，锁定提示已同步（v4.1.0 异形例外：shapesUnlocked 并入谓词）', () => {
   assert.match(MAIN_SRC, /import\s*\{[^}]*petsModuleUnlocked[^}]*\}\s*from\s*'\.\/modules\/disclosure\.js'/, 'main.js 应导入判定源');
-  assert.match(MAIN_SRC, /tabStage\(petsModuleUnlocked\(S\),\s*'pets\.buy'\)/, 'updateTabLocks 应使用判定源（v2.6.0 三态）');
-  assert.match(MAIN_SRC, /id === 'pets' && !petsModuleUnlocked\(S\)/, 'switchTab 应有兜底');
+  assert.match(MAIN_SRC, /tabStage\(petsModuleUnlocked\(S\) \|\| shapesUnlocked\(S\),\s*'pets\.buy'\)/, 'updateTabLocks 应使用判定源（v2.6.0 三态 + v4.1.0 异形例外）');
+  assert.match(MAIN_SRC, /id === 'pets' && !\(petsModuleUnlocked\(S\) \|\| shapesUnlocked\(S\)\)/, 'switchTab 应有兜底（含异形例外）');
   assert.match(MAIN_SRC, /异兽将在解锁 PT 后开放/, '锁定提示应说明 PT 条件');
   assert.match(DISC_SRC, /export function petsModuleUnlocked/, '判定源应是 disclosure.js 的纯函数');
   assert.doesNotMatch(DISC_SRC, /isStageUnlocked\('P2', S\) && anchorDone/, 'P2 天数门控应已废弃');

@@ -19,12 +19,12 @@ export const UPGRADES = [
   {id:'storage',name:'存储节点',base:B.storage.base,growth:B.storage.growth,cps:0,desc:'EP 存储上限 +12,000/级（逐级 +15%，无限级）'},
   // v2.8.27 ②：全资源存储上限建筑（EP 购买，主商店「存储与资源建筑」统一入口）
   // v3.4.4 反馈①：上限改「逐级扩容」——首级 +400 起、逐级 +15%（economy.VAULT_CAP_GROWTH），买得越深单级增量越大
-  {id:'rp_vault',name:'矩阵存储库',cat:'D',unlimited:true,base:1.5e5,growth:1.5,cps:0,fx:{key:'rpCapAdd',value:400},desc:'RP 上限逐级扩容（首级 +400，逐级 +15%）'},
-  {id:'dm_vault',name:'星尘金库',cat:'D',unlimited:true,base:6e5,growth:1.5,cps:0,fx:{key:'dmCapAdd',value:100},desc:'EP 购买 · DM 上限逐级扩容（首级 +100，逐级 +15%）'},
-  {id:'pt_vault',name:'饵料仓库',cat:'D',unlimited:true,base:3e5,growth:1.5,cps:0,fx:{key:'ptCapAdd',value:200},desc:'EP 购买 · PT 上限逐级扩容（首级 +200，逐级 +15%）'},
+  {id:'rp_vault',name:'矩阵存储库',cat:'D',unlimited:true,base:1.2e5,growth:1.5,cps:0,fx:{key:'rpCapAdd',value:400},desc:'RP 上限逐级扩容（首级 +400，逐级 +15%）'},
+  {id:'dm_vault',name:'星尘金库',cat:'D',unlimited:true,base:4.8e5,growth:1.5,cps:0,fx:{key:'dmCapAdd',value:100},desc:'EP 购买 · DM 上限逐级扩容（首级 +100，逐级 +15%）'},
+  {id:'pt_vault',name:'饵料仓库',cat:'D',unlimited:true,base:1.6e5,growth:1.45,cps:0,fx:{key:'ptCapAdd',value:300},desc:'EP 购买 · PT 上限逐级扩容（首级 +300，逐级 +15%）'}, // v4.8.9 反馈⑤：上限门槛下调（30万→20万、成长 1.5→1.45），每级容量 200→300；v4.8.10 反馈⑥：EP 门槛再 ×0.8
   // v3.5.0 反馈②：FP 上限独立成建筑（原挂在圣所等级上，圣所既产 FP 又给上限，语义混乱）。
   //   圣所改为「只产信仰」；上限入口统一到这里，价格高于星尘金库（6e5）与饵料仓库（3e5）。
-  {id:'faith_vault',name:'誓约圣龛',cat:'D',unlimited:true,base:1.2e6,growth:1.5,cps:0,fx:{key:'faithCapAdd',value:FP_BALANCE.capPerVaultLv},desc:`EP 购买 · FP 上限逐级扩容（首级 +${FP_BALANCE.capPerVaultLv}，逐级 +${Math.round((FP_BALANCE.capVaultGrowth - 1) * 100)}%）`},
+  {id:'faith_vault',name:'圣龛',cat:'D',unlimited:true,base:9.6e5,growth:1.5,cps:0,fx:{key:'faithCapAdd',value:FP_BALANCE.capPerVaultLv},desc:`EP 购买 · FP 上限逐级扩容（首级 +${FP_BALANCE.capPerVaultLv}，逐级 +${Math.round((FP_BALANCE.capVaultGrowth - 1) * 100)}%）`},
   {id:'intern',name:'实习生',base:600000.0,cps:20,growth:1.55,desc:'基础产出+20/s'}, // v2.8.3：base×4/cps 降
   {id:'team',name:'小组协作',base:6000000.0,cps:110,growth:1.55,desc:'基础产出+110/s'}, // v2.8.3：base×4/cps 降
   {id:'ai',name:'AI 助手',base:60000000.0,cps:600,growth:1.55,desc:'基础产出+600/s'}, // v2.8.3：base×4/cps 降

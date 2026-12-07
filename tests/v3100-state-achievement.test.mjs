@@ -50,7 +50,9 @@ test('A1 清单内无孤儿键，defaultState 字段全集稳定', () => {
   // v4.5.0：章节职守 4 键（tasks / chapterPrestigeAt / _taskChapter / _echoBonus）→153；v4.6.0 晋升计奖次数 +1、章节奖励配额 2 键 →156
   // v4.6.23：孵化消耗 EMA `_hatchEma`（顶栏平滑显示实际扣款）→157；v4.6.27：满仓即停删除涓流计时器 _atriumTrickle/_ptTrickle →155；v4.6.28：乐园口粮 petFood →156
   // v4.6.38：专用零食入仓 `petSnackSpecial`（异兽卡投喂才消耗）→160
-  assert.equal(keys.length, 160, 'v4.5.0 章节职守 4 键（149→153）；v2.8.0 反馈⑥ 一次性任务记账 _projOnce（→149）；v3.10.2 的 129 + v3.12.0 ⑬ moduleUnlocks + v3.12.6 ⑤ _purifierSeen + v3.12.13 _gainRes/_spentRes/_buyRes + v4.0.9 ⑫ 自动转化开关七键 + v4.3.1 keepAwake + v4.3.2 achievementTimes + v4.3.32 馆藏认证节奏两键 + v2.0.0 囤囤鼠认证节奏两键（删 _forkTriggered 后净 146）；v2.5.0 镜像两键 mirror / mirrorRun（→148）；v4.6.28 乐园口粮 petFood（→156）；v4.6.29 零食库存 petSnack + 双仓 petSilo（→158）；v4.6.32 乐园行为计数 _petActs（→159）；v4.6.38 专用零食入仓 petSnackSpecial（→160）');
+  // v4.8.9：口粮/零食分档解锁计数 `_petBuys`（跨晋升保留）→161
+  // v4.8.12：本局游戏天基准 `runStartedAt`（晋升归零）→162；政策组间冷却 `policyPickDay` →163
+  assert.equal(keys.length, 163, 'v4.8.12：政策选择冷却基准 policyPickDay（→163）');
   // v4.2.X：轮回移除，大模块买断只剩集市一项。
   assert.deepEqual(d.moduleUnlocks, { bazaar: false }, '新档集市未开启（轮回已移除）');
 });
@@ -421,7 +423,7 @@ test('E3 红包数值回归数据表单一真源', () => {
 test('E4 内容扩充数量与 UI 分组一一对应（无死数据）', () => {
   assert.equal(CHAPTERS.length, 51); // v3.12.9 并行审查内容扩充：46→51 章
   assert.equal(EVENTS.length, 82);    // v3.12.9：74→82 事件
-  assert.equal(BALANCE.researchUpgs.length, 22); // v3.12.11 反馈②：68→21；v3.12.12 ⑧：+rp_ai_unit → 22
+  assert.equal(BALANCE.researchUpgs.length, 21); // v3.12.11 反馈②：68→21；v3.12.12 ⑧：+rp_ai_unit → 22；v4.6.70 用户删 rp_project → 21
   assert.equal(BALANCE.miles.length, 16);
   assert.equal(WIKI_SECTIONS.length, 32); // v2.1.0：按 KG wiki 的「资源 + 章节」重做 → 32 节五卷
   assert.equal(POLICY_GROUPS.length, 13);

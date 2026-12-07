@@ -205,6 +205,9 @@
            顶层「效能编排与班组」纯重复且与分块标题层级冲突 -->
       <div class="panel" id="orchestration-card" style="display:none">
         <div id="orchestration-panel"></div>
+      </div>
+      <!-- v4.6.66（用户 12-05 第 7 条）：班组/宗室独立成模块卡，与效能编排分开 -->
+      <div class="panel" id="crew-card" style="display:none">
         <div id="crew-panel"></div>
       </div>
     </div>
@@ -290,6 +293,8 @@
         </div>
         <div class="tab-pane" id="tab-pets">
           <div id="pet-grid" class="pet-grid"></div>
+          <!-- v4.1.0：异形——组织常驻模块分区（随宗教组织解锁；未解锁组织时由 renderShapeGrid 清空） -->
+          <div id="shape-grid" class="pet-grid" style="margin-top:8px"></div>
         </div>
 
         <!-- 星图 -->
@@ -442,7 +447,7 @@
       <button class="btn" id="pause-resume" style="width:100%">恢复并结算</button>
       <!-- v3.14.6：暂停（模拟离线）期间可操作快照管理——侧栏存档菜单整体搬入此处（main.js 搬家），恢复时归位 -->
       <div id="pause-save-mount" style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px">
-        <div class="save-list-label">快照管理 <span style="font-size:11px;color:var(--text-3)">（存 / 读 / 覆盖 / 导出 / 改名 / 删除；读取或清档将放弃本次离线结算）</span></div>
+        <div class="save-list-label">快照管理</div>
       </div>
       <div id="tab-offline" style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px">
         <div id="offline-panel"></div>

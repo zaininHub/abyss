@@ -42,6 +42,13 @@ export function log(msg, cls) {
   paintLogs();
 }
 
+// v4.8.12 反馈②：晋升后清空当前日志——新章节从干净的日志面板开始。
+export function clearLogs() {
+  logs = [];
+  saveLogCache();
+  paintLogs();
+}
+
 // v4.3.31 反馈①：把缓存（localStorage 恢复的 20 条）画到日志面板。
 //   启动时调用一次，否则刷新后要等「下一条日志」才把历史补画出来。
 export function paintLogs() {

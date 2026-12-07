@@ -3,12 +3,13 @@ import { clampCappedResources } from '../core/stateSchema.js';
 import { UPGRADES } from '../data/upgrades.js';
 import { ETERNALS, esCost as _esCost } from '../data/eternals.js';
 import { PETS, petBaseMult, petOwnedBaseMult, PET_OWNED_RATIO, petLevelMilestoneMult, petsStarving, petKindOf, petFedIds } from '../data/pets.js';
-import { MOOD_MULT, HYPER_CONVERTER_ID } from '../data/threads.js';
+import { moodMultFor, HYPER_CONVERTER_ID } from '../data/threads.js';
 import { crewPush } from './crew.js';
 import { BALANCE } from '../data/balance.js';
 import { policyMult, POLICY_KEY_LABEL } from '../data/policies.js';
 import { devotionMult, faithCap } from '../data/religions.js';
 import { faithDrainPerSec } from './religions.js';
+import { orgRecruitDiscount } from '../data/faithCampaigns.js'; // v4.6.28 丁：组织等级反哺招募价 // v4.4.0 P2：驻扎线程 EP 耗速并入顶栏汇总
 import { fxValue, fxBest } from '../core/effectEngine.js';
 import {
   geomCostBase, geomCostRaw, bulkGeomCost, compoundBuff, geomSeriesSum,
@@ -98,7 +99,7 @@ export function petMult(key, st = S) {
     let pm = eff * levelMult * genMult * mileMult;
     if (st.runTalent === 'pet_master' && key === 'global') pm *= 2;
     pm *= (1 + elv('pet', st) * 0.08);
-    if (st.religion && st.religion.nature) pm *= 2;
+    // v4.2.0 组织时代：自然亲和分支已退役（原 pm ×2）
     // v3.7.0：信仰线「圣宠庇佑」——只放大「实际生效的异兽」加成。
     // 必须放在循环内：旧版硬编码也是逐宠放大；若放到 return 上，
     // 没有任何异兽时 m=1 也会被乘 1.10，等于凭空白送全局产出（30 天浏览器对照实测比值 3.3 而非 3）。
@@ -303,15 +304,13 @@ export function globalMult(st = S) {
   m *= petMult('global', st);
   m *= bondMult(st);
   if (st.upgrades.dmsight) m *= 1.25;
-  if (st.religion && st.religion.sun) m *= 2;
-  if (st.religion && st.religion.omnipot) m *= 10;
+  // v4.2.0 组织时代：日耀/全知分支已退役（原 ×2 / ×10，全局乘区补偿=P4 世界侧 T2~T4 产线）
   // v2.5.7 宗教：圣印等级全局加成（+8%/级，线性；软上限前生效）
   const rlSeal = st.religion && st.religion.seal ? st.religion.seal : 0;
   if (rlSeal > 0) m *= (1 + 0.08 * rlSeal);
   // v2.6.0 深潜：虚空强化——全局 EP ×1.10/级（终局乘区，软上限前生效）
   if (st.delve && st.delve.up && st.delve.up.void > 0) m *= Math.pow(1.10, st.delve.up.void);
-  // v2.6.4 ⑤：圣战军——全局产出 ×1.12/级（信仰驱动的终局军势）
-  if (st.religion && st.religion.crusade > 0) m *= Math.pow(1 + 0.12, st.religion.crusade);
+  // v4.2.0 组织时代：圣战军已退役（原全局 ×1.12/级，功能并入 P3 对抗）
   // v2.7.0 遗物：深渊古卷——全局产出 +8%/级（DM 超长线消费）
   m *= relicMult('tome');
   // v2.5.0：镜像协议——契约悬赏 / 算力回收 / 议席 / 三席齐永久加成
@@ -389,11 +388,13 @@ export function echoWageMult(st = S) { return Math.pow(0.94, echoLv('echo_wage',
 
 export function costMult(st = S) {
   let m = 1;
+  // v4.8.10 反馈⑥：EP 获取乘区大幅削减后，升级/建筑成本统一下调 15%，保住章节节奏
+  m *= 0.85;
   // v2.1 建筑驱动：成本折扣族（议价坊 ×0.98^级 ~ 采购总署·极 ×0.88）
   m *= fxValue('costMul');
   if (st.runTalent === 'thrift') m *= 0.8;
   m *= Math.max(0.1, 1 - elv('cost', st) * 0.02);
-  if (st.religion && st.religion.genesis) m *= 0.8;
+  // v4.2.0 组织时代：创世枢机分支已退役（原成本 ×0.8）
   // v3.7.0：秩序线「协议折扣」
   return lineRule(K.COST_MULT, m, st);
 }
@@ -428,7 +429,7 @@ export function offlineRate(st = S) {
   if (st.offUpgrades.off_eff2) m += 0.3;
   if (st.offUpgrades.off_eff3) m += 0.2; // v3.4.5：信号塔删除后由离线升级补齐 100%+ 档
   m *= petMult('offline', st);
-  if (st.religion && st.religion.moon) m *= 1.5;
+  // v4.2.0 组织时代：刺客分支已退役（原离线 ×1.5）
   // v2.7.0 遗物：虚空之眼——离线效率 +12%/级（DM 超长线消费）
   m *= relicMult('eye');
   // v2.6.0 深潜：星辰余烬——离线上限 ×(1+20%/级)（终局突破 3.0 上限）
@@ -475,7 +476,7 @@ export function eventFreqMult(st = S) {
   if (st.runTalent === 'agile') m *= 2;
   m *= (1 + elv('event', st) * 0.05);
   m *= petMult('event', st);
-  if (st.religion && st.religion.reveal) m *= 2;
+  // v4.2.0 组织时代：圣殿骑士分支已退役（原事件频率 ×2）
   return m;
 }
 
@@ -494,7 +495,7 @@ export function esGain(st = S) {
   return esGainOf({
     runEarned: st.runEarned,
     shardLv: elv('shard', st),
-    immortal: !!(st.religion && st.religion.immortal),
+    immortal: false, // v4.2.0 组织时代：永生日轮分支退役（原 ES 获得 ×2）
     esCap: esCapForChapter(st.chapter),
     quotaLeft: esQuotaLeft(st, st.chapter),
   });
@@ -502,7 +503,7 @@ export function esGain(st = S) {
 
 // ========== v1.3 模块 C/B：线程薪资四态状态机 读侧 ==========
 // 四态：ok 满薪 / debt 欠薪降效 / dormant 强制休眠 / losing 流失预警
-// 个体 mood 乘数照常正交叠加（欠薪×死锁 = wageOutputMult × MOOD_MULT）
+// 个体 mood 乘数照常正交叠加（欠薪×死锁 = wageOutputMult × moodMultFor；v4.4.0 P2 心境迁移：普通线程无增益）
 function bld(id, st = S) { return (st.buildings && st.buildings[id]) || 0; }
 
 // 欠薪产出系数（能量食堂 3 级逐级缓解，3 级免疫）
@@ -543,7 +544,7 @@ export function lazyCostMult(st = S) {
 export function wageLoseChance(st = S) {
   // v2.8.19：维修坞实装「线程维护」——流失概率 -50%（负面减缓，不免疫；此前仅描述性定位，用户反馈效果未实装）
   // v2.8.10：混沌护盾科技——流失概率再减半（负面减缓，不免疫）
-  const base = BALANCE.thread.wages.loseChancePerMin;
+  const base = BALANCE.thread.wages.loseChancePerGh;
   let m = 1;
   if (st.upgrades && st.upgrades.dock >= 1) m *= 0.5;
   if (st.tech && st.tech.chaos_shield) m *= 0.5;
@@ -644,7 +645,7 @@ export function techCostOf(t, st = S) {
   const c = t.cost || {};
   return {
     rp: Math.ceil((c.rp || 0) * tideMult('techCost', st)),
-    ep: c.ep || 0,
+    ep: Math.round((c.ep || 0) * 0.8), // v4.8.10 反馈⑥：科技树 EP 要求同步下调 20%
     dm: c.dm || 0,
     es: c.es || 0,
   };
@@ -657,7 +658,8 @@ export function techAfford(t, st = S) {
 // ========== 线程相关（v2.0 §1.4：成本/产出/薪资基数由 balance.js 配置） ==========
 export function staffCost(st = S) {
   // v2.8.6 B2a：招募政策——集权指令 -20% / 协作网络 +30%（价格随政策浮动，下限 5）
-  return Math.max(5, Math.ceil(staffCostBase(st) * policyMult('recruit')));
+  // v4.6.28 丁（同步增长）：宗教组织每级 -5%（cap -15%）——宗教繁荣反哺人口
+  return Math.max(5, Math.ceil(staffCostBase(st) * policyMult('recruit') * (1 - orgRecruitDiscount(st))));
 }
 function staffCostBase(st = S) {
   const n = st.cultists.length;
@@ -702,6 +704,8 @@ export function staffSalaryPerSec(st = S) {
 export function staffSalaryWeight(c, st = S) {
   const lv = Math.max(1, leaderLvOf(c, st));
   const levelTax = c.leader ? 1 + (lv - 1) * 0.10 : 1 + (lv - 1) * 0.02;
+  // v4.6.28 朝圣者：组织补贴——薪资权重减半（宗教编制不吃满本职薪级）
+  if (c.org) return 1 * levelTax * 0.5;
   if (c.leader) return 5 * levelTax;
   if (c.boundTo) return 2 * levelTax;
   return levelTax;
@@ -759,7 +763,7 @@ function staffOutputParts(st = S) {
   const salaryOutMult = rest;   // 薪资侧口径（不含专注）
   let total = 0, salaryBase = 0;
   for (const c of st.cultists) {
-    const mood = MOOD_MULT[c.mood] || 1;
+    const mood = moodMultFor(c, st); // v4.4.0 P2：普通线程无心境增益（宗教线程驻扎者走完整 MOOD_MULT）
     // v3.3.0：线程等级加成（高等级加成高）+ 绑定到转化器后自由 EP 产出可能下降（产出被抽调）
     // v4.3.25 反馈③：领导零个人产出——改为全局线性加成位（globalMult 内 leaderGlobalMult），
     //   不再按 (output×0.8×…) 计入线程产出。
@@ -772,7 +776,9 @@ function staffOutputParts(st = S) {
     const one = (c.output || 3) * 0.8 * mood * outMult * lvMult;
     const oneSal = (c.output || 3) * 0.8 * mood * salaryOutMult * lvMult;
     const factor = isLead ? 1 : threadBindOutputFactor(c);
-    total += isLead ? 0 : one * factor;
+    // v4.4.0 P2（设计稿 §4.1）：驻扎线程被组织占用——本职产出归零（改由 stepDuty 产 FP），
+    // 薪资照付（组织替玩家发饷的 EP 就是这笔：占用不是白嫖）。
+    total += (isLead || c.org) ? 0 : one * factor;
     salaryBase += oneSal * (c.boundTo === HYPER_CONVERTER_ID ? 1 : factor);
   }
   // v4.3.14 反馈⑥：专注份额单独核算——产出悬浮窗把「线程裸产出」与「专注增量」拆成两行，
@@ -994,12 +1000,10 @@ export function multBreakdown(st = S) {
   const bond = bondMult(st);
   if (bond !== 1) parts.push(`羁绊 ×${bond.toFixed(2)}`);
   if (st.upgrades.dmsight) parts.push('深渊视界 ×1.25');
-  if (st.religion && st.religion.sun) parts.push('宗教·日 ×2');
-  if (st.religion && st.religion.omnipot) parts.push('宗教·全能 ×10');
+  // v4.2.0 组织时代：分支/圣战军战报行随钩子一同退役（圣印行保留）
   const seal = st.religion && st.religion.seal ? st.religion.seal : 0;
   if (seal > 0) parts.push(`圣印 ×${(1 + 0.08 * seal).toFixed(2)}`);
   if (st.delve && st.delve.up && st.delve.up.void > 0) parts.push(`虚空 ×${Math.pow(1.10, st.delve.up.void).toFixed(2)}`);
-  if (st.religion && st.religion.crusade > 0) parts.push(`圣战军 ×${Math.pow(1.12, st.religion.crusade).toFixed(2)}`);
   const tome = relicMult('tome');
   if (tome !== 1) parts.push(`遗物·古卷 ×${tome.toFixed(2)}`);
   // v4.3.20 反馈①：领导全局加成进产出弹窗——领导 +1%/位是 globalMult 内的真实乘区
@@ -1105,6 +1109,7 @@ export function displayedSalaryDrainPerSec(st = S) {
 //   消耗侧照显名义需求速率，与产出速率在顶栏同口径比较（净流为负一眼可见）。
 //   「实际扣款」不再有第二套口径：欠供时实扣=余额钳制后的吸收量（≈0），显示照旧报需求。
 export function displayedDrainPerSec(st = S) {
+  // v4.6.64：宗室线程改耗 FP（顶部 FP 气泡里显示），不再计入 EP 消耗。
   return displayedSalaryDrainPerSec(st) + probeDrainPerSec(st) + faithDrainNow(st) + hatchDrainPerSec(st) + atriumDrainPerSec(st);
 }
 export function displayedDrainBreakdown(st = S) {
@@ -1340,13 +1345,17 @@ export function epStorageCap(st = S) {
 //       'building'（st.buildings 建筑：量子缓存池/维度压缩仓/超限储存器/深渊蓄能池/共鸣回廊/深渊凝析塔/数据中心）
 export function epCapAfterBuy(id, kind = 'upgrade', st = S) {
   const bucketKey = kind === 'building' ? 'buildings' : 'upgrades';
-  if (!S[bucketKey]) S[bucketKey] = {};
-  const bucket = S[bucketKey];
+  if (!st[bucketKey]) st[bucketKey] = {};
+  const bucket = st[bucketKey];
   const had = Object.prototype.hasOwnProperty.call(bucket, id);
   const cur = bucket[id] || 0;
-  // v3.6.4 ②：临时 +1 级会改变「结构性投入签名」，若不保护就会用假状态刷新产能快照
+  // v4.6.65 反馈②：先让产能快照对齐「当前真实状态」，再冻结——临时 +1 级只影响结构性上限部分，
+  // 不应触发 cps 重算（满仓时间基座 floor 依赖 basis，假状态重算会让购买后上限口径漂移，
+  // 卡面增量满仓/非满仓不一致甚至为负）。
+  epStorageCap(st);
   const savedSig = st._epCapBasisSig, savedCps = st._epCapBasisCps;
   bucket[id] = cur + 1;
+  st._epCapBasisSig = capBasisSignature(st); // 冻结：沿用真实 basis，不让临时等级触发重算
   let cap;
   try { cap = epStorageCap(st); }
   finally {

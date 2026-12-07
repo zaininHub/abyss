@@ -8,6 +8,7 @@ import {
   POLICY_GROUPS, groupByName, groupPolicyId, selectedPolicy,
   policyOpenGroups, policyLv, nextPolicyInGroup,
   policyDeadKeys, policyLockedHint, POLICY_KEY_LABEL, // v2.9.0：死键标注 + 空态提示（不再硬编码三条）
+  POLICY_PICK_GAP_DAYS, policyGameDay, policyPickCooldown, // v4.8.12：组间选择间隔 1 游戏年
 } from '../data/policies.js';
 
 let logFn = null; let toastFn = null;
@@ -26,8 +27,12 @@ export function selectPolicy(groupId, policyId) {
   const cur = groupPolicyId(groupId);
   if (cur === policyId) return { ok: false, reason: '已是当前政策' };
   if (cur) return { ok: false, reason: '该组已选定政策——不可改选' };
+  // v4.8.12 反馈：组间选择间隔 1 游戏年——避免多组同时开放后开局就全部选完
+  const cd = policyPickCooldown();
+  if (cd.active) return { ok: false, reason: `距上次政策选择不足 1 游戏年（还需 ${cd.remain} 游戏天）` };
   S.policies = S.policies || {};
   S.policies[groupId] = { id: policyId, lv: 1 };
+  S.policyPickDay = policyGameDay(); // 记录本次选择的本局游戏天，作为下一次选择的冷却起点
   save(S);
   plog(`本轮政策：${g.name}·${p.name}——${p.desc}`, 'good');
   if (toastFn) toastFn(`🏛 ${g.name}·${p.name}：${p.desc}`);
@@ -71,11 +76,16 @@ export function renderPolicyPanel(container) {
       <div style="font-size:12px;color:var(--text-2);line-height:1.9">${head}${readyHtml}${nextHtml}</div>`;
     return;
   }
-  let html = `<div class="religion-desc">周期政策：每轮（晋升后）重选；本局已开放 ${groups.length} 组，逐组选定（选完一组自动展开下一组）。<span style="color:var(--text-2)">${S.vowPolicyBoost ? '已立誓：政策正向幅度 +5%' : '中立'}</span></div>`;
+  const pickCd = policyPickCooldown(); // v4.8.12：组间选择间隔
+  const cdNote = pickCd.active
+    ? `<span style="color:var(--warn)"> · 距上次选择还需 ${pickCd.remain} 游戏天（约 ${(pickCd.remain / POLICY_PICK_GAP_DAYS).toFixed(1)} 年）</span>`
+    : '';
+  let html = `<div class="religion-desc">周期政策：每轮（晋升后）重选；本局已开放 ${groups.length} 组，逐组选定（选完一组后需间隔 1 游戏年才能选下一组）。<span style="color:var(--text-2)">${S.vowPolicyBoost ? '已立誓：政策正向幅度 +5%' : '中立'}</span>${cdNote}</div>`;
   const stateBadge = (kind) => {
     const M = {
       on:   ['policy-state-on', '✓ 当前生效'],
       open: ['policy-state-open', '可选用'],
+      wait: ['policy-state-lock', '冷却中'],
       lock: ['policy-state-lock', '前置未满足'],
       done: ['policy-state-lock', '本组已选定'],
     };
@@ -107,9 +117,10 @@ export function renderPolicyPanel(container) {
       : '';
     const foot = kind === 'on' ? '已选定 · 本周期不可改选'
       : kind === 'done' ? '本组已选定其它政策'
+      : kind === 'wait' ? `距上次政策选择还需 ${pickCd.remain} 游戏天`
       : kind === 'lock' ? (p.lockText || '未满足前置')
       : '点击选定（本局锁定，晋升后重选）';
-    return `<div class="item ${kind === 'on' ? 'policy-on' : kind === 'lock' ? 'cant' : kind === 'done' ? 'policy-done' : ''}" data-policy-group="${g.id}" data-policy="${p.id}" data-tip="${p.name}：${p.desc}" style="cursor:pointer;${hueStyle}">
+    return `<div class="item ${kind === 'on' ? 'policy-on' : kind === 'lock' || kind === 'wait' ? 'cant' : kind === 'done' ? 'policy-done' : ''}" data-policy-group="${g.id}" data-policy="${p.id}" data-tip="${p.name}：${p.desc}" style="cursor:pointer;${hueStyle}">
       <div class="name"><span${hue ? ` style="color:${hue}"` : ''}>${kind === 'on' ? '✓ ' : ''}${p.name}</span><span class="count">${stateBadge(kind)}</span></div>
       <div class="desc">${p.desc}${kind === 'lock' ? '' : deadNote(p)}</div>
       <div class="cost mono policy-foot"${hue ? ` style="color:${hue}"` : ''}>${foot}</div>
@@ -147,7 +158,8 @@ export function renderPolicyPanel(container) {
     html += `<div class="group-title" style="margin-top:10px">${curGroup.name}<span class="policy-new-badge">NEW</span>${curGroup.hint ? ` <span style="color:var(--text-3);font-weight:400">（${curGroup.hint}）</span>` : ''}</div><div class="shop-grid">`;
     for (const p of curGroup.policies) {
       const gate = p.unlock ? p.unlock() : true;
-      html += card(curGroup, p, gate ? 'open' : 'lock');
+      // v4.8.12：冷却中即使前置满足也渲染为「冷却中」，避免看起来可点
+      html += card(curGroup, p, gate ? (pickCd.active ? 'wait' : 'open') : 'lock');
     }
     html += `</div>`;
   } else {

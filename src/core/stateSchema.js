@@ -25,6 +25,7 @@ export const CROSS_RUN_KEYS = Object.freeze([
   'moduleUnlocks', // v3.12.0 反馈⑬：职级点买断的大模块，跨局保留
   'mirror', // v2.5.0：镜像协议跨转生层（战功 / 战争科技 / 已坐议席）
   '_purifierSeen', // v3.12.6 ⑤：净化节点族「见过就永久可见」——熵减协议是本局科技，晋升后重置
+  '_petBuys', // v4.8.9：口粮/零食分档解锁计数（跨晋升保留，一次解锁长期有效）
 ]);
 
 // ② 旧档补齐：字段缺失时用默认值填上（与 ① 语义不同，允许重叠：保留 vs 补齐）
@@ -48,7 +49,7 @@ export const COMPAT_KEYS = Object.freeze([
   '_rpOverflowSeen', '_epCapBasisCps', '_epCapBasisSig', '_hatchEma',
   '_purifierSeen',
   // v3.12.13：资源增减 / 升级购买统计（与 RUN_RUNTIME_KEYS 同源，旧档兜底补齐）
-  '_gainRes', '_spentRes', '_buyRes', '_projOnce', '_petActs',
+  '_gainRes', '_spentRes', '_buyRes', '_projOnce', '_petActs', '_petBuys',
   'galaxyDone', // v3.12.7 ⑦：按星系的探索回数（与 colonies 同寿命，跨本局保留）
   'mirrorRun', // v2.5.0：镜像本局层（契约 / 议席 / 战功基准），旧档兜底补齐
 ]);
@@ -62,6 +63,7 @@ export const ABSOLUTE_CLOCK_PATHS = Object.freeze([
   // v4.3.29 反馈①：暂停不推进游玩天数——本局开始时间同样是「游戏钟」，
   //   暂停/弹框暂停期间必须与其它绝对时钟一起顺延，否则顶部天数与存档天数照走真实时间。
   'startedAt',
+  'runStartedAt', // v4.8.12：本局天数基准（晋升归零）同样随暂停顺延
   'riftExpedition.until', 'activeRift.expiresAt',
   'buffUntil', 'clickBuffUntil', '_collapseAt', 'nextEventAt', 'petXpUntil',
   'fuseLuckUntil', 'restBonusUntil', 'lazySince', 'pausedAt',
@@ -75,11 +77,16 @@ export const RUN_RESET_KEYS = Object.freeze([
   'wageState', 'corruption', 'vehCollectTimer', 'pets', 'petFood', 'petSnack', 'petSilo', 'petSnackSpecial', 'activePets',
   'buffMult', 'buffUntil', 'clickBuffMult', 'clickBuffUntil', 'petXpMult', 'petXpUntil',
   'fuseLuckUntil', 'staffUnhappy', '_farewellBought', 'activeRift',
-  'crossroad', 'crossroadLockedBy', 'policies', 'policyRerolls', 'vowPolicyBoost',
+  'crossroad', 'crossroadLockedBy', 'policies', 'policyRerolls', 'vowPolicyBoost', 'policyPickDay',
   'cosmos', 'resDiscovered',
   // v3.12.0 反馈⑪：以下资产改为「本局制」——晋升 / 轮回一律清零，只保留跨局资产
   // （职级点 / ES / 成就 / 宗教 / 深潜 / 回响 / 永恒 / 已完成故事线）。
   'ai', 'rp', 'rpTheories', 'riftEmber', 'riftUpgrades', 'riftLevelTech', 'riftExpedition',
+  // v4.8.12 反馈③：FP / PT / DM 改为本局资源——晋升后不携带到下一章节，避免跨章囤积碾压新章节奏。
+  //   （faith 同时在 CROSS_RUN_KEYS：读档保留余额；晋升重置由本清单负责，二者语义不冲突。）
+  'faith', 'pt', 'dm',
+  // v4.8.12 反馈①：游戏天基准随晋升归零——顶栏从第 0 天重新计（模块解锁仍走账号级 startedAt）。
+  'runStartedAt',
   // v4.0.9 反馈⑫：自动转化开关全套随本局重置——「晋升以后自动转化应该全部初始化」。
   // 玩家开关（converterOn / 镜像三键）回默认开启；能力解锁（ptAutoHatch，EP 购买）与
   // 级数（ptHatchLv）是本局投入，随 upgrades 同寿命；裂隙自动动作（riftAuto）与自动

@@ -16,7 +16,7 @@ export const TECHS = [
   {id:'deep_space',col:4,cost:{rp:180,ep:8e5,dm:120},name:'深空探测',desc:'解锁第二路星际探索与深空殖民',req:[],minChapter:4,unlocks:{buildings:[],system:'expedition2'}}, // v4.6.24：DM 基价 15000→4500，门槛 50→120 补回 EP 负担量级
   // v4.6.22 反馈④：默认科技树补「自动研究」——AI 的两个进阶动作原先只有「自动购建」可达，
   //   「自动研究」只存在于秩序重构者线（line_order）的私有科技里，默认线永远开不出来。
-  {id:'auto_tech',col:4,cost:{rp:80,ep:6e5},name:'自动研究',desc:'AI 助手新增「自动研究」开关：每决策周期自动买最便宜的已解锁科技',req:['ai_core'],minChapter:5,unlocks:{system:'ai'}},
-  {id:'ai_core',col:4,cost:{rp:50,ep:3e5},name:'AI 管理核心',desc:'解锁 AI 助手',req:[],unlocks:{buildings:[],system:'ai'}},
+  {id:'auto_tech',col:4,cost:{rp:480,ep:6e5},name:'自动研究',desc:'AI 助手新增「自动研究」开关：每决策周期自动买最便宜的已解锁科技',req:['ai_core'],minChapter:5,unlocks:{system:'ai'}}, // v4.8.9：RP 320→480（AI 自动化属高价值入口）
+  {id:'ai_core',col:4,cost:{rp:300,ep:3e5},name:'AI 管理核心',desc:'解锁 AI 助手',req:[],unlocks:{buildings:[],system:'ai'}}, // v4.8.9：RP 200→300（中期 RP 需求继续抬高）
   {id:'chaos_shield',col:2,cost:{rp:90,ep:4e5},name:'混沌护盾',desc:'解锁「护盾协议」：线程流失概率减半',req:[],unlocks:{system:'chaos_shield'}}, // v2.8.10：补齐第 6 把钥匙
 ];

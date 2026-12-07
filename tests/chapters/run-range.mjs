@@ -65,9 +65,10 @@ async function readChapterState(page) {
       'allTimeEp','storylinesCompleted','storyline','crossroad','crossroadLockedBy',
       'familyUpgrades','resDiscovered','delve','vs','riftEmber','riftUpgrades',
       'riftLevelTech','_religionHintSeen','relics','bazaar','abyssGazeUnlocked',
-      'moduleUnlocks','_purifierSeen','mirror',
+      'moduleUnlocks','_purifierSeen','mirror','_petBuys',
       'prestige','chapter','chapterEnteredAt','expeditions','expeditionsDone',
-      'milesDone','projectsDone','totalBuys','totalClicks'];
+      'milesDone','projectsDone','totalBuys','totalClicks',
+      'upgrades','tech','policies','cultists','wageState','ep']; // v4.4.0 诊断扩展：职守/经济窒息取证
     for (const k of KEYS) {
       if (S[k] === undefined) continue;
       const v = S[k];

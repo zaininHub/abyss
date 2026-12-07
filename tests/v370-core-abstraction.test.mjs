@@ -128,8 +128,8 @@ function withLine(id, fn) {
   try { return fn(); } finally { provider._resetProvider(); }
 }
 
-test('B1 provider 注册 pets 表，默认 6 只异兽', () => {
-  withLine('default', () => assert.equal(provider.getPets().length, 6));
+test('B1 provider 注册 pets 表，默认 6 只异兽（另有 3 只隐藏异兽）', () => {
+  withLine('default', () => assert.equal(provider.getPets().filter(p => !p.hidden).length, 6));
 });
 
 test('B2 同一故事线重复注册同一张表不叠加（A→B→A 切换防回归）', () => {
@@ -189,11 +189,12 @@ test('B6 normalizeVariantEvent 兼容旧声明形态', () => {
 });
 
 test('B7 线专属异兽在数据完整的前提下按线可见', () => {
-  withLine('default', () => assert.equal(content.getStorylinePets().length, 6));
+  // v4.8.7：基础表新增 3 只隐藏异兽；线专属可见性只看非隐藏部分
+  withLine('default', () => assert.equal(content.getStorylinePets().filter(p => !p.hidden).length, 6));
   for (const [pkg, id] of [[orderPkg, 'logic_dove'], [abyssPkg, 'little_chaos'], [faithPkg, 'holy_moth']]) {
     withLine(pkg.id, () => {
       const pets = content.getStorylinePets();
-      assert.equal(pets.length, 7, `${pkg.id} 应多 1 只线专属异兽`);
+      assert.equal(pets.filter(p => !p.hidden).length, 7, `${pkg.id} 应多 1 只线专属异兽`);
       const p = pets.find(x => x.id === id);
       assert.ok(p, `缺 ${id}`);
       for (const f of ['name', 'icon', 'price', 'tier', 'anim', 'spark', 'desc']) {

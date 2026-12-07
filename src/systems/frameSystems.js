@@ -18,15 +18,17 @@ import { computeCps, staffOutputPerSec, addRp, hasTech, tickCorruption, purgeCos
 import { tickWages } from '../modules/wages.js';
 import { tickThreads } from '../modules/threadBinding.js';
 import { tickReligion, refreshReligionAffordability } from '../modules/religions.js';
+import { moodMultFor } from '../data/threads.js';
 import { tickDelve, delveUnlocked } from '../modules/delve.js';
 import { tickBazaar, bazaarUnlocked } from '../modules/bazaar.js';
 import { tickRift, riftEtaSec, fmtEta, riftUpgradeLevel,
   riftPurgeCostMult, refreshRiftAffordability } from '../modules/rift.js'; // v4.3.14 反馈③：renderRiftLevelTech 移除（裂隙等级迁入裂隙模块）
 import { tickVehicleCollect } from '../modules/vehicles.js';
 import { tickProjects } from '../modules/projects.js';
-import { tickExpeditions, tickColonies, refreshExpeditionAffordability } from '../modules/expedition.js';
+import { tickExpeditions, tickColonies, refreshExpeditionAffordability, updateExpeditionProgress } from '../modules/expedition.js';
 import { maybeTriggerEvent, peekNextEvent } from '../modules/events.js';
 import { gainPetExp, renderPetGrid, refreshPetsAffordability } from '../modules/pets.js';
+import { renderShapeGrid } from '../modules/shapes.js'; // v4.1.0：异形分区 1s 快刷（与异兽商店同点）
 import { tickAI, aiUnlocked, aiHireFlag, autoBuildUnlocked, allResDiscovered,
   autoBuildActivateCost, refreshAssistantAffordability } from '../modules/ai.js';
 import { checkSpecialTasks, checkEasterEggs } from '../modules/progression.js';
@@ -38,12 +40,11 @@ import { orchestrationUnlocked, orchestrationState, effectiveModeId,
   TIDE_PHASE_NAMES, MODE_BY_ID } from '../core/orchestration.js';
 import { tickResonance } from '../core/resonance.js'; // v3.10.0：相位共鸣推进
 import { syncMirrorMerit } from '../modules/mirror.js'; // v2.5.0：镜像战功结算（本局产出 siphon）
-import { refreshShopAffordability, refreshShopChain } from '../modules/shop.js';
-import { refreshTechState } from '../modules/tech.js';
+import { refreshShopAffordability, refreshShopChain, refreshOfflineAffordability } from '../modules/shop.js';
+import { refreshTechState, refreshEternalAffordability } from '../modules/tech.js';
 import { refreshRelicAffordability } from '../modules/relics.js';
 import { crewShown, renderCrewPanel } from '../modules/crew.js';
 import { RELICS, relicsUnlocked, relicLevel } from '../data/relics.js';
-import { MOOD_MULT } from '../data/threads.js';
 import { BALANCE } from '../data/balance.js';
 import { UPGRADES } from '../data/upgrades.js';
 
@@ -82,7 +83,7 @@ export function registerFrameSystems(deps = {}) {
           for (const c of S.cultists) {
             // v4.3.14 反馈②：领导零个人产出，不参与贡献分摊（避免零产出线程仍积累贡献进度）
             if (c.leader === true) continue;
-            const nom = (c.output || 3) * 0.8 * (MOOD_MULT[c.mood] || 1);
+            const nom = (c.output || 3) * 0.8 * moodMultFor(c, S); // v4.4.0：普通线程心境拉平后与产出同口径
             c.earned = (c.earned || 0) + credited * (nom / totalNominal);
           }
         }
@@ -161,13 +162,14 @@ export function registerFrameSystems(deps = {}) {
 
   // v3.4.9 反馈②：自动净化仪（腐化每涨 5% 净化 5%，EP 不足等待不刷屏）
   // v3.13.2 用户反馈：内置 CD 20s——净化成功后进入冷却，冷却中既不触发也不重置基准线
+  // v4.6.67（用户 12-05）：自动净化无开关——买断「无限深入」即持续生效（autoPurify 字段仅存档兼容）
   registerSystem({
     id: 'auto-purify', phase: FRAME, order: 40,
     run: (ctx) => {
       const S = ctx.S;
       const dt = ctx.dt || 0;
       if (S._autoPurifyCd > 0) S._autoPurifyCd = Math.max(0, S._autoPurifyCd - dt);
-      if (!S.autoPurify || riftUpgradeLevel('auto_purify') < 1) return;
+      if (riftUpgradeLevel('auto_purify') < 1) return;
       if (S._autoPurifyCd > 0) return;
       const step = 5;
       if (!(S._autoPurifyMark >= 0)) S._autoPurifyMark = 0;
@@ -216,13 +218,20 @@ export function registerFrameSystems(deps = {}) {
       const S = ctx.S;
       const exBefore = S.expeditions.length;
       const exDoneBefore = S.expeditionsDone;
-      tickExpeditions();
+      tickExpeditions(ctx.dt); // v4.8.13：在线游戏天推进（暂停/离线不调用 → 冻结）
       tickColonies(ctx.dt);
       if (S.expeditions.length !== exBefore || S.expeditionsDone !== exDoneBefore) {
         ctx.dirty.expedition = true;
         if (typeof D.refreshTabVisibility === 'function') D.refreshTabVisibility();
       }
     },
+  });
+
+  // v4.8.13：远征面板倒计时/进度条每秒原地刷新（不重建 DOM，避免吞点击）
+  registerSystem({
+    id: 'expedition-progress', phase: FRAME, order: 81, intervalMs: 1000,
+    enabled: (ctx) => (ctx.S.expeditions || []).length > 0,
+    run: () => { updateExpeditionProgress(); },
   });
 
   // 章节推进 + 图鉴持久化 + 章节馈赠
@@ -471,7 +480,9 @@ export function registerFrameSystems(deps = {}) {
     id: 'affordability', phase: FRAME, order: 330, intervalMs: 300,
     run: () => {
       refreshTechState();
+      refreshEternalAffordability(); // v4.8.12 反馈⑤：永恒矩阵 ES 余额变化即时灰显
       refreshShopAffordability();
+      refreshOfflineAffordability(); // v4.8.12 反馈⑤：离线升级 RP/EP 余额变化即时灰显
       refreshRelicAffordability();
       refreshPetsAffordability();
       refreshReligionAffordability();
@@ -489,13 +500,18 @@ export function registerFrameSystems(deps = {}) {
       const S = ctx.S, d = ctx.dirty;
       const document_ = doc();
       if (!document_) return;
-      // v3.10.3：编排 + 班组合并卡片显隐（两者解锁其一即显示整卡；编排控件由 renderOrchestrationPanel 负责）
-      const mergeVisible = orchestrationUnlocked(S) || crewShown();
-      const mergeCard = document_.getElementById('orchestration-card');
-      if (mergeCard && mergeCard.style.display !== (mergeVisible ? '' : 'none')) mergeCard.style.display = mergeVisible ? '' : 'none';
-      // 班组内容每帧渲染到合并卡片内的 #crew-panel（sibling of #orchestration-panel），保证 per-second 产出实时刷新
-      if (crewShown()) renderCrewPanel(document_.getElementById('crew-panel'));
+      // v3.10.3：编排卡显隐（编排控件由 renderOrchestrationPanel 负责）
+      // v4.6.66（用户 12-05 第 7 条）：班组/宗室独立成 #crew-card 模块卡，与效能编排分开维护显隐
+      const orchCard = document_.getElementById('orchestration-card');
+      const orchVisible = orchestrationUnlocked(S);
+      if (orchCard && orchCard.style.display !== (orchVisible ? '' : 'none')) orchCard.style.display = orchVisible ? '' : 'none';
+      const crewCard = document_.getElementById('crew-card');
+      const crewVisible = crewShown();
+      if (crewCard && crewCard.style.display !== (crewVisible ? '' : 'none')) crewCard.style.display = crewVisible ? '' : 'none';
+      // 班组内容每帧渲染到独立卡片内的 #crew-panel，保证 per-second 产出实时刷新
+      if (crewVisible) renderCrewPanel(document_.getElementById('crew-panel'));
       renderPetGrid(document_.getElementById('pet-grid'));
+      renderShapeGrid(document_.getElementById('shape-grid')); // v4.1.0：异形分区（组织常驻，sig 未变时只刷灰态）
       if (typeof D.renderQuickSwitches === 'function') D.renderQuickSwitches();
       const bldHost = document_.getElementById('building-list');
       if (bldHost) {
@@ -615,7 +631,7 @@ export const FRAME_SYSTEM_IDS = Object.freeze([
   'wages', 'threads', 'crew-earned',
   'religion', 'policy-refresh', 'delve', 'bazaar', 'mirror',
   'tab-visibility', 'panel-check', 'rift', 'auto-purify', 'vehicle', 'projects',
-  'project-progress', 'expeditions', 'chapter', 'gates', 'tide', 'corruption',
+  'project-progress', 'expeditions', 'expedition-progress', 'chapter', 'gates', 'tide', 'corruption',
   'code-rain', 'tide-schedule', 'crossroad', 'events', 'prophecy', 'pet-exp', 'pet-ui',
   'special-tasks', 'easter-eggs', 'idle', 'milestones', 'achievements',
   'discover', 'ai', 'dirty-tide', 'dirty-corruption', 'dirty-wage', 'collapse-ui',

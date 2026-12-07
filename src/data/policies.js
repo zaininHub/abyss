@@ -15,6 +15,7 @@ import { S } from '../state.js';
 import { researchMult } from '../core/research.js'; // v3.7.0：律令演绎走标准研究读侧，不再内联第二份公式
 import { accessCheck } from '../core/access.js'; // v2.3.0：政策可见性走访问层（章节 policy）
 import { chapterAtLeast, chapterNumOf } from '../core/chapterGates.js'; // v2.9.0：组章节下限走门禁单一真源
+import { daysSince } from '../core/time.js'; // v4.8.12：政策选择间隔按游戏天/游戏年计
 
 // 章节节奏表（ch = 组下限；与 hint 文案同源，测试逐项校验）：
 //   第 3 章 route / faith（政策刚到手的两个方向选择）
@@ -271,8 +272,30 @@ export function policyLockedHint(state = S) {
 }
 
 // v4.2.0 反馈②：有「开放但尚未选定」的政策组 → tab 上挂感叹号提示；全部选定后消失。
+// v4.8.12：选择冷却期间不可操作，不挂感叹号（等冷却结束再重新提示）。
 export function hasPendingPolicy() {
+  if (policyPickCooldown().active) return false;
   return policyOpenGroups().some(g => !groupPolicyId(g.id));
+}
+
+// v4.8.12 反馈：政策选择节奏——任意一组选定后，需间隔 1 个游戏年（365 游戏天）才能再选下一组，
+//   避免多组同时开放时玩家在开局阶段一口气把政策全部选完。
+export const POLICY_PICK_GAP_DAYS = 365;
+
+// 当前本局游戏天（浮点）：与顶栏天数同源（runStartedAt；暂停用 pausedAt），晋升后从 0 起算。
+export function policyGameDay(state = S) {
+  const start = state.runStartedAt || state.startedAt;
+  const now = state.paused ? (state.pausedAt || Date.now()) : Date.now();
+  return daysSince(start, now);
+}
+
+// 距上次选择是否仍在冷却：返回 { active, remain }（remain = 还需多少游戏天）。
+//   policyPickDay 用 -1 表示「本局尚未选过」；第 0 天选择也必须是有效起点，不能用 0 作为空值。
+export function policyPickCooldown(state = S) {
+  const last = state.policyPickDay;
+  if (typeof last !== 'number' || last < 0) return { active: false, remain: 0 };
+  const remain = POLICY_PICK_GAP_DAYS - (policyGameDay(state) - last);
+  return remain > 0 ? { active: true, remain: Math.ceil(remain) } : { active: false, remain: 0 };
 }
 
 // 改选成本：基础 1 回响/虔诚 × 2^次数；中立（未立誓）半价（ceil 取整）

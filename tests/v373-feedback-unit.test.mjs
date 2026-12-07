@@ -85,10 +85,10 @@ test('B1 灰显占位按钮与锁定样式已移除', () => {
 test('B2 开关各自按解锁判定 push，全未解锁时整块面板隐藏', () => {
   assert.match(MAIN, /fab\.style\.display = items\.length \? '' : 'none'/, '空列表隐藏「⚡ 转化」悬浮按钮（含其弹层）');
   const pushCount = (MAIN.match(/items\.push\(/g) || []).length;
-  // v4.3.3 反馈⑧：无限深入开关 unified 到裂隙科技树，左侧「自动转化」只剩 5 枚（原 6 枚）
-  assert.equal(pushCount, 5, '蒸馏/探采/孵化/圣所/净化共 5 枚（深入已移至裂隙树）');
+  // v4.3.3 反馈⑧：无限深入开关 unified 到裂隙科技树；v4.6.67：净化不设开关——左侧「自动转化」只剩 4 枚
+  assert.equal(pushCount, 4, '蒸馏/探采/孵化/圣所共 4 枚（深入移至裂隙树、净化无开关）');
   assert.match(MAIN, /if \(converterUnlocked\('vehicles'\)\)/, '探采按唯一解锁源判定');
-  assert.match(MAIN, /if \(riftUpgradeLevel\('auto_purify'\) >= 1\)/, '净化按科技等级判定');
+  assert.ok(!/qsOption\('purify'/.test(MAIN), '净化不再出现在自动转化开关列表（买断即常开）');
   assert.ok(!/qsOption\('descent'/.test(MAIN), '左侧不再有深入开关（与裂隙树互斥同源）');
 });
 
@@ -129,7 +129,11 @@ test('D1 CSS 固定高度 246px（Chrome 实测 76px 卡 + 6px 间距）', () =>
 console.log('[E] 晋升模块与 P3 渐进开放节点同源');
 
 test('E1 判定源 = P3 阶段 + 经济准入门槛（v4.6.0）', () => {
-  assert.match(MAIN, /function prestigePanelVisible\(\) \{ return isStageUnlocked\('P3', S\) && prestigeGateOpen\(S\); \}/, 'P3 阶段与 btn-prestige 同口径，并叠加本章累计产出门槛');
+  // v4.8.12：谓词下沉到 prestige.js，研究与事件/RP 加成共用；main.js 只消费
+  const PRESTIGE = read('src/modules/prestige.js');
+  assert.match(PRESTIGE, /export function prestigePanelVisible\(st = S\)/);
+  assert.match(PRESTIGE, /isStageUnlocked\('P3', st\) && prestigeGateOpen\(st\)/, 'P3 阶段与 btn-prestige 同口径，并叠加本章累计产出门槛');
+  assert.match(MAIN, /import \{[^}]*prestigePanelVisible[^}]*\} from '\.\/modules\/prestige\.js'/, 'main 复用同一谓词');
   const calls = (MAIN.match(/syncPrestigePanelVisibility\(\)/g) || []).length;
   assert.ok(calls >= 3, '定义 + 首屏 updateTabLocks + 周期 dirty.prestige 均接线');
 });

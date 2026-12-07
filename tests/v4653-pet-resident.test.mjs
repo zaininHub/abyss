@@ -140,9 +140,9 @@ test('R8 旧档迁移：出战位里的常驻型自动摘下（幂等，不 bump
   }
 });
 
-test('R9 食物涨价与进食提耗：三档口粮提价、EAT_RATE=4（v3.12.16：5→4）、零食仍贵于口粮卡', () => {
-  assert.deepEqual(PET_FOOD_GOODS.map(g => g.price), [75, 420, 2100], '三档口粮新价');
-  assert.deepEqual(PET_FOOD_GOODS.map(g => g.per), [50, 300, 2000], '分量不变（单价上涨）');
-  assert.equal(HUNGER_EAT_RATE, 4, 'v3.12.16 进食速率 5→4：每份粮补 4 点果腹度，果腹线一口 = 10 粮（平均 0.10 粮/s/只）');
-  assert.ok(PET_SNACK.price > PET_FOOD_PACK.price, '通用零食 80 仍贵于口粮卡 75（v4.6.33 不变量）');
+test('R9 食物定价与 PT 速率同步：三档口粮 ×0.4、EAT_RATE=4、零食仍贵于口粮卡', () => {
+  assert.deepEqual(PET_FOOD_GOODS.map(g => g.price), [30, 170, 850], '三档口粮新价（v4.8.10 随 PT 产出 ×0.4）');
+  assert.deepEqual(PET_FOOD_GOODS.map(g => g.per), [50, 300, 2000], '分量不变');
+  assert.equal(HUNGER_EAT_RATE, 4, '进食速率 4 点/粮：果腹线一口 = 10 粮（平均 0.10 粮/s/只）');
+  assert.ok(PET_SNACK.price > PET_FOOD_PACK.price, '通用零食 32 仍贵于口粮卡 30');
 });
