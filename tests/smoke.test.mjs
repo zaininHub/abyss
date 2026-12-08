@@ -926,16 +926,17 @@ t('5.4：三故事线变体上限加成（abyss ×1.15 / order ×1.10 / faith �
   resetCapState();
 });
 
-t('5.3：DM 展示源码断言（v2.4.2 深渊商店余额移除，保留裂隙/探采小数显示）', () => {
+t('5.3：DM 展示源码断言（v5.0 裂隙卡不再显示当前 DM，只显示奖励；探采页头保留小数显示）', () => {
   const shopSrc = readFileSync(new URL('../src/modules/shop.js', import.meta.url), 'utf8');
   const riftSrc = readFileSync(new URL('../src/modules/rift.js', import.meta.url), 'utf8');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.ok(!html.includes('id="dm-balance"'), 'v2.4.2：深渊商店不再显示当前 DM（#dm-balance 元素移除）');
   assert.ok(!shopSrc.includes('updateDmBalance'), 'shop.js 不应再有 DM 余额刷新函数');
-  assert.ok(riftSrc.includes('id="rift-dm-balance"'), '裂隙面板应含 #rift-dm-balance');
-  assert.ok(riftSrc.includes("querySelector('#rift-dm-balance')"), '裂隙面板应每帧同步当前 DM');
+  assert.ok(!riftSrc.includes('rift-dm-balance'), 'v5.0：裂隙卡不再展示当前 DM 余额');
+  assert.ok(!riftSrc.includes('当前 DM'), 'v5.0：裂隙卡不应出现「当前 DM」文案');
+  assert.ok(riftSrc.includes('奖励 <b'), '裂隙卡应展示奖励');
   assert.ok(shopSrc.includes('当前 DM: '), '探采页头应展示当前 DM');
-  assert.ok(riftSrc.includes('toFixed(2)') && shopSrc.includes('toFixed(2)'), 'DM 累计显示精确到小数');
+  assert.ok(riftSrc.includes('toFixed') && shopSrc.includes('toFixed(2)'), 'DM 显示精确到小数');
 });
 
 t('5.1：满级锁定 UI 源码断言（maxLevel 项满级锁定；无 maxLevel 项无限可购）', () => {

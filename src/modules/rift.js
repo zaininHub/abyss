@@ -577,12 +577,17 @@ export function renderRift(container) {
     riftSig = sig;
     const left = Math.max(0, Math.ceil((r.expiresAt - Date.now()) / 1000));
     const dmUnlock = !!(S.resDiscovered && S.resDiscovered.dm);
+    // v5.0 反馈：不再展示 DM 余额，只留奖励；封印/拥抱/深入各自列出效果。
+    const dmReward = r.firstRift ? 0 : sealDmReward(r) * riftDmMult();
+    const delveEp = riftDelveEpPerSec(r.level);
+    const delveDm = (BALANCE.rift.delveDmPerLevel || 0) * riftRewardMult(r.level) * leaderGlobalMult();
+    const delveCorrupt = riftDelveCorruptPerSec(r.level);
     container.innerHTML = `<div style="font-size:12px;color:var(--text-2);margin-bottom:8px">
       ${riftLevelName(r.level)} <b style="color:var(--purple)">Lv.${r.power}</b> · 剩余 <span id="rift-left">${left}</span>s<br>
-      当前 DM: <b id="rift-dm-balance">${(S.dm || 0).toFixed(2)}</b> → 奖励 <b style="color:var(--purple)">+<span id="rift-dm">${sealDmReward(r)}</span> DM</b><br>
-      封印消耗 <b>${fmt(r.sealCost)} EP</b><br>
-      拥抱 → <span id="rift-dur">${Math.round(embraceDurMs() / 1000)}</span> 秒 ×5 爆发，但损失 20% EP<br>
-      60 秒探索（约 <b>${fmt(riftDelveTotalEp(r.level))} EP</b> · 腐化 <b>+${riftDelveCorruptPerRun(r.level).toFixed(0)}%</b> · 超 ${BALANCE.rift.delveFailCorrupt}% 结算损失）</div>
+      奖励 <b style="color:var(--purple)">+<span id="rift-dm">${dmReward.toFixed(1)}</span> DM</b><br>
+      封印：<b>${fmt(r.sealCost)} EP</b><br>
+      拥抱：<b>-20% EP</b> → <span id="rift-dur">${Math.round(embraceDurMs() / 1000)}</span> 秒 ×5 爆发<br>
+      深入：<b style="color:var(--red,#f85149)">-${delveEp.toFixed(1)} EP/s</b> · <b style="color:var(--purple)">+${delveDm.toFixed(2)} DM/s</b> · <b style="color:var(--red,#f85149)">+${delveCorrupt.toFixed(1)}% 腐化/s</b>（60 秒 · 腐化 &gt;${BALANCE.rift.delveFailCorrupt}% 结算损失）</div>
       <div style="display:flex;gap:6px">
         <button class="btn" id="seal-rift" style="flex:1;font-size:12px">封印</button>
         <button class="btn" id="embrace-rift" style="flex:1;font-size:12px;background:rgba(163,113,247,.15);border-color:var(--purple)">拥抱</button>
@@ -601,10 +606,8 @@ export function renderRift(container) {
   }
   const leftEl = container.querySelector('#rift-left');
   if (leftEl) leftEl.textContent = Math.max(0, Math.ceil((r.expiresAt - Date.now()) / 1000));
-  const dmBalEl = container.querySelector('#rift-dm-balance');
-  if (dmBalEl) dmBalEl.textContent = (S.dm || 0).toFixed(2); // v2.4.2：DM 精确到小数
   const dmEl = container.querySelector('#rift-dm');
-  if (dmEl) dmEl.textContent = (sealDmReward(r) * riftDmMult()).toFixed(1);
+  if (dmEl) dmEl.textContent = (r.firstRift ? 0 : sealDmReward(r) * riftDmMult()).toFixed(1);
   const durEl = container.querySelector('#rift-dur');
   if (durEl) durEl.textContent = Math.round(embraceDurMs() / 1000);
 }
