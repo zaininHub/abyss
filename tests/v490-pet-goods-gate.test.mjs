@@ -69,7 +69,7 @@ test('G5 PT 门槛：上限更便宜/更大，速率更贵且有饵料仓库闸�
   assert.equal(vault.base, 1.6e5);
   assert.equal(vault.growth, 1.45);
   assert.equal(vault.fx.value, 300);
-  assert.equal(P.ptHatchUpgCost(1), 200000);
+  assert.equal(P.ptHatchUpgCost(1), 100000);
   // v4.8.10 反馈⑤：同级下 PT 速率 < RP，且 PT 的 EP 消耗 > RP
   const same = 10;
   const rpRate = BALANCE.atrium.rate * same;

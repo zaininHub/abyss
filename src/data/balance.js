@@ -47,13 +47,13 @@ export const BALANCE = {
   scribble: { base: 120, cps: 0.12 },  // v2.8.27：首轮 7-10 天节奏——基础成本 ×3、产出 ×0.5（原 v2.8.3 base 40/cps 0.25）
   script: { base: 960, cps: 0.85 },  // v2.8.27：×3 / ×0.5
   parallel: { base: 10800, cps: 3.5 }, // v2.8.27：×3 / ×0.5
-  atrium: { base: 3e4, rate: 0.15, epRate: 300, growth: 2.2 }, // v5.0 反馈：购买价 5e4→3e4，持续 EP 消耗 150→300/s
+  atrium: { base: 1.5e4, rate: 0.15, epRate: 450, growth: 2.2 }, // v5.0 反馈：购买价 3e4→1.5e4，持续 EP 消耗 300→450/s
   // v3.4.0 反馈③：异兽孵化（EP→PT）统一配置——此前 5000 EP/s 与 0.00003 PT/EP 硬编码在 main.js/pets.js 两处，
   // 产出与消耗口径易漂移（线程加成只乘产出、不乘消耗 → 线程越多单位 PT 越便宜）。
   // 新口径：15000 EP/s/级 ÷ 15 万 EP/PT = 0.10 PT/s/级（boost 1）；原 5000 EP/s → 0.15 PT/s（3.3 万 EP/PT）。
   // 即：PT 产出 -33%，单位 PT 的 EP 成本 ×4.5；线程加成同时乘「消耗」与「产出」，EP/PT 恒定。
   // v2.8.0 反馈④：孵化工坊更贵、但持续 EP 消耗下调 20%（产出 0.1 PT/s 不变）
-  hatch: { epPerSec: 4000, epPerPt: 40000 }, // v5.0 反馈：EP 消耗 2000→4000/s（epPerPt 同步 ×2，0.10 PT/s 产出不变）
+  hatch: { epPerSec: 6000, epPerPt: 120000 }, // v5.0 反馈：EP 消耗 4000→6000/s；PT 产出 0.10→0.05/s（低于灵感工坊 RP 0.15/s），单价同步 120000
   //   期望「1~2 只异兽养活无压力、第三只略缺」；砍产出速率而非 epPerPt（12000 会破坏 rp<dm<pt<fp 单价阶梯）
   oracle: { base: 5e11, rate: 2 },
   thread: {
@@ -540,4 +540,4 @@ export const BALANCE = {
 //   大于上一档的值（守卫：tests/v483-ep-cost-ladder.test.mjs）。
 // v4.8.10：PT 作为 RP 之后的资源，单价必须高于 RP（且高于 FP）——阶梯顺序调整为 rp < dm < fp < pt。
 // v4.8.14：圣所 EP 单价基准 7200→8000（购买降价、持续消耗提价），阶梯仍保持 rp < dm < fp < pt。
-export const EP_UNIT_COST_LADDER = { rp: 2000, dm: 4500, fp: 8000, pt: 40000 };
+export const EP_UNIT_COST_LADDER = { rp: 3000, dm: 4500, fp: 8000, pt: 120000 };

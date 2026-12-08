@@ -24,8 +24,8 @@ test('L2 阶梯与实现真源一致（改一处必须同步另一处）', () =>
   assert.equal(TEMPLE.faithEpPerUnit, EP_UNIT_COST_LADDER.fp, 'faithEpPerUnit ≠ fp 档');
 });
 
-test('L3 阶梯不影响 1~4 章节奏锚点：pt 档 40000（ch2 首宠 4 PT ≈16 万 EP）', () => {
-  // v5.0：孵化 EP 消耗翻倍，epPerPt 同步 ×2（0.10 PT/s 产出不变），首宠 4 PT = 16 万 EP
-  assert.equal(EP_UNIT_COST_LADDER.pt, 40000);
-  assert.equal(BALANCE.hatch.epPerPt, 40000);
+test('L3 阶梯不影响 1~4 章节奏锚点：pt 档 120000（ch2 首宠 4 PT ≈48 万 EP）', () => {
+  // v5.0：孵化 PT 产出压到 0.05/s（低于灵感工坊 0.15 RP/s），epPerPt 相应抬到 120000
+  assert.equal(EP_UNIT_COST_LADDER.pt, 120000);
+  assert.equal(BALANCE.hatch.epPerPt, 120000);
 });

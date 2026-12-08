@@ -155,8 +155,9 @@ export function petQuestHint(id, name) {
 // v4.6.29 仓库（库存系统）：解锁 PT（购买饵料仓库 pt_vault）同步解锁初始仓——粮食 200 / 零食 20，
 //   消耗 PT 升级扩容（每级容量 ×2）。
 export const PET_SILO = {
-  foodBase: 200, foodGrowth: 2, foodCostBase: 40, foodCostGrowth: 1.8,
-  snackBase: 20, snackGrowth: 2, snackCostBase: 24, snackCostGrowth: 1.9,
+  // v5.0 反馈：异兽仓库（粮仓/零食仓扩容）价格大幅提高——基础价 ×4、成长各 +0.1
+  foodBase: 200, foodGrowth: 2, foodCostBase: 160, foodCostGrowth: 1.9,
+  snackBase: 20, snackGrowth: 2, snackCostBase: 96, snackCostGrowth: 2.0,
 };
 export function petSiloFoodCap(lv) { return Math.round(PET_SILO.foodBase * Math.pow(PET_SILO.foodGrowth, lv || 0)); }
 export function petSiloSnackCap(lv) { return Math.round(PET_SILO.snackBase * Math.pow(PET_SILO.snackGrowth, lv || 0)); }

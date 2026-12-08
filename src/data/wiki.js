@@ -204,7 +204,7 @@ export const WIKI_SECTIONS = [
     <h4>从哪来</h4>
     <ul>
       <li><b>手动蒸馏</b>：用 EP 换 RP，成本随「灵感蒸馏塔」等级下降，一次换 1 点。</li>
-      <li><b>灵感工坊</b>：首购 50K EP，每级消耗 150 EP/s 转化 RP；工坊越多，效率递增会让每点 RP 的实际产出被折算（产出越高，1 RP 越贵），卡面显示的是折算后的净速率。</li>
+      <li><b>灵感工坊</b>：首购 15K EP，每级消耗 450 EP/s 转化 RP；工坊越多，效率递增会让每点 RP 的实际产出被折算（产出越高，1 RP 越贵），卡面显示的是折算后的净速率。</li>
       <li>任务奖励、晋升结算、裂隙封印/深入、里程碑（按本局 EP/s 阈值发放，100/s 起共 16 档）。</li>
     </ul>
     <h4>花到哪</h4>
@@ -576,7 +576,7 @@ export const WIKI_SECTIONS = [
       <tr><td>晋升 RP 加成</td><td>完成首次晋升</td><td>研究点页「晋升 RP 加成」分区</td></tr>
       <tr><td>族升级</td><td>里程碑 9 达成</td><td>研究点页底部，RP + 里程碑双门控</td></tr>
       <tr><td>异兽（PT）</td><td>购入饵料仓库 / PT 金库，或首次持有 PT</td><td>本局制；孵化需先买「孵化升级」；星际在异兽之后</td></tr>
-      <tr><td>灵感工坊</td><td>EP 或累计产出 ≥15,000 后商店摆出首购卡</td><td>首购 50K EP，自动蒸馏 RP</td></tr>
+      <tr><td>灵感工坊</td><td>EP 或累计产出 ≥4,500 后商店摆出首购卡</td><td>首购 15K EP，自动蒸馏 RP</td></tr>
       <tr><td>探采平台（基础）</td><td>首次触发深渊裂隙</td><td>外勤摩托队即可开张；载具只消耗 EP 换 DM，不产 EP</td></tr>
       <tr><td>探采高级 / 深渊商店</td><td>第 ${CHAPTER_GATES.starchart} 章（星际接入）</td><td>后三档载具与 4 项深渊升级随星际放开</td></tr>
       <tr><td>深渊遗物</td><td>第 ${CHAPTER_GATES.relics} 章 ∧ 裂隙已触发 ∧ DM 已发现</td><td>遗物页</td></tr>

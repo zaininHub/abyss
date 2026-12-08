@@ -30,11 +30,11 @@ export function prestigeGainOf({ runEarned, need, ppMult = 1, echoBonus = 0, quo
   return Math.max(1, Math.min(soft, ppCap, quotaLeft));
 }
 
-/** 单次晋升研究点（RP）。无配额、无保底。 */
+/** 单次晋升研究点（RP）。无配额、无保底。v5.0：提高赠送量（超线 1~4 倍 → 2~5 RP）。 */
 export function prestigeRpGainOf({ runEarned, need, rpMult = 1, effCap = X_EFF_CAP, rpCap = RP_CAP }) {
   const x = overshoot(runEarned, need);
   if (x < 1) return 0;
-  const soft = Math.max(1, Math.round(Math.pow(Math.min(x, effCap), 0.45) * (Number(rpMult) || 1)));
+  const soft = Math.max(1, Math.round(2 * Math.pow(Math.min(x, effCap), 0.6) * (Number(rpMult) || 1)));
   return Math.min(soft, rpCap);
 }
 

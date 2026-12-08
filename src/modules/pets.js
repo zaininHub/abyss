@@ -940,6 +940,6 @@ export function refreshPetsAffordability() {
 
 // v3.0.3 第四批③：异兽孵化升级成本——EP 指数曲线（参考其他升级项），消耗大幅增多
 export function ptHatchUpgCost(lv) {
-  // v5.0 反馈：购买价降低——首级 35 万→20 万（成长 2.3 不变）。
-  return Math.ceil(200000 * Math.pow(2.3, lv - 1));
+  // v5.0 反馈：购买价再降——首级 20 万→10 万（成长 2.3 不变）。
+  return Math.ceil(100000 * Math.pow(2.3, lv - 1));
 }
