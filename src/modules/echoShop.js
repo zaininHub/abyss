@@ -29,8 +29,17 @@ export function buyEchoUpgrade(id) {
 }
 
 // 遗存图鉴（只读展示，传承发放在 prestige.js）
+// v5.0 反馈⑤：遗存对应的系统未解锁时不提前展示（如未解锁深潜就不显示「湮灭核心」）。
+function legacyVisible(L) {
+  if (((S.relicLegacy && S.relicLegacy[L.id]) || 0) > 0) return true;
+  if (L.needKey === 'delve') return !!(S.delve && S.delve.unlocked);
+  if (L.needKey === 'colony') return !!(S.pets && Object.keys(S.pets).length > 0);
+  if (L.needKey === 'rift') return (S.riftEmber || 0) > 0 || (S.riftsSealed || 0) > 0 || !!(S.resDiscovered && S.resDiscovered.ember);
+  return true;
+}
+
 function legacyHtml() {
-  return (BALANCE.reincarn.legacy || []).map(L => {
+  return (BALANCE.reincarn.legacy || []).filter(legacyVisible).map(L => {
     const lv = (S.relicLegacy && S.relicLegacy[L.id]) || 0;
     const needHint = lv > 0 ? '' : (L.needKey === 'delve' ? ` · 需深潜 ≥ ${L.need} 层`
       : L.needKey === 'colony' ? ` · 需异兽 ≥ ${L.need} 只`

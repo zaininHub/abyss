@@ -806,10 +806,9 @@ function buildingsHtml(lineId) {
     return `<div class="religion-seal-row">
       <span>${b.icon} ${b.name} <span style="font-size:11px;color:var(--text-2)">· ${slotName} Lv.${rec.lv}/${b.maxLv}</span>
         <div style="font-size:11px;color:var(--text-2)">${b.desc}<br>${fxText}${blessed ? ` · <span style="color:var(--warn,#e0a800)">路线祝祷 +${Math.round((coreTraitMult(b.line, b.slot, S) - 1) * 100)}%</span>` : ''}</div>
-        ${building ? `<div style="font-size:11px;color:var(--warn,#e0a800)"><span class="b-remain">剩余 ${remain} 天</span></div>` : ''}
       </span>
       <button class="btn ${building || maxed ? 'disabled' : ''}" data-core-build="${b.id}"
-        title="${maxed ? '已达最高规模' : building ? '已在营建中' : `支付 ${fmt(cost)} FP 开工，${days} 游戏天完工`}">${maxed ? '满级' : building ? '营建中' : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
+        title="${maxed ? '已达最高规模' : building ? '已在营建中' : `支付 ${fmt(cost)} FP 开工，${days} 游戏天完工`}">${maxed ? '满级' : building ? `营建中 <span class="b-remain">剩余 ${remain} 天</span>` : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
     </div>`;
   }).join('');
 
@@ -848,11 +847,10 @@ function buildingsHtml(lineId) {
     return `<div class="religion-seal-row${locked ? ' locked' : ''}">
       <span>${b.icon} ${b.name} · ${org.name} Lv.${rec.lv}/${b.maxLv}
         <div style="font-size:11px;color:var(--text-2)">${b.desc}<br>团结 +${b.unityPerLv}/级 · 对抗筹码 +${b.chipsPerLv}/级</div>
-        ${building ? `<div style="font-size:11px;color:var(--warn,#e0a800)"><span class="b-remain">剩余 ${remain} 天</span></div>` : ''}
         ${locked ? `<div style="font-size:11px;color:var(--text-2)">已封存——本线已归 ${splitName}</div>` : ''}
       </span>
       <button class="btn ${locked || building || maxed ? 'disabled' : ''}" data-building-build="${b.id}"
-        title="${locked ? `本线已归 ${splitName}，另一路线不可营建` : maxed ? '已达最高规模' : building ? '已在营建中' : `支付 ${fmt(cost)} FP 开工，${days} 游戏天完工`}">${locked ? '已封存' : maxed ? '满级' : building ? '营建中' : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
+        title="${locked ? `本线已归 ${splitName}，另一路线不可营建` : maxed ? '已达最高规模' : building ? '已在营建中' : `支付 ${fmt(cost)} FP 开工，${days} 游戏天完工`}">${locked ? '已封存' : maxed ? '满级' : building ? `营建中 <span class="b-remain">剩余 ${remain} 天</span>` : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
     </div>`;
   }).join('') : '';
 

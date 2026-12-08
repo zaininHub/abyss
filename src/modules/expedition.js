@@ -282,6 +282,8 @@ export function launchExpedition(galaxyId) {
   const g = GALAXIES.find(x => x.id === galaxyId);
   if (!g) return { ok: false, reason: '未知星系' };
   if (!galaxyUnlocked(g)) return { ok: false, reason: galaxyUnlockReason(g) }; // v4.8.12：章节 + 上一站链条
+  // v5.0 反馈③：一颗星球不能同时探索——该星系已在进行中则拒绝再次派遣。
+  if (S.expeditions.some(ex => ex.galaxyId === g.id)) return { ok: false, reason: '该星球正在探索中' };
   if (S.expeditions.length >= maxExpeditions()) return { ok: false, reason: '探索队列已满' };
   const c = galaxyCost(g);
   if ((S.ep || 0) < c.ep) return { ok: false, reason: `EP 不足（需 ${fmt(c.ep)}）` };
@@ -462,10 +464,8 @@ function renderExpeditionContent(container, extraHtml = '') {
     </div>
   </div>`;
   // v5.0 反馈：星级探索标题 + 按出场顺序排列的探索本体。
-  html += starSectionHead('🚀 星际探索');
-  // v5.0 反馈①：取消独立的「星系分组」嵌套框——顶部资源条已列出全部专属资源。
-  // v5.0 反馈④：进行中只保留一行计数，不再附带「已探索 / 跃迁未掌握」长文案。
-  html += starSectionHead('🛰 进行中', `${S.expeditions.length}/${maxExpeditions()}`);
+  // v5.0 反馈①：进行中计数并入「星际探索」同行右侧（灰色），不再单独占一层块标题。
+  html += starSectionHead('🚀 星际探索', `进行中 ${S.expeditions.length}/${maxExpeditions()}`);
   if (S.expeditions.length > 0) {
     const gamma = jumpGamma();
     const showWarp = starResSeen() && relWarpMastered(S);
@@ -491,6 +491,7 @@ function renderExpeditionContent(container, extraHtml = '') {
   for (const g of GALAXIES) {
     if (!galaxyUnlocked(g)) continue;
     const busy = S.expeditions.length >= maxExpeditions();
+    const sameGalaxy = S.expeditions.some(ex => ex.galaxyId === g.id);
     const c = galaxyCost(g);
     const dur = galaxyDurDays(g) * expeditionTideTimeMult();
     const costParts = [];
@@ -503,14 +504,14 @@ function renderExpeditionContent(container, extraHtml = '') {
     if (core) rewardParts.push(`${fmt(core)} 星核`);
     if (g.es) rewardParts.push(`${g.es} ES`);
     const canAfford = (S.ep || 0) >= c.ep && (S.rp || 0) >= c.rp && (S.pt || 0) >= c.pt;
-    const blocked = busy || !canAfford;
+    const blocked = busy || sameGalaxy || !canAfford;
     html += `<div class="off-upg${!canAfford ? ' cant' : ''}">
       <span>${g.icon} ${g.name}${colonized ? ' · 🏴 已殖民' : ''}${galaxyDone(g.id) > 0 ? ` · 已探索 ${galaxyDone(g.id)} 次` : ''}
         <br><span style="color:var(--text-3)">${g.desc} · 用时 ${durDaysLabel(dur)}</span>
         <br><span style="color:var(--text-2)">消耗：${costParts.join(' + ')}</span>
         <br><span style="color:var(--cyan)">获得：${rewardParts.join(' · ')}</span>
       </span>
-      <button class="btn${blocked ? ' disabled' : ''}" data-galaxy="${g.id}" ${blocked ? 'disabled' : ''}>${busy ? '队列已满' : '派遣'}</button>
+      <button class="btn${blocked ? ' disabled' : ''}" data-galaxy="${g.id}" ${blocked ? 'disabled' : ''}>${sameGalaxy ? '探索中' : busy ? '队列已满' : '派遣'}</button>
     </div>`;
   }
   html += renderColoniesHtml();

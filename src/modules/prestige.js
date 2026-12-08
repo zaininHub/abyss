@@ -170,23 +170,6 @@ export function renderPrestige(container) {
       if (row) row.classList.toggle('collapsed');
     });
   }
-  // v5.0 反馈①：整块晋升面板参考商店标题做折叠，x/y 显示在「晋升」标题右侧。
-  const titleEl = container.parentElement ? container.parentElement.querySelector('#prg-title') : null;
-  if (titleEl && !titleEl._prgFoldBound) {
-    titleEl._prgFoldBound = true;
-    if (!titleEl.querySelector('.rp-fold-arrow') && typeof titleEl.appendChild === 'function' && typeof document !== 'undefined' && document.createElement) {
-      const arrow = document.createElement('span');
-      arrow.className = 'rp-fold-arrow';
-      arrow.textContent = '▼';
-      titleEl.appendChild(arrow);
-    }
-    if (typeof titleEl.addEventListener === 'function') titleEl.addEventListener('click', () => {
-      const folded = container.style.display === 'none';
-      container.style.display = folded ? '' : 'none';
-      const arrow = titleEl.querySelector('.rp-fold-arrow');
-      if (arrow) arrow.textContent = folded ? '▼' : '▶';
-    });
-  }
   const need = prestigeNeed();
   const gain = prestigeGain();
   const abyssLock = !!(S._collapseAt || S.collapsed || S._collapseChoicePending);
