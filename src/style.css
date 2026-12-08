@@ -1306,6 +1306,38 @@ body.log-resizing, body.log-resizing * { cursor: ns-resize !important; user-sele
   overflow-y: auto;
 }
 
+/* ===== v5.0 征召图册 & 结果弹窗 ===== */
+.gacha-album-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.gacha-album-card {
+  flex: 1 1 120px; min-width: 110px;
+  border: 1px solid var(--album-color, var(--border));
+  border-radius: 6px; padding: 8px 10px;
+  background: var(--bg-2, #141821);
+}
+.gacha-album-card.locked { border-style: dashed; opacity: .6; }
+.gacha-album-cat { font-size: 10.5px; color: var(--text-3); letter-spacing: .5px; }
+.gacha-album-main { margin-top: 4px; font-size: 13px; font-weight: 600; color: var(--album-color, var(--text)); }
+.gacha-album-sub { margin-top: 3px; font-size: 10.5px; color: var(--text-3); line-height: 1.5; }
+.gacha-album-hint { margin-top: 6px; font-size: 10.5px; color: var(--text-3); line-height: 1.6; }
+
+.gacha-modal-box { max-width: min(560px, 94vw); width: min(560px, 94vw); }
+.gacha-modal-h { color: var(--gold, #e3b341); font-size: 13px; font-weight: 600; margin-bottom: 10px; }
+.gacha-result-grid { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.gacha-result-card {
+  flex: 1 1 88px; max-width: 110px;
+  border: 1px solid var(--result-color, var(--border));
+  border-radius: 6px; padding: 8px 4px; text-align: center;
+  background: var(--bg-2, #141821);
+}
+.gacha-result-stars { color: var(--result-color); font-size: 10px; letter-spacing: -1px; }
+.gacha-result-icon { font-size: 22px; line-height: 1.4; }
+.gacha-result-name { color: var(--result-color); font-size: 11.5px; font-weight: 600; }
+.gacha-result-tag {
+  display: inline-block; margin-top: 3px; padding: 0 5px; border-radius: 3px;
+  font-size: 9.5px; color: var(--text-2); background: rgba(255,255,255,.06);
+}
+.gacha-result-sub { margin-top: 3px; font-size: 9.5px; color: var(--text-3); line-height: 1.4; }
+
 .talent-option {
   border: 1px solid var(--border);
   border-radius: 6px;

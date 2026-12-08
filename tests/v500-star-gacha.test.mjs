@@ -18,7 +18,8 @@ const {
 } = await import('../src/data/starThreads.js');
 const { STAR_LINES, STAR_LINE_IDS, lineBonus, lineUpgradeCost, lineSlots } = await import('../src/data/starLines.js');
 const { pullStarGacha, upgradeStarThread, gachaPityInfo } = await import('../src/modules/starGacha.js');
-const { gachaUnlocked, warLineUnlocked, techLineUnlocked, deathStarRevealed, fleetUnlocked } = await import('../src/modules/starState.js');
+const { gachaUnlocked, warLineUnlocked, techLineUnlocked, deathStarRevealed, fleetUnlocked, starState } = await import('../src/modules/starState.js');
+const { emptyAlbum, normalizeAlbum, recordAlbum } = await import('../src/data/gachaAlbum.js');
 const { starThreadEffectiveOutput, starThreadsUnlocked } = await import('../src/modules/starThreads.js');
 const E = await import('../src/modules/expedition.js');
 
@@ -173,4 +174,61 @@ test('D11 成长口径：等级 / 共鸣提高线程产出，耗速随等级提�
   assert.ok(starThreadOutput(def, lv10) > starThreadOutput(def, lv1));
   assert.ok(starThreadDrain(def, lv10) > starThreadDrain(def, lv1));
   assert.ok(starThreadEffectiveOutput(def, lv1) > 0);
+});
+
+// ===== v5.0 征召图册：每类只保留最高级；虚空占位 =====
+test('D12 图册纯函数：线程取最高星、资源取最高档、同级不覆盖、虚空取最高等级', () => {
+  let a = emptyAlbum();
+  a = recordAlbum(a, { type: 'thread', id: 'st_wedge', rarity: 4 });
+  a = recordAlbum(a, { type: 'thread', id: 'st_luke', rarity: 5 });
+  a = recordAlbum(a, { type: 'thread', id: 'st_leia', rarity: 5 }); // 同级不覆盖
+  assert.equal(a.thread, 'st_luke');
+  a = recordAlbum(a, { type: 'resource', id: 'sr_core_s', tier: 1 });
+  assert.equal(a.resource, 'sr_core_s');
+  a = recordAlbum(a, { type: 'resource', id: 'sr_core_m', tier: 2 });
+  assert.equal(a.resource, 'sr_core_m');
+  a = recordAlbum(a, { type: 'resource', id: 'sr_cps_s', tier: 1 }); // 低级不覆盖
+  assert.equal(a.resource, 'sr_core_m');
+  a = recordAlbum(a, { type: 'void', tier: 2 });
+  a = recordAlbum(a, { type: 'void', tier: 1 });
+  assert.equal(a.void, 2, '虚空取最高等级');
+  assert.deepEqual(normalizeAlbum(null), emptyAlbum());
+});
+
+test('D13 抽卡写入图册：结果中最高星线程 / 最高档资源入册，虚空无来源保持 0', () => {
+  reset({ expeditionsDone: 3, starCps: 1e6 });
+  S.starchart = { day: 0, starCore: 1000, gacha: { pity5: 0, pity4: 0, total: 0, seed: 12345, owned: {}, album: emptyAlbum() }, papers: {}, threads: {}, lines: { explore: { lv: 1, points: 0 }, fleet: { lv: 0, points: 0 }, war: { lv: 0, points: 0 }, tech: { lv: 0, points: 0 } } };
+  const r = pullStarGacha(10);
+  assert.equal(r.ok, true);
+  const album = normalizeAlbum(S.starchart.gacha.album);
+  assert.equal(album.void, 0, '当前没有虚空来源');
+  const threads = r.results.filter(x => x.type === 'thread');
+  assert.ok(threads.length >= 1, '十连至少 1 个线程');
+  const bestThread = [...threads].sort((a, b) => b.rarity - a.rarity)[0];
+  assert.equal(album.thread, bestThread.id, '线程图册应记录最高星线程');
+  const res = r.results.filter(x => x.type === 'resource');
+  if (res.length) {
+    const bestRes = [...res].sort((a, b) => (b.tier || 0) - (a.tier || 0))[0];
+    assert.equal(album.resource, bestRes.id, '资源图册应记录最高档资源卡');
+  }
+});
+
+test('D14 图册持久化：旧档缺 album 自动补默认，线程可从 owned 回填最高星', () => {
+  reset();
+  S.starchart = { gacha: { total: 3, owned: { st_wedge: 1, st_luke: 2 } } };
+  const a = starState().gacha.album;
+  assert.equal(a.thread, 'st_luke', '线程图册从 owned 回填最高星');
+  assert.equal(a.resource, '');
+  assert.equal(a.void, 0);
+});
+
+test('D15 征召 UI：结果走弹窗、图册替换内联结果、含三类与虚空占位', () => {
+  const exp = src('src/modules/expedition.js');
+  const html = src('index.html');
+  assert.ok(/id="gacha-modal"/.test(html), 'index.html 应有征召结果弹窗');
+  assert.ok(/showGachaResults\(r\.results\)/.test(exp), '抽卡成功后应弹出结果');
+  assert.ok(/gacha-album-grid/.test(exp), '图册应渲染三类网格');
+  assert.ok(/albumCardHtml\('void'/.test(exp), '虚空占位卡存在');
+  assert.ok(!/📜 征召结果/.test(exp), '旧内联结果区应移除');
+  assert.ok(/每类收录最高级/.test(exp), '图册标题应说明收录口径');
 });

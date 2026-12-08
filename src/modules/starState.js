@@ -2,6 +2,7 @@
 // 所有字段按需补齐；旧档无需迁移。
 // 跨晋升保留：S.starchart / S.galactic 不在 RUN_RESET_KEYS 中，晋升时原样保留。
 import { S } from '../state.js';
+import { emptyAlbum, normalizeAlbum, bestThreadFromOwned } from '../data/gachaAlbum.js';
 
 export const STAR_UNLOCK = Object.freeze({
   fleet: 8,
@@ -36,6 +37,13 @@ export function starState() {
   if (!Number.isFinite(g.total)) g.total = 0;
   if (!Number.isFinite(g.seed)) g.seed = 0;
   if (!g.owned || typeof g.owned !== 'object') g.owned = {};
+  if (!g.album || typeof g.album !== 'object') g.album = emptyAlbum();
+  else g.album = normalizeAlbum(g.album);
+  // 旧档回填：线程图册可从已拥有线程还原；资源/虚空没有历史可还原，留空等待新抽卡。
+  if (!g.album.thread) {
+    const best = bestThreadFromOwned(g.owned);
+    if (best) g.album.thread = best;
+  }
   if (!st.threads || typeof st.threads !== 'object') st.threads = {};
   if (!st.lines || typeof st.lines !== 'object') st.lines = defaultLines();
   for (const [id, def] of Object.entries(defaultLines())) {

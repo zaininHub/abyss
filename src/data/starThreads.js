@@ -36,15 +36,16 @@ export const FIVE_STAR_THREADS = STAR_THREADS.filter(t => t.rarity === 5);
 export const FOUR_STAR_THREADS = STAR_THREADS.filter(t => t.rarity === 4);
 
 // 3★ 资源卡：只补资源，不出线程。深空抽卡即使不出线程也有收益。
+// v5.0 图册：tier 仅用于「资源」类收录最高级物品的排序（1 小份 / 2 大份），不影响抽卡概率。
 export const STAR_RESOURCE_CARDS = Object.freeze([
-  { id: 'sr_core_s',  name: '星核残片',   icon: '🧩', starCore: 6,  desc: '少量星核' },
-  { id: 'sr_core_m',  name: '星核结晶',   icon: '💠', starCore: 12, desc: '较多星核' },
-  { id: 'sr_cps_s',   name: '燃料补给',   icon: '⛽', cps: 60,      desc: '星际燃料 CPS' },
-  { id: 'sr_cps_m',   name: '燃料罐',     icon: '🛢️', cps: 150,     desc: '大量星际燃料 CPS' },
-  { id: 'sr_dust',    name: '星尘袋',     icon: '✨', starRes: { key: 'stardust', n: 80 }, desc: '星尘' },
-  { id: 'sr_void',    name: '虚空螨笼',   icon: '🦠', starRes: { key: 'voidmite', n: 40 }, desc: '虚空螨' },
-  { id: 'sr_dmite',   name: '暗物质矿',   icon: '🌀', starRes: { key: 'dmite', n: 30 },    desc: '暗物质矿' },
-  { id: 'sr_credits', name: '信用点券',   icon: '💳', credits: 120, desc: '战争线信用点' },
+  { id: 'sr_core_s',  name: '星核残片',   icon: '🧩', tier: 1, starCore: 6,  desc: '少量星核' },
+  { id: 'sr_core_m',  name: '星核结晶',   icon: '💠', tier: 2, starCore: 12, desc: '较多星核' },
+  { id: 'sr_cps_s',   name: '燃料补给',   icon: '⛽', tier: 1, cps: 60,      desc: '星际燃料 CPS' },
+  { id: 'sr_cps_m',   name: '燃料罐',     icon: '🛢️', tier: 2, cps: 150,     desc: '大量星际燃料 CPS' },
+  { id: 'sr_dust',    name: '星尘袋',     icon: '✨', tier: 1, starRes: { key: 'stardust', n: 80 }, desc: '星尘' },
+  { id: 'sr_void',    name: '虚空螨笼',   icon: '🦠', tier: 1, starRes: { key: 'voidmite', n: 40 }, desc: '虚空螨' },
+  { id: 'sr_dmite',   name: '暗物质矿',   icon: '🌀', tier: 2, starRes: { key: 'dmite', n: 30 },    desc: '暗物质矿' },
+  { id: 'sr_credits', name: '信用点券',   icon: '💳', tier: 1, credits: 120, desc: '战争线信用点' },
 ]);
 
 export const STAR_RESOURCE_CARD_BY_ID = Object.fromEntries(STAR_RESOURCE_CARDS.map(c => [c.id, c]));

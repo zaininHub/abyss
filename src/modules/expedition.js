@@ -20,7 +20,7 @@ import {
   starState, starCoreCount, addStarCore, gachaUnlocked, starTasksUnlocked,
   deathStarRevealed,
 } from './starState.js';
-import { pullStarGacha, getLastGachaResults, gachaPityInfo } from './starGacha.js';
+import { pullStarGacha, gachaPityInfo } from './starGacha.js';
 import {
   ownedStarThreads, starLineState, starLineUnlocked, starLineSlots, starLineBonusOf,
   starDrainPerSec, starLinePerSec, activeStarThreadsInLine, upgradeStarLine,
@@ -32,6 +32,8 @@ import {
   taskState, startStarTask, deathStarStatus, assaultDeathStar, freeStarThreads,
 } from './galacticWar.js';
 import { STAR_LINES, STAR_LINE_BY_ID, MAX_LINE_LEVEL, lineUpgradeCost } from '../data/starLines.js';
+import { STAR_THREAD_BY_ID, STAR_RESOURCE_CARD_BY_ID } from '../data/starThreads.js';
+import { normalizeAlbum } from '../data/gachaAlbum.js';
 import { FACTIONS, FACTION_SWITCH_COST, SECTORS, SHIPS, SHIP_IDS, HEROES, HERO_IDS, WAR, STAR_TASKS, STAR_TASK_IDS } from '../data/galacticWar.js';
 export { fmtLongDuration }; // 保留原有导出路径，外部模块无需改动
 
@@ -671,13 +673,94 @@ function starTabBarHtml(active) {
 }
 
 function rarityColor(r) {
-  return r === 5 ? 'var(--gold,#e3b341)' : r === 4 ? 'var(--purple,#bc8cff)' : 'var(--text-3)';
+  return r === 5 ? 'var(--gold,#e3b341)' : r === 4 ? 'var(--purple,#bc8cff)' : 'var(--cyan,#4a9eff)';
+}
+
+// v5.0 图册：每类只保留已获得的最高级物品；未获得/虚空占位一律显示 ?。
+function albumCardHtml(cat, album) {
+  let title = cat === 'resource' ? '资源' : cat === 'thread' ? '星际线程' : '虚空';
+  let main = '?';
+  let sub = '未解锁';
+  let color = 'var(--text-3)';
+  if (cat === 'resource' && album.resource) {
+    const c = STAR_RESOURCE_CARD_BY_ID[album.resource];
+    if (c) { main = `${c.icon} ${c.name}`; sub = `★★★ · ${c.desc || '资源卡'}`; color = 'var(--cyan,#4a9eff)'; }
+  } else if (cat === 'thread' && album.thread) {
+    const t = STAR_THREAD_BY_ID[album.thread];
+    if (t) {
+      main = `${t.icon} ${t.name}`;
+      sub = `${'★'.repeat(t.rarity)} · ${STAR_LINE_BY_ID[t.line] ? STAR_LINE_BY_ID[t.line].name + '线' : ''}`;
+      color = rarityColor(t.rarity);
+    }
+  } else if (cat === 'void' && album.void > 0) {
+    main = `虚空 ${album.void}`;
+    sub = `等级 ${album.void}`;
+    color = 'var(--purple,#bc8cff)';
+  }
+  const locked = main === '?';
+  return `<div class="gacha-album-card${locked ? ' locked' : ''}" style="--album-color:${color}">
+    <div class="gacha-album-cat">${title}</div>
+    <div class="gacha-album-main">${main}</div>
+    <div class="gacha-album-sub">${sub}</div>
+  </div>`;
+}
+
+function albumSectionHtml() {
+  const album = normalizeAlbum(starState().gacha.album);
+  return `${starSectionHead('📖 征召图册', '每类收录最高级')}
+    <div class="gacha-album-grid">
+      ${albumCardHtml('resource', album)}
+      ${albumCardHtml('thread', album)}
+      ${albumCardHtml('void', album)}
+    </div>
+    <div class="gacha-album-hint">只展示每类已获得的最高级物品；未获得的显示 ?。虚空等级为后续玩法预留，当前暂无来源。</div>`;
+}
+
+function gachaResultCardHtml(r) {
+  const color = rarityColor(r.rarity || 3);
+  const tag = r.isNew ? '新' : (r.type === 'thread' ? '共鸣' : '资源');
+  const sub = r.type === 'thread'
+    ? `${STAR_LINE_BY_ID[r.line] ? STAR_LINE_BY_ID[r.line].name + '线' : ''}`
+    : (r.desc || '资源');
+  return `<div class="gacha-result-card" style="--result-color:${color}">
+    <div class="gacha-result-stars">${'★'.repeat(r.rarity || 3)}</div>
+    <div class="gacha-result-icon">${r.icon || '❔'}</div>
+    <div class="gacha-result-name">${r.name || '?'}</div>
+    <div class="gacha-result-tag">${tag}</div>
+    <div class="gacha-result-sub">${sub}</div>
+  </div>`;
+}
+
+function ensureGachaModal() {
+  if (typeof document === 'undefined') return null;
+  const modal = document.getElementById('gacha-modal');
+  if (!modal) return null;
+  if (!modal._bound) {
+    modal._bound = true;
+    const close = () => { modal.style.display = 'none'; };
+    document.getElementById('gacha-x')?.addEventListener('click', close);
+    document.getElementById('gacha-ok')?.addEventListener('click', close);
+    modal.addEventListener('click', (ev) => { if (ev.target === modal) close(); });
+  }
+  return modal;
+}
+
+/** v5.0：征召结果一次性弹窗展示（按星级配色）。 */
+export function showGachaResults(results) {
+  if (!Array.isArray(results) || !results.length) return;
+  const modal = ensureGachaModal();
+  const body = typeof document !== 'undefined' ? document.getElementById('gacha-modal-body') : null;
+  if (!modal || !body) return;
+  const five = results.filter(r => r.rarity === 5).length;
+  const head = document.getElementById('gacha-modal-h');
+  if (head) head.textContent = `星际征召 · ${results.length} 件${five ? ` · ${five} 个 5★` : ''}`;
+  body.innerHTML = results.map(gachaResultCardHtml).join('');
+  modal.style.display = 'flex';
 }
 
 function gachaSectionHtml() {
   const pity = gachaPityInfo();
   const core = starCoreCount();
-  const results = getLastGachaResults();
   let html = starSectionHead('🧩 星际征召', `星核 ${fmt(core)}`);
   html += `<div style="border:1px solid var(--border);border-radius:6px;padding:10px;margin-bottom:10px;background:var(--bg-2,#141821)">
     <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -685,17 +768,7 @@ function gachaSectionHtml() {
       <button class="btn${core < pity.costTen ? ' cant' : ''}" data-gacha-pull="10"${core < pity.costTen ? ' disabled' : ''}>十连征召 · ${pity.costTen} 星核</button>
     </div>
   </div>`;
-  if (results.length) {
-    html += starSectionHead('📜 征召结果');
-    html += `<div style="display:flex;flex-wrap:wrap;gap:6px">`;
-    for (const r of results) {
-      html += `<div style="border:1px solid ${rarityColor(r.rarity)};border-radius:5px;padding:4px 8px;font-size:10.5px;min-width:110px">
-        <div style="color:${rarityColor(r.rarity)}"><b>${'★'.repeat(r.rarity)} ${r.icon || ''} ${r.name}</b>${r.isNew ? ' · 新' : (r.type === 'thread' ? ' · 共鸣' : '')}</div>
-        <div style="color:var(--text-3)">${r.type === 'thread' ? (STAR_LINE_BY_ID[r.line] ? STAR_LINE_BY_ID[r.line].name + '线' : '') : (r.desc || '资源')}</div>
-      </div>`;
-    }
-    html += `</div>`;
-  }
+  html += albumSectionHtml();
   return html;
 }
 
@@ -866,7 +939,10 @@ function ensureStarDelegation(container) {
       renderExpeditions(container);
       return;
     }
-    if (t.dataset.gachaPull) r = pullStarGacha(parseInt(t.dataset.gachaPull, 10));
+    if (t.dataset.gachaPull) {
+      r = pullStarGacha(parseInt(t.dataset.gachaPull, 10));
+      if (r.ok) showGachaResults(r.results);
+    }
     else if (t.dataset.lineUp) r = upgradeStarLine(t.dataset.lineUp);
     else if (t.dataset.factionPick) r = chooseFaction(t.dataset.factionPick);
     else if (t.dataset.sectorAttack) r = attackSector(t.dataset.sectorAttack);

@@ -1,14 +1,11 @@
 // v5.0 星际征召（抽卡）模块：星核消耗、保底、重复共鸣、线程升级。
 import { S, save } from '../state.js';
 import { fmt } from './economy.js';
-import { toast, dirty } from '../core/runtime.js';
+import { dirty } from '../core/runtime.js';
 import { starState, gachaUnlocked, addStarCore, galacticState } from './starState.js';
 import { GACHA, drawGacha, gachaCost } from '../data/gacha.js';
 import { STAR_THREAD_BY_ID, starThreadUpgradeCost, STAR_THREAD_MAX_LV } from '../data/starThreads.js';
-
-// 最近一次抽卡结果（UI 展示用；会话级，不落盘）
-let lastGachaResults = [];
-export function getLastGachaResults() { return lastGachaResults; }
+import { recordAlbum } from '../data/gachaAlbum.js';
 
 function addStarRes(key, n) {
   if (!key) return;
@@ -47,15 +44,10 @@ export function pullStarGacha(count = 1) {
     } else {
       applyResourceCard(r);
     }
+    st.gacha.album = recordAlbum(st.gacha.album, r);
   }
-  lastGachaResults = results;
   save(S);
   dirty.expedition = true;
-  const c5 = results.filter(r => r.rarity === 5).length;
-  if (c5 > 0) {
-    const names = results.filter(r => r.rarity === 5).map(r => r.name).join('、');
-    toast(`🌟 5★ 星际线程：${names}`);
-  }
   return { ok: true, results };
 }
 
