@@ -79,7 +79,7 @@ await step(page, '1a 宗教面板可渲染（已解锁态）', async () => {
   await page.evaluate(() => window.__R.tab('religion'));
   if (!await page.evaluate(() => window.__R.has('#religion-panel'))) throw new Error('面板未渲染');
   const body = await page.evaluate(() => document.querySelector('#religion-panel').textContent.slice(0, 120));
-  if (!/信仰已觉醒/.test(body)) throw new Error('头部文案不符: ' + body);
+  if (!/总览/.test(body)) throw new Error('头部页签不符: ' + body);
   return { head: body.slice(0, 40) };
 });
 await step(page, '1b 显形门：temple25 → 中土残页显形（暗线播报→gateMet）', async () => {

@@ -30,10 +30,10 @@ export const RELIC_FP_GATE = 0.25;
 export const GATE_PROGRESS = Object.freeze([0.6, 0.7, 0.8, 0.9]);
 
 // 门槛二 · 节拍门（拍板 26：购买后计时 · 前密后疏）：完成第 i 页后，下一页需再过
-//   beatGapAt(i) 个在线游戏天才现世。v5.0 反馈：原 45/120 天过长（第 3 页常拖到晋升后才出现），
-//   改为首拍 10 天、次拍 25 天，越界按末位 ×1.6 外推、封顶 120 天——整条残页链压缩到约 2 现实天。
-export const BEAT_GAPS = [10, 25];
-export const BEAT_GAP_CAP = 120; // v5.0：365 → 120（不再按游戏年封顶）
+//   beatGapAt(i) 个在线游戏天才现世。v5.0 反馈：10/25 天仍偏久（1 游戏天 = 10 现实分钟），
+//   残页是引子，改为首拍 1 天、次拍 2 天（整链约 30 分钟），越界按末位 ×1.6 外推、封顶 120 天。
+export const BEAT_GAPS = [1, 2];
+export const BEAT_GAP_CAP = 120;
 export function beatGapAt(i) {
   const last = BEAT_GAPS.length - 1;
   const base = BEAT_GAPS[Math.min(i, last)];

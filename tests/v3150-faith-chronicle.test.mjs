@@ -74,13 +74,13 @@ test('A1 三线多纪契约：中土 2 纪 / 欧陆 1 纪 / 西部 2 级（最�
   assert.ok(Object.isFrozen(FAITH_LINES), 'FAITH_LINES 数组冻结');
 });
 
-test('A2 节拍与门槛契约：产出门 0.25、节拍 [5,15] 天、末拍外推 ×1.6、同步价 600', () => {
+test('A2 节拍与门槛契约：产出门 0.25、节拍 [1,2] 天、末拍外推 ×1.6、同步价 600', () => {
   assert.equal(RELIC_FP_GATE, 0.25, '产出门锚 v31210 F4 atLevel(5) = 0.25 FP/s');
-  assert.deepEqual([...BEAT_GAPS], [10, 25], 'v5.0：节拍压缩——首拍 10 天、次拍 25 天');
-  assert.equal(beatGapAt(0), 10);
-  assert.equal(beatGapAt(1), 25);
-  assert.equal(beatGapAt(2), 40, '越界外推 = 末拍 × 1.6');
-  assert.equal(beatGapAt(3), 64, '外推连乘 25 × 1.6² = 64');
+  assert.deepEqual([...BEAT_GAPS], [1, 2], 'v5.0：引子节奏——首拍 1 天、次拍 2 天');
+  assert.equal(beatGapAt(0), 1);
+  assert.equal(beatGapAt(1), 2);
+  assert.equal(beatGapAt(2), 3, '越界外推 = 末拍 × 1.6');
+  assert.equal(beatGapAt(3), 5, '外推连乘 2 × 1.6² = 5.12 → 5');
   assert.equal(beatGapAt(99), 120, '长尾外推封顶 120 天');
   assert.equal(SYNC_COST, 600, '封存一键同步价');
 });
@@ -94,7 +94,7 @@ test('A3 pageState 状态机：hidden / avail / waiting / done / locked 与顺�
   assert.equal(pageState(line, 5, true), 'locked', '越序页 locked');
   line.pages = 1;
   assert.equal(pageState(line, 0, true), 'done');
-  assert.equal(pageState(line, 1, true), 'waiting', '当前页等节拍（days 0 < nextAt 45）');
+  assert.equal(pageState(line, 1, true), 'waiting', '当前页等节拍（days 0 < nextAt 1）');
   assert.equal(pageState(line, 2, true), 'locked');
   line.days = 100; line.nextAt = 5;
   assert.equal(pageState(line, 1, true), 'avail', '节拍到期后可寻下一页');
@@ -352,13 +352,13 @@ test('B4 寻访残页：扣 FP、记 nextAt=days+节拍、顺序门、战线开�
   assert.equal(r.ok, true);
   assert.equal(zt.pages, 1);
   assert.equal(S.faith, 2900);
-  assert.ok(Math.abs(zt.nextAt - 10) < 1e-9, 'nextAt = days(0) + 10 天（v5.0 首拍）');
+  assert.ok(Math.abs(zt.nextAt - 1) < 1e-9, 'nextAt = days(0) + 1 天（v5.0 首拍）');
   r = buyRelicPage('zhongtu', 1);
   assert.equal(r.ok, false, '节拍未到拒购');
   assert.ok(/游戏天/.test(r.reason), '拒购理由含剩余天数（在线节拍，攒资源快不了）');
   zt.days = 100;
   assert.equal(buyRelicPage('zhongtu', 1).ok, true);
-  assert.ok(Math.abs(zt.nextAt - 125) < 1e-9, 'nextAt = days(100) + 25 天（购买后计时）');
+  assert.ok(Math.abs(zt.nextAt - 102) < 1e-9, 'nextAt = days(100) + 2 天（购买后计时）');
   zt.days = 1000;
   r = buyRelicPage('zhongtu', 2);
   assert.equal(r.ok, true);

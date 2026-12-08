@@ -750,7 +750,6 @@ export function renderReligionPanel(container) {
     return;
   }
   container.innerHTML = `
-    <div class="religion-desc">信仰已觉醒（组织时代）——圣印与圣所构成信仰经济，战线与组织在各线页签。</div>
     ${lineTabsHtml()}
   `;
 }
