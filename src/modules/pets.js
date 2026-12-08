@@ -487,15 +487,11 @@ function petCardHtml(id, p, actives, starving) {
   const inSvc = isRes || isActive; // 服役（吃饭/长经验/果腹条）：常驻型在册即服役，出战型需出战
   const def = petTable().find(x => x.id === id);
   const genTag = p.gen > 1 ? `<div class="gen">G${p.gen}</div>` : '';
-  const upk = petUpkeepPerSec(p, id);
-  // v4.6.42 用户反馈「饿了才吃」：卡面区分进食中 / 待食（果腹线以上不消耗粮食）
-  //   v3.12.15 用户反馈：只留状态词，解释文案全撤（进 wiki）
-  //   v3.13.1 用户反馈：待食/常驻状态词也撤——空置（果腹线上 idle）时不显示状态行，只留断粮/进食中
-  const eating = !starving && (S.petFood || 0) > 0 && (p.hunger == null ? HUNGER_MAX : p.hunger) < HUNGER_SLOW_BELOW;
+  // v5.0 反馈：删除多余状态词——只保留断粮/已回家/未出战。
   const upkLine = isRes
-    ? ((starving || eating) ? `<div class="lv" style="color:${starving ? 'var(--red,#f85149)' : 'var(--warn)'};font-size:10px">${starving ? '断粮' : '进食中'}</div>` : '')
+    ? (starving ? `<div class="lv" style="color:var(--red,#f85149);font-size:10px">断粮</div>` : '')
     : isActive
-    ? ((starving || eating) ? `<div class="lv" style="color:${starving ? 'var(--text-3)' : 'var(--warn)'};font-size:10px">${starving ? '已回家' : '进食中'}</div>` : '')
+    ? (starving ? `<div class="lv" style="color:var(--text-3);font-size:10px">已回家</div>` : '')
     : `<div class="lv" style="color:var(--text-3);font-size:10px">未出战</div>`;
   // v4.6.30 反馈②：卡面双进度条——经验条（粉）+ 粮食条（绿，全局粮仓水位），百分比写进条内；
   //   不再显示「果腹度」文字行（饥饿状态由粮食条颜色表达：<30% 黄=饿肚子风险，0% 红=濒死）
@@ -943,7 +939,6 @@ export function refreshPetsAffordability() {
 
 // v3.0.3 第四批③：异兽孵化升级成本——EP 指数曲线（参考其他升级项），消耗大幅增多
 export function ptHatchUpgCost(lv) {
-  // v4.8.9 反馈⑤：速率门槛抬高——首级 20 万→35 万、成长 2.2→2.3；
-  //   同时上限门槛下调（饵料仓库更便宜、每级 +300 容量），并加「饵料仓库等级」闸门（见 shop 卡片）。
-  return Math.ceil(350000 * Math.pow(2.3, lv - 1));
+  // v5.0 反馈：购买价降低——首级 35 万→20 万（成长 2.3 不变）。
+  return Math.ceil(200000 * Math.pow(2.3, lv - 1));
 }

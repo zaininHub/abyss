@@ -79,5 +79,5 @@ test('H6 名义速率仍由 ptHatchEpPerSec 暴露（升级提示/说明用）',
   base();
   const nominal = ptHatchEpPerSec();
   assert.ok(nominal > 0, '孵化开着应有名义务率');
-  assert.equal(nominal, 2000, 'lv1 × 2000 EP/s（BALANCE.hatch.epPerSec，v4.8.10：PT 速率低于 RP、EP 消耗高于 RP）');
+  assert.equal(nominal, 4000, 'lv1 × 4000 EP/s（BALANCE.hatch.epPerSec，v5.0 提高持续消耗）');
 });

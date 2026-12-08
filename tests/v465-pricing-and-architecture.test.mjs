@@ -18,7 +18,7 @@ const { atriumUpgCost } = await import('../src/modules/shop.js');
 
 test('v4.6.2 价格收口：atriumUpgCost 与旧式逐位一致（1~12 级）', () => {
   for (let n = 1; n <= 12; n++) {
-    const legacy = Math.ceil((5e4) * Math.pow(2.2, n - 1));
+    const legacy = Math.ceil((3e4) * Math.pow(2.2, n - 1));
     assert.equal(atriumUpgCost(n), legacy, `第 ${n} 级`);
   }
 });

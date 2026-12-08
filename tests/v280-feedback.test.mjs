@@ -45,11 +45,11 @@ test('③异兽出战位不再提示「自动孵化未解锁——到「商店 �
   assert.ok(!/自动孵化未解锁/.test(pets), '该提示文案应删除');
 });
 
-test('④孵化工坊：v4.8.10 首级 3.5e5、EP 消耗 2000/s、20000 EP/PT、卡面无「自动孵化」字样', () => {
-  assert.equal(ptHatchUpgCost(1), 350000, '首级 3.5e5（v4.8.9 抬高速率门槛）');
+test('④孵化工坊：v5.0 首级 2e5、EP 消耗 4000/s、40000 EP/PT、卡面无「自动孵化」字样', () => {
+  assert.equal(ptHatchUpgCost(1), 200000, '首级 2e5（v5.0 降低购买价）');
   assert.ok(ptHatchUpgCost(2) / ptHatchUpgCost(1) > 2.2 && ptHatchUpgCost(2) / ptHatchUpgCost(1) < 2.4, 'growth 2.3 量级（ceil 后比值略偏）');
-  assert.equal(BALANCE.hatch.epPerSec, 2000, 'EP 消耗 2000/s（v4.8.10：同级 PT 速率低于 RP、EP 消耗高于 RP）');
-  assert.equal(BALANCE.hatch.epPerPt, 20000, '单位 PT 的 EP 成本 20000');
+  assert.equal(BALANCE.hatch.epPerSec, 4000, 'EP 消耗 4000/s（v5.0 提高持续消耗）');
+  assert.equal(BALANCE.hatch.epPerPt, 40000, '单位 PT 的 EP 成本 40000');
   const shop = stripComments(read('src/modules/shop.js'));
   assert.ok(!/自动孵化：/.test(shop), '卡面不应再有「自动孵化：」前缀');
   const eco = stripComments(read('src/modules/economy.js'));

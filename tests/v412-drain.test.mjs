@@ -14,10 +14,10 @@ function base() {
   S.wageState = { state: 'ok' }; S.cultists = [];
 }
 
-test('D1 RP 未满：工坊按 150×n² 连续扣（3 级 = 1350/s）', () => {
+test('D1 RP 未满：工坊按 300×n² 连续扣（3 级 = 2700/s）', () => {
   base(); S.rp = 0;
   assert.ok(S.rp < rpCap());
-  assert.equal(atriumDrainPerSec(), 1350);
+  assert.equal(atriumDrainPerSec(), 2700);
 });
 
 test('D2 RP 满仓：工坊不计连续消耗（避免顶栏❗误报）', () => {
@@ -30,7 +30,7 @@ test('D3 满仓时明细有暂停说明（玩家不困惑「工坊开着怎么�
   base(); S.rp = rpCap();
   const parts = drainBreakdown();
   assert.ok(parts.some(p => /RP 已满/.test(p)), `明细应含满仓说明：${parts.join(' | ')}`);
-  assert.ok(!parts.some(p => /灵感工坊 -\d/.test(p)), '不应再有「灵感工坊 -1350/s」的连续速率文案');
+  assert.ok(!parts.some(p => /灵感工坊 -\d/.test(p)), '不应再有「灵感工坊 -2700/s」的连续速率文案');
 });
 
 test('D4 工坊开关关闭时两种口径都不计', () => {
@@ -47,7 +47,7 @@ test('D5 总消耗随满仓口径回落（与 computeCps 比较不再虚假净�
   S.rp = rpCap();
   const capped = totalDrainPerSec();
   assert.ok(capped < full, `满仓总消耗应低于未满（${capped} < ${full}）`);
-  assert.equal(full - capped, 1350, '差额正好是工坊连续扣减 1350/s');
+  assert.equal(full - capped, 2700, '差额正好是工坊连续扣减 2700/s');
 });
 
 // v4.3.8 BUGFIX：结算侧 rp:atrium EP 扣费补 ×n² 对齐显示口径——
@@ -61,9 +61,9 @@ function atriumFlowBody() {
   const end = src.indexOf("id: 'upgrades:produces'", start);
   return src.slice(start, end);
 }
-test('D6 结算 EP 扣费 = 150×n²（源码级：rp:atrium 流 epNeed 口径）', () => {
+test('D6 结算 EP 扣费 = 300×n²（源码级：rp:atrium 流 epNeed 口径）', () => {
   const body = atriumFlowBody();
-  assert.ok(/\* atriumN \* atriumN \* dt/.test(body), `epNeed 应为 150×n²×dt（平方口径）：${(body.match(/const epNeed[^\n]*/) || [''])[0]}`);
+  assert.ok(/\* atriumN \* atriumN \* dt/.test(body), `epNeed 应为 300×n²×dt（平方口径）：${(body.match(/const epNeed[^\n]*/) || [''])[0]}`);
 });
 
 test('D7 RP 产出与卡面同源（rpProdPerSec÷rpEffScale，独立于 epNeed；v4.6.52 欠供停产不折算）', () => {
@@ -74,7 +74,7 @@ test('D7 RP 产出与卡面同源（rpProdPerSec÷rpEffScale，独立于 epNeed�
 });
 
 // v4.6.52 反馈①：欠供语义——EP=0 时「应付」照计（余额被需求吸收钉 0，产出侧停产）
-test('D8 EP=0：工坊应付消耗照计 1350/s（欠供不折算、不归零）', () => {
+test('D8 EP=0：工坊应付消耗照计 2700/s（欠供不折算、不归零）', () => {
   base(); S.ep = 0; S.rp = 0;
-  assert.equal(atriumDrainPerSec(), 1350, 'EP 已空但工坊开着：应付需求照计');
+  assert.equal(atriumDrainPerSec(), 2700, 'EP 已空但工坊开着：应付需求照计');
 });
