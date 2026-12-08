@@ -407,11 +407,8 @@ export function refreshReligionAffordability() {
         const hint = b.closest('.religion-seal-row') && b.closest('.religion-seal-row').querySelector('.b-remain');
         if (hint) hint.textContent = `剩余 ${remain} 天`;
       }
-      const busy = coreBuildingsByLine(def.line).some(x => {
-        const r = S.religion.buildings[x.id];
-        return r && r.startedAt !== null && x.id !== def.id;
-      });
-      setD(b, rec.startedAt !== null || rec.lv >= def.maxLv || busy || (S.faith || 0) < coreBuildingCost(def, rec.lv + 1));
+      // v5.0 反馈②：取消「同线单工地」——只按自身是否营建中/满级/FP 不足灰显。
+      setD(b, rec.startedAt !== null || rec.lv >= def.maxLv || (S.faith || 0) < coreBuildingCost(def, rec.lv + 1));
     }
     for (const b of document.querySelectorAll('[data-building-build]')) {
       const def = BUILDINGS.find(x => x.id === b.dataset.buildingBuild);
@@ -793,12 +790,6 @@ function buildingsHtml(lineId) {
   const line = S.religion && S.religion.chron && S.religion.chron.lines && S.religion.chron.lines[lineId];
   const splitOrg = (line && line.splitOrg) || null;
   const splitName = splitOrg ? ((FAITH_ORGS[splitOrg] || {}).name || splitOrg) : '';
-  const coreBusy = coreBuildingsByLine(lineId).some(b => {
-    const r = S.religion.buildings[b.id];
-    return r && r.startedAt !== null;
-  });
-
-  // ── 共同香火：每线 3 座通用建筑 ──
   const coreRows = coreBuildingsByLine(lineId).filter(b => coreBuildingUnlocked(b, S)).map(b => {
     const rec = S.religion.buildings[b.id];
     const building = rec.startedAt !== null;
@@ -812,14 +803,13 @@ function buildingsHtml(lineId) {
     // v4.8.14：香火建筑的效果行显示当前等级的实际总产出（含路线祝祷），而非「+0.01/s/级」名义值
     const fpTotal = b.slot === 'fp' ? 0.01 * rec.lv * coreTraitMult(b.line, b.slot, S) : null;
     const fxText = fpTotal === null ? b.fx : `+${Number(fpTotal.toFixed(3))}/s FP（总加成）`;
-    const blocked = !building && !maxed && coreBusy;
     return `<div class="religion-seal-row">
       <span>${b.icon} ${b.name} <span style="font-size:11px;color:var(--text-2)">· ${slotName} Lv.${rec.lv}/${b.maxLv}</span>
         <div style="font-size:11px;color:var(--text-2)">${b.desc}<br>${fxText}${blessed ? ` · <span style="color:var(--warn,#e0a800)">路线祝祷 +${Math.round((coreTraitMult(b.line, b.slot, S) - 1) * 100)}%</span>` : ''}</div>
         ${building ? `<div style="font-size:11px;color:var(--warn,#e0a800)"><span class="b-remain">剩余 ${remain} 天</span></div>` : ''}
       </span>
-      <button class="btn ${building || maxed || blocked ? 'disabled' : ''}" data-core-build="${b.id}"
-        title="${maxed ? '已达最高规模' : building ? '已在营建中' : blocked ? '本条战线已有工事在建' : `支付 ${fmt(cost)} FP 开工，${days} 游戏天完工`}">${maxed ? '满级' : building ? '营建中' : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
+      <button class="btn ${building || maxed ? 'disabled' : ''}" data-core-build="${b.id}"
+        title="${maxed ? '已达最高规模' : building ? '已在营建中' : `支付 ${fmt(cost)} FP 开工，${days} 游戏天完工`}">${maxed ? '满级' : building ? '营建中' : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
     </div>`;
   }).join('');
 

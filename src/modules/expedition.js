@@ -1,6 +1,6 @@
 import { S, save } from '../state.js';
 import { BALANCE } from '../data/balance.js';
-import { fmt, hasTech, addEp, addRp, addDm, addPt, unitCost, researchMult, spendRes, gainRes } from './economy.js';
+import { fmt, hasTech, addEp, addRp, addDm, addPt, unitCost, researchMult, spendRes, gainRes, tideMult } from './economy.js';
 import { log, toast, dirty } from '../core/runtime.js'; // v3.0.0 测试性解耦：侧效工具下沉到 DOM 无关的 core
 import { panelShell } from '../ui/widgets.js'; // v3.6.1 抽出共性 UI 构件（面板壳）
 import { fmtLongDuration, fmtMultDelta } from '../core/format.js';
@@ -177,6 +177,8 @@ export function galaxyDurDays(g) {
 }
 // 旧导出保留「秒」口径（外部/历史测试仍在使用）；面板与内部计时一律用 galaxyDurDays。
 export function galaxyDur(g) { return galaxyDurDays(g) * SEC_PER_DAY; }
+// v5.0 反馈③：潮汐在出发时决定航程倍率（涨潮更快、退潮/乱流更慢）；UI 不额外解释。
+export function expeditionTideTimeMult() { return tideMult('expeditionTime'); }
 
 // v4.4.0 反馈（ch4 星图分章开放）：星图玩法跨 ch4~ch7 四章渐次展开。
 // v4.8.12 反馈（星图渐进 review）：改为「章节 ∧ 上一站已完成远征」的逐站链条——
@@ -287,7 +289,7 @@ export function launchExpedition(galaxyId) {
   if ((S.pt || 0) < c.pt) return { ok: false, reason: `PT 不足（需 ${fmt(c.pt)}）` };
   S.ep -= c.ep; spendRes('ep', c.ep); S.rp -= c.rp; spendRes('rp', c.rp); S.pt -= c.pt; spendRes('pt', c.pt);
   const pets = Math.min(3, (S.activePets || []).filter(id => S.pets && S.pets[id]).length);
-  S.expeditions.push({ galaxyId: g.id, startDay: starState().day, durDays: galaxyDurDays(g), pets });
+  S.expeditions.push({ galaxyId: g.id, startDay: starState().day, durDays: galaxyDurDays(g) * expeditionTideTimeMult(), pets });
   save(S);
   return { ok: true };
 }
@@ -460,19 +462,13 @@ function renderExpeditionContent(container, extraHtml = '') {
     </div>
   </div>`;
   // v5.0 反馈：星级探索标题 + 按出场顺序排列的探索本体。
-  html += starSectionHead('🚀 星际探索', `已探索 ${S.expeditionsDone || 0} 次`);
-  // v5.0 反馈①：取消独立的「星系分组」嵌套框——顶部资源条已列出全部专属资源，
-  //   每个目的地的「专属」行也标明产出，分组不再单独占一块 UI。
-  // 当前进行中
-  const masteredWarp = relWarpMastered(S);
-  const relStatus = starResSeen() && !masteredWarp
-    ? ` · 跃迁未掌握（相对论 ${relativityLearnedCount(S)}/${RELATIVITY_PAPERS.length}）` : '';
-  html += starSectionHead('🛰 进行中', `${S.expeditions.length}/${maxExpeditions()}${relStatus}`);
-  if (S.expeditions.length === 0) {
-    html += `<div style="color:var(--text-3);font-size:11.5px;padding:4px 0">暂无探索任务</div>`;
-  } else {
+  html += starSectionHead('🚀 星际探索');
+  // v5.0 反馈①：取消独立的「星系分组」嵌套框——顶部资源条已列出全部专属资源。
+  // v5.0 反馈④：进行中只保留一行计数，不再附带「已探索 / 跃迁未掌握」长文案。
+  html += starSectionHead('🛰 进行中', `${S.expeditions.length}/${maxExpeditions()}`);
+  if (S.expeditions.length > 0) {
     const gamma = jumpGamma();
-    const showWarp = starResSeen() && masteredWarp;
+    const showWarp = starResSeen() && relWarpMastered(S);
     for (let idx = 0; idx < S.expeditions.length; idx++) {
       const ex = S.expeditions[idx];
       normalizeExpedition(ex, day);
@@ -496,7 +492,7 @@ function renderExpeditionContent(container, extraHtml = '') {
     if (!galaxyUnlocked(g)) continue;
     const busy = S.expeditions.length >= maxExpeditions();
     const c = galaxyCost(g);
-    const dur = galaxyDurDays(g);
+    const dur = galaxyDurDays(g) * expeditionTideTimeMult();
     const costParts = [];
     if (c.ep) costParts.push(`${fmt(c.ep)} EP`);
     if (c.rp) costParts.push(`${fmt(c.rp)} RP`);
@@ -662,7 +658,6 @@ function starTabBarHtml(active) {
   const sel = 'background:var(--accent,#4a9eff);color:#0b0e14;font-weight:600;border-color:var(--accent,#4a9eff)';
   return `<div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
     ${starSubTabs().map(t => `<button class="btn" data-star-subtab="${t.id}" style="padding:2px 12px${active === t.id ? ';' + sel : ''}">${t.name}</button>`).join('')}
-    <span style="margin-left:auto;font-size:11px;color:var(--text-3)">已探索 ${S.expeditionsDone || 0} 次</span>
   </div>`;
 }
 
@@ -677,8 +672,8 @@ function gachaSectionHtml() {
   let html = starSectionHead('🧩 星际征召', `星核 ${fmt(core)}`);
   html += `<div style="border:1px solid var(--border);border-radius:6px;padding:10px;margin-bottom:10px;background:var(--bg-2,#141821)">
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button class="btn${core < pity.costSingle ? ' cant' : ''}" data-gacha-pull="1">单次征召 · ${pity.costSingle} 星核</button>
-      <button class="btn${core < pity.costTen ? ' cant' : ''}" data-gacha-pull="10">十连征召 · ${pity.costTen} 星核</button>
+      <button class="btn${core < pity.costSingle ? ' cant' : ''}" data-gacha-pull="1"${core < pity.costSingle ? ' disabled' : ''}>单次征召 · ${pity.costSingle} 星核</button>
+      <button class="btn${core < pity.costTen ? ' cant' : ''}" data-gacha-pull="10"${core < pity.costTen ? ' disabled' : ''}>十连征召 · ${pity.costTen} 星核</button>
     </div>
   </div>`;
   if (results.length) {

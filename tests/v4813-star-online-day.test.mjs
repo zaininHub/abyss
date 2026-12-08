@@ -20,6 +20,7 @@ function setup(extra = {}) {
     expeditions: [], expeditionsDone: 0, galaxyDone: {}, colonies: {},
     starCps: 0, starRes: {}, jumpUses: 0, fuelMode: false, rpTheories: {},
     activePets: [], pets: {}, starCpsMode: undefined,
+    tidePhase: 1, // v5.0：平潮（ expeditions 时间倍率 1）——旧断言按 1 游戏天
   }, extra);
   S.starchart = extra.starchart === undefined ? { day: 0, fuelUnlocked: false } : extra.starchart;
 }

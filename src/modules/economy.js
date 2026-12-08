@@ -130,6 +130,7 @@ export function tideMult(key, st = S) {
   if (key === 'techCost') return halve(ph.techCostMult);
   if (key === 'eventBad') return halve(ph.eventBadWeight);
   if (key === 'eventGoodDur') return halve(ph.eventGoodDur);
+  if (key === 'expeditionTime') return halve(ph.expeditionTimeMult ?? 1);
   return 1;
 }
 

@@ -362,9 +362,7 @@ export function buyCoreBuilding(bid, st = S) {
   }
   const nextLv = rec.lv + 1;
   if (nextLv > def.maxLv) return { ok: false, reason: '已达最高规模' };
-  if (coreBuildingsByLine(def.line).some(b => (st.religion.buildings[b.id] || {}).startedAt !== null && b.id !== bid)) {
-    return { ok: false, reason: '本条战线已有工事在建' };
-  }
+  // v5.0 反馈②：取消「同线单工地」限制——同一条战线可同时建造/升级多座建筑。
   const cost = coreBuildingCost(def, nextLv);
   if ((S.faith || 0) < cost) return { ok: false, reason: `FP 不足（需 ${fmt(cost)}，当前 ${fmt(S.faith || 0)}）` };
   S.faith -= cost;
