@@ -153,12 +153,12 @@ function renderStarSub(container, st = S) {
     const opts = [`<option value=""${lineId ? '' : ' selected'}>空闲</option>`]
       .concat(unlockedLines.map(l => `<option value="${l.id}"${lineId === l.id ? ' selected' : ''}>${l.icon} ${l.name}线</option>`))
       .join('');
-    // v5.0：用等级边框色替代星级——4/7/10 级逐档变色。
-    const lvColor = t.lv >= 10 ? 'var(--gold,#e3b341)' : t.lv >= 7 ? 'var(--purple,#bc8cff)' : t.lv >= 4 ? 'var(--cyan,#4a9eff)' : '';
-    return `<div class="crew-card"${lvColor ? ` style="border-color:${lvColor};box-shadow:inset 0 0 0 1px ${lvColor}"` : ''}>
+    // v5.0：用等级边框色替代星级——1/2/4/7/10 级逐档变色，1 级也有可见色。
+    const lvColor = t.lv >= 10 ? 'var(--gold,#e3b341)' : t.lv >= 7 ? 'var(--purple,#bc8cff)' : t.lv >= 4 ? 'var(--cyan,#4a9eff)' : t.lv >= 2 ? 'var(--good,#3fb950)' : '#6b7280';
+    return `<div class="crew-card" style="border-color:${lvColor};border-left:3px solid ${lvColor};box-shadow:inset 0 0 0 1px ${lvColor}">
       <div class="crew-line crew-line-id">
         <span class="crew-avatar" title="${escAttr(def.name)} · Lv.${t.lv}">${def.icon}</span>
-        <span class="crew-name">${escAttr(def.name)}</span> <span class="crew-lv"${lvColor ? ` style="color:${lvColor}"` : ''}>Lv.${t.lv}</span>
+        <span class="crew-name">${escAttr(def.name)}</span> <span class="crew-lv" style="color:${lvColor}">Lv.${t.lv}</span>
       </div>
       <div class="crew-line crew-line-num">
         ${rest > 0
@@ -169,8 +169,7 @@ function renderStarSub(container, st = S) {
             : '<span class="crew-num" style="color:var(--text-3)">空闲</span>'}
       </div>
       <div class="crew-line crew-line-act" style="display:flex;gap:6px;align-items:center">
-        <select data-star-line="${def.id}"${isBound || rest > 0 ? ' disabled' : ''} title="${isBound ? '执行星际任务中，无法调整航线' : rest > 0 ? `休息 ${Math.ceil(rest)} 天` : '分配航线'}">${opts}</select>
-        <span style="font-size:10.5px;color:var(--text-3);white-space:nowrap">共鸣 ${t.dupe}/6</span>
+        <select data-star-line="${def.id}" title="${isBound ? '执行星际任务中，无法调整航线' : rest > 0 ? `休息 ${Math.ceil(rest)} 天` : '分配航线'}">${opts}</select>
       </div>
     </div>`;
   }).join('');

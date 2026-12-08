@@ -470,7 +470,7 @@ function renderExpeditionContent(container, extraHtml = '') {
   // v5.0：燃料模式滑块直接跟在「星际燃料（CPS）」这一排，掌握后出现，默认关闭。
   if (st.fuelUnlocked) {
     const fuelOn = !!S.fuelMode;
-    resChips.push(`<span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-2)">🔥 燃料模式 ${switchHtml({ on: fuelOn, attrs: 'data-fuel-toggle="1"', label: fuelOn ? '开启中' : '已关闭', title: '燃料模式开关（默认关闭）', aria: '燃料模式' })}</span>`);
+    resChips.push(`<span style="margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-2)">🔥 燃料模式 ${switchHtml({ on: fuelOn, attrs: 'data-fuel-toggle="1"', title: '燃料模式开关（默认关闭）', aria: '燃料模式' })}</span>`);
   }
   let html = `<div style="border:1px solid var(--border);border-radius:6px;padding:8px 10px;margin-bottom:10px;background:var(--bg-2,#141821)">
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">

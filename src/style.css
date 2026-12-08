@@ -2368,7 +2368,7 @@ h3.foldable-h3 .rp-fold-arrow { display: inline-block; width: 14px; text-align: 
    连锁首屏自动填充组数变少（v4314 回归实测 18/2 失败）。 */
 .crew-line-act select[data-bind] { font-size: 10.5px; width: 78px; height: 24px; flex: 0 0 auto; min-width: 0; box-sizing: border-box; padding: 0 4px; }
 /* v5.0：星际线程的航线下拉——占满剩余行宽并允许收缩，避免下拉弹到卡外/右边 */
-.crew-line-act select[data-star-line] { font-size: 10.5px; flex: 1 1 auto; width: auto; height: 24px; min-width: 0; box-sizing: border-box; padding: 0 4px; }
+.crew-line-act select[data-star-line] { font-size: 10.5px; flex: 1 1 auto; width: auto; height: 24px; min-width: 0; box-sizing: border-box; padding: 0 4px; cursor: pointer; }
 .crew-bind-placeholder { display: inline-flex; align-items: center; justify-content: center; color: var(--text-3); font-size: 10px; width: 78px; height: 24px; flex: 0 0 auto; min-width: 0; box-sizing: border-box; padding-left: 0; border: 1px dashed var(--border); border-radius: 4px; }
 .crew-line-act .btn { font-size: 10.5px; height: 24px; padding: 0 8px; margin-left: 0 !important; white-space: nowrap; }
 /* v4.2.7 反馈③：班组折叠标题（与 .orch-block-title 同构，复用 rp-fold-arrow 箭头） */
