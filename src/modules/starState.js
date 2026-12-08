@@ -89,6 +89,10 @@ export function gachaUnlocked() {
   const st = starState();
   return (st.starCore || 0) > 0 || ((st.gacha && st.gacha.total) || 0) > 0;
 }
+// v5.0 反馈⑤：星际任务在「首次征召」后才解锁；任务还需绑定星际线程。
+export function starTasksUnlocked() {
+  return (((starState().gacha && starState().gacha.total) || 0) > 0);
+}
 export function fleetUnlocked() { return expeditionsDone() >= STAR_UNLOCK.fleet; }
 export function warLineUnlocked() { return expeditionsDone() >= STAR_UNLOCK.war; }
 export function techLineUnlocked() { return expeditionsDone() >= STAR_UNLOCK.tech; }

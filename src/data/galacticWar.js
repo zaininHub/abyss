@@ -57,9 +57,10 @@ export const WAR = Object.freeze({
 
 // 基础星际任务（常驻 3 槽）：即使不打仗，也有稳定星核来源。
 export const STAR_TASKS = Object.freeze({
-  scout:     { id: 'scout',     name: '侦察', icon: '🔭', durDays: 0.5, reward: { starCore: 4, cps: 10 } },
-  cruise:    { id: 'cruise',    name: '巡航', icon: '🛰', durDays: 1.5, reward: { starCore: 6, cps: 30, starRes: { key: 'stardust', n: 20 } } },
-  transport: { id: 'transport', name: '运输', icon: '📦', durDays: 3,   reward: { starCore: 10, cps: 60, credits: 80 } },
+  // v5.0 反馈⑤：任务与探索拆开产出——任务只产星核，但需绑定空闲星际线程并一次性消耗 CPS。
+  scout:     { id: 'scout',     name: '侦察', icon: '🔭', durDays: 0.5, threads: 1, cps: 20,  reward: { starCore: 4 } },
+  cruise:    { id: 'cruise',    name: '巡航', icon: '🛰', durDays: 1.5, threads: 1, cps: 60,  reward: { starCore: 8 } },
+  transport: { id: 'transport', name: '运输', icon: '📦', durDays: 3,   threads: 2, cps: 150, reward: { starCore: 14 } },
 });
 export const STAR_TASK_IDS = Object.keys(STAR_TASKS);
 

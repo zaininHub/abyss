@@ -17,7 +17,7 @@ import { leaderGlobalMult } from './threadBinding.js';
 import { SEC_PER_DAY, MS_PER_DAY } from '../core/time.js';
 // v5.0 星际：独立线程池 + 抽卡 + 四线 + 战争线
 import {
-  starState, starCoreCount, addStarCore, gachaUnlocked,
+  starState, starCoreCount, addStarCore, gachaUnlocked, starTasksUnlocked,
   deathStarRevealed,
 } from './starState.js';
 import { pullStarGacha, getLastGachaResults, gachaPityInfo } from './starGacha.js';
@@ -29,7 +29,7 @@ import {
   warUnlocked, faction, chooseFaction, sectorState, controlledSectors,
   fleetPower, fleetCapacity, fleetUsed, shipCost, buildShip,
   pendingBuilds, attackSector, recruitHero, sectorIncomePerSec,
-  taskState, startStarTask, deathStarStatus, assaultDeathStar,
+  taskState, startStarTask, deathStarStatus, assaultDeathStar, freeStarThreads,
 } from './galacticWar.js';
 import { STAR_LINES, STAR_LINE_BY_ID, MAX_LINE_LEVEL, lineUpgradeCost } from '../data/starLines.js';
 import { FACTIONS, FACTION_SWITCH_COST, SECTORS, SHIPS, SHIP_IDS, HEROES, HERO_IDS, WAR, STAR_TASKS, STAR_TASK_IDS } from '../data/galacticWar.js';
@@ -651,11 +651,12 @@ function starSubTabs() {
 }
 
 // 总揽内的核心/基础玩法按出场顺序渐次出现，不一次性铺开。
+// v5.0 反馈④：每个模块包一层统一间距容器，区块之间不再贴在一起。
 function overviewExtrasHtml() {
   let html = '';
-  if (gachaUnlocked()) html += tasksSectionHtml();               // 首次远征拿到星核 → 星际任务
-  if (ownedStarThreads().length > 0) html += linesSectionHtml(); // 抽到线程 → 星际线路
-  if ((S.expeditionsDone || 0) >= 1) html += relativityBlockHtml(); // 首次远征返回 → 相对论
+  if (starTasksUnlocked()) html += `<div class="star-overview-mod">${tasksSectionHtml()}</div>`; // 首次征召 → 星际任务
+  if (ownedStarThreads().length > 0) html += `<div class="star-overview-mod">${linesSectionHtml()}</div>`; // 抽到线程 → 星际线路
+  if ((S.expeditionsDone || 0) >= 1) html += `<div class="star-overview-mod">${relativityBlockHtml()}</div>`; // 首次远征返回 → 相对论
   return html;
 }
 
@@ -682,10 +683,7 @@ function gachaSectionHtml() {
   const results = getLastGachaResults();
   let html = starSectionHead('🧩 星际征召', `星核 ${fmt(core)}`);
   html += `<div style="border:1px solid var(--border);border-radius:6px;padding:10px;margin-bottom:10px;background:var(--bg-2,#141821)">
-    <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:12px">
-      <span style="color:var(--text-3)">5★ 保底 ${pity.pity5}/70 · 4★ 保底 ${pity.pity4}/10 · 累计 ${pity.total} 抽</span>
-    </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn${core < pity.costSingle ? ' cant' : ''}" data-gacha-pull="1">单次征召 · ${pity.costSingle} 星核</button>
       <button class="btn${core < pity.costTen ? ' cant' : ''}" data-gacha-pull="10">十连征召 · ${pity.costTen} 星核</button>
     </div>
@@ -704,29 +702,24 @@ function gachaSectionHtml() {
   return html;
 }
 
-function taskRewardText(reward) {
-  const parts = [];
-  if (reward.starCore) parts.push(`星核 ${reward.starCore}`);
-  if (reward.cps) parts.push(`CPS ${reward.cps}`);
-  if (reward.credits) parts.push(`信用点 ${reward.credits}`);
-  if (reward.starRes) parts.push(`${starResLabel(reward.starRes.key)} ${reward.starRes.n}`);
-  return parts.join(' · ');
-}
-
 function tasksSectionHtml() {
-  let html = starSectionHead('📦 星际任务');
+  const freeCount = freeStarThreads().length;
+  let html = starSectionHead('📦 星际任务', `空闲线程 ${freeCount}`);
   // v5.0 反馈②：任务卡改等宽网格——此前 flex-wrap 按内容宽度排布，长短不齐。
+  // v5.0 反馈⑤：任务绑定空闲线程并消耗 CPS，产出只保留星核（与探索拆分）。
   html += `<div class="star-task-grid">`;
   for (const id of STAR_TASK_IDS) {
     const def = STAR_TASKS[id];
     const task = taskState(id);
     const left = task ? Math.max(0, def.durDays - (starDay() - task.startDay)) : 0;
+    const need = def.threads || 1;
+    const blocked = !task && (freeCount < need || (S.starCps || 0) < def.cps);
     html += `<div class="star-task-card"${task ? ' style="opacity:.7"' : ''}>
       <div><b>${def.icon} ${def.name}</b> <span style="color:var(--text-3)">· ${def.durDays} 天</span></div>
-      <div class="star-task-reward">获得：${taskRewardText(def.reward)}</div>
+      <div class="star-task-reward">需 ${need} 线程 · -${fmt(def.cps)} CPS · +${fmt(def.reward.starCore)} 星核</div>
       ${task
         ? `<button class="btn disabled" disabled>${left <= 0 ? '即将完成' : `${Math.ceil(left)} 天`}</button>`
-        : `<button class="btn" data-star-task="${id}">派遣</button>`}
+        : `<button class="btn${blocked ? ' cant' : ''}" data-star-task="${id}"${blocked ? ' disabled' : ''}>派遣</button>`}
     </div>`;
   }
   html += `</div>`;

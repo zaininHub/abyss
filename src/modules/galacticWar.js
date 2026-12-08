@@ -5,12 +5,12 @@ import { fmt, spendRes, gainRes, researchMult } from './economy.js';
 import { log, toast, dirty } from '../core/runtime.js';
 import { chapterAtLeast } from '../core/chapterGates.js';
 import { SEC_PER_DAY } from '../core/time.js';
-import { galacticState, starState, expeditionsDone, gachaUnlocked } from './starState.js';
+import { galacticState, starState, expeditionsDone, starTasksUnlocked } from './starState.js';
 import {
   FACTIONS, FACTION_SWITCH_COST, SECTORS, SECTOR_BY_ID, SHIPS, SHIP_IDS,
   HEROES, WAR, STAR_TASKS, DEATH_STAR_PHASES,
 } from '../data/galacticWar.js';
-import { starLineBonusOf } from './starThreads.js';
+import { starLineBonusOf, ownedStarThreads } from './starThreads.js';
 
 export function warUnlocked() {
   return expeditionsDone() >= WAR.unlockExpeditions && chapterAtLeast(WAR.unlockChapter, S);
@@ -160,29 +160,36 @@ export function taskState(type) {
   return galacticState().tasks[type] || null;
 }
 
+// v5.0 反馈⑤：任务必须绑定空闲星际线程——被进行中任务占用的线程不能重复派遣。
+export function taskBoundThreads() {
+  const g = galacticState();
+  return new Set(Object.values(g.tasks).flatMap(t => (t && t.threadIds) || []));
+}
+export function freeStarThreads() {
+  const bound = taskBoundThreads();
+  return ownedStarThreads().filter(x => !bound.has(x.def.id)).map(x => x.def.id);
+}
+
 export function startStarTask(type) {
-  if (!gachaUnlocked()) return { ok: false, reason: '获得星核后开放星际任务' };
+  if (!starTasksUnlocked()) return { ok: false, reason: '首次征召后开放星际任务' };
   const def = STAR_TASKS[type];
   if (!def) return { ok: false, reason: '未知任务' };
   const g = galacticState();
   if (g.tasks[type]) return { ok: false, reason: '该任务正在进行' };
-  g.tasks[type] = { startDay: starState().day, durDays: def.durDays };
+  const need = def.threads || 1;
+  const free = freeStarThreads();
+  if (free.length < need) return { ok: false, reason: `需 ${need} 名空闲星际线程（当前 ${free.length}）` };
+  if ((S.starCps || 0) < (def.cps || 0)) return { ok: false, reason: `星际燃料 CPS 不足（需 ${fmt(def.cps)}）` };
+  S.starCps -= def.cps || 0;
+  g.tasks[type] = { startDay: starState().day, durDays: def.durDays, threadIds: free.slice(0, need) };
   save(S);
   dirty.expedition = true;
   return { ok: true };
 }
 
 function grantTaskReward(reward) {
-  const gained = [];
-  if (reward.starCore) { starState().starCore += reward.starCore; gained.push(`星核 +${reward.starCore}`); }
-  if (reward.cps) { S.starCps = (S.starCps || 0) + reward.cps; gained.push(`CPS +${reward.cps}`); }
-  if (reward.credits) { galacticState().credits += reward.credits; gained.push(`信用点 +${reward.credits}`); }
-  if (reward.starRes) {
-    S.starRes = S.starRes || {};
-    S.starRes[reward.starRes.key] = (S.starRes[reward.starRes.key] || 0) + reward.starRes.n;
-    gained.push(`${reward.starRes.key} +${reward.starRes.n}`);
-  }
-  return gained;
+  if (reward.starCore) starState().starCore += reward.starCore;
+  return `星核 +${reward.starCore || 0}`;
 }
 
 export function deathStarStatus() {
@@ -280,7 +287,7 @@ export function tickGalactic(dt) {
     if (day - task.startDay < task.durDays) continue;
     delete g.tasks[type];
     const gained = grantTaskReward(def.reward);
-    log(`星际任务「${def.name}」完成：${gained.join('、')}`, 'good');
+    log(`星际任务「${def.name}」完成：${gained}`, 'good');
     changed = true;
   }
   // 帝国反攻

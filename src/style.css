@@ -809,6 +809,13 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
 
 .pet-grid .pet-card:hover { border-color: var(--pink); }
 
+/* v5.0 乐园库存角标：每个零食图标左上角显示该类型存量 */
+.pet-stock-badge {
+  position: absolute; top: 3px; left: 7px;
+  font-size: 10px; line-height: 1.3; font-weight: 600;
+  color: var(--cyan, #39c5cf); pointer-events: none;
+}
+
 .pet-grid .pet-card.on {
   border-color: var(--green);
   background: rgba(63,185,80,.08);
@@ -1130,6 +1137,10 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
   line-height: 1.5;
 }
 .star-task-card .btn { align-self: flex-start; }
+
+/* v5.0 总揽模块间距：任务 / 线路 / 相对论 各自成块，统一上下留白 */
+.star-overview-mod { margin-top: 16px; }
+.star-overview-mod > .religion-sec-head:first-child { margin-top: 0; }
 
 /* ========== 任务版 ========== */
 /* v3.3.7 反馈③：任务版尺寸固定——任务完成/新增时面板高度不再跳动（内容超出内部滚动） */

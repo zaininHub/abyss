@@ -65,16 +65,18 @@ test('W4 星区：进攻削减驻军，归零后控制并产生收益', () => {
   assert.ok(W.sectorIncomePerSec() > income0);
 });
 
-test('W5 基础任务：派遣 → 游戏天推进 → 自动发放星核/CPS', () => {
+test('W5 基础任务：首次征召后开放，需空闲线程并扣 CPS，完成发放星核', () => {
   base();
-  starState().starCore = 10; // 先有星核，星际任务才开放
+  starState().threads = { st_luke: { lv: 1, active: false, mood: '正常' } };
+  assert.equal(W.startStarTask('scout').ok, false, '首次征召前不可派遣');
+  starState().gacha.total = 1; // v5.0 反馈⑤：首次征召后才开放星际任务
   const core0 = starState().starCore;
   const cps0 = S.starCps;
   assert.equal(W.startStarTask('scout').ok, true);
+  assert.equal(S.starCps, cps0 - STAR_TASKS.scout.cps, '派遣扣除 CPS');
   starState().day += STAR_TASKS.scout.durDays + 0.1;
   W.tickGalactic(0);
   assert.equal(starState().starCore, core0 + STAR_TASKS.scout.reward.starCore);
-  assert.equal(S.starCps, cps0 + STAR_TASKS.scout.reward.cps);
 });
 
 test('W6 帝国反攻：防御不足丢星区，防御足够计入击退次数', () => {
