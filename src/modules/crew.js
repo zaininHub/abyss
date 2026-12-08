@@ -153,8 +153,8 @@ function renderStarSub(container, st = S) {
     const opts = [`<option value=""${lineId ? '' : ' selected'}>空闲</option>`]
       .concat(unlockedLines.map(l => `<option value="${l.id}"${lineId === l.id ? ' selected' : ''}>${l.icon} ${l.name}线</option>`))
       .join('');
-    // v5.0：用等级边框色替代星级——1/2/4/7/10 级逐档变色，1 级也有可见色。
-    const lvColor = t.lv >= 10 ? 'var(--gold,#e3b341)' : t.lv >= 7 ? 'var(--purple,#bc8cff)' : t.lv >= 4 ? 'var(--cyan,#4a9eff)' : t.lv >= 2 ? 'var(--good,#3fb950)' : '#6b7280';
+    // v5.0：外框颜色与大模块征召卡一致——按线程星级（5★金 / 4★紫 / 3★青）着色。
+    const lvColor = def.rarity === 5 ? 'var(--gold,#e3b341)' : def.rarity === 4 ? 'var(--purple,#bc8cff)' : 'var(--cyan,#4a9eff)';
     return `<div class="crew-card" style="border-color:${lvColor};border-left:3px solid ${lvColor};box-shadow:inset 0 0 0 1px ${lvColor}">
       <div class="crew-line crew-line-id">
         <span class="crew-avatar" title="${escAttr(def.name)} · Lv.${t.lv}">${def.icon}</span>
@@ -162,7 +162,7 @@ function renderStarSub(container, st = S) {
       </div>
       <div class="crew-line crew-line-num">
         ${rest > 0
-          ? '<span class="crew-num" style="color:var(--warn,#d29922)">任务后休息中</span>'
+          ? `<span class="crew-num" style="color:var(--warn,#d29922)">休息中 ${Math.ceil(rest)} 天</span>`
           : working
             ? `<span class="crew-num">进度 +<b class="c-out">${out.toFixed(2)}</b>/s</span>
         <span class="crew-num">-<b class="c-sal">${drain.toFixed(2)}</b> CPS/s</span>`
