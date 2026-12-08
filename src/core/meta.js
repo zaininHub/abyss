@@ -67,7 +67,7 @@ export function chooseProtocol(st, id, tier = 1, gameplayId = null) {
   const maxTier = Math.min(p.maxTier, rankBonus(rankOf(st)).protocolTierMax);
   const t = clampInt(tier, 1, maxTier);
   const cur = st.ppProtocol && st.ppProtocol.id === id ? clampInt(st.ppProtocol.tier, 0, maxTier) : 0;
-  const cost = Math.max(0, protocolCost(t) - protocolCost(cur));
+  const cost = Math.max(0, protocolCost(t) - (cur > 0 ? protocolCost(cur) : 0));
   const pp = Math.max(0, Math.round(Number(st.prestigePoints) || 0));
   if (cost > pp) return { ok: false, reason: '职级点不足', cost, pp };
   st.prestigePoints = pp - cost;
