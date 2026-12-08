@@ -33,10 +33,10 @@ function setCapState(cache, storage, dc, pool, dim, over, miles, storyline, fami
 }
 
 console.log('[L1] 静态基线');
-t('getAllBuildings() 恰好 37 栋且 ID 唯一（v5.0：组F 5 + 组I 2 晋升奖励建筑删除）', () => {
+t('getAllBuildings() 恰好 35 栋且 ID 唯一（v5.0：删晋升奖励 7 + 薪资减免 2）', () => {
   const all = getAllBuildings();
-  assert.equal(all.length, 37, `实际 ${all.length} 栋`);
-  assert.equal(new Set(all.map(b => b.id)).size, 37, 'ID 必须唯一');
+  assert.equal(all.length, 35, `实际 ${all.length} 栋`);
+  assert.equal(new Set(all.map(b => b.id)).size, 35, 'ID 必须唯一');
 });
 t('级制红线恒真：非扩容类静态 cap ≤ 20；unlimited 扩容类豁免（v2.4 KG 无限化）', () => {
   for (const b of getAllBuildings()) {
@@ -64,12 +64,12 @@ t('产出族满档 +7（+3→+4）；扩容族档位随 v2.4 移除', () => {
   const F = BALANCE.familyUpgradeTiers;
   assert.equal(F.output.tiers.reduce((a, x) => a + x.addCap, 0), 7);
 });
-t('不做清单交集空：族升级仅产出白名单(3)；v3.4.5 起无 cat D 建筑，族映射只剩产出族', () => {
+t('不做清单交集空：族升级仅产出白名单(1)；v5.0 删除节能电池后仅剩协作大厅', () => {
   const all = getAllBuildings();
   const inFam = all.filter(b => familyOfBuilding(b) !== null).map(b => b.id);
   const crossIds = ['order_pillar', 'abyss_anchor', 'faith_shrine'];
   for (const id of crossIds) assert.ok(!inFam.includes(id), `定向建筑 ${id} 不得入族`);
-  assert.equal(inFam.length, 3, `白名单(3) 应共 3 栋，实际 ${inFam.length}`);
+  assert.equal(inFam.length, 1, `白名单(1) 应共 1 栋，实际 ${inFam.length}`);
   assert.ok(!all.some(b => b.cat === 'D'), 'v3.4.5：效能建筑不得再有 cat D（存储与续航整组删除）');
   for (const cat of ['A', 'B', 'C', 'F', 'G', 'H', 'I']) {
     assert.ok(!all.some(b => b.cat === cat && familyOfBuilding(b)), `组${cat} 不得入族（组B 整组不开放为 PM 终稿）`);
@@ -77,7 +77,7 @@ t('不做清单交集空：族升级仅产出白名单(3)；v3.4.5 起无 cat D 
 });
 
 console.log('[L2] capOf 动态上限');
-t('familyOfBuilding 映射：白名单 3 楼→output、排除集与其余组无映射（v3.4.5 起无 D 族）', () => {
+t('familyOfBuilding 映射：白名单 1 楼→output、排除集与其余组无映射（v5.0 删除节能电池）', () => {
   const find = id => getAllBuildings().find(x => x.id === id);
   for (const id of ['quantum_pool', 'dim_compressor', 'overlimit_store']) {
     assert.equal(find(id), undefined, `${id} 已随组D 删除`);
@@ -85,7 +85,7 @@ t('familyOfBuilding 映射：白名单 3 楼→output、排除集与其余组无
   for (const id of OUTPUT_FAMILY_IDS) {
     assert.equal(familyOfBuilding(find(id)), 'output', `${id} 应属产出族白名单`);
   }
-  assert.deepEqual([...OUTPUT_FAMILY_IDS].sort(), ['coop_hall', 'eco_battery', 'eco_battery_2'], '白名单终稿应恰为组E 非锚点 3 座');
+  assert.deepEqual([...OUTPUT_FAMILY_IDS].sort(), ['coop_hall'], '白名单终稿应恰为协作大厅 1 座');
   // 排除集（PM 终稿 + 组长批准）：乘算锚点 + 产出白名单外其余（B 分区 7 栋 v2.6.3 已删）
   for (const id of ['team_temple', 'super_team', 'order_pillar', 'abyss_anchor', 'faith_shrine', 'warmup_node', 'end_shrine', 'canteen']) {
     assert.equal(familyOfBuilding(find(id)), null, `排除集 ${id} 不得入产出族`);
@@ -113,7 +113,6 @@ t('产出族 T1/T2：cap+3 → cap+7（以 coop_hall 5→8→12 为锚）', () =
   const find = id => getAllBuildings().find(x => x.id === id);
   assert.equal(capOf(find('coop_hall'), { familyUpgrades: { output: 1 } }), 8);
   assert.equal(capOf(find('coop_hall'), { familyUpgrades: { output: 2 } }), 12);
-  assert.equal(capOf(find('eco_battery'), { familyUpgrades: { output: 2 } }), 12);
 });
 t('产出族硬顶 16 恒真：白名单任意档数 capOf ≤ 16；超购档数封顶不额外加成', () => {
   const find = id => getAllBuildings().find(x => x.id === id);
@@ -143,23 +142,9 @@ t('乘数与概率堆叠保护（PM 终稿 + 组长批准，测试化）：排�
     }
   }
 });
-t('fuelMul 全来源乘积下界保险丝（PM 终稿断言 a）：满级全来源乘积 ≥ ×0.05（薪资不归零）', () => {
-  // 全来源 = 所有 fx.key==='fuelMul' 的建筑，按各自 capOf 满档级数连乘（含产出族 T1+T2 扩展级）
-  const fams = [{ familyUpgrades: {} }, { familyUpgrades: { output: 2 } }];
-  for (const fam of fams) {
-    let prod = 1;
-    const sources = [];
-    for (const b of getAllBuildings()) {
-      if (!b.fx || b.fx.key !== 'fuelMul') continue;
-      const lv = capOf(b, fam); // 满级态
-      prod *= Math.pow(b.fx.value, lv);
-      sources.push(`${b.id}^${lv}`);
-    }
-    assert.ok(prod >= 0.05, `fuelMul 乘积 ${prod.toExponential(3)}（${sources.join('×')}）< 0.05 保险丝`);
-  }
-  // PM 终稿锚点值：白名单两楼满档 ×0.90^12 × ×0.85^10 ≈ ×0.0556
-  const expect = Math.pow(0.90, 12) * Math.pow(0.85, 10);
-  assert.ok(Math.abs(expect - 0.0556) < 0.001, `锚点值漂移：×0.90^12×0.85^10 = ${expect.toExponential(3)}`);
+t('薪资减免建筑已全部删除：建筑表内不存在 fx.key===\'fuelMul\'（v5.0）', () => {
+  const sources = getAllBuildings().filter(b => b.fx && b.fx.key === 'fuelMul');
+  assert.equal(sources.length, 0, `仍有薪资减免建筑：${sources.map(b => b.id).join(',')}`);
 });
 t('unlimited 项无硬顶：灵感蒸馏塔任意档数 capOf = Infinity', () => {
   const find = id => getAllBuildings().find(x => x.id === id);
@@ -223,17 +208,10 @@ t('EP 上限曲线（v3.4.6 ⑫ 对调后）：粮仓 20 级封顶 588K，存储
   S.upgrades.deep_bin = 0;
 });
 t('产出族扩展级价格红线（PM §3.4 状态感知口径）：按该级实际可达时刻的上限判，全部 ≤ m=9 期上限', () => {
-  // 产出族档位门控 m=9 → 扩展级存在前提是 9 里程碑已达成；PM 终稿重算锚点（base×growth^(L-1)）：
-  // v3.3.9 反馈②：组E 首档大幅涨价（1.5K→60K / 2K→80K，growth 1.18→1.40）
-  // v3.4.1 反馈⑤：继续涨价（协作大厅 60K→300K、节能电池 80K→350K）
-  // v3.4.2 反馈①：效能建筑全面涨价（协作大厅/节能电池 300K/350K→800K、g 1.40→1.38；节能电池·II 350K→1.1M、g 1.26→1.40）
-  //   协作大厅 L8/L12 = 7,625,066/27,654,126；节能电池 L8/L12 = 7,625,066/27,654,126；节能电池·II L8/L10 = 11,595,485/22,727,151
-  // 全部 ≤ m=9 期上限 4.0e7（PM 终稿口径，非终局快照单点判）
+  // v5.0 反馈：节能电池 I/II 删除，产出族只剩协作大厅；L8/L12 = 7,625,066/27,654,126
   const M9_CAP = 4.0e7;
   const anchors = [
     { id: 'coop_hall', lv: 8, price: 7625066 }, { id: 'coop_hall', lv: 12, price: 27654126 },
-    { id: 'eco_battery', lv: 8, price: 7625066 }, { id: 'eco_battery', lv: 12, price: 27654126 },
-    { id: 'eco_battery_2', lv: 8, price: 11595485 }, { id: 'eco_battery_2', lv: 10, price: 22727151 },
   ];
   for (const a of anchors) {
     const b = V21_BUILDINGS.find(x => x.id === a.id);

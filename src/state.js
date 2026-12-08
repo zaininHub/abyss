@@ -288,14 +288,7 @@ function migrateSave(raw) {
       teamwork:    { coop_hall: 3 },
       team2:       { team_temple: 2 },
       team3:       { super_team: 2 },
-      fuel_eff:    { eco_battery: 3 },
-      fuel2:       { eco_battery_2: 2 },
-      rp_first:    { exp_bench: 1 },
-      rp_boost:    { rp_distiller: 1 },
-      rp2:         { deep_lab: 1 },
-      rp3:         { theory_desk: 1 },
-      grand_rp:    { legend_institute: 2 },
-      // v3.4.5：offline_s/offline1/remote/grand_off/offline16/offline24 不再迁移——信号塔与延时缓存站已从效能建筑删除，
+      // v5.0：节能电池 I/II 与晋升奖励建筑（初探实验台等 5 座）已删除——旧科技→建筑迁移一并下线。
       // 离线效率/上限改由离线升级（off_eff1~3 / off_cap1~2）提供
       patience:    { chance_sensor: 1 },
       event_boost: { chance_sensor_2: 1 },
@@ -303,8 +296,6 @@ function migrateSave(raw) {
       event3:      { event_tide_lab: 1 },
       morale2:     { proj_supervisor: 1 },
       project2:    { proj_parallel: 1 },
-      prestige2:   { cycle_temple: 2 },
-      grand_pp:    { legend_rank_hall: 1 },
     };
     const target = {};
     for (const [tid, map] of Object.entries(TECH_MIGRATE_V21)) {

@@ -55,7 +55,7 @@ const CHAPTER_REQS = Object.freeze({
   18: { endShrine: true }, // cond: buildings.end_shrine>=1 || tech.true_end
   19: { riftsSealed: 8 },
   20: { dm: 100 },
-  21: { dmmind: true }, // cond: upgrades.dmmind
+  21: { dmprotocol: true }, // cond: upgrades.dmprotocol（v5.0：深渊心智已删除）
   22: { es: 300, riftsSealed: 5 },
   23: { expeditionsDone: 30 },
   24: { prestige: 100 },
@@ -160,7 +160,7 @@ function applyChapterReqs(S, uptoChapter, opts = {}) {
   const gate = Object.create(null);
   let needTech = 0;
   let needEndShrine = false;
-  let needDmmind = false;
+  let needDmProtocol = false;
   let needFocus = false;
   let needContract = false;
   let needCouncil = false;
@@ -176,7 +176,7 @@ function applyChapterReqs(S, uptoChapter, opts = {}) {
       switch (key) {
         case 'techCount': needTech = Math.max(needTech, value); break;
         case 'endShrine': needEndShrine = true; break;
-        case 'dmmind': needDmmind = true; break;
+        case 'dmprotocol': needDmProtocol = true; break;
         case 'resonanceFocus': needFocus = true; break;
         case 'mirrorContract': needContract = true; break;
         case 'councilSeat': needCouncil = true; break;
@@ -278,12 +278,12 @@ function applyChapterReqs(S, uptoChapter, opts = {}) {
     }
   }
 
-  // 6) ch21：真实升级项 dmmind（src/data/upgrades.js）
-  if (needDmmind) {
+  // 6) ch21：真实升级项 dmprotocol（src/data/upgrades.js；v5.0 深渊心智已删除）
+  if (needDmProtocol) {
     const upgrades = ensureObj(S, 'upgrades');
-    if (!upgrades.dmmind) {
-      upgrades.dmmind = 1;
-      fields['upgrades.dmmind'] = 1;
+    if (!upgrades.dmprotocol) {
+      upgrades.dmprotocol = 1;
+      fields['upgrades.dmprotocol'] = 1;
     }
   }
 

@@ -218,7 +218,7 @@ test('C3 行为：研究面板渲染过滤隐藏项，FP 解锁当帧重建', ()
   const c = fakeContainer();
   shop.renderResearchUpgrades(c);
   const idsLocked = collectResearchIds(c);
-  assert.ok(idsLocked.includes('rp_wage'), '同组非 FP 项仍渲染');
+  assert.ok(idsLocked.includes('rp_storage'), '同组非 FP 项仍渲染');
   assert.ok(!idsLocked.some(id => ['rp_faith'].includes(id)),
     'FP 未解锁不得出现 FP 研究项');
   S.religion = { unlocked: true };

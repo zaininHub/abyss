@@ -73,14 +73,14 @@ test('R2c 班组下拉未开启岗位灰显（disabled）+ bindThread 入口钳�
 
 // ============ 反馈③ 蒸馏换汇收敛 + 孵化口径统一 ============
 
-test('R3a 手动蒸馏基准 30000→10000（rp_distill/罗盘/效率三档口径不变）', () => {
+test('R3a 手动蒸馏基准 10000（rp_distill/罗盘两档口径，v5.0 删除效率递增 · 减免减半）', () => {
   const eco = stripComments(read('src/modules/economy.js'));
-  const m = eco.match(/return \(10000 \/ Math\.pow\(1\.12, lv\) \/ eff\) \* rpEffScale\([^)]*\);/);
+  const m = eco.match(/return 10000 \/ Math\.pow\(1\.06, lv\) \/ eff;/);
   assert.ok(m, 'rpDistillRate 基准应为 10000');
   assert.ok(!/return \(30000/.test(eco), '旧基准 30000 应删除');
   // 三档修正口径保留
   assert.ok(/1 \+ compass \* 0\.10/.test(eco), '罗盘效率应保留');
-  assert.ok(/Math\.pow\(1\.12, lv\)/.test(eco), '蒸馏塔级减免应保留');
+  assert.ok(/Math\.pow\(1\.06, lv\)/.test(eco), '蒸馏塔级减免应保留（v5.0 每级 -6%）');
 });
 
 test('R3b 孵化口径统一到实扣 1500×lv×绑定（v4.6.35 epPerSec 3000→1500）（顶栏+卡面同源 BALANCE.hatch）', () => {

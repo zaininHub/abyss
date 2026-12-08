@@ -29,7 +29,7 @@ import { AI_CREW_REQUIRED_IDS, actionAvailable, actionCounts, activateAutoBuild,
 import { bazaarTrades } from '../modules/bazaar.js';
 import { crewStateMeta } from '../modules/crew.js';
 import { anchorDone, petsModuleUnlocked, starChartUnlocked } from '../modules/disclosure.js';
-import { addEp, bulkCostCalc, esCost, clampRunResourceBalances, clickMult, computeCps, corruptionCap, cpsBreakdown, dmCap, epStorageCap, esGain, prestigeGain, prestigeNeed, probeFlowPerSec, ptCap, rpCap, rpEffScale, staffOutputPerSec, staffSalaryPerSec, totalDrainPerSec, unitCost, vehicleEpPerDm, vehicleRateMult } from '../modules/economy.js';
+import { addEp, bulkCostCalc, esCost, clampRunResourceBalances, clickMult, computeCps, corruptionCap, cpsBreakdown, dmCap, epStorageCap, esGain, prestigeGain, prestigeNeed, probeFlowPerSec, ptCap, rpCap, rpProdPerSec, staffOutputPerSec, staffSalaryPerSec, totalDrainPerSec, unitCost, vehicleEpPerDm, vehicleRateMult } from '../modules/economy.js';
 import { eventPool } from '../modules/events.js';
 import { GALAXIES, galaxyUnlocked } from '../modules/expedition.js';
 import { applyOffline } from '../modules/offline.js';
@@ -52,7 +52,7 @@ export function buildQaSurface(local) {
     rpCap, dmCap, ptCap, // v3.4.4 反馈①：三仓库上限（逐级扩容）测试钩子
     faithCap, // v3.5.0 ②：FP 上限（已从圣所搬到誓约圣龛）测试钩子
     crewStateMeta, // v4.0.0 ④：全局薪资状态真源转为只读 QA 钩子（面板不再展示状态行，但机制仍可查询）
-    rpEffScale, // v3.3.3 反馈③：RP 效率递增系数（测试钩子）
+    rpProdPerSec,
     riftEtaSec, riftNextSec, // v3.3.5 反馈③：裂隙倒计时/下次间隔（测试钩子）
     vehicleEpPerDm, vehicleRateMult, probeFlowPerSec, vehicleDmPerMin, // v3.3.6：探采汇率/乘区/结算口径（测试钩子）
     bulkCostCalc, unitCost, // v3.6.4 ④：粮仓首购价（卡面/实付同口径）

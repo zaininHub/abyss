@@ -52,7 +52,7 @@ test('H1 仓储 id 集是 7 项 curated 仓储（不含转化器/采集器/宗�
   assert.deepEqual([...prog.HOARDER_STORAGE_IDS].sort(), [
     'deep_bin', 'dm_vault', 'faith_vault', 'pt_vault', 'reserve_bin', 'rp_vault', 'storage',
   ].sort());
-  for (const bad of ['atrium', 'garden', 'oracle', 'temple', 'cpu', 'gpu', 'scooter', 'convoy', 'dmmind']) {
+  for (const bad of ['atrium', 'garden', 'oracle', 'temple', 'cpu', 'gpu', 'scooter', 'convoy']) {
     assert.ok(!prog.HOARDER_STORAGE_IDS.includes(bad), `${bad} 不属于囤货类仓储`);
   }
 });

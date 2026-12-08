@@ -98,7 +98,7 @@ test('P5 渲染：第 2 章不出现 rp_policy 卡片，第 3 章出现', () => 
   };
   const two = idsAt(2);
   assert.ok(!two.includes('rp_policy'), '第 2 章渲染列表不得包含 rp_policy');
-  assert.ok(two.includes('rp_wage'), '同组其它研究项（薪酬协商）应仍正常显示，避免整组被误伤');
+  assert.ok(two.includes('rp_storage'), '同组其它研究项（存储协议）应仍正常显示，避免整组被误伤');
 
   const three = idsAt(3);
   assert.ok(three.includes('rp_policy'), '第 3 章渲染列表应包含 rp_policy');

@@ -13,7 +13,7 @@ import {computeCps, staffSalaryPerSec, staffOutputPerSec, staffNetPerSec, cpsBre
   cancelCollapse, purgeCostFor, purgeDmFor, addDm, // v2.9.0：吞噬自救 + 主动净化经济
   wageDebtMult, wageKeepCostMult, // v1.3 C：四态徽章展示用（v4.2.3：wageLoseChance 随文案精简移出——概率不再对玩家展示）
   isLazy, lazyPendSec, // v2.7.1：线程懒惰态（EP 满上限惩罚）；倍率值直接读 BALANCE.lazy（v4.0.3 徽章只留状态名）// v4.6.53 反馈①：怠工前倒计时（将怠工态）
-  rpDistillRate, vehicleDmPerMin, vehicleEpPerDm, vehicleRateMult, probeFlowPerSec, rpEffScale, rpProdPerSec, abyssFishbowlLevel, hasAbyssMarket, // v2.7.4 ⑦：RP 蒸馏效率 // v3.2.2 ①：DM 探采快捷开关解锁判定 // v3.3.3 反馈③：RP 效率递增 // v4.6.51 反馈②：DM 气泡乘区行 // v4.8.8：RP 气泡与工坊卡同源
+  rpDistillRate, vehicleDmPerMin, vehicleEpPerDm, vehicleRateMult, probeFlowPerSec, rpProdPerSec, abyssFishbowlLevel, hasAbyssMarket, // v2.7.4 ⑦：RP 蒸馏效率 // v3.2.2 ①：DM 探采快捷开关解锁判定 // v3.3.3 反馈③：RP 效率递增 // v4.6.51 反馈②：DM 气泡乘区行 // v4.8.8：RP 气泡与工坊卡同源
   multBreakdown, drainMultBreakdown, addRp, addPt, rpCap, dmCap, ptCap, focusPerLevel, unitCost, fmtRes,
   corruptionCap, researchMult, clampRunResourceBalances, spendRes, esCost, esGain } from './modules/economy.js'; // v3.10.2 ④：上限回落钳制 // v3.7.0 QA：腐化上限 / 研究读侧 // v2.8.22 ④：加成明细悬浮 + v2.8.30 专注曲线 // v3.4.1 ④：资源数值统一口径 // v3.12.13：资源增减统计（任务进度口径） // v4.2.6：esCost 走 economy 单参包装（闭包读 S.eternal，QA 钩子与产品读侧同源） // v4.2.8：esGain 供分章节推演累计晋升 ES 奖励（纯读函数）
 // v2.0：特殊任务 + 彩蛋系统（从 events.js 提取，打破 main.js ↔ events.js 循环依赖）
@@ -1084,8 +1084,6 @@ function resMultRows(kind) {
   if (kind === 'rp') {
     mul('效能编排', orchestrationMult('rp', S)); // v4.6.51：orchestrationMult 无默认 st，必须显式传 S
     mul('工坊班组', Math.min(converterThreadBoost('atrium'), 2));
-    const eff = rpEffScale();
-    if (eff > 1.01) rows.push(`效率递增（越产越贵）÷${eff.toFixed(2)}`);
     if (lead !== 1) rows.push(`领导 ${pct(lead)}`);
   } else if (kind === 'pt') {
     mul('效能编排', orchestrationMult('pt', S));
@@ -1153,7 +1151,7 @@ function resourceTipHtml(kind) {
   if (kind === 'rp') {
     const n = (S.upgrades && S.upgrades.atrium) || 0;
     if (n > 0 && S.atriumOn !== false && (S.rp || 0) < rpCap()) {
-      const rate = rpProdPerSec() / Math.max(1, rpEffScale()) * flowMultiplier('rp', { S }); // v4.8.8：与工坊卡/真实结算同源
+      const rate = rpProdPerSec() * flowMultiplier('rp', { S }); // v5.0：删除效率递增折算
       // v4.6.52 反馈①：欠供定性标注（不给缺口数字）——EP 不足整轮蒸馏时停产，EP 回升自动恢复
       const stall = S._atriumStalled ? '（EP 不足，暂停）' : '';
       produce.push(`灵感工坊 +${fmt(rate)}/s${stall}`);

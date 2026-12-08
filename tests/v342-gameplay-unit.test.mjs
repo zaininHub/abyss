@@ -42,10 +42,10 @@ global.document = {
 global.requestAnimationFrame = (fn) => fn();
 
 // ============ ① 研究升级数据完整性 ============
-const NEW_RESEARCH = ['rp_entropy', 'rp_matrix', 'rp_singularity', 'rp_offline', 'rp_wage',
+const NEW_RESEARCH = ['rp_entropy', 'rp_matrix', 'rp_singularity', 'rp_offline',
   'rp_storage', 'rp_dm', 'rp_faith', 'rp_policy', 'rp_jump'];
 
-test('研究升级：10 个现存项齐备且 cap>0、fx.key 合法', () => {
+test('研究升级：9 个现存项齐备且 cap>0、fx.key 合法（v5.0 删除薪酬协商）', () => {
   for (const id of NEW_RESEARCH) {
     const u = BALANCE.researchUpgs.find(x => x.id === id);
     assert.ok(u, `缺失研究升级 ${id}`);
@@ -86,22 +86,22 @@ test('研究升级：rift/delve/faith 键定向正确', () => {
 });
 
 // ============ ② researchMult 公式正确性 ============
-test('researchMult：faith 键（圣颂研究）线性生效', () => {
+test('researchMult：faith 键（圣颂研究）线性生效（v5.0 减半）', () => {
   S.rpTheories = {};
   assert.equal(researchMult('faith'), 1, '未购应为 1');
   S.rpTheories.rp_faith = 1;
-  assert.ok(Math.abs(researchMult('faith') - 1.10) < 1e-9, 'Lv.1 应为 1.10');
+  assert.ok(Math.abs(researchMult('faith') - 1.05) < 1e-9, 'Lv.1 应为 1.05');
   S.rpTheories.rp_faith = 5;
-  assert.ok(Math.abs(researchMult('faith') - (1 + 0.10 * 5)) < 1e-9, 'Lv.5 应为 1.5');
+  assert.ok(Math.abs(researchMult('faith') - (1 + 0.05 * 5)) < 1e-9, 'Lv.5 应为 1.25');
 });
 
-test('researchMult：ep 线性 + global 复利', () => {
+test('researchMult：ep 线性 + global 复利（v5.0 减半）', () => {
   S.rpTheories = {};
-  S.rpTheories.rp_entropy = 1; // v=0.03（v4.8.10 削减 EP 乘区）
-  assert.ok(Math.abs(researchMult('ep') - 1.03) < 1e-9);
+  S.rpTheories.rp_entropy = 1; // v=0.015
+  assert.ok(Math.abs(researchMult('ep') - 1.015) < 1e-9);
   S.rpTheories = {};
-  S.rpTheories.rp_singularity = 2; // v=0.025，global 复利
-  assert.ok(Math.abs(researchMult('global') - Math.pow(1.025, 2)) < 1e-9);
+  S.rpTheories.rp_singularity = 2; // v=0.0125，global 复利
+  assert.ok(Math.abs(researchMult('global') - Math.pow(1.0125, 2)) < 1e-9);
 });
 
 // ============ ③ 裂隙凝视深渊升级购买链路 ============

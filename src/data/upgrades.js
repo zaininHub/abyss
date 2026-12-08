@@ -77,8 +77,8 @@ export const UPGRADES = [
   //   与「班组消耗 ≈ 产出的 2/3」新口径冲突（减成本项会让消耗重新掉下去），且该组 5 项全部限购后
   //   只剩一列无效按钮。旧档已购的减耗效果仍按字段生效（见 economy.staffSalaryPerSec 的兼容分支）。
   // 保留「产出强化」两项：CPU 超频 / GPU 加速（限购，加成随级乘算）
-  {id:'cpu',name:'CPU 超频',base:30000000.0,growth:1.9,cps:0.0,maxLevel:3,cat:'thread',desc:'所有线程产出 +50%/级'}, // v3.4.7 ①：限购 3 级；④：6e7 → 3e7
-  {id:'gpu',name:'GPU 加速',base:60000000.0,growth:1.9,cps:0.0,maxLevel:2,cat:'thread',desc:'所有线程产出 +100%/级'}, // v3.4.7 ①：限购 2 级；④：6e9 → 6e7
+  {id:'cpu',name:'CPU 超频',base:30000000.0,growth:1.9,cps:0.0,maxLevel:3,cat:'thread',desc:'所有线程产出 +25%/级'}, // v5.0：加成减半，售价不变 // v3.4.7 ①：限购 3 级；④：6e7 → 3e7
+  {id:'gpu',name:'GPU 加速',base:60000000.0,growth:1.9,cps:0.0,maxLevel:2,cat:'thread',desc:'所有线程产出 +50%/级'}, // v5.0：加成减半，售价不变 // v3.4.7 ①：限购 2 级；④：6e9 → 6e7
   // v2.7.4 ⑥：新增阶段仓库（via upgrade 直读并入上限；链序披露天然分阶段——前期备用粮仓、后期深井仓储）
   // v3.4.4 反馈②：按价格重排「前期存储节点 → 后期备用粮仓」
   //   存储节点 3.00 EP/点（L1）· 每级单价 ×1.229（增量也涨）→ L20 150 EP/点
@@ -95,7 +95,7 @@ export const UPGRADES = [
   // 深渊科技
   {id:'dmsight',name:'深渊视觉',base:0.0,cps:0.0,dmCost:5,desc:'全局 +25%',cat:'dm'},
   {id:'dmfeed',name:'深渊供能',base:0.0,cps:0.0,dmCost:20,desc:'事件奖励 +100%',cat:'dm'},
-  {id:'dmmind',name:'深渊心智',base:0.0,cps:0.0,dmCost:50,desc:'线程消耗 -40%',cat:'dm'},
+  // v5.0 反馈：删除「深渊心智」（线程消耗 -40%）——薪资不再有任何减免来源。
   // v1.3 模块 D 第 3 层：载具协议（20 DM 一次性，DM 采集速率 +50%）
   {id:'dmprotocol',name:'载具协议',base:0.0,cps:0.0,dmCost:B.vehicles.protocolDmCost,desc:'所有载具产出 +50%',cat:'dm'},
   // v2.0 净化节点（矩阵腐化对策，EP 购买、可叠加，速率由 balance.js 配置）

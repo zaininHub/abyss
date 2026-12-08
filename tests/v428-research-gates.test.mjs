@@ -103,7 +103,7 @@ test('G5 行为：门控状态变化当帧重建研究面板（远征返航后 r
   S.pt = 5;                   // 宠物模块解锁
   S.rp = 1e9;
   // 组链解锁：prod 累计 4 级→res 显形；res 累计 4 级→star 显形（star 另需星图开启）
-  S.rpTheories = { rp_entropy: 4, rp_wage: 4, rp_jump: 4 };
+  S.rpTheories = { rp_entropy: 4, rp_policy: 4, rp_jump: 4 };
   const c = fakeContainer();
   shop.renderResearchUpgrades(c);
   const before = collectResearchIds(c);
@@ -118,12 +118,12 @@ test('G5 行为：门控状态变化当帧重建研究面板（远征返航后 r
 test('G6 行为：载具未购时 rp_dm 不渲染，载具购入后出现（金库旁路封堵）', () => {
   fresh();
   S.rp = 1e9;
-  S.rpTheories = { rp_entropy: 4, rp_wage: 2 }; // 组链：prod 4 级让「深渊协议」组显形
+  S.rpTheories = { rp_entropy: 4, rp_singularity: 2 }; // 组链：prod 4 级让「深渊协议」组显形
   S.upgrades = { dm_vault: 1 };                 // v4.3.9 反馈场景：金库已买但零载具——采集未解锁
   const c = fakeContainer();
   shop.renderResearchUpgrades(c);
   const before = collectResearchIds(c);
-  assert.ok(before.includes('rp_wage'), '同组 rp_wage 正常渲染（夹具有效）');
+  assert.ok(before.includes('rp_singularity'), '同组 rp_singularity 正常渲染（夹具有效）');
   assert.ok(!before.includes('rp_dm'), '仅金库无载具时 rp_dm 不渲染');
   S.upgrades = { scooter: 1 }; // 载具门放行（converterUnlocked('vehicles') 同源判定）
   shop.renderResearchUpgrades(c);

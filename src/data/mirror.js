@@ -28,7 +28,7 @@ export const MIRROR_CONTRACTS = Object.freeze([
     desc: '本局不购入任何载具与深渊商店项',
     test: (s) => {
       const veh = (BALANCE.vehicles && BALANCE.vehicles.ids) || [];
-      const dm = ['dmsight', 'dmfeed', 'dmmind', 'dmprotocol'];
+      const dm = ['dmsight', 'dmfeed', 'dmprotocol'];
       const up = s.upgrades || {};
       return [...veh, ...dm].every((id) => !up[id]);
     },

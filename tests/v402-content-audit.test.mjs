@@ -212,7 +212,7 @@ test('S2 每个章节 cond 在「空状态」与「富状态」下都能安全�
     prestige: 999, prestigePoints: 999, es: 1e9, faith: 1e6, expeditionsDone: 999,
     riftsSealed: 999, dm: 1e9, projectsDone: 999, allTimeEp: 1e21, runEarned: 1e21,
     riftEmber: 1e9, tech: { true_end: true }, buildings: { end_shrine: 1 },
-    upgrades: { dmmind: 1, abyss_fishbowl: 1 }, religion: { temple: 9, branch: 'sun', oracle: 9, seal: 9 },
+    upgrades: { dmprotocol: 1, abyss_fishbowl: 1 }, religion: { temple: 9, branch: 'sun', oracle: 9, seal: 9 },
     resonance: { layers: 24, focus: 'rp' }, unlockedBuildings: { b: 1 },
     policies: { route: { id: 'order_route', lv: 1 } }, colonies: { a: true },
     cosmos: { lv: { asteroid: 1 } }, cultists: [1, 2, 3], bazaar: { trades: 999 },

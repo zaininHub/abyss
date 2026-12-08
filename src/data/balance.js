@@ -6,13 +6,15 @@
 //   desc 又混用「+X%」（加算）与「×N」（乘算），玩家无法横向比较性价比。
 // 新口径（三项不变量，由 tests/v374-value-price-unit.test.mjs 锁定）：
 //   ① 文案唯一真源 aGain()：+X% 由 fx 派生（乘算按 value-1 折算成等效每级增量），全组同句式；
-//   ② 入门三座 aBase()：Lv.0 基价 = 增量% × A_UNIT_PRICE，growth 统一 A_GROWTH
+//   ② 入门三座 aBase()：Lv.0 基价 = 原增量% × A_UNIT_PRICE，growth 统一 A_GROWTH
 //      → 任意等级下「价格比 ≡ 加成比」（成本 growth^lv 对三者同比作用）；
+//      v5.0：加成幅度整体减半、售价不变 → 单位加成价格变为 2×A_UNIT_PRICE，比例关系仍成立；
 //   ③ 后期七座单价档逐档抬高、单调递增以抑制速通，base 保持 v3.4.2 标定，
 //      里程碑价位映射（<6e5 / 6e5 / 1.5e6 / 4e6）不因本轮改动跨档。
 const A_UNIT_PRICE = 3e4;   // 入门档：每级 +1% 全局产出 = 3 万 EP（Lv.0 基价）
 const A_GROWTH = 1.40;      // 入门三座统一成本递增，保证同等级下比例不漂移
-const aPct = (key, value) => Math.round((key === 'globalMul' ? value - 1 : value) * 100);
+// v5.0：支持一位小数（乘算按 50% 削减后会出现 +4.5% 这类半档）。
+const aPct = (key, value) => Math.round((key === 'globalMul' ? value - 1 : value) * 1000) / 10;
 const aGain = (key, value) => ({ fx: { key, value }, desc: `每级全局产出 +${aPct(key, value)}%` });
 const aBase = (key, value) => aPct(key, value) * A_UNIT_PRICE;
 
@@ -148,16 +150,17 @@ export const BALANCE = {
     // v3.4.2 反馈①「效能建筑还是太便宜了，提升多消耗又少」：全组重标价（满级总投入与收益同阶）。
     // v3.7.4 反馈①「加成和价格不成比例、显示文案不同」：入门三座按 aBase 重排，全组 desc 走 aGain。
     //   价效阶梯（Lv.0 每 +1% 的单价）：入门三座 3e4 → 调度中枢 6e4 → 锚链 1e5~2.16e5，单调递增。
-    { id: 'warmup_node',    name: '预热节点',   cat: 'A', cap: 5, base: aBase('globalAdd', 0.02), growth: A_GROWTH, unlockTech: 'warmup',    ...aGain('globalAdd', 0.02) },
-    { id: 'eff_tower',      name: '效能尖塔',   cat: 'A', cap: 9, base: aBase('globalAdd', 0.06), growth: A_GROWTH, unlockTech: 'eff2',      ...aGain('globalAdd', 0.06) },
-    { id: 'double_workshop',name: '双倍工坊',   cat: 'A', cap: 9, base: aBase('globalMul', 1.09), growth: A_GROWTH, unlockTech: 'speed2',    ...aGain('globalMul', 1.09) },
-    { id: 'dispatch_hub',   name: '调度中枢',   cat: 'A', cap: 9, base: 1.2e6, growth: 1.40, unlockTech: 'auto2',     ...aGain('globalAdd', 0.12) },
-    { id: 'quantum_stacker',name: '量子叠加器', cat: 'A', cap: 3, base: 2e9,   growth: 1.45, unlockTech: 'quantum2', minMile: 6,  ...aGain('globalMul', 1.14) },
-    { id: 'singularity_core',name: '奇点反应堆',cat: 'A', cap: 3, base: 2.6e6, growth: 1.48, unlockTech: 'singular',  ...aGain('globalMul', 1.18) },
-    { id: 'transcend_temple',name: '超越圣殿', cat: 'A', cap: 3, base: 3.2e6, growth: 1.48, unlockTech: 'transcend', ...aGain('globalMul', 1.14) },
-    { id: 'ascend_spire',   name: '飞升尖塔',   cat: 'A', cap: 3, base: 3.8e6, growth: 1.50, unlockTech: 'ascend',    ...aGain('globalMul', 1.14) },
-    { id: 'eternity_hall',  name: '永恒回廊',   cat: 'A', cap: 3, base: 4.6e6, growth: 1.50, unlockTech: 'eternity',  ...aGain('globalMul', 1.16) },
-    { id: 'end_shrine',     name: '终焉圣殿',   cat: 'A', cap: 3, base: 5.4e6, growth: 1.50, unlockTech: 'true_end',  ...aGain('globalMul', 1.18) },
+    // v5.0 反馈：基础玩法增产过快——全组加成幅度减半，售价不变（aBase 仍用原百分比定价）。
+    { id: 'warmup_node',    name: '预热节点',   cat: 'A', cap: 5, base: aBase('globalAdd', 0.02), growth: A_GROWTH, unlockTech: 'warmup',    ...aGain('globalAdd', 0.01) },
+    { id: 'eff_tower',      name: '效能尖塔',   cat: 'A', cap: 9, base: aBase('globalAdd', 0.06), growth: A_GROWTH, unlockTech: 'eff2',      ...aGain('globalAdd', 0.03) },
+    { id: 'double_workshop',name: '双倍工坊',   cat: 'A', cap: 9, base: aBase('globalMul', 1.09), growth: A_GROWTH, unlockTech: 'speed2',    ...aGain('globalMul', 1.045) },
+    { id: 'dispatch_hub',   name: '调度中枢',   cat: 'A', cap: 9, base: 1.2e6, growth: 1.40, unlockTech: 'auto2',     ...aGain('globalAdd', 0.06) },
+    { id: 'quantum_stacker',name: '量子叠加器', cat: 'A', cap: 3, base: 2e9,   growth: 1.45, unlockTech: 'quantum2', minMile: 6,  ...aGain('globalMul', 1.07) },
+    { id: 'singularity_core',name: '奇点反应堆',cat: 'A', cap: 3, base: 2.6e6, growth: 1.48, unlockTech: 'singular',  ...aGain('globalMul', 1.09) },
+    { id: 'transcend_temple',name: '超越圣殿', cat: 'A', cap: 3, base: 3.2e6, growth: 1.48, unlockTech: 'transcend', ...aGain('globalMul', 1.07) },
+    { id: 'ascend_spire',   name: '飞升尖塔',   cat: 'A', cap: 3, base: 3.8e6, growth: 1.50, unlockTech: 'ascend',    ...aGain('globalMul', 1.07) },
+    { id: 'eternity_hall',  name: '永恒回廊',   cat: 'A', cap: 3, base: 4.6e6, growth: 1.50, unlockTech: 'eternity',  ...aGain('globalMul', 1.08) },
+    { id: 'end_shrine',     name: '终焉圣殿',   cat: 'A', cap: 3, base: 5.4e6, growth: 1.50, unlockTech: 'true_end',  ...aGain('globalMul', 1.09) },
     // ---- 组 B · 点击乘数（7 座）----
     // v2.6.3 反馈①：移除「点击与暴击」B 分区（弱化主动点击宗旨；field_1~4 / crit_furnace / crit_reactor / crit_reactor_2 全删；已购旧档乘区随 fx 表缺失自然失效）
     // ---- 组 C · 成本折扣（6 座）----
@@ -166,29 +169,29 @@ export const BALANCE = {
     //   旧口径满档累计 ×0.511（全部成本几乎对半砍）而总投入不到 5,000 万，明显过强。
     //   新口径：单价 ×5~12、每级折价幅度收窄一档 → 满档累计 ×0.742（约 26% 折扣），总投入 ≈6.3 亿 EP。
     //   minMile：按原档位显式锁定，避免涨价后一律被 unlockMilestoneV21 顶到 m7。
-    { id: 'bargain_shop',   name: '议价坊',     cat: 'C', cap: 5, base: 2.5e9, growth: 1.45, unlockTech: 'cheap_start',fx: { key: 'costMul', value: 0.99 },  minMile: 5, desc: '每级所有成本 -1%' },
-    { id: 'negotiate_seat', name: '谈判席',     cat: 'C', cap: 3, base: 1.2e7, growth: 1.48, unlockTech: 'cost_opt',   fx: { key: 'costMul', value: 0.98 },  minMile: 6, desc: '每级所有成本 -2%' },
-    { id: 'purchase_office',name: '采购总署',   cat: 'C', cap: 3, base: 5e7,   growth: 1.50, unlockTech: 'cheap2',     fx: { key: 'costMul', value: 0.975 }, minMile: 7, desc: '每级所有成本 -2.5%' },
-    { id: 'purchase_office_2',name: '采购总署·聚',cat:'C',cap: 2, base: 8e7,   growth: 1.50, unlockTech: 'cost3',      fx: { key: 'costMul', value: 0.97 },  minMile: 7, desc: '每级所有成本 -3%' },
-    { id: 'purchase_office_3',name: '采购总署·极',cat:'C',cap: 1, base: 2e8,   growth: 1.30, unlockTech: 'grand_cost', fx: { key: 'costMul', value: 0.95 },  minMile: 7, desc: '所有成本 -5%' },
-    { id: 'focus_core',     name: '专注心核',   cat: 'C', cap: 1, base: 3e6,   growth: 1.25, unlockTech: 'focus_opt',  fx: { key: 'focusCost', value: 0.88 }, minMile: 5, desc: '专注成本 -12%' },
+    // v5.0 反馈：基础玩法降本幅度减半，售价不变。
+    { id: 'bargain_shop',   name: '议价坊',     cat: 'C', cap: 5, base: 2.5e9, growth: 1.45, unlockTech: 'cheap_start',fx: { key: 'costMul', value: 0.995 },  minMile: 5, desc: '每级所有成本 -0.5%' },
+    { id: 'negotiate_seat', name: '谈判席',     cat: 'C', cap: 3, base: 1.2e7, growth: 1.48, unlockTech: 'cost_opt',   fx: { key: 'costMul', value: 0.99 },  minMile: 6, desc: '每级所有成本 -1%' },
+    { id: 'purchase_office',name: '采购总署',   cat: 'C', cap: 3, base: 5e7,   growth: 1.50, unlockTech: 'cheap2',     fx: { key: 'costMul', value: 0.9875 }, minMile: 7, desc: '每级所有成本 -1.25%' },
+    { id: 'purchase_office_2',name: '采购总署·聚',cat:'C',cap: 2, base: 8e7,   growth: 1.50, unlockTech: 'cost3',      fx: { key: 'costMul', value: 0.985 },  minMile: 7, desc: '每级所有成本 -1.5%' },
+    { id: 'purchase_office_3',name: '采购总署·极',cat:'C',cap: 1, base: 2e8,   growth: 1.30, unlockTech: 'grand_cost', fx: { key: 'costMul', value: 0.975 },  minMile: 7, desc: '所有成本 -2.5%' },
+    { id: 'focus_core',     name: '专注心核',   cat: 'C', cap: 1, base: 3e6,   growth: 1.25, unlockTech: 'focus_opt',  fx: { key: 'focusCost', value: 0.94 }, minMile: 5, desc: '专注成本 -6%' },
     // ---- 组 D · 上限扩容 / 组 G · 离线效率（v3.4.5 反馈③：整组从效能建筑删除）----
     // 删除原因：EP 上限已由升级商店的「存储节点 / 备用粮仓 / 深井仓储」+ 三仓库（矩阵存储库/饵料仓库/星尘金库）
     // 承担，离线效率/上限改由「远程协作」科技基线 + 离线升级（off_eff1~3 / off_cap1~2）+ 天赋/遗物/研究提供，
     // 效能建筑里这一组长期只剩「一组一卡」的碎标题与重复入口。旧档已购等级保留在存档中（不再产生效果）。
-    // ---- 组 E · 线程产出（5 座）----
-    // v3.3.9 反馈② / v3.4.1 反馈⑤ / v3.4.2 反馈①：三轮涨价；本轮 base 再抬 2.5~6 倍、growth 陡化。
-    // 红线保留：产出族（coop_hall/eco_battery/eco_battery_2）满档扩展级 ≤ m=9 期上限 4.0e7。
-    { id: 'coop_hall',      name: '协作大厅',   cat: 'E', cap: 5, base: 8e5,  growth: 1.38, unlockTech: 'teamwork',   fx: { key: 'threadAdd', value: 0.08 }, desc: '每级线程产出 +8%' },
-    { id: 'team_temple',    name: '团队圣堂',   cat: 'E', cap: 3, base: 5e6,  growth: 1.42, unlockTech: 'team2',      fx: { key: 'threadMul', value: 1.3 },  desc: '每级线程产出 +30%' },
-    { id: 'super_team',     name: '超级团队殿', cat: 'E', cap: 2, base: 1.15e7,growth: 1.45, unlockTech: 'team3',      fx: { key: 'threadMul', value: 1.8 },    desc: '每级线程产出 +80%' },
-    { id: 'eco_battery',    name: '节能电池',   cat: 'E', cap: 5, base: 8e5,  growth: 1.38, unlockTech: 'fuel_eff',   fx: { key: 'fuelMul', value: 0.90 },   desc: '每级线程薪资 -10%' },
-    { id: 'eco_battery_2',  name: '节能电池·II',cat: 'E', cap: 3, base: 1.1e6, growth: 1.40, unlockTech: 'fuel2',      fx: { key: 'fuelMul', value: 0.85 },   desc: '每级线程薪资 -15%' },
+    // ---- 组 E · 线程产出（3 座）----
+    // v5.0 反馈：删除节能电池 I/II（线程薪资 -10%/-15%）——薪资不再有任何减免来源。
+    // 红线保留：产出族（coop_hall）满档扩展级 ≤ m=9 期上限 4.0e7。
+    // v5.0 反馈：线程产出加成减半，售价不变。
+    { id: 'coop_hall',      name: '协作大厅',   cat: 'E', cap: 5, base: 8e5,  growth: 1.38, unlockTech: 'teamwork',   fx: { key: 'threadAdd', value: 0.04 }, desc: '每级线程产出 +4%' },
+    { id: 'team_temple',    name: '团队圣堂',   cat: 'E', cap: 3, base: 5e6,  growth: 1.42, unlockTech: 'team2',      fx: { key: 'threadMul', value: 1.15 }, desc: '每级线程产出 +15%' },
+    { id: 'super_team',     name: '超级团队殿', cat: 'E', cap: 2, base: 1.15e7,growth: 1.45, unlockTech: 'team3',      fx: { key: 'threadMul', value: 1.4 },  desc: '每级线程产出 +40%' },
     // ---- 组 F · RP 加成 ----
     // v5.0 反馈：删除全部「提升晋升奖励」的升级项（初探实验台 / RP 蒸馏塔 / 深度实验室 /
     //   理论突破台 / 传奇研究所）——晋升 RP 不再受建筑倍率影响（rpMult 恒为 1）。
     // v2.7.4 ⑦：灵感蒸馏塔——主动消耗 EP 转化 RP（cat F via upgrade，主商店显示；RP 解锁后可用）
-    { id: 'rp_distill',     name: '灵感蒸馏塔', cat: 'F', unlimited: true, cap: 20, base: 5e3, rpCost: 20, growth: 1.25, unlockTech: null, via: 'upgrade', fx: { key: 'rpDistill', value: 0.12 }, desc: 'RP 蒸馏效率每级 +12%' },
+    { id: 'rp_distill',     name: '灵感蒸馏塔', cat: 'F', unlimited: true, cap: 20, base: 5e3, rpCost: 20, growth: 1.25, unlockTech: null, via: 'upgrade', fx: { key: 'rpDistill', value: 0.06 }, desc: 'RP 蒸馏效率每级 +6%' }, // v5.0：减耗幅度减半
     // ---- 组 H · 事件/项目（6 座；v3.4.2 反馈①：base ×3、growth 陡化）----
     { id: 'chance_sensor',  name: '机会感知器', cat: 'H', cap: 3, base: 6e5,  growth: 1.45, unlockTech: 'patience',   fx: { key: 'eventFreqAdd', value: 0.30 }, desc: '每级事件触发频率 +30%' },
     { id: 'chance_sensor_2',name: '机会感知器·锐',cat:'H',cap: 2, base: 1.8e6, growth: 1.45, unlockTech: 'event_boost',fx: { key: 'eventRewardAdd', value: 0.50 }, desc: '每级事件奖励 +50%' },
@@ -254,9 +257,9 @@ export const BALANCE = {
       { id: 'echo_delve', name: '深潜共振', cap: 3, desc: '深潜产出 +50%/级' },
       { id: 'echo_faith', name: '信仰共鸣', cap: 3, desc: 'FP 产出 +50%/级' },
       { id: 'echo_pet', name: '异兽共鸣', cap: 3, desc: '宠物经验获取 +100%/级' },
-      // v2.9.0 大项②（参考 KG 长线克制）：扩充 2 项回响升级——存储/薪资双维度
+      // v2.9.0 大项②（参考 KG 长线克制）：扩充回响升级——存储维度
+      // v5.0 反馈：删除「薪酬共鸣」（线程消耗 -6%/级）——薪资不再有任何减免来源。
       { id: 'echo_storage', name: '仓储共鸣', cap: 3, desc: 'EP 存储上限 +25%/级（跨晋升）' },
-      { id: 'echo_wage', name: '薪酬共鸣', cap: 3, desc: '线程消耗 -6%/级（跨晋升）' },
     ],
   },
   crossroadToLine: { order_pillar: 'line_order', abyss_anchor: 'line_abyss', faith_shrine: 'line_faith' },
@@ -488,17 +491,18 @@ export const BALANCE = {
     // 其余效果键由对应玩法模块消费；删除项不留死键（researchMult 按 fx.key 动态消费）。
     // 分组沿用既有 4 组（prod/res/abyss/star），RP_GROUPS 已同步。
     // —— 产出强化（开局显现）——
-    { id: 'rp_entropy',     name: '熵减研究',   cap: 10, base: 75,  growth: 1.6,  fx: { key: 'ep',      v: 0.03 }, desc: '基础 EP 产出 +3%/级' },
-    { id: 'rp_matrix',      name: '矩阵意识',   cap: 10, base: 90,  growth: 1.6,  fx: { key: 'thread',  v: 0.05 }, desc: '线程产出 +5%/级' },
-    { id: 'rp_singularity', name: '奇点推演',   cap: 10, base: 120, growth: 1.65, fx: { key: 'global',  v: 0.025 }, desc: '全局产出 +2.5%/级' },
-    { id: 'rp_offline',     name: '离线协议',   cap: 5,  base: 225, growth: 1.8,  fx: { key: 'offline', v: 0.12 }, desc: '离线效率 +12%/级' },
+    // v5.0 反馈：研究点产出/减耗幅度减半（价格不变），避免基础玩法过度增产。
+    { id: 'rp_entropy',     name: '熵减研究',   cap: 10, base: 75,  growth: 1.6,  fx: { key: 'ep',      v: 0.015 }, desc: '基础 EP 产出 +1.5%/级' },
+    { id: 'rp_matrix',      name: '矩阵意识',   cap: 10, base: 90,  growth: 1.6,  fx: { key: 'thread',  v: 0.025 }, desc: '线程产出 +2.5%/级' },
+    { id: 'rp_singularity', name: '奇点推演',   cap: 10, base: 120, growth: 1.65, fx: { key: 'global',  v: 0.0125 }, desc: '全局产出 +1.25%/级' },
+    { id: 'rp_offline',     name: '离线协议',   cap: 5,  base: 225, growth: 1.8,  fx: { key: 'offline', v: 0.06 }, desc: '离线效率 +6%/级' },
     // —— 深渊协议（累计 4 级后显现）——
-    { id: 'rp_wage',        name: '薪酬协商',   cap: 4,  base: 1800, growth: 1.85, fx: { key: 'wage',    v: -0.04 }, desc: '线程消耗 -4%/s' },
-    { id: 'rp_storage',     name: '存储协议',   cap: 8,  base: 135,  growth: 1.65, fx: { key: 'storage', v: 0.12 }, desc: 'EP 存储上限 +12%/级' }, // v4.3.7 反馈②：0.08→0.12（满级 +96%，扩容量需显著高于 EP 购买上限的量级）
-    { id: 'rp_dm',          name: '星尘精炼',   cap: 8,  base: 150,  growth: 1.65, fx: { key: 'dm',     v: 0.08 }, desc: '载具 DM 采集 +8%/级' },
-    { id: 'rp_faith',       name: '圣颂研究',   cap: 5,  base: 600,  growth: 1.8,  fx: { key: 'faith',   v: 0.10 }, desc: 'FP 产出 +10%/级' },
+    // v5.0 反馈：删除「薪酬协商」（线程消耗 -4%/级）——薪资不再有任何减免来源。
+    { id: 'rp_storage',     name: '存储协议',   cap: 8,  base: 135,  growth: 1.65, fx: { key: 'storage', v: 0.06 }, desc: 'EP 存储上限 +6%/级' }, // v5.0：减半（原 v4.3.7 提到 0.12）
+    { id: 'rp_dm',          name: '星尘精炼',   cap: 8,  base: 150,  growth: 1.65, fx: { key: 'dm',     v: 0.04 }, desc: '载具 DM 采集 +4%/级' },
+    { id: 'rp_faith',       name: '圣颂研究',   cap: 5,  base: 600,  growth: 1.8,  fx: { key: 'faith',   v: 0.05 }, desc: 'FP 产出 +5%/级' },
     { id: 'rp_policy',      name: '律令演绎',   cap: 8,  base: 1560, growth: 1.70, fx: { key: 'policy',  v: 0.06 }, desc: '政策效果 +6%/级' },
-    { id: 'rp_crew',        name: '班组扩编',   cap: 8,  base: 9600, growth: 1.88, fx: { key: 'crew',    v: 0.06 }, desc: '全局产出 +6%/级' }, // v4.3.14 反馈②：领导固定 +1% 不再吃本放大；乘区改挂 economy.globalMult（原只放大领导加成）
+    { id: 'rp_crew',        name: '班组扩编',   cap: 8,  base: 9600, growth: 1.88, fx: { key: 'crew',    v: 0.03 }, desc: '全局产出 +3%/级' }, // v5.0：减半 // v4.3.14 反馈②：乘区改挂 economy.globalMult
     { id: 'rp_expedition',  name: '远征后勤',   cap: 8,  base: 12000, growth: 1.90, fx: { key: 'expedition', v: 0.12 }, desc: '远征收益 +12%/级' },
     { id: 'rp_bazaar',      name: '集市协议',   cap: 8,  base: 14400, growth: 1.92, fx: { key: 'bazaar',  v: 0.12 }, desc: '集市交易收益 +12%/级' },
     // —— 深渊扩展（累计 4 级后显现）——反馈⑤：深渊研究定位为「扩展玩法」而非单纯 +X%/级，

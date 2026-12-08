@@ -10,7 +10,7 @@ import { UPGRADES } from '../data/upgrades.js';
 import { OFF_UPGRADES } from '../data/offlineUpgrades.js';
 import { CROSSROAD_BUILDINGS, buildingCost, buildingLevel, buildingMaxed, V21_BUILDINGS, v21Level, v21Maxed, unlockRpV21, unlockMilestoneV21, capOf, crossroadById, crossroadOwned } from '../data/buildings.js';
 import { getBuildings, getTechs } from '../core/provider.js';
-import { computeCps, costMult, globalMult, fmt, unitCost, bulkCostCalc, vehicleDmPerMin, vehicleEpPerDm, vehicleRateMult, probeFlowPerSec, CAP_EXPANSION_IDS, hasTech, v21BuildingCost, totalDrainPerSec, epStorageCap, epCapAfterBuy, rpCap, dmCap, ptCap, rpCapParts, ptCapParts, dmCapParts, staffOutputPerSec, staffSalaryPerSec, rpEffScale, rpProdPerSec, spendRes, buyRes, rpDistillRate } from './economy.js'; // v2.8.30 ③：禁购检查 // v3.0.8：epCapAfterBuy 存储文案统一口径 // v3.0.9：线程产出/薪资变化量 // v3.1.1 反馈⑤：探采汇率递增 // v3.3.3 反馈③：RP 效率递增 // v3.10.5：rpCapParts/ptCapParts/dmCapParts 上限构成分解 // v3.12.13：资源增减/升级统计（任务进度口径） // v4.3.5 反馈⑤：prestigeBoost 工坊总计口径 // v4.3.7 反馈④：rpDistillRate 蒸馏按钮并入开关行
+import { computeCps, costMult, globalMult, fmt, unitCost, bulkCostCalc, vehicleDmPerMin, vehicleEpPerDm, vehicleRateMult, probeFlowPerSec, CAP_EXPANSION_IDS, hasTech, v21BuildingCost, totalDrainPerSec, epStorageCap, epCapAfterBuy, rpCap, dmCap, ptCap, rpCapParts, ptCapParts, dmCapParts, staffOutputPerSec, staffSalaryPerSec, rpProdPerSec, spendRes, buyRes, rpDistillRate } from './economy.js'; // v2.8.30 ③：禁购检查 // v3.0.8：epCapAfterBuy 存储文案统一口径 // v3.0.9：线程产出/薪资变化量 // v3.1.1 反馈⑤：探采汇率递增 // v3.3.3 反馈③：RP 效率递增 // v3.10.5：rpCapParts/ptCapParts/dmCapParts 上限构成分解 // v3.12.13：资源增减/升级统计（任务进度口径） // v4.3.5 反馈⑤：prestigeBoost 工坊总计口径 // v4.3.7 反馈④：rpDistillRate 蒸馏按钮并入开关行
 import { BALANCE } from '../data/balance.js';
 // v4.8.8：卡面速率与真实结算同源——流修饰器（效能编排 × 领导）直接取 flowMultiplier。
 import { flowMultiplier } from '../core/flowEngine.js';
@@ -45,7 +45,7 @@ let dmSection = null;          // { box, updateCount }
 let toastFn = null; // v2.1 R4：由 main.js 注入 toast，灰态点击时提示
 
 const VEHICLE_IDS = BALANCE.vehicles.ids;
-const DM_SKIP = ['dmsight', 'dmfeed', 'dmmind', 'dmprotocol'];
+const DM_SKIP = ['dmsight', 'dmfeed', 'dmprotocol'];
 // v3.4.8 反馈⑦：「消耗优化」整组（subsist1/2/3、mem、cache）已删除，线程强化只剩产出强化两项
 const THREAD_IDS = ['cpu', 'gpu'];
 
@@ -329,10 +329,10 @@ export function renderAtriumDistill(container) {
   const epRate = BALANCE.atrium.epRate || 150, rate = BALANCE.atrium.rate || 0.15;
   const cost = owned ? atriumUpgCost(n) : Math.ceil(base); // 已购：下一级升级成本；未购：首购价
   const afford = (S.ep || 0) >= cost;
-  // v4.8.8 反馈：卡面速率必须与真实结算一致——含绑定/职级加成，且按效率递增折算
-  //   （旧版只写 prestigeBoost，漏掉 ÷rpEffScale 与领导/编排，导致「显示 +4.2/s 实际达不到」）。
+  // v4.8.8 反馈：卡面速率必须与真实结算一致——含绑定/职级加成与领导/编排。
+  //   v5.0：删除效率递增折算，卡面 = 名义产出 × 流修饰器。
   const atFullOwned = owned && (S.rp || 0) >= rpCap();
-  const rpPerS = owned ? rpProdPerSec() / rpEffScale() * flowMultiplier('rp', { S }) : rate;
+  const rpPerS = owned ? rpProdPerSec() * flowMultiplier('rp', { S }) : rate;
   const stall = owned && S._atriumStalled ? '（EP 不足，暂停）' : '';
   // v4.2.7 反馈⑤：卡面文案去掉「自动蒸馏：」前缀与「→」箭头，只留数值本体
   //   （标题行已写「灵感工坊 · 自动蒸馏」，重复前缀是噪音；箭头换空格分隔更紧凑）。
@@ -376,7 +376,7 @@ export function renderAtriumDistill(container) {
     <div class="desc">${desc}</div>
     <div class="cost mono">${fmt(cost)} EP</div>`;
   el.title = owned
-    ? `点击升级灵感工坊（效率系数 ×${rpEffScale().toFixed(2)}：产出越高，每点 RP 越贵）`
+    ? `点击升级灵感工坊`
     : '点击购入灵感工坊';
   el.classList.toggle('cant', !afford);
 }
@@ -412,10 +412,10 @@ export function renderAtriumSwitch(host) {
   }
   host.style.display = '';
   const on = converterEnabled('atrium');
-  // v4.8.8 反馈：RP 侧与真实结算同源——含绑定/职级加成并按 rpEffScale 折算；关闭时两侧都归零。
+  // v4.8.8 反馈：RP 侧与真实结算同源——含绑定/职级加成与流修饰器；关闭时两侧都归零。
   const atFull = (S.rp || 0) >= rpCap();
   const epS = (atFull || !on) ? 0 : (BALANCE.atrium.epRate || 150) * n * n;
-  const rpS = on ? rpProdPerSec() / rpEffScale() * flowMultiplier('rp', { S }) : 0;
+  const rpS = on ? rpProdPerSec() * flowMultiplier('rp', { S }) : 0;
   // v4.3.7 反馈④：①标题去「 · 自动蒸馏」（开关文案已自表意）②开关按钮文案固定「自动」、
   //   状态用颜色表达（绿=开 / 红=关）+ aria-pressed 供读屏与测试判定
   // v4.3.1 反馈⑤：速率文案改「总计 -X EP/s +Y RP/s」（与灵感工坊升级卡同款），去「EP 不足自动暂停，回升继续」括注
@@ -1435,6 +1435,23 @@ let foldState = {};
 function isFoldStop(el) {
   return el.classList.contains('group-title') || el.classList.contains('rp-group-title') || el.tagName === 'H3';
 }
+function setGroupFold(t, hide) {
+  // v5.0 反馈：被移到组内底部（标题在卡片下方）的组，折叠目标是「之前的兄弟」；
+  //   向上走到组标题 / 已拥有区（owned-header/box）为止，避免误收别组内容。
+  if (t.dataset.foldAfter === '1') {
+    let sib = t.previousElementSibling;
+    while (sib && !isFoldStop(sib) && !sib.classList.contains('owned-header') && !sib.classList.contains('owned-box')) {
+      sib.style.display = hide ? 'none' : '';
+      sib = sib.previousElementSibling;
+    }
+    return;
+  }
+  let sib = t.nextElementSibling;
+  while (sib && !isFoldStop(sib)) {
+    sib.style.display = hide ? 'none' : '';
+    sib = sib.nextElementSibling;
+  }
+}
 function applyGroupFold(container) {
   if (!container) return;
   const titles = Array.from(container.querySelectorAll('.group-title'));
@@ -1442,6 +1459,13 @@ function applyGroupFold(container) {
     if (t.dataset.v21FoldBound) continue; // 整面板重建后元素为新建，不会带此标记
     t.dataset.v21FoldBound = '1';
     const key = t.textContent.trim();
+    // v5.0 反馈：「线程与职级」的收起控件从类目上方移到类目内部（卡片列表末尾）。
+    if (key === '线程与职级') {
+      let end = t.nextElementSibling;
+      while (end && !isFoldStop(end)) end = end.nextElementSibling;
+      if (end) container.insertBefore(t, end); else container.appendChild(t);
+      t.dataset.foldAfter = '1';
+    }
     t.classList.add('rp-group-title'); // 复用研究点分组折叠样式（箭头居左 + 整行可点）
     t.dataset.rpFold = key;
     const arrow = document.createElement('span');
@@ -1451,19 +1475,9 @@ function applyGroupFold(container) {
     t.addEventListener('click', () => {
       foldState[key] = !foldState[key];
       arrow.textContent = foldState[key] ? '▶' : '▼';
-      let sib = t.nextElementSibling;
-      while (sib && !isFoldStop(sib)) {
-        sib.style.display = foldState[key] ? 'none' : '';
-        sib = sib.nextElementSibling;
-      }
+      setGroupFold(t, foldState[key]);
     });
-    if (foldState[key]) {
-      let sib = t.nextElementSibling;
-      while (sib && !isFoldStop(sib)) {
-        sib.style.display = 'none';
-        sib = sib.nextElementSibling;
-      }
-    }
+    if (foldState[key]) setGroupFold(t, true);
   }
 }
 // v3.12.13 时期名称，v4.0.9 反馈⑦ 起由 applyGroupFold 承担
@@ -1794,7 +1808,7 @@ export const RESEARCH_RES_ANCHORS = Object.freeze({ faith: 'faith' });
 //   谓词只读已持久化字段（与 policies unlock 同口径），模块解锁当帧由既有门控刷新链带动重建。
 // v4.8.14（用户 12-07）：AI 助手面板与「购买助手」解锁同步——研究 ai_core 后立刻开放「助手扩编协议」，
 //   不再等「深渊协议」累计 4 级；其余 AI 相关升级（拟我协议等）仍按原节奏后续解锁。
-const RES_GROUP_IDS = ['rp_wage', 'rp_dm', 'rp_faith', 'rp_policy', 'rp_crew', 'rp_expedition', 'rp_bazaar', 'rp_singularity', 'rp_offline'];
+const RES_GROUP_IDS = ['rp_dm', 'rp_faith', 'rp_policy', 'rp_crew', 'rp_expedition', 'rp_bazaar', 'rp_singularity', 'rp_offline'];
 const RESEARCH_MODULE_GATES = {
   // v4.2.8：星尘精炼门控收紧——裂隙触发只解锁探采平台，DM 真实入账（顶栏出现）才显示该项；
   //   旧口径 _riftSeen 会在玩家尚未购入载具时提前摆出（用户实测：DM 未解锁即见「星尘精炼」）

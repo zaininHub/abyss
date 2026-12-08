@@ -17,7 +17,7 @@ import { BALANCE } from '../data/balance.js';
 import { UPGRADES } from '../data/upgrades.js';
 import {
   computeCps, epStorageCap, addEp, addRp, addPt, settleEpFlow, clickMult, isLazy,
-  hasTech, rpCap, rpEffScale, rpProdPerSec, ptCap, researchMult, gainRes, spendRes,
+  hasTech, rpCap, rpProdPerSec, ptCap, researchMult, gainRes, spendRes,
 } from '../modules/economy.js';
 import { converterEnabled, converterThreadBoost, leaderGlobalMult } from '../modules/threadBinding.js';
 import { faithCap } from '../data/religions.js';
@@ -156,11 +156,10 @@ registerFlow({
     ledgerTake('ep', used);
     const funded = epNeed <= 0 || used >= epNeed - 1e-9;
     S._atriumStalled = !funded; // 资源气泡定性标注「EP 不足，暂停」（不给缺口数字）
-    // v4.8.8：卡片/顶栏/真实结算统一到 rpProdPerSec 口径——含工坊级数、班组绑定（≤×2）与职级加成，
-    //   再按效率递增 rpEffScale 折算（产出越高，每点 RP 越贵），最后乘流修饰器（效能编排 × 领导）。
+    // v5.0 反馈：删除「效率递增」折算——RP 产出只受工坊级数/班组/职级与流修饰器影响。
     //   v4.6.52：EP 不足整轮需求时 scale=0（停产），足额时恒 1（不再按比例折算）。
     const scale = funded ? 1 : 0;
-    const rpGain = rpProdPerSec() * dt / rpEffScale() * mult * scale;
+    const rpGain = rpProdPerSec() * dt * mult * scale;
     const before = S.rp || 0;
     addRp(rpGain);
     bookFlow('ep', 'out', used); // 实际 spendRes 记账在帧尾 settleResources 统一做

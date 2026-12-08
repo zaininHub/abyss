@@ -353,9 +353,7 @@ export function echoMult(st = S) {
 }
 // v2.7.3 ⑤：回响特殊升级等级（细分系统加成用）
 // v2.7.4 ⑦：RP 蒸馏效率——主动消耗 EP 转化 RP（主源）
-// 基础 1 RP = 15,000 EP；灵感蒸馏塔每级 ÷1.12（效率提升）；低于 20,000 溢出转换 → 蒸馏为主源
-// v3.3.3 反馈③：RP 转化效率随 RP 生产量递增——EP/RP 基准价 ×rpEffScale(st)（√(1+RP产出/0.15)），
-// 压制中期 RP 泛滥：1 座工坊 ×1.41、5 座 ×2.45、10 座 ×3.3，产出越高换 1 RP 越贵（蒸馏/溢出同步生效）
+// v5.0 反馈：删除「效率递增」（越产越贵）——蒸馏与自动产出均按恒定基准结算。
 export function rpProdPerSec(st = S) {
   const n = (st.upgrades && st.upgrades.atrium) || 0;
   if (n < 1 || !converterEnabled('atrium')) return 0;
@@ -364,28 +362,20 @@ export function rpProdPerSec(st = S) {
   // v3.12.0 反馈⑫：职级点同样加速 RP 这类独立资源产出（不只 EP）
   return (BALANCE.atrium.rate || 0.15) * n * Math.min(converterThreadBoost('atrium'), 2) * prestigeBoost(st);
 }
-export function rpEffScale(st = S) {
-  const p = rpProdPerSec(st);
-  if (!(p > 0)) return 1;
-  return Math.sqrt(1 + p / 0.15);
-}
 export function rpDistillRate(st = S) {
   const lv = st.upgrades['rp_distill'] || 0;
   // v2.8.6：星渊罗盘「研究点转换效率 +10%/级」接线（v2.8.2 改 desc 后漏接，效率提升 = 所需 EP 减少）
   const compass = (st.relics && st.relics.compass) || 0;
   const eff = 1 + compass * 0.10;
-  // v4.3.20 反馈③：基准 30000→10000（手动蒸馏与灵感工坊自动蒸馏换汇悬殊收敛）——
-  //   工坊 n=1 有效 1000 EP/RP（150 EP/s ÷ 0.15 RP/s），手动 30000 EP/RP 差 30 倍；
-  //   降到 10000 后差距缩到 10 倍（手动贵在「即时、不走编排倍率」，保留合理溢价）。
-  //   rp_distill 科技（÷1.12^lv）/罗盘（÷eff）/效率递增（×rpEffScale）三档口径不变。
-  return (10000 / Math.pow(1.12, lv) / eff) * rpEffScale(st);
+  // v5.0 反馈：删除「效率递增」——RP 产出/蒸馏不再随产量越产越贵，恒定 10000 EP/RP 基准。
+  return 10000 / Math.pow(1.06, lv) / eff; // v5.0：蒸馏塔减耗幅度减半（原 1.12）
 }
 export function echoLv(id, st = S) {
   return (st.echoUpgrades && st.echoUpgrades[id]) || 0;
 }
-// v2.9.0 大项②：回响·仓储共鸣（EP 上限 ×1.25/级）/ 回响·薪酬共鸣（线程消耗 ×0.94/级）——跨轮回长线
+// v2.9.0 大项②：回响·仓储共鸣（EP 上限 ×1.25/级）——跨轮回长线
+// v5.0 反馈：删除「薪酬共鸣」与 echoWageMult（薪资不再有任何减免来源）。
 export function echoStorageMult(st = S) { return Math.pow(1.25, echoLv('echo_storage', st)); }
-export function echoWageMult(st = S) { return Math.pow(0.94, echoLv('echo_wage', st)); }
 
 export function costMult(st = S) {
   let m = 1;
@@ -669,13 +659,8 @@ function staffCostBase(st = S) {
 // v4.3.23 反馈①：领导津贴下线——领导消耗回归普通薪资口径（staffSalaryPerSec 内按
 //   同产出同口径计薪，oneSal 已含 mood/outMult），不再有独立 EP/s 实扣。
 export function staffSalaryPerSec(st = S) {
-  let m = 1;
-  // v3.4.8 反馈⑦：能量合剂/循环供氧/生物打印餐/内存扩容/缓存优化（消耗优化整组）已删除——
-  //   旧档里残留的 upgrades.subsist*/mem/cache 字段不再产生减耗效果（模块整体下线，字段仅作存档兼容保留）
-  if (st.upgrades.dmmind) m *= 0.6;
-  m *= fxValue('fuelMul'); // v2.1 建筑驱动：节能电池 ×0.90^级 / ·II ×0.85^级
-  m *= researchMult('wage'); // v2.8.25 ②：薪酬协商（研究点）线程消耗 -4%/级
-  m *= echoWageMult(st); // v2.9.0：回响·薪酬共鸣 ×0.94/级（跨晋升）
+  // v5.0 反馈：删除全部薪资减免来源（节能电池/薪酬协商/薪酬共鸣/深渊心智）——
+  //   线程薪资恒按产出线性结算（产出:薪资 = 1.5:1），不再有任何折扣乘区。
   // v3.4.8 反馈⑥：薪资 = 线程产出 × (1/1.5) —— 锁死「产出:薪资 ≈ 1.5:1」。
   //   旧口径「单线程基数 min(0.5×1.12^i, 1.8)」在 CPU/GPU/专注放大产出后完全跟不上，
   //   实际跑出 20.97K : 452（46:1），EP 只涨不跌。现在薪资随产出线性走：
@@ -690,7 +675,7 @@ export function staffSalaryPerSec(st = S) {
   // 同级基准：空闲=1，上岗=2，领导=5；领导不会把其他成员的薪水一起抬高。
   const crew = st.cultists || [];
   if (!crew.length) return 0;
-  const baseline = salaryBase * ratio * m * lazyCostMult(st);
+  const baseline = salaryBase * ratio * lazyCostMult(st);
   const weighted = crew.reduce((sum, c) => sum + staffSalaryWeight(c, st), 0);
   return baseline * weighted / crew.length; // v2.7.1：懒惰态消耗 ×1.8（消耗 > 产出）
 }
@@ -736,8 +721,8 @@ function threadOutMultParts(st = S) {
   let rest = 1;
   rest *= (1 + fxValue('threadAdd')) * fxValue('threadMul') * researchMult('thread'); // v2.1 建筑驱动 + v2.8.4 研究点·矩阵意识
   // v3.4.7 反馈①：CPU/GPU 限购（cpu 3 级 / gpu 2 级），加成随级数乘算叠加（+50%/级、×2/级）
-  if (st.upgrades.cpu) rest *= Math.pow(1.5, st.upgrades.cpu || 0);
-  if (st.upgrades.gpu) rest *= Math.pow(2, st.upgrades.gpu || 0);
+  if (st.upgrades.cpu) rest *= Math.pow(1.25, st.upgrades.cpu || 0); // v5.0：加成减半（原 1.5）
+  if (st.upgrades.gpu) rest *= Math.pow(1.5, st.upgrades.gpu || 0); // v5.0：加成减半（原 2）
   return { focus, rest };
 }
 export function threadOutMult(st = S) {
@@ -1054,18 +1039,10 @@ export function multBreakdown(st = S) {
   return parts;
 }
 
-// v4.3.21 反馈③：消耗侧减免明细——只列「全局消耗减少」类乘区（与 staffSalaryPerSec 的 m 段同源），
-//   不再复读产出侧全局加成（职级/全局加成/宠物/遗物等）。
+// v5.0 反馈：薪资减免来源全部删除——消耗侧不再有「消耗减少」乘区，明细恒为空。
 export function drainMultBreakdown(st = S) {
-  const parts = [];
-  if (st.upgrades.dmmind) parts.push('深渊心智 消耗 -40%');
-  const fuel = fxValue('fuelMul');
-  if (fuel < 0.999) parts.push(`节能建筑 消耗 -${((1 - fuel) * 100).toFixed(0)}%`);
-  const wageTech = researchMult('wage');
-  if (wageTech < 0.999) parts.push(`薪酬协商 消耗 -${((1 - wageTech) * 100).toFixed(0)}%`);
-  const echo = echoWageMult(st);
-  if (echo < 0.999) parts.push(`回响·薪酬共鸣 消耗 -${((1 - echo) * 100).toFixed(0)}%`);
-  return parts;
+  void st; // 保留显式 state 签名（v4.6.15 注入约定），当前无减免来源可列
+  return [];
 }
 
 export function cpsBreakdown(st = S) {

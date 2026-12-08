@@ -36,11 +36,10 @@ test('R2 threadOutMultParts 拆分 focus/rest；薪资口径只吃 rest（oneSal
 
 // ============ 反馈③ 消耗悬浮窗拆分 ============
 
-test('R3 drainMultBreakdown 只列消耗减少类，悬浮窗按产出/消耗分流', () => {
+test('R3 drainMultBreakdown 只列消耗减少类，悬浮窗按产出/消耗分流（v5.0 已无减耗来源）', () => {
   const eco = stripComments(read('src/modules/economy.js'));
   assert.ok(/export function drainMultBreakdown\((?:st = S)?\)/.test(eco), 'economy 应导出 drainMultBreakdown');
-  assert.ok(/dmmind/.test(eco), '应列 dmmind ×0.60 消耗减少');
-  assert.ok(/researchMult\('wage'\)/.test(eco), '应列薪资科技减免');
+  assert.ok(!/dmmind|fuelMul|researchMult\('wage'\)/.test(eco), '薪资减免来源应全部删除');
   const main = stripComments(read('src/main.js'));
   assert.ok(/isOut \? multBreakdown\(\) : drainMultBreakdown\(\)/.test(main), '悬浮窗按产出/消耗分流');
 });

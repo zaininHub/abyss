@@ -66,7 +66,7 @@ test('techCount 用真实 tech/建筑 id 补足（ch3 需 8；v2.8.0 起 ch10 �
   assert.ok(!('rp_distill' in S.unlockedBuildings), 'via:upgrade 的 rp_distill 不应写进 unlockedBuildings');
 });
 
-test('特殊条件：ch18 end_shrine / ch21 dmmind / ch34 focus / ch4 prestige>=6', () => {
+test('特殊条件：ch18 end_shrine / ch21 dmprotocol / ch34 focus / ch4 prestige>=6', () => {
   const s18 = defaultState();
   fillChapterResources(s18, 18);
   assert.ok(s18.buildings.end_shrine >= 1, 'ch18 应直接写 buildings.end_shrine=1');
@@ -74,7 +74,7 @@ test('特殊条件：ch18 end_shrine / ch21 dmmind / ch34 focus / ch4 prestige>=
 
   const s21 = defaultState();
   fillChapterResources(s21, 21);
-  assert.ok(s21.upgrades.dmmind >= 1, 'ch21 应写 upgrades.dmmind');
+  assert.ok(s21.upgrades.dmprotocol >= 1, 'ch21 应写 upgrades.dmprotocol');
   assert.equal(CHAPTERS[20].cond(s21), true);
 
   const s34 = defaultState();

@@ -24,11 +24,11 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 console.log('[1] 61 栋注册表 & 级制红线（组长硬性要求：非扩容类静态 cap ≤ 20；v2.4 扩容类 unlimited 豁免）');
 t('getAllBuildings() 恰好 44 栋且 ID 唯一（v3.4.5 删除存储与续航整组 15 项）', () => {
   const all = getAllBuildings();
-  assert.equal(all.length, 37, `实际 ${all.length} 栋`);
-  assert.equal(new Set(all.map(b => b.id)).size, 37, 'ID 必须唯一');
+  assert.equal(all.length, 35, `实际 ${all.length} 栋`);
+  assert.equal(new Set(all.map(b => b.id)).size, 35, 'ID 必须唯一');
 });
-t('既有 6 座 + v2.1 表 28 项 + 定向 3 栋 = 37（v5.0：组F 5 + 组I 2 晋升奖励建筑删除）', () => {
-  assert.equal(V21_BUILDINGS.length, 28);
+t('既有 6 座 + v2.1 表 26 项 + 定向 3 栋 = 35（v5.0：晋升奖励 7 + 薪资减免 2 删除）', () => {
+  assert.equal(V21_BUILDINGS.length, 26);
 });
 t('级制红线：非扩容类静态 cap/levels ≤ 20 且 ≥ 1；unlimited 扩容类豁免（禁止无限堆叠仅限非扩容）', () => {
   for (const b of getAllBuildings()) {
@@ -173,21 +173,21 @@ t('空注册表：加法键默认 0、乘算键默认 1、档位键默认 0', ()
   assert.equal(fxValue('offlineRate'), 0);
   assert.equal(fxValue('capAdd'), 0);
 });
-t('加法效果：warmup_node 5 级 = +10% 全局', () => {
+t('加法效果：warmup_node 5 级 = +5% 全局（v5.0 加成减半）', () => {
   S.buildings = { warmup_node: 5 };
-  assert.ok(Math.abs(fxValue('globalAdd') - 0.10) < 1e-12);
+  assert.ok(Math.abs(fxValue('globalAdd') - 0.05) < 1e-12);
   S.buildings = {};
 });
-t('乘算效果：double_workshop 9 级 = ×1.09^9 ≈ ×2.17（v4.8.10 乘区削减）', () => {
+t('乘算效果：double_workshop 9 级 = ×1.045^9（v5.0 加成减半）', () => {
   S.buildings = { double_workshop: 9 };
-  assert.ok(Math.abs(fxValue('globalMul') - Math.pow(1.09, 9)) < 1e-9);
+  assert.ok(Math.abs(fxValue('globalMul') - Math.pow(1.045, 9)) < 1e-9);
   S.buildings = {};
 });
-t('多建筑叠加：加法求和、乘算连乘', () => {
+t('多建筑叠加：加法求和、乘算连乘（v5.0 减半后）', () => {
   S.buildings = { warmup_node: 5, eff_tower: 9 };
-  assert.ok(Math.abs(fxValue('globalAdd') - (0.10 + 0.54)) < 1e-9);
+  assert.ok(Math.abs(fxValue('globalAdd') - (0.05 + 0.27)) < 1e-9);
   S.buildings = { quantum_stacker: 3, singularity_core: 3 };
-  assert.ok(Math.abs(fxValue('globalMul') - Math.pow(1.14, 3) * Math.pow(1.18, 3)) < 1e-9);
+  assert.ok(Math.abs(fxValue('globalMul') - Math.pow(1.07, 3) * Math.pow(1.09, 3)) < 1e-9);
   S.buildings = {};
 });
 t('离线续航改由离线升级承担（v3.4.5 off_eff1~3 接力；v3.4.6 ⑧ 上限硬封顶 10h，off_cap2 已删）', () => {
@@ -222,7 +222,7 @@ t('v2.6.3 反馈①：B「点击与暴击」分区移除——暴击/点击乘�
 t('级制红线读侧：非扩容超封等级截断到 cap（v3.4.5：组D unlimited 建筑删除，扩容不再走建筑 fx）', () => {
   S.buildings = { warmup_node: 99 };
   assert.equal(effectiveLevel('warmup_node'), 5);
-  assert.ok(Math.abs(fxValue('globalAdd') - 0.10) < 1e-12, '超封等级不得贡献效果');
+  assert.ok(Math.abs(fxValue('globalAdd') - 0.05) < 1e-12, '超封等级不得贡献效果');
   assert.equal(fxValue('capAdd'), 0, '建筑侧不再提供 capAdd（EP 上限走升级商店 + 三仓库）');
   S.buildings = {};
 });
