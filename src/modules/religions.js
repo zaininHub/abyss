@@ -808,7 +808,7 @@ function buildingsHtml(lineId) {
         <div style="font-size:11px;color:var(--text-2)">${b.desc}<br>${fxText}${blessed ? ` · <span style="color:var(--warn,#e0a800)">路线祝祷 +${Math.round((coreTraitMult(b.line, b.slot, S) - 1) * 100)}%</span>` : ''}</div>
       </span>
       <button class="btn ${building || maxed ? 'disabled' : ''}" data-core-build="${b.id}"
-        title="${maxed ? '已达最高规模' : building ? '已在营建中' : `支付 ${fmt(cost)} FP 开工，${days} 游戏天完工`}">${maxed ? '满级' : building ? `营建中 <span class="b-remain">剩余 ${remain} 天</span>` : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
+        title="${maxed ? '已达最高规模' : building ? '已在营建中' : `支付 ${fmt(cost)} FP 开工，${days} 游戏天完工`}">${maxed ? '满级' : building ? `<span class="b-remain">剩余 ${remain} 天</span>` : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
     </div>`;
   }).join('');
 
@@ -850,7 +850,7 @@ function buildingsHtml(lineId) {
         ${locked ? `<div style="font-size:11px;color:var(--text-2)">已封存——本线已归 ${splitName}</div>` : ''}
       </span>
       <button class="btn ${locked || building || maxed ? 'disabled' : ''}" data-building-build="${b.id}"
-        title="${locked ? `本线已归 ${splitName}，另一路线不可营建` : maxed ? '已达最高规模' : building ? '已在营建中' : `支付 ${fmt(cost)} FP 开工，${days} 游戏天完工`}">${locked ? '已封存' : maxed ? '满级' : building ? `营建中 <span class="b-remain">剩余 ${remain} 天</span>` : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
+        title="${locked ? `本线已归 ${splitName}，另一路线不可营建` : maxed ? '已达最高规模' : building ? '已在营建中' : `支付 ${fmt(cost)} FP 开工，${days} 游戏天完工`}">${locked ? '已封存' : maxed ? '满级' : building ? `<span class="b-remain">剩余 ${remain} 天</span>` : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
     </div>`;
   }).join('') : '';
 

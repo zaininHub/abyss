@@ -360,7 +360,9 @@ export function refreshExpeditionAffordability() {
   }
   // v4.8.13：燃料模式买断按钮同样的可购态快刷
   for (const el of panel.querySelectorAll('[data-fuel-unlock]')) {
-    el.classList.toggle('cant', (S.starCps || 0) < FUEL_UNLOCK_COST);
+    const afford = (S.starCps || 0) >= FUEL_UNLOCK_COST;
+    el.classList.toggle('cant', !afford);
+    el.disabled = !afford;
   }
   // v4.8.15：相对论论文卡的可购态快刷（CPS + 累计远征次数双门槛）
   for (const el of panel.querySelectorAll('[data-rel-paper]')) {
@@ -436,10 +438,7 @@ function renderExpeditionContent(container, extraHtml = '') {
   if (!container) return;
   const st = starState();
   const day = st.day;
-  const fuelOn = !!S.fuelMode;
-  const unlockedFuel = !!st.fuelUnlocked;
-  // v4.8.13：头部只保留 CPS 余额与燃料控制；说明性散文全部移除。
-  //   燃料模式需先用 CPS 买断，买断前只显示解锁按钮。
+  // v5.0 反馈④：燃料模式改为总揽内的「升级项」——未升级时展示解锁卡，升级后才出现开关。
   // v5.0 反馈③：总揽顶部一次列出所有已解锁的星际资源——CPS / 星核 / 各星系群专属资源。
   const resChips = [
     `<span style="font-size:12.5px;color:var(--cyan)">🛰 星际燃料（CPS）：<b class="mono">${fmt(S.starCps || 0)}</b></span>`,
@@ -458,9 +457,6 @@ function renderExpeditionContent(container, extraHtml = '') {
   let html = `<div style="border:1px solid var(--border);border-radius:6px;padding:8px 10px;margin-bottom:10px;background:var(--bg-2,#141821)">
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
       ${resChips.join('')}
-      ${unlockedFuel
-        ? `<button class="btn-mini" data-fuel-toggle title="每秒消耗 ${FUEL_BURN_PER_SEC} CPS，全局产出 ${fmtMultDelta(FUEL_GLOBAL_MULT)}" style="margin-left:auto;cursor:pointer;border:1px solid var(--border);border-radius:4px;padding:4px 14px;font-size:12px;${fuelOn ? 'color:var(--good,#3fb950);border-color:var(--good,#3fb950)' : 'color:var(--text-3)'}">${fuelOn ? '🔥 燃料模式 开' : '燃料模式 关'}</button>`
-        : `<button class="btn-mini${(S.starCps || 0) < FUEL_UNLOCK_COST ? ' cant' : ''}" data-fuel-unlock style="margin-left:auto;cursor:pointer;border:1px solid var(--border);border-radius:4px;padding:4px 14px;font-size:12px;color:var(--text-3)">解锁燃料模式（${fmt(FUEL_UNLOCK_COST)} CPS）</button>`}
     </div>
   </div>`;
   // v5.0 反馈：星级探索标题 + 按出场顺序排列的探索本体。
@@ -478,7 +474,7 @@ function renderExpeditionContent(container, extraHtml = '') {
       const wc = warpCost(g), wkey = g.res[0];
       const canWarp = starResAmount(wkey) >= wc && left > 1e-3;
       html += `<div class="proj">
-        <div class="pn"><span>${g.icon || '🛰'} ${g.name}</span><span class="mono" style="color:var(--cyan)" data-exp-left="${idx}">${leftLabel(left)}</span></div>
+        <div class="pn" style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span>${g.icon || '🛰'} ${g.name}</span><span class="mono" style="color:var(--cyan)" data-exp-left="${idx}">${leftLabel(left)}</span></div>
         <div style="height:10px;background:rgba(255,255,255,.08);border-radius:5px;overflow:hidden"><div data-exp-fill="${idx}" style="height:100%;width:${pct.toFixed(1)}%;background:var(--cyan)"></div></div>
         ${showWarp ? `<div style="margin-top:5px"><button class="btn-mini" data-warp="${idx}" style="cursor:pointer;border:1px solid var(--border);border-radius:4px;padding:3px 10px;font-size:10.5px;${canWarp ? 'color:var(--cyan)' : 'opacity:.45;color:var(--text-3)'}">⚡ 跃迁加速（${fmt(wc)} ${starResLabel(wkey)} · 剩余 ×${Math.round(100 / gamma)}%）</button></div>` : ''}
       </div>`;
@@ -644,9 +640,29 @@ function starSubTabs() {
 // v5.0 反馈④：每个模块包一层统一间距容器，区块之间不再贴在一起。
 function overviewExtrasHtml() {
   let html = '';
+  html += `<div class="star-overview-mod">${fuelUpgradeHtml()}</div>`; // 燃料模式作为升级项（解锁后才出现开关）
   if (starTasksUnlocked()) html += `<div class="star-overview-mod">${tasksSectionHtml()}</div>`; // 首次征召 → 星际任务
   if (ownedStarThreads().length > 0) html += `<div class="star-overview-mod">${linesSectionHtml()}</div>`; // 抽到线程 → 星际线路
   if ((S.expeditionsDone || 0) >= 1) html += `<div class="star-overview-mod">${relativityBlockHtml()}</div>`; // 首次远征返回 → 相对论
+  return html;
+}
+
+// v5.0 反馈④：燃料模式并入「升级项」——未升级只展示解锁卡，升级后原地变成开关。
+function fuelUpgradeHtml() {
+  const unlocked = !!starState().fuelUnlocked;
+  const on = !!S.fuelMode;
+  const afford = (S.starCps || 0) >= FUEL_UNLOCK_COST;
+  let html = starSectionHead('⚡ 升级');
+  html += unlocked
+    ? `<div class="off-upg" style="align-items:flex-start">
+        <span><b>🔥 燃料模式</b><br><span style="color:var(--text-3)">全局产出 ${fmtMultDelta(FUEL_GLOBAL_MULT)} · 开启后每秒消耗 ${FUEL_BURN_PER_SEC} CPS</span></span>
+        <button class="btn" data-fuel-toggle style="${on ? 'color:var(--good,#3fb950);border-color:var(--good,#3fb950)' : ''}">${on ? '开启中' : '已关闭'}</button>
+      </div>`
+    : `<div class="off-upg${afford ? '' : ' cant'}" style="align-items:flex-start">
+        <span><b>🔥 燃料模式</b><br><span style="color:var(--text-3)">全局产出 ${fmtMultDelta(FUEL_GLOBAL_MULT)} · 开启后每秒消耗 ${FUEL_BURN_PER_SEC} CPS</span>
+          <br><span style="color:var(--text-2)">解锁消耗：${fmt(FUEL_UNLOCK_COST)} CPS</span></span>
+        <button class="btn${afford ? '' : ' disabled'}" data-fuel-unlock ${afford ? '' : 'disabled'}>解锁</button>
+      </div>`;
   return html;
 }
 

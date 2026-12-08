@@ -1055,10 +1055,11 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
 .prg-tasks-head { display:flex; justify-content:space-between; align-items:baseline; margin:14px 0 6px; font-size:12px; font-weight:600; color:var(--text-2); }
 .prg-tasks-head span { font-size:11px; font-weight:400; color:var(--text-3); }
 .prg-task { border:1px solid var(--border); border-radius:6px; padding:8px 10px; margin-bottom:6px; background:#101218; }
-.prg-task.done { border-color: rgba(63,185,80,.35); background: rgba(63,185,80,.06); cursor:pointer; }
-.prg-task.done.collapsed .prg-task-desc,
-.prg-task.done.collapsed .prg-task-bar { display:none; }
-.prg-task.done.collapsed .prg-task-top { margin-bottom:0; }
+.prg-task.done { border-color: rgba(63,185,80,.35); background: rgba(63,185,80,.06); }
+/* v5.0 反馈⑤：已完成任务收进可折叠组，单任务行不再单独收起 */
+.prg-done-head { display:flex; justify-content:space-between; align-items:baseline; margin:10px 0 6px; font-size:11.5px; color:var(--text-2); cursor:pointer; user-select:none; }
+.prg-done-head:hover { color:var(--text-1); }
+#prg-tasks-done.collapsed { display:none; }
 .prg-task-top { display:flex; align-items:baseline; gap:6px; }
 .prg-task-name { font-size:12.5px; font-weight:600; color:var(--text-1); }
 .prg-task.done .prg-task-name { color: var(--good); }
@@ -1141,7 +1142,7 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
 .star-task-card .btn { align-self: flex-start; }
 
 /* v5.0 总揽模块间距：任务 / 线路 / 相对论 各自成块，统一上下留白 */
-.star-overview-mod { margin-top: 16px; }
+.star-overview-mod { margin-top: 28px; }
 .star-overview-mod > .religion-sec-head:first-child { margin-top: 0; }
 
 /* ========== 任务版 ========== */

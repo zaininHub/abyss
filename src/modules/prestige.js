@@ -153,21 +153,35 @@ export function renderPrestige(container) {
   if (container._prgChapter !== ch) {
     container._prgChapter = ch;
     container.innerHTML = `
-      <div id="prg-tasks"></div>
+      <div id="prg-tasks">
+        <div id="prg-tasks-pending"></div>
+        <div id="prg-tasks-done-wrap" style="display:none">
+          <div class="prg-done-head" data-prg-done-fold>
+            <span>已完成 <span data-prg-done-count>0</span> 项</span><span data-prg-done-arrow>▾</span>
+          </div>
+          <div id="prg-tasks-done" class="collapsed"></div>
+        </div>
+      </div>
       <div class="prestige-status no" id="prg-status">未达标</div>
       <button class="btn prestige-btn no" id="prestige-btn" title="">剩余 0 项</button>
       <div style="margin-top:6px;font-size:11px;color:var(--text-3)" id="prg-note"></div>
       <div style="margin-top:8px;font-size:11px;color:var(--text-2)" id="talent-display"></div>
       <div id="echo-shop-slot"></div>`;
     // v5.0 反馈②：取消「本章职守 / 隐藏回响」分组——所有本章任务合并为一列，隐藏任务标题统一 ???。
-    container.querySelector('#prg-tasks').innerHTML = tasksFor(ch).map(t => taskRowHtml(t, t.hidden)).join('');
+    // v5.0 反馈⑤：已完成任务统一收进「已完成 N 项」折叠组，单个任务不再单独收起。
+    container._prgDoneSig = '';
+    renderPrestigeTaskLists(container, tasksFor(ch));
   }
-  // 已完成任务默认收起，点击行可展开/收起（v4.8.7）
+  // 已完成任务组默认收起，点击组标题展开/收起
   if (!container._prgFoldBound) {
     container._prgFoldBound = true;
     container.addEventListener('click', (ev) => {
-      const row = ev.target && ev.target.closest ? ev.target.closest('.prg-task.done[data-prg-fold]') : null;
-      if (row) row.classList.toggle('collapsed');
+      const head = ev.target && ev.target.closest ? ev.target.closest('[data-prg-done-fold]') : null;
+      if (!head) return;
+      const list = container.querySelector('#prg-tasks-done');
+      if (list) list.classList.toggle('collapsed');
+      const arrow = container.querySelector('[data-prg-done-arrow]');
+      if (arrow) arrow.textContent = list && list.classList.contains('collapsed') ? '▾' : '▴';
     });
   }
   const need = prestigeNeed();
@@ -180,6 +194,7 @@ export function renderPrestige(container) {
   const set = (sel, text) => { const el = container.querySelector(sel); if (el) el.textContent = text; };
   // v5.0 反馈②：本章任务合并计数——完成 ceil(总数×5/7) 项即可晋升（7 项 → 5 项）。
   const pool = tasksFor(ch);
+  renderPrestigeTaskLists(container, pool);
   const doneCount = pool.filter(t => taskDone(t)).length;
   const needCount = tasksNeeded(ch);
   const extra = Math.max(0, doneCount - needCount);
@@ -218,12 +233,30 @@ export function renderPrestige(container) {
   renderEchoShop(container.querySelector('#echo-shop-slot'));
 }
 
+// v5.0 反馈⑤：任务分「待完成」与「已完成」两组渲染；已完成组默认收起，单任务行不再单独折叠。
+//   只有完成态集合发生变化时才重建两组列表，进度条仍由 updateTaskRow 原地刷新。
+function renderPrestigeTaskLists(container, pool) {
+  const pendingEl = container.querySelector('#prg-tasks-pending');
+  const doneEl = container.querySelector('#prg-tasks-done');
+  const wrap = container.querySelector('#prg-tasks-done-wrap');
+  if (!pendingEl || !doneEl || !wrap) return;
+  const doneTasks = pool.filter(t => taskDone(t));
+  const sig = pool.map(t => taskDone(t) ? 1 : 0).join('');
+  if (container._prgDoneSig === sig) return;
+  container._prgDoneSig = sig;
+  pendingEl.innerHTML = pool.filter(t => !taskDone(t)).map(t => taskRowHtml(t, t.hidden)).join('');
+  doneEl.innerHTML = doneTasks.map(t => taskRowHtml(t, t.hidden)).join('');
+  wrap.style.display = doneTasks.length ? '' : 'none';
+  const cnt = wrap.querySelector('[data-prg-done-count]');
+  if (cnt) cnt.textContent = doneTasks.length;
+}
+
 function taskRowHtml(t, hidden) {
   const done = taskDone(t);
   const name = hidden && !done ? '？？？' : t.name;
   const desc = hidden && !done ? '尚未共鸣。它不会主动来找你。' : t.desc;
   const tag = t.capstone ? '<span class="prg-task-tag">里程碑</span>' : '';
-  return `<div class="prg-task${done ? ' done collapsed' : ''}${hidden ? ' hidden' : ''}" id="prg-task-${t.id}"${done ? ' data-prg-fold="1" title="点击展开/收起"' : ''}>
+  return `<div class="prg-task${done ? ' done' : ''}${hidden ? ' hidden' : ''}" id="prg-task-${t.id}">
     <div class="prg-task-top"><span class="prg-task-name">${done ? '✓ ' : ''}${name}</span>${tag}<span class="prg-task-num" id="prg-task-${t.id}-num"></span></div>
     <div class="prg-task-desc">${desc}</div>
     <div class="prg-task-bar"><div class="prg-task-fill" id="prg-task-${t.id}-bar"></div></div>
@@ -236,7 +269,6 @@ function updateTaskRow(container, t) {
   const cur = taskProgress(t);
   const pct = Math.min(100, (cur / t.goal) * 100);
   const done = cur >= t.goal;
-  const wasDone = row.classList.contains('done');
   row.classList.toggle('done', done);
   // v5.0：隐藏任务完成后揭晓真实标题（紫色区分普通任务）
   if (t.hidden && done) {
@@ -244,16 +276,6 @@ function updateTaskRow(container, t) {
     const descEl = row.querySelector('.prg-task-desc');
     if (nameEl) nameEl.textContent = '✓ ' + t.name;
     if (descEl) descEl.textContent = t.desc;
-  }
-  // v4.8.7：新完成的职守默认收起；退回到未完成则展开
-  if (done && !wasDone) {
-    row.classList.add('collapsed');
-    row.dataset.prgFold = '1';
-    row.title = '点击展开/收起';
-  } else if (!done) {
-    row.classList.remove('collapsed');
-    delete row.dataset.prgFold;
-    row.removeAttribute('title');
   }
   const num = container.querySelector(`#prg-task-${t.id}-num`);
   if (num) num.textContent = done ? '已完成' : `${fmt(cur)} / ${fmt(t.goal)}`;
