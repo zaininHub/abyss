@@ -472,7 +472,12 @@ function chronicleHtml(lineId) {
         const st = pageState(line, i, !!line.gateMet);
         if (st === 'done') return `<div class="off-stat"><span>✓ ${relic.title}</span><b style="color:var(--text-3)">已寻访</b></div>`;
         if (st === 'avail') return `<div class="religion-seal-row"><span>📖 ${relic.title}（${fmt(relic.cost)} FP）</span><button class="btn" data-chron-relic="${def.id}" data-chron-idx="${i}">寻访残页</button></div>`;
-        if (st === 'waiting') return ''; // v4.6.30：不显示倒计时、不显示未显形占位，到点自然出现
+        // v5.0：后续残页不再整行消失——未到节拍/未轮到的页以锁定态可见，避免玩家以为玩法断了。
+        if (st === 'waiting') {
+          const remain = Math.max(0, Math.ceil((line.nextAt || 0) - (line.days || 0)));
+          return `<div class="religion-seal-row" style="opacity:.6"><span>🔒 ${relic.title}（${fmt(relic.cost)} FP）</span><span class="count">还需 ${remain} 游戏天</span></div>`;
+        }
+        if (st === 'locked') return `<div class="religion-seal-row" style="opacity:.45"><span>🔒 ${relic.title}</span><span class="count">需先寻访前一页</span></div>`;
         return '';
       }).join('');
     }

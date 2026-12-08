@@ -114,6 +114,13 @@ export function ensureChron() {
         chron.lines[def.id] = { days: 0, pages: 0, nextAt: 0, eraState: 'locked', eraIdx: 0, steps: {}, lastCh: ch };
       }
     }
+    // v5.0 修复：旧档 nextAt 可能按已废弃的超长节拍（10/25/45/120 天）写入。
+    // 节拍表缩短后，若剩余等待超过当前档位，按当前 beatGapAt 重算，避免第 3 页被旧值卡住。
+    const cur = chron.lines[def.id];
+    if (cur && cur.gateMet && !chainComplete(cur, (def.relics || []).length)) {
+      const gap = beatGapAt(Math.max(0, (cur.pages || 0) - 1));
+      if ((cur.nextAt || 0) > (cur.days || 0) + gap) cur.nextAt = (cur.days || 0) + gap;
+    }
   }
     // v4.4.0 P2：宗教线程池账本（占用型 EP→FP，拍板③/设计稿 §4.1）
   if (!r.duty || typeof r.duty !== 'object') r.duty = { state: 'ok', debtGh: 0, days: 0, off: {}, _gh: 2 };

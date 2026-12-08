@@ -390,6 +390,18 @@ test('B4b 封存态下残页节拍照走：第 3 页不会因战线封存被永�
   assert.equal(pageState(zt, 2, true), 'avail', '第 3 页到点可寻访');
 });
 
+test('B4c 旧档超长节拍修复：nextAt 超过当前档位时按现节拍收缩', () => {
+  fresh();
+  const chron = ensureChron();
+  const zt = chron.lines.zhongtu;
+  zt.gateMet = true;
+  zt.pages = 2;
+  zt.days = 5;
+  zt.nextAt = 30; // 旧 25 天档（days 5 + 25）
+  ensureChron();
+  assert.ok(Math.abs(zt.nextAt - 7) < 1e-9, 'nextAt 收缩为 days(5) + beatGapAt(1)=2');
+});
+
 test('B5 推进战线：章节门、纪门（dormant）、FP 门、EP 奖励、封存/回看态拒推进', () => {
   fresh();
   const chron = ensureChron();
