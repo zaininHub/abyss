@@ -375,7 +375,7 @@ export const BALANCE = {
     rpPerLevel: 0.5,                // 封印 RP 奖励（/级；RP 锚点解锁后生效）
     vsChance: 0.25,                 // 封印/拥抱 VS 概率（深潜解锁后）
     faithChance: 0.20,              // 封印/拥抱信仰概率（宗教解锁后）
-    // 深入裂隙（第三选项）：持续探索 60s，产出递增、腐化累积，超阈值结算损失
+    // 深入裂隙（第三选项）：持续探索 60s，产出递增、腐化累积，腐化满额结算大额损失
     delveDurSec: 60, delveDmPerLevel: 0.5, delveVsPerLevel: 0.2,
     // v3.4.9 反馈④：裂隙等级升级「主要提升净化消耗的 EP，速度只略微提升」——
     //   奖励改 +15%/级（原 ×lv，Lv10 是 Lv1 的 10 倍 → 产出过快）；腐化增速维持 ×lv（等级越高越依赖净化）；
@@ -391,8 +391,8 @@ export const BALANCE = {
     delveCorruptPerRun: 33.3,       // 单次深入（60s）累计腐化 %（Lv1）
     delveCorruptGrowth: 0.10,       // 裂隙每级 +10%（相对 Lv1）
     delveCorruptRunCap: 50,         // 单次深入腐化上限 %（2 次填满）
-    delveFailCorrupt: 50,           // 结算时腐化阈值：>50% 触发损失
-    delveFailLoss: 0.3,             // 损失 = 封印成本 ×0.3（EP）
+    delveFailCorrupt: 100,          // v5.0：取消 50% 中途门槛——只有腐化满额（100%）结算才失败
+    delveFailLoss: 1.0,             // 满额失败损失 = 封印成本 ×1.0（EP，大额）
     delveBonusDm: 3,                // 完成额外 DM ×级
     // 裂隙余烬（跨转生保留）
     emberSeal: 10, emberEmbrace: 8, emberDelve: 5,
