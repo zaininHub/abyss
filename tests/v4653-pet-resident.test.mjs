@@ -114,7 +114,7 @@ test('R7 卡面：常驻标 + 果腹条常驻显示（无需出战）', () => {
   const start = src.indexOf('function petCardHtml');
   const body = src.slice(start, src.indexOf('function refreshPetGridLive'));
   assert.ok(!/🏠 常驻/.test(body), 'Lv 行常驻标已撤（v3.13.1）');
-  assert.ok(/inSvc \? `<div class="pet-bar \$\{hgCls\}" data-food-bar/.test(body), '果腹条按服役口径显示（常驻型也有）');
+  assert.ok(/inSvc\s*\?\s*`<div class="pet-bar \$\{hgCls\}" data-food-bar/.test(body), '果腹条按服役口径显示（常驻型也有；未服役时渲染等高空条）');
   assert.ok(!body.includes('进食中'), 'v5.0：删除「进食中」状态词');
   assert.ok(body.includes('断粮'), '常驻型仍保留断粮提示');
   assert.ok(!/'常驻'|"常驻"|'待食'/.test(body), '常驻/待食状态词已全部撤除（v3.13.1）');

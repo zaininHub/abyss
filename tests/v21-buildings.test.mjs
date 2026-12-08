@@ -24,11 +24,11 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 console.log('[1] 61 栋注册表 & 级制红线（组长硬性要求：非扩容类静态 cap ≤ 20；v2.4 扩容类 unlimited 豁免）');
 t('getAllBuildings() 恰好 44 栋且 ID 唯一（v3.4.5 删除存储与续航整组 15 项）', () => {
   const all = getAllBuildings();
-  assert.equal(all.length, 44, `实际 ${all.length} 栋`);
-  assert.equal(new Set(all.map(b => b.id)).size, 44, 'ID 必须唯一');
+  assert.equal(all.length, 37, `实际 ${all.length} 栋`);
+  assert.equal(new Set(all.map(b => b.id)).size, 37, 'ID 必须唯一');
 });
-t('既有 6 座 + v2.1 表 35 项 + 定向 3 栋 = 44（v3.4.5：组D 6 + 镜像 4 + 组G 5 共 15 项删除）', () => {
-  assert.equal(V21_BUILDINGS.length, 35);
+t('既有 6 座 + v2.1 表 28 项 + 定向 3 栋 = 37（v5.0：组F 5 + 组I 2 晋升奖励建筑删除）', () => {
+  assert.equal(V21_BUILDINGS.length, 28);
 });
 t('级制红线：非扩容类静态 cap/levels ≤ 20 且 ≥ 1；unlimited 扩容类豁免（禁止无限堆叠仅限非扩容）', () => {
   for (const b of getAllBuildings()) {
@@ -116,19 +116,15 @@ t('调度中枢：1.2e6 × 1.40、9 级封顶、末级 ≈ 1.77e7（v3.4.2 反�
   assert.ok(Math.abs(b.base * Math.pow(b.growth, 8) - 1.2e6 * Math.pow(1.4, 8)) < 1, '末级应 ≈1.77e7');
 });
 // v3.4.5 反馈③：「存储与续航」整组删除（组D 扩容梯 6 座 + 镜像 4 条 + 组G 离线 5 座）——原组D 断言一并移除
-t('组I 晋升双楼：轮回圣殿 9e5×1.45（2 级 ×√2/级）、传奇职级殿 1.5e6×1.45（1 级 ×3），满级 ppMult=×6（v3.4.2 反馈① 重标）', () => {
-  const c = V21_BUILDINGS.find(x => x.id === 'cycle_temple');
-  const l = V21_BUILDINGS.find(x => x.id === 'legend_rank_hall');
-  assert.deepEqual([c.base, c.growth, c.cap], [9e5, 1.45, 2]);
-  assert.ok(Math.abs(c.fx.value - Math.SQRT2) < 1e-12);
-  assert.deepEqual([l.base, l.growth, l.cap, l.fx.value], [1.5e6, 1.45, 1, 3]);
-  // fxValue 满级验证
-  S.buildings = { cycle_temple: 2, legend_rank_hall: 1 };
-  assert.ok(Math.abs(fxValue('ppMul') - 6) < 1e-9, `满级 ppMul 应 ×6，实际 ${fxValue('ppMul')}`);
+// v5.0 反馈：删除所有提升晋升奖励的升级项——组 I 两座已移除，ppMult 不再可被建筑放大
+t('组I 晋升双楼已删除：轮回圣殿/传奇职级殿不存在，满档 ppMult 恒为 1', () => {
+  assert.equal(V21_BUILDINGS.find(x => x.id === 'cycle_temple'), undefined);
+  assert.equal(V21_BUILDINGS.find(x => x.id === 'legend_rank_hall'), undefined);
   S.buildings = {};
+  assert.equal(fxValue('ppMul'), 1);
 });
 t('各组高端楼（C/E/F/H）基价 ≤3e8、growth ×1.28~1.50、末级 ≤3.6e8（v3.4.5 降本类大幅涨价后）', () => {
-  const high = ['purchase_office_3', 'super_team', 'legend_institute', 'event_tide_lab', 'proj_parallel'];
+  const high = ['purchase_office_3', 'super_team', 'event_tide_lab', 'proj_parallel'];
   for (const id of high) {
     const b = V21_BUILDINGS.find(x => x.id === id);
     if (b.rpCost) continue; // RP 加成组按 RP 计价，不受 EP 阶梯约束

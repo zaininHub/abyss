@@ -140,7 +140,7 @@ export function renderShop(container) {
   container.innerHTML = '';
   shopItemEls.clear();
   // v2.8.2 反馈④：RP 相关升级（组 F 加成 + 灵感蒸馏塔）移入研究点 tab，主商店不再渲染
-  const RP_FAMILY_IDS = ['exp_bench', 'rp_distiller', 'deep_lab', 'theory_desk', 'legend_institute', 'rp_distill'];
+  const RP_FAMILY_IDS = ['rp_distill'];
   const items = UPGRADES.filter(u => !VEHICLE_IDS.includes(u.id) && !DM_SKIP.includes(u.id) && !THREAD_IDS.includes(u.id) && !RP_FAMILY_IDS.includes(u.id)
     && u.id !== 'faith_vault' // v4.2.0 组织时代：誓约圣龛收拢进宗教面板（FP 经济区），商店不再渲染
     && u.cat !== 'purifier' && u.id !== 'atrium' // v2.8.30 ⑤：灵感工坊移入研究点（自动蒸馏）（v2.8.22 移遗物后 filter 仍保留有熵减协议时渲染 → 兜底组「存储与资源建筑」重复出现）
@@ -221,7 +221,7 @@ export function renderShop(container) {
 // v2.8.2 反馈④：研究点 tab 渲染 RP 加成组（组 F + 灵感蒸馏塔），按解锁门槛（base 升序）排
 // v2.8.7 修复：数据源改 BALANCE.thread.upgrades（原 UPGRADES 数组不含 cat F——列表一直为空）；
 // 成本改 RP 购买（第 22 项：不做「RP 解锁后 EP 购买」）
-const RP_FAMILY_SRC_IDS = ['exp_bench', 'rp_distiller', 'deep_lab', 'theory_desk', 'legend_institute']; // v2.8.30 ②：灵感蒸馏塔（非晋升）移出 RP 加成组，主商店/蒸馏按钮保留
+const RP_FAMILY_SRC_IDS = []; // v5.0 反馈：删除全部提升晋升奖励的建筑（RP 加成族已清空）
 function rpFamilyCost(u) {
   const owned = (S.upgrades[u.id] || 0);
   // v3.3.3 反馈⑪：晋升 RP 加成族大幅涨价——每级额外 ×1.35（有效曲线 1.28~1.42 → 1.73~1.92）
@@ -274,6 +274,13 @@ export function renderRpFamily(container) {
   if (!preShown) { container.innerHTML = ''; rpFamilyItemEls.clear(); return; }
   const rpItems = (BALANCE.buildingsV21 || []).filter(u => RP_IDS.includes(u.id)) // v2.8.26：数据源修复——thread.upgrades 不存在（实为裂隙配置），cat F 建筑在 buildingsV21；v2.8.7 声称修复但一直渲染为空
     .slice().sort((a, b) => (a.base || Infinity) - (b.base || Infinity));
+  // v5.0：晋升 RP 加成族已整体删除——无项目时连标题一起收起
+  if (!rpItems.length) {
+    if (preTitle) preTitle.style.display = 'none';
+    container.innerHTML = '';
+    rpFamilyItemEls.clear();
+    return;
+  }
   const split = chainSplit('rp', rpItems, u => (S.upgrades[u.id] || 0) > 0, S);
   const list = split.visible;
   container.innerHTML = '';

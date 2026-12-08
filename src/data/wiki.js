@@ -519,8 +519,8 @@ export const WIKI_SECTIONS = [
     <table class="wiki-tbl"><tr><th>升</th><th>留</th></tr>
       <tr><td>EP、RP、PT、CPS、线程、升级、建筑、任务、政策、编排、裂隙等级</td><td>职级点、RP 累计、ES、回响、余烬、虔诚、宗教、遗物、深潜等级与经验、集市等级、成就、故事线进度</td></tr>
     </table>
-    <h4>晋升 RP 加成</h4>
-    <p>完成首次晋升后开放：初探实验台（每级晋升 RP +30%）/ RP 蒸馏塔（+50%）/ 深度实验室（×2）/ 理论突破台（+150%）/ 传奇研究所（×2），RP 购买、逐级解锁。</p>
+    <h4>晋升奖励</h4>
+    <p>职级点与晋升 RP 按本局产出固定结算，不再有提升晋升奖励的升级/研究项。</p>
     <h4>回响与遗存</h4>
     <p>每次晋升结算回响 = min(${D.reincarn.echoCap}, ${D.reincarn.echoBase}×√(本局成就评分))，每点全局 +${(D.reincarn.echoPerPoint*100).toFixed(0)}%（跨轮保留）。每次晋升按本局最强维度携带 1 座遗存（同种上限 ${D.reincarn.legacyCap}）：${D.reincarn.legacy.map(L => L.name + '（' + L.desc + '）').join(' / ')}。</p>
     <h4>回响商店（永久）</h4>

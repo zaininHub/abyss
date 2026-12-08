@@ -946,12 +946,14 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
 .pet-grid .pet-card .pet-xp.quest:hover::after { opacity: 1; }
 
 /* v3.3.9 反馈⑥：卡面显示异兽实际加成 + 升级倒计时 */
+/* v5.0 反馈：固定两行高度，避免加成文案长短变化导致卡片高度跳动 */
 .pet-grid .pet-card .pet-fx {
   font-size: 10px;
   line-height: 1.35;
   color: var(--cyan);
   margin-top: 2px;
-  min-height: 13px;
+  height: 27px;
+  overflow: hidden;
 }
 
 .pet-grid .pet-card .pet-eta {

@@ -184,12 +184,9 @@ export const BALANCE = {
     { id: 'super_team',     name: '超级团队殿', cat: 'E', cap: 2, base: 1.15e7,growth: 1.45, unlockTech: 'team3',      fx: { key: 'threadMul', value: 1.8 },    desc: '每级线程产出 +80%' },
     { id: 'eco_battery',    name: '节能电池',   cat: 'E', cap: 5, base: 8e5,  growth: 1.38, unlockTech: 'fuel_eff',   fx: { key: 'fuelMul', value: 0.90 },   desc: '每级线程薪资 -10%' },
     { id: 'eco_battery_2',  name: '节能电池·II',cat: 'E', cap: 3, base: 1.1e6, growth: 1.40, unlockTech: 'fuel2',      fx: { key: 'fuelMul', value: 0.85 },   desc: '每级线程薪资 -15%' },
-    // ---- 组 F · RP 加成（5 座）----
-    { id: 'exp_bench',      name: '初探实验台', cat: 'F', cap: 3, base: 6.6e5, rpCost: 300, growth: 1.45, unlockTech: 'rp_first',  fx: { key: 'rpAdd', value: 0.30 },     desc: '每级晋升 RP +30%' },
-    { id: 'rp_distiller',   name: 'RP 蒸馏塔', cat: 'F', cap: 3, base: 1.75e9,rpCost: 600, growth: 1.45, unlockTech: 'rp_boost',   fx: { key: 'rpAdd', value: 0.50 },     desc: '每级晋升 RP 获取效率 +50%' },
-    { id: 'deep_lab',       name: '深度实验室', cat: 'F', cap: 2, base: 5.6e6, rpCost: 1000, growth: 1.50, unlockTech: 'rp2',        fx: { key: 'rpMul', value: 2 },        desc: '每级晋升 RP +100%' },
-    { id: 'theory_desk',    name: '理论突破台', cat: 'F', cap: 2, base: 8e6,   rpCost: 1800, growth: 1.50, unlockTech: 'rp3',        fx: { key: 'rpAdd', value: 1.50 },     desc: '每级晋升 RP +150%' },
-    { id: 'legend_institute',name: '传奇研究所',cat: 'F', cap: 2, base: 1.02e7, rpCost: 3000, growth: 1.50, unlockTech: 'grand_rp',   fx: { key: 'rpMul', value: 2 },        desc: '每级晋升 RP +100%' },
+    // ---- 组 F · RP 加成 ----
+    // v5.0 反馈：删除全部「提升晋升奖励」的升级项（初探实验台 / RP 蒸馏塔 / 深度实验室 /
+    //   理论突破台 / 传奇研究所）——晋升 RP 不再受建筑倍率影响（rpMult 恒为 1）。
     // v2.7.4 ⑦：灵感蒸馏塔——主动消耗 EP 转化 RP（cat F via upgrade，主商店显示；RP 解锁后可用）
     { id: 'rp_distill',     name: '灵感蒸馏塔', cat: 'F', unlimited: true, cap: 20, base: 5e3, rpCost: 20, growth: 1.25, unlockTech: null, via: 'upgrade', fx: { key: 'rpDistill', value: 0.12 }, desc: 'RP 蒸馏效率每级 +12%' },
     // ---- 组 H · 事件/项目（6 座；v3.4.2 反馈①：base ×3、growth 陡化）----
@@ -199,9 +196,9 @@ export const BALANCE = {
     { id: 'event_tide_lab', name: '事件潮汐所', cat: 'H', cap: 1, base: 4.8e6,  growth: 1.30, unlockTech: 'event3',     fx: { key: 'eventFreqMul', value: 2 },  desc: '事件触发频率 +100%' },
     { id: 'proj_supervisor',name: '项目督导室', cat: 'H', cap: 2, base: 1.4e6, growth: 1.45, unlockTech: 'morale2',    fx: { key: 'projRewardAdd', value: 0.50 }, desc: '每级项目奖励 +50%' },
     { id: 'proj_parallel',  name: '项目平行台', cat: 'H', cap: 1, base: 4.8e6,  growth: 1.30, unlockTech: 'project2',   fx: { key: 'maxProjects', value: 2 },   desc: '可并行任务 +2（同时进行 2 个）' },
-    // ---- 组 I · 晋升/职级（2 座；满级 ppMult 合计 ×6，对齐终章口径；v3.4.2 反馈①：×3）----
-    { id: 'cycle_temple',   name: '轮回圣殿',   cat: 'I', cap: 2, base: 9e5,  growth: 1.45, unlockTech: 'prestige2',  fx: { key: 'ppMul', value: Math.SQRT2 }, desc: '晋升职级点 +41%/级（满 2 级共 +100%）' }, // v3.5.0 反馈③：原「×√2」看不懂，改写为数值倍率
-    { id: 'legend_rank_hall',name: '传奇职级殿',cat: 'I', cap: 1, base: 1.5e6,  growth: 1.45, unlockTech: 'grand_pp',   fx: { key: 'ppMul', value: 3 },        desc: '晋升职级点 +200%' },
+    // ---- 组 I · 晋升/职级 ----
+    // v5.0 反馈：删除全部「提升晋升奖励」的升级项（轮回圣殿 / 传奇职级殿）——
+    //   晋升职级点不再受建筑倍率影响（ppMult 恒为 1）。
     // v3.4.5 反馈③：原「既有升级体系镜像」四条（存储节点/缓存优化/备用粮仓/深井仓储，cat D via upgrade）
     // 一并移除——它们本就在升级商店售卖，在效能建筑里是重复入口，也是「存储与续航」整组删掉后残留的空组来源。
   ],

@@ -496,10 +496,10 @@ function renderExpeditionContent(container, extraHtml = '') {
         <br><span style="color:var(--cyan)">获得：${rewardParts.join(' · ')}</span>
       </span>
       <button class="btn${blocked ? ' disabled' : ''}" data-galaxy="${g.id}" ${ex ? `data-exp-left="${exIdx}"` : ''} ${blocked ? 'disabled' : ''}>${ex ? leftLabel(left) : busy ? '队列已满' : '派遣'}</button>
-      ${ex ? `<div style="flex-basis:100%;margin-top:6px">
-        <div style="height:10px;background:rgba(255,255,255,.08);border-radius:5px;overflow:hidden"><div data-exp-fill="${exIdx}" style="height:100%;width:${pct.toFixed(1)}%;background:var(--cyan)"></div></div>
-        ${showWarp ? `<div style="margin-top:5px"><button class="btn-mini" data-warp="${exIdx}" style="cursor:pointer;border:1px solid var(--border);border-radius:4px;padding:3px 10px;font-size:10.5px;${canWarp ? 'color:var(--cyan)' : 'opacity:.45;color:var(--text-3)'}">⚡ 跃迁加速（${fmt(wc)} ${starResLabel(wkey)} · 剩余 ×${Math.round(100 / gamma)}%）</button></div>` : ''}
-      </div>` : ''}
+      <div style="flex-basis:100%;height:24px;margin-top:6px;display:flex;align-items:center;gap:8px${ex ? '' : ';visibility:hidden'}">
+        <div style="height:10px;flex:1;background:rgba(255,255,255,.08);border-radius:5px;overflow:hidden"><div data-exp-fill="${exIdx}" style="height:100%;width:${pct.toFixed(1)}%;background:var(--cyan)"></div></div>
+        ${showWarp ? `<button class="btn-mini" data-warp="${exIdx}" style="cursor:pointer;border:1px solid var(--border);border-radius:4px;padding:3px 10px;font-size:10.5px;${canWarp ? 'color:var(--cyan)' : 'opacity:.45;color:var(--text-3)'}">⚡ 跃迁加速（${fmt(wc)} ${starResLabel(wkey)} · 剩余 ×${Math.round(100 / gamma)}%）</button>` : ''}
+      </div>
     </div>`;
   }
   html += renderColoniesHtml();

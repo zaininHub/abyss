@@ -42,12 +42,11 @@ export const CHAPTER_TASKS = [
   //   买升级（AI 买升速率受限），压目标让 ch3 回 350~450 天带。
   { id: 'ch3_body', chapter: 3, name: '矩阵扩张', goal: 160, progress: lvSum,
     desc: '商店购买升级', hidden: false },
-  // v4.6.28 压章门：远征 20→8——v4.4.0 校准注释的本意就是 8 趟（300 PT/2 日产率下 8 趟=800 RP/2400 PT）；
-  //   ch4 实测 710 天里远征资源链限速占大头。
-  { id: 'ch4_body', chapter: 4, name: '星海回响', goal: 8, progress: s => s.expeditionsDone || 0,
+  // v5.0 反馈：第 4 章晋升过快（实测 ~2 现实天，预期 4~5 天）——EP 门槛 ×2.5、远征目标同步抬高。
+  { id: 'ch4_body', chapter: 4, name: '星海回响', goal: 15, progress: s => s.expeditionsDone || 0,
     desc: '完成远征', hidden: false },
-  // v4.6.28 压章门：7e9→1e9——对齐 PRESTIGE_GATES[4]，职守与经济准入同线（ch4 攒门从 ~600 天缩到 ~190 天）。
-  { id: 'ch4_ep', chapter: 4, name: '星海回响', goal: 1e9, progress: chEp,
+  // v5.0：与 PRESTIGE_GATES[4] 保持同线（2.5e9）。
+  { id: 'ch4_ep', chapter: 4, name: '星海回响', goal: 2.5e9, progress: chEp,
     desc: '累计产出 EP', hidden: false },
   { id: 'ch4_origin_h', chapter: 4, hidden: true, name: '安身之所', goal: 1, progress: s => faithOriginAny(s) ? 1 : 0,
     desc: '为信众营建第一座发源地。砖石会记住祈祷的重量。', reward: { kind: 'pp', amount: 2 } },
@@ -95,12 +94,12 @@ export const CHAPTER_TASKS = [
   // ── 第四章 · 永恒 ────────────────────────────────────────────────
   { id: 'ch4_star', chapter: 4, name: '抬头看星', goal: 1, progress: s => (s.tech && s.tech.deep_space) ? 1 : 0,
     desc: '研究深空探测' },
-  { id: 'ch4_exp', chapter: 4, name: '第一次返航', goal: 5, progress: s => s.expeditionsDone || 0,
+  { id: 'ch4_exp', chapter: 4, name: '第一次返航', goal: 10, progress: s => s.expeditionsDone || 0,
     desc: '完成远征' },
   { id: 'ch4_es', chapter: 4, name: '刻下指纹', goal: 1, progress: s => s.es || 0,
     desc: '获得永恒碎片' },
-  { id: 'ch4_h1', chapter: 4, hidden: true, name: '远征老兵', goal: 15, progress: s => s.expeditionsDone || 0,
-    desc: '在晋升前完成 15 次远征。星图边缘的空白，你替它填了几笔。', reward: { kind: 'es', amount: 2 } },
+  { id: 'ch4_h1', chapter: 4, hidden: true, name: '远征老兵', goal: 30, progress: s => s.expeditionsDone || 0,
+    desc: '在晋升前完成 30 次远征。星图边缘的空白，你替它填了几笔。', reward: { kind: 'es', amount: 2 } },
 
   // ── 第五章 · 星际 ────────────────────────────────────────────────
   { id: 'ch5_cross', chapter: 5, name: '岔路口', goal: 1, progress: s => (s.crossroad && s.crossroad !== 'open' && s.crossroad !== 'inactive') ? 1 : 0,
@@ -221,7 +220,7 @@ export const PRESTIGE_GATES = {
   1: 1.25e7,
   2: 7.75e6,
   3: 4.3e8,
-  4: 1.0e9,
+  4: 2.5e9, // v5.0 反馈：第 4 章晋升过快（~2 现实天 → 目标 4~5 天），1e9 → 2.5e9
 
   5: 2.0e10, // v4.6.28 压章门：与 ch5_ep 同步降（2.8e10 实测 day505 过线，章 507 天超预算 12%）
 };

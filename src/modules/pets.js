@@ -487,12 +487,10 @@ function petCardHtml(id, p, actives, starving) {
   const inSvc = isRes || isActive; // 服役（吃饭/长经验/果腹条）：常驻型在册即服役，出战型需出战
   const def = petTable().find(x => x.id === id);
   const genTag = p.gen > 1 ? `<div class="gen">G${p.gen}</div>` : '';
-  // v5.0 反馈：删除多余状态词——只保留断粮/已回家/未出战。
-  const upkLine = isRes
-    ? (starving ? `<div class="lv" style="color:var(--red,#f85149);font-size:10px">断粮</div>` : '')
-    : isActive
-    ? (starving ? `<div class="lv" style="color:var(--text-3);font-size:10px">已回家</div>` : '')
-    : `<div class="lv" style="color:var(--text-3);font-size:10px">未出战</div>`;
+  // v5.0 反馈：卡面高度固定——状态行/果腹条/按钮区常驻占位，避免出现进度条或按钮时卡片高度跳动。
+  const upkText = isRes ? (starving ? '断粮' : '') : isActive ? (starving ? '已回家' : '') : '未出战';
+  const upkColor = starving && (isRes || isActive) ? 'var(--red,#f85149)' : 'var(--text-3)';
+  const upkLine = `<div class="lv" style="min-height:14px;line-height:14px;font-size:10px;color:${upkColor}">${upkText}</div>`;
   // v4.6.30 反馈②：卡面双进度条——经验条（粉）+ 粮食条（绿，全局粮仓水位），百分比写进条内；
   //   不再显示「果腹度」文字行（饥饿状态由粮食条颜色表达：<30% 黄=饿肚子风险，0% 红=濒死）
   // v4.6.32 反馈①：卡面粮食条改显示「果腹度」（这只异兽自己的饥饿值），不再显示全仓水位——
@@ -531,16 +529,19 @@ function petCardHtml(id, p, actives, starving) {
   const foodCapNow = petFoodCap();
   const hgCls = hgPct >= Math.floor(HUNGER_SLOW_BELOW / HUNGER_MAX * 100) ? 'food' : 'food low';
   const foodTitle = `果腹度 ${Math.floor(hunger)}/${HUNGER_MAX}（${hgPct}%）——果腹以上正常经验，饿肚子经验 ×${HUNGER_SLOW_MULT}，归零后 ${STARVE_DEATH_SEC} 游戏秒不吃就饿死。粮仓 ${foodNow}/${foodCapNow}${inSvc ? '（与全体进食异兽共享）' : '（未出战不消耗）'}`;
+  // 未服役时也渲染一条等高的空果腹条，保证卡片高度不因出战状态变化而跳动
+  const foodBar = inSvc
+    ? `<div class="pet-bar ${hgCls}" data-food-bar="${id}" title="${foodTitle}"><div style="width:${hgPct}%"></div><span>果腹 ${hgPct}%</span></div>`
+    : `<div class="pet-bar food" style="visibility:hidden"><div style="width:0%"></div></div>`;
   return `<div class="pet-card${isActive ? ' on' : ''}${starving && (isActive || isRes) ? ' starving' : ''}" data-pet-card="${id}">${genTag}
       <div class="icon">${def ? def.icon : p.icon}</div>
       <div class="n">${p.name}</div>
       <div class="lv">Lv.${p.level}${isActive ? (starving ? ' · <span style="color:var(--warn)">💤 休战中</span>' : ' · 出战') : ''}</div>
       <div class="pet-fx" title="当前实际加成（含等级/世代/里程碑乘区）">${petEffectText(id, p)}</div>
       ${upkLine}
-      ${inSvc ? `<div class="pet-bar ${hgCls}" data-food-bar="${id}" title="${foodTitle}"><div style="width:${hgPct}%"></div><span>果腹 ${hgPct}%</span></div>` : ''}
+      ${foodBar}
       ${xpBar}
-      ${upBtn}
-      ${feedBtn}</div>`;
+      <div style="height:56px">${upBtn}${feedBtn}</div></div>`;
 }
 
 // 结构未变时只做原地数值刷新（经验条/倒计时/按钮灰态）——原实现每帧因经验条宽度变化整面重建，
