@@ -165,8 +165,7 @@ test('R7a 首裂 dmReward=0 逻辑保持：grantRiftRewards firstRift 分流', (
   assert.ok(/const dmGain = r\.firstRift \? 0 : sealDmReward\(r\)/.test(rift), '首裂 dmGain 应为 0');
 });
 
-test('R7b 首裂封印日志不带「+0.0 DM」', () => {
+test('R7b 首裂封印不再写系统日志（自然也不会出现「+0.0 DM」）', () => {
   const rift = stripComments(read('src/modules/rift.js'));
-  assert.ok(/dmGain > 0\s*\n\s*\? `裂隙封印成功/.test(rift), '封印日志应条件化（dmGain>0 才带 DM 段）');
-  assert.ok(!/：\+\$\{dmGain\.toFixed\(1\)\} DM（深渊物质）`, 'good'\);/.test(rift.replace(/\n\s*/g, '')) || /dmGain > 0/.test(rift), '旧无条件 DM 日志应已改写');
+  assert.ok(!/裂隙封印成功/.test(rift), '手动封印不写系统日志');
 });

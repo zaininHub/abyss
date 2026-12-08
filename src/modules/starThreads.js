@@ -69,7 +69,6 @@ export function toggleStarThread(id) {
     t.active = false;
     save(S);
     dirty.expedition = true;
-    log(`星际线程「${def.name}」停用（CPS 消耗恢复）`);
     return { ok: true, active: false };
   }
   if (!starLineUnlocked(def.line)) {
@@ -82,7 +81,6 @@ export function toggleStarThread(id) {
   t.active = true;
   save(S);
   dirty.expedition = true;
-  log(`星际线程「${def.name}」上阵：${STAR_LINE_BY_ID[def.line].name}线（${fmt(starThreadDrain(def, t))} CPS/s）`, 'good');
   return { ok: true, active: true };
 }
 
@@ -101,7 +99,6 @@ export function upgradeStarLine(lineId) {
   save(S);
   dirty.expedition = true;
   toast(`🛰 ${def.name}线升至 Lv.${line.lv}`);
-  log(`星际线路「${def.name}」升至 Lv.${line.lv}（-${fmt(cost)} 进度点）`, 'good');
   return { ok: true, lv: line.lv };
 }
 

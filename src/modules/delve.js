@@ -70,7 +70,6 @@ export function unlockDelve() {
   if (S.delve.xp == null) S.delve.xp = 0;
   if (S.delve.cycleT == null) S.delve.cycleT = 0;
   save(S);
-  dlog('深渊之眼睁开：深潜层解锁——每 10 分钟结算一次，注入虚空碎片可下潜更深', 'good');
   if (toastFn) toastFn('🌀 深潜解锁：深渊之眼已睁开（终局层）');
   return { ok: true };
 }
@@ -94,7 +93,6 @@ export function startDelve() {
   S.delve.active = true;
   S.delve.cycleT = S.delve.cycleT || 0;   // 中断后续着走，不重置进度
   save(S);
-  dlog(`开始深潜（Lv.${delveDepth()}）：每 ${DELVE.cycleSec / 60} 分钟结算一次产出与消耗`, 'good');
   return { ok: true };
 }
 
@@ -103,7 +101,6 @@ export function stopDelve() {
   if (!delveActive()) return { ok: false, reason: '未在深潜中' };
   S.delve.active = false;
   save(S);
-  dlog(`上浮完成（当前等级 Lv.${delveDepth()} 保留，产出与腐化停止）`, 'good');
   return { ok: true };
 }
 
@@ -135,11 +132,8 @@ export function injectVs() {
   }
   save(S);
   if (leveled) {
-    dlog(`深潜等级提升至 Lv.${delveDepth()}（-${fmt(take)} VS）：产出与每周期消耗同步抬高`, 'good');
     if (toastFn) toastFn(`🌑 深潜 Lv.${delveDepth()}`);
     checkMilestones();
-  } else {
-    dlog(`注入 ${fmt(take)} VS：${fmt(S.delve.xp)} / ${fmt(levelNeed(delveDepth()))}`, 'info');
   }
   return { ok: true, spent: take, leveled };
 }

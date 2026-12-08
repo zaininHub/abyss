@@ -19,7 +19,7 @@ import { buildOwnedSection, pushBoughtOrder, scheduleMoveToOwned, ownedItemHtml,
 import { chainSplit, renderChainedGroups, anchorShown, anchorDone, riftShown, starChartUnlocked, CHAIN_PREVIEW, BADGE_ICON_HOARD } from './disclosure.js'; // v2.0.0：囤囤鼠认证徽章图形 // v2.5 ①：裂隙门控（riftShown）接管探采平台/深渊商店
 import { gateOpen } from '../core/chapterGates.js'; // v4.3.35 反馈①：研究项章节门禁（政策研究绑第 7 章）
 import { accessCheck, accessStage } from '../core/access.js'; // v2.3.0：购买权限唯一出口（离线升级 / 岔路口设施）
-import { dirty, log } from '../core/runtime.js'; // v3.0.0 测试性解耦：侧效工具下沉到 DOM 无关的 core
+import { dirty } from '../core/runtime.js'; // v3.0.0 测试性解耦：侧效工具下沉到 DOM 无关的 core
 import { prestigePanelVisible } from './prestige.js'; // v4.8.12 反馈①：晋升期内容（RP 加成 / 研究与事件）显示门控
 import { ptHatchUpgCost } from './pets.js'; // v3.3.1 反馈②：孵化升级卡移入设施区（成本口径与异兽页一致）
 import { converterEnabled, setConverterEnabled, converterThreadBoost, converterUnlocked } from './threadBinding.js';
@@ -1623,7 +1623,6 @@ export function buyCrossroadBuilding(id) {
     let msg = `已立誓：${pkg?.name || b.name}——本轮锁定该命运线，转生后岔路口将重新开放，可再次选择`;
     if (ch5) msg += `\n【${ch5.name}】${ch5.desc}`;
     shopToast(msg);
-    log(msg.split('\n')[0], 'good'); // v2.8.15：命运选择内容同步写入系统日志（弹窗内容）
     dirty.shop = true; dirty.tech = true; dirty.story = true;
     return true;
   }
@@ -2028,8 +2027,7 @@ export function renderResearchUpgrades(container) {
       if (actEl && container.contains(actEl)) {
         if (!autoBuildActivable()) return; // 条件不满足走卡面灰态，不弹 toast
         if (actEl.dataset.confirm === '1') {
-          const r = activateAutoBuild();
-          if (r.ok) log(`自动购建已激活（-${fmt(r.cost)} 研究点）——AI 将按决策周期自动购建建筑`, 'good');
+          activateAutoBuild();
           dirty.ai = true; // v4.6.34：激活后 AI 面板即时重渲染（同 tech.js auto_tech 先例，否则需刷新页面才出现动作卡）
           renderResearchUpgrades(container);
         } else {
@@ -2044,8 +2042,7 @@ export function renderResearchUpgrades(container) {
       if (feedActEl && container.contains(feedActEl)) {
         if (!autoFeedActivable()) return; // 条件不满足走卡面灰态
         if (feedActEl.dataset.confirm === '1') {
-          const r = activateAutoFeed();
-          if (r.ok) log(`自动买粮已激活（-${fmt(r.cost)} 研究点）——AI 将按决策周期自动囤口粮`, 'good');
+          activateAutoFeed();
           dirty.ai = true; // v4.6.34：同自动购建——激活后 AI 面板即时重渲染，免刷新
           renderResearchUpgrades(container);
         } else {

@@ -437,19 +437,16 @@ function grantRiftRewards(r, emberGain, embrace) {
   if (S.resDiscovered && S.resDiscovered.rp) {
     const rpGain = BALANCE.rift.rpPerLevel * r.level * riftDmMult();
     addRp(rpGain); // v3.0.8：受 RP 上限约束
-    log(`裂隙回响：+${rpGain.toFixed(1)} RP`, 'good');
   }
   // VS：深潜解锁后概率
   if (S.delve && S.delve.unlocked && Math.random() < BALANCE.rift.vsChance) {
     const vsGain = r.level * riftVsMult();
     S.vs = (S.vs || 0) + vsGain;
-    log(`裂隙深处共鸣：+${vsGain} 虚空碎片`, 'good');
   }
   // 信仰：宗教解锁后概率
   if (S.religion && S.religion.unlocked && Math.random() < BALANCE.rift.faithChance) {
     S.faith = (S.faith || 0) + 1;
     gainRes('fp', 1);
-    log(`裂隙神谕：+1 FP`, 'good');
   }
   S.riftEmber = Math.round((S.riftEmber || 0) + emberGain * emberMul()); // v3.3.8 反馈②：余烬整数化（浮点四舍五入显示与判定不一致）
   return dmGain;
@@ -461,12 +458,9 @@ export function sealRift() {
   if (S.ep < r.sealCost) { toast('EP 不足'); return; }
   S.ep -= r.sealCost;
   spendRes('ep', r.sealCost);
-  const dmGain = grantRiftRewards(r, BALANCE.rift.emberSeal, false);
+  grantRiftRewards(r, BALANCE.rift.emberSeal, false);
   S.riftsSealed++;
-  // v4.3.14 反馈⑦：首裂不发 DM，日志不再打印「+0.0 DM」——dmGain>0 才带 DM 段
-  log(dmGain > 0
-    ? `裂隙封印成功（${riftLevelName(r.level)}）：+${dmGain.toFixed(1)} DM（深渊物质）`
-    : `裂隙封印成功（${riftLevelName(r.level)}）`, 'good');
+  // v4.3.14 反馈⑦：首裂不发 DM；手动封印为点击操作，不再写系统日志。
   S.activeRift = null;
   save(S);
   dirty.rift = true; // v2.1.1 P1-A：置空后立即触发裂隙区重渲染，消除卡片残留
@@ -482,7 +476,6 @@ export function embraceRift() {
   S.buffUntil = Date.now() + durMs;
   S.ep = S.ep * 0.8;
   grantRiftRewards(r, BALANCE.rift.emberEmbrace, true);
-  log(`你拥抱了裂隙（${riftLevelName(r.level)}）：${Math.round(durMs / 1000)} 秒 ×5，但损失 20% EP`, 'good');
   S.activeRift = null;
   save(S);
   dirty.rift = true; // v2.1.1 P1-A：置空后立即触发裂隙区重渲染，消除卡片残留

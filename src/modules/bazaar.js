@@ -24,11 +24,10 @@ import {
   rollRate, rollQuality, rollDealerCount, bazaarRefreshEpCost,
 } from '../data/bazaar.js';
 
-let logFn = null;
 let toastFn = null;
-export function setBazaarLogFn(fn) { logFn = fn; }
+// v5.0 反馈：手动点击类操作全部静默——保留 setter 供装配层调用，但不再写系统日志。
+export function setBazaarLogFn() { }
 export function setBazaarToastFn(fn) { toastFn = fn; }
-function blog(msg, cls) { if (logFn) logFn(`[集市] ${msg}`, cls); }
 
 // ========== 状态初始化（幂等，兼容旧档） ==========
 export function ensureBazaar() {
@@ -58,7 +57,6 @@ export function unlockBazaar() {
   const r = buyModuleUnlock('bazaar');
   if (r.ok) {
     ensureBazaar();
-    blog('深渊集市开张：消耗 PP，摊位每 30 分钟换一批', 'good');
     if (toastFn) toastFn('🏪 深渊集市开张：富余资源可以在这里换稀缺资源了');
   }
   return r;
@@ -223,7 +221,6 @@ export function trade(id) {
   S.bazaar.stock[id] = stock - 1;
   S.bazaar.trades = (S.bazaar.trades || 0) + 1;
   save(S);
-  blog(`与「${d.name}」成交：-${fmt(lot.give)} ${RES_LABEL[d.from]} → +${fmt(lot.get)} ${RES_LABEL[d.to]}（汇率 ${fmtMultDelta(lot.mult)} · ${lot.q.name}）`, 'good');
   return { ok: true, give: lot.give, get: lot.get, mult: lot.mult };
 }
 
@@ -249,7 +246,6 @@ export function refreshBazaar(useEcho = false) {
   S.bazaar.marketTimer = 0;
   rollMarket();
   save(S);
-  blog(`集市刷新（${useEcho ? `-${BAZAAR.echoRefresh} 回响` : '消耗 EP'}）：换一批摊位，汇率与品质重掷，库存补满`, 'good');
   return { ok: true };
 }
 

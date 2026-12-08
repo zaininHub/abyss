@@ -48,7 +48,7 @@ test('v4.6.7 深渊交互：5 秒内 5 次触手点击扣 1% EP 并解锁成就'
   const armTarget = { closest: sel => sel === '.td-arm' ? ({}) : null };
   for (let i = 0; i < 5; i++) nodes['tentacle-tap-zone'].fn({ target: armTarget });
   assert.equal(S.ep, 99000, '扣 1%');
-  assert.deepEqual(logs[0][1], 'bad');
+  assert.equal(logs.length, 0, '手动点击不写系统日志');
   assert.match(toasts[0], /深渊连击/);
   assert.equal(dirty.achievements, true);
 });

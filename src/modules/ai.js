@@ -501,11 +501,9 @@ export function buyAssistant() {
   if (!st.disabled) {
     S.ep -= st.cost;
     S.ai.assistants = assistantCount() + 1;
-    ailog('购入 AI 助手 +1（扩编自动化班组，用 ＋ 绑定到动作）', 'good');
     save(S);
     return { ok: true, cost: st.cost, count: assistantCount() };
   }
-  ailog(`购买助手失败：EP 不足（还需 ${fmt(Math.max(0, st.cost - (S.ep || 0)))} EP）`, 'bad');
   return { ok: false, reason: st.title, cost: st.cost };
 }
 
@@ -530,7 +528,6 @@ export function allOffActions() {
   for (const k of ALL_OFF_SWITCH_KEYS) S.ai[k] = false;
   // v3.12.3 反馈⑦：开关与占编同源——一键全关必须把占编一起清零，否则界面仍显示「已占编」。
   if (S.ai.crew) for (const id of AI_ACTION_IDS) S.ai.crew[id] = 0;
-  ailog('一键全关：所有自动化已停止', 'bad');
   save(S);
   return true;
 }

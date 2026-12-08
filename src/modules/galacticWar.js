@@ -34,7 +34,6 @@ export function chooseFaction(id) {
   g.faction = id;
   save(S);
   dirty.expedition = true;
-  log(`战争线阵营：${FACTIONS[id].name}`, 'good');
   toast(`${FACTIONS[id].icon} 已加入${FACTIONS[id].name}`);
   return { ok: true };
 }
@@ -107,7 +106,6 @@ export function buildShip(id) {
   g.builds.push({ id, doneDay: starState().day + cost.durDays });
   save(S);
   dirty.expedition = true;
-  log(`开始建造「${def.name}」：-${fmt(cost.credits)} 信用点 / -${fmt(cost.cps)} CPS（${cost.durDays} 游戏天）`, 'good');
   return { ok: true };
 }
 
@@ -127,15 +125,12 @@ export function attackSector(id) {
   const war = starLineBonusOf('war');
   const damage = power * (1 + (war.success || 0));
   sec.garrison = Math.max(0, sec.garrison - damage);
-  let msg = `进攻${def.name}：造成 ${fmt(damage)} 伤害`;
   if (sec.garrison <= 0) {
     sec.controlled = true;
-    msg += '，星区已解放';
     toast(`⚔️ 已控制星区：${def.name}`);
   }
   save(S);
   dirty.expedition = true;
-  log(msg, 'good');
   return { ok: true, controlled: sec.controlled, garrison: sec.garrison };
 }
 
@@ -150,7 +145,6 @@ export function recruitHero(id) {
   g.heroes[id] = true;
   save(S);
   dirty.expedition = true;
-  log(`英雄加入：${def.icon} ${def.name}（-${def.kyber} 凯伯）`, 'good');
   return { ok: true };
 }
 
@@ -175,7 +169,6 @@ export function startStarTask(type) {
   g.tasks[type] = { startDay: starState().day, durDays: def.durDays };
   save(S);
   dirty.expedition = true;
-  log(`星际任务「${def.name}」出发（${def.durDays} 游戏天）`, 'good');
   return { ok: true };
 }
 
@@ -250,7 +243,6 @@ export function assaultDeathStar() {
     g.deathStar.progress = Math.min(WAR.deathStarGoal, g.deathStar.progress + WAR.assaultProgressOnFail);
     save(S);
     dirty.expedition = true;
-    log(`死星攻坚失败：舰队损失 ${Math.round(WAR.assaultLossOnFail * 100)}%，死星进度 +${WAR.assaultProgressOnFail}`, 'bad');
     return { ok: false, reason: '攻坚失败：舰队战力不足，损失 30% 舰船' };
   }
   g.deathStar.won = true;
@@ -261,7 +253,6 @@ export function assaultDeathStar() {
   S.vs = (S.vs || 0) + WAR.assaultReward.vs;
   save(S);
   dirty.expedition = true;
-  log(`死星被摧毁：+${WAR.assaultReward.es} ES / +${WAR.assaultReward.vs} VS / +${WAR.assaultReward.kyber} 凯伯`, 'good');
   toast('💥 死星已被摧毁');
   return { ok: true };
 }

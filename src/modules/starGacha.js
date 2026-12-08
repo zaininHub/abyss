@@ -1,7 +1,7 @@
 // v5.0 星际征召（抽卡）模块：星核消耗、保底、重复共鸣、线程升级。
 import { S, save } from '../state.js';
 import { fmt } from './economy.js';
-import { log, toast, dirty } from '../core/runtime.js';
+import { toast, dirty } from '../core/runtime.js';
 import { starState, gachaUnlocked, addStarCore, galacticState } from './starState.js';
 import { GACHA, drawGacha, gachaCost } from '../data/gacha.js';
 import { STAR_THREAD_BY_ID, starThreadUpgradeCost, STAR_THREAD_MAX_LV } from '../data/starThreads.js';
@@ -16,11 +16,11 @@ function addStarRes(key, n) {
   S.starRes[key] = (S.starRes[key] || 0) + (Number(n) || 0);
 }
 
-function applyResourceCard(card, gained) {
-  if (card.starCore) { addStarCore(card.starCore); gained.push(`星核 +${fmt(card.starCore)}`); }
-  if (card.cps) { S.starCps = (S.starCps || 0) + card.cps; gained.push(`CPS +${fmt(card.cps)}`); }
-  if (card.credits) { const g = galacticState(); g.credits += card.credits; gained.push(`信用点 +${fmt(card.credits)}`); }
-  if (card.starRes) { addStarRes(card.starRes.key, card.starRes.n); gained.push(`${card.starRes.key} +${fmt(card.starRes.n)}`); }
+function applyResourceCard(card) {
+  if (card.starCore) addStarCore(card.starCore);
+  if (card.cps) S.starCps = (S.starCps || 0) + card.cps;
+  if (card.credits) { const g = galacticState(); g.credits += card.credits; }
+  if (card.starRes) addStarRes(card.starRes.key, card.starRes.n);
 }
 
 /** 抽 1 / 10 次。返回 { ok, results }。 */
@@ -32,7 +32,6 @@ export function pullStarGacha(count = 1) {
   if ((st.starCore || 0) < cost) return { ok: false, reason: `星核不足（需 ${fmt(cost)}，当前 ${fmt(st.starCore || 0)}）` };
   st.starCore -= cost;
   const results = drawGacha(st.gacha, n);
-  const gained = [];
   for (const r of results) {
     if (r.type === 'thread') {
       const owned = st.gacha.owned[r.id] || 0;
@@ -46,16 +45,13 @@ export function pullStarGacha(count = 1) {
         r.isNew = false;
       }
     } else {
-      applyResourceCard(r, gained);
+      applyResourceCard(r);
     }
   }
   lastGachaResults = results;
   save(S);
   dirty.expedition = true;
   const c5 = results.filter(r => r.rarity === 5).length;
-  const c4 = results.filter(r => r.rarity === 4).length;
-  const c3 = results.length - c5 - c4;
-  log(`星际征召 ${n} 抽：5★×${c5} / 4★×${c4} / 3★×${c3}${gained.length ? `（${gained.join('、')}）` : ''}`, 'good');
   if (c5 > 0) {
     const names = results.filter(r => r.rarity === 5).map(r => r.name).join('、');
     toast(`🌟 5★ 星际线程：${names}`);
@@ -76,7 +72,6 @@ export function upgradeStarThread(id) {
   t.lv = (t.lv || 1) + 1;
   save(S);
   dirty.expedition = true;
-  log(`星际线程「${def.name}」升至 Lv.${t.lv}（-${fmt(cost)} CPS）`, 'good');
   return { ok: true, lv: t.lv };
 }
 

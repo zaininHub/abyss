@@ -249,34 +249,23 @@ function bindOrchestrationPanel() {
     if (!btn) return;
     if (btn.dataset.orchMode) {
       // v4.0.6 反馈①：五个选项互斥——选中具体策略即退出潮汐排班并固定该策略。
-      const wasAuto = orchestrationState(S).autoTide;
       if (!chooseOrchestrationMode(S, btn.dataset.orchMode)) return;
-      log(wasAuto
-        ? `效能编排：退出潮汐排班，固定「${effectiveMode(S).name}」`
-        : `效能编排：切换为「${effectiveMode(S).name}」`, 'good');
     } else if (btn.dataset.orchAuto) {
       // v4.0.6 反馈①：潮汐排班只是选项之一——已选中时再点不产生动作（不做「再点关闭」）。
       if (orchestrationState(S).autoTide) return;
       if (!chooseOrchestrationAutoTide(S)) return;
-      log('效能编排：切换为「潮汐排班」', 'good');
     } else if (btn.dataset.orchSlot !== undefined) {
       // v3.9.0：潮汐预案——逐相位改写排班表（非法/未解锁写入由读侧单一真源拦截）
       const slot = Number(btn.dataset.orchSlot);
       const modeId = btn.dataset.orchSlotMode;
       if (!setOrchestrationPhaseMode(S, slot, modeId)) return;
-      const nm = (ORCHESTRATION_MODES.find(m => m.id === modeId) || {}).name || '';
-      log(`潮汐预案：${TIDE_PHASE_NAMES[slot]}改排「${nm}」`, 'good');
     } else if (btn.dataset.resToggle) {
       // v3.10.0：相位共鸣开关（未解锁写入由读侧单一真源拦截）
       if (!toggleResonanceEnabled(S)) return;
-      log(`相位共鸣：${resonanceState(S).enabled ? '开启' : '关闭'}`, 'good');
     } else if (btn.dataset.resFocus) {
       if (!setResonanceFocus(S, btn.dataset.resFocus)) return;
-      const f = RESONANCE_FOCI.find(x => x.id === btn.dataset.resFocus);
-      log(`相位共鸣：焦点改为「${f ? f.name : ''}」`, 'good');
     } else if (btn.dataset.orchScheduleReset) {
       if (!resetOrchestrationSchedule(S)) return;
-      log('潮汐预案：恢复默认排班', 'good');
     } else return;
     dirty.orchestration = true; dirty.top = true; dirty.hero = true;
     renderOrchestrationPanel();
@@ -2470,7 +2459,7 @@ function bindEvents() {
     const pb = e.target && e.target.dataset ? e.target.dataset.purifierBuy : null;
     if (pb) {
       const r = buyPurifier(pb);
-      if (!r.ok && r.reason) { log(`[净化节点] ${r.reason}`, 'bad'); toast(r.reason); }
+      if (!r.ok && r.reason) { toast(r.reason); }
       renderRelics(document.getElementById('relics-panel'));
       dirty.corruption = true; // 净化速率变化 → 腐化条即时刷新
       return;
@@ -2478,7 +2467,7 @@ function bindEvents() {
     const id = e.target && e.target.dataset ? e.target.dataset.relicBuy : null;
     if (!id) return;
     const r = buyRelic(id);
-    if (!r.ok && r.reason) { log(`[遗物] ${r.reason}`, 'bad'); toast(r.reason); }
+    if (!r.ok && r.reason) { toast(r.reason); }
     renderRelics(document.getElementById('relics-panel'));
   });
 
@@ -2733,7 +2722,6 @@ function togglePause() {
     }
     document.getElementById('pauseBtn').textContent = '继续';
     document.body.classList.add('paused');
-    log('系统暂停（按离线结算）', 'bad');
     showPauseModal(); // v2.5 ⑥：暂停弹框展示预计离线时间与收入
   } else {
     // v2.8.14：恢复时深入裂隙按冻结剩余继续计时

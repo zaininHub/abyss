@@ -266,7 +266,7 @@ export function buyRelicPage(lineId, idx) {
   flushHiddenPetLogs(S);
   save(S);
   dirty.religion = true;
-  notify(`[宗教] ${relic.title}：寻访完成（${line.pages}/${relics.length}）`, 'good', toastText);
+  notify('', 'good', toastText); // v5.0：手动点击不写日志，仅保留 toast 反馈
   return { ok: true };
 }
 
@@ -397,7 +397,7 @@ export function splitLine(lineId, orgId, st = S) {
   st.religion.npc = st.religion.npc || {};
   st.religion.npc[lineId] = { org: rival, power: 0, wins: 0, losses: 0, streak: 0, pity: 0 };
   chronFeed(`「${def.name}」分宗：${orgName(orgId)} 立为本线正统，${orgName(rival)} 转入对立。`, '组织');
-  notify(`[宗教] 分宗 · ${def.name}`, 'good', `⚖️ 「${def.name}」已分宗：${orgName(orgId)}`);
+  notify('', 'good', `⚖️ 「${def.name}」已分宗：${orgName(orgId)}`); // v5.0：手动点击不写日志，仅 toast
   flushHiddenPetLogs(S);
   save(S); dirty.religion = true;
   return { ok: true, org: orgId, rival };
@@ -736,7 +736,7 @@ export function advanceStep(lineId, stepId) {
   chronFeed(`${era.name} · ${step.title}：${step.story}${firstTime ? `（+${fmt(epGot)} EP${bonus > 0 ? `，含对决声势 +${Math.round(bonus * 100)}%` : ''}）` : '（回看）'}`, '战线');
   save(S);
   dirty.religion = true;
-  notify(firstTime ? `[宗教] 战线 · ${step.title} 完成（+${fmt(epGot)} EP）` : `[宗教] 战线 · ${step.title} 回看完成`, 'good', `⚔️ ${step.title}：战线推进`);
+  notify('', 'good', `⚔️ ${step.title}：战线推进`); // v5.0：手动点击不写日志，仅 toast
   // 本纪全部拍点亲手完成 → 直接「已同步」（内容都看过，无需付 FP 封存回看）→ eraAfterSync 推进下一纪。
   // 同理覆盖回忆重放（A4）：回滚的纪重玩全 done 后经同一条路把游标推回原进度。
   if (line.eraState === 'active' && (era.steps || []).every(st2 => dict[st2.id] === 'done')) {
@@ -745,7 +745,7 @@ export function advanceStep(lineId, stepId) {
     const nextEra = eraAfterSync(line, def.eras, chNow);
     if (nextEra) {
       chronFeed(`「${era.name}」内容齐备——「${nextEra.name}」${chNow >= nextEra.floorCh ? '开拍' : `排上日程（第 ${nextEra.floorCh} 章后开拍）`}。`, '战线');
-      notify(`[宗教] 战线 · 「${nextEra.name}」${chNow >= nextEra.floorCh ? '开拍' : '排上日程'}`, 'good', `⚔️ ${nextEra.name}`);
+      notify('', 'good', `⚔️ ${nextEra.name}`); // v5.0：手动点击不写日志，仅 toast
     } else {
       chronFeed(`「${era.name}」内容齐备——「${def.name}」的故事仍在续写。`, '战线');
     }
@@ -782,7 +782,7 @@ export function syncSealed(lineId) {
   chronFeed(`封存环 · 一键同步完成（补发 ${got.length} 拍${ep ? `，+${fmt(ep)} EP` : ''}）。已获进度与组织身份永久保留。`, '封存');
   save(S);
   dirty.religion = true;
-  notify(`[宗教] 战线已同步（补发 ${got.length} 拍）`, 'good', '⚔️ 封存环 · 同步完成');
+  notify('', 'good', '⚔️ 封存环 · 同步完成'); // v5.0：手动点击不写日志，仅 toast
   return { ok: true, got };
 }
 
@@ -1037,7 +1037,7 @@ export function buyWorldProducer(id, st = S) {
   st.religion.world[id] = (st.religion.world[id] || 0) + 1;
   save(S); dirty.religion = true;
   chronFeed(`${def.icon} ${def.name} 扩建至 ${st.religion.world[id]} 座——世界侧信仰锻造 +${(def.rate * st.religion.world[id]).toFixed(2)} FP/s`, '设施');
-  if (notifyFn) notifyFn(`[宗教] ${def.name} ×${st.religion.world[id]}`, 'good', '⚙️ 大世界设施');
+  if (notifyFn) notifyFn('', 'good', '⚙️ 大世界设施'); // v5.0：手动点击不写日志，仅 toast
   return { ok: true, level: st.religion.world[id] };
 }
 
@@ -1151,6 +1151,6 @@ export function recapEra(lineId, eraIdx = null, st = S) {
   // ann 不重置：残页「现世」播报是历史事件，回忆重开不该重播
   chronFeed(`回忆 ·「${era.name}」重开——旧事重演，按节拍推进（拍点奖励不再重发）`, '斋志');
   save(S); dirty.religion = true;
-  if (notifyFn) notifyFn(`[宗教] 「${era.name}」已回忆重开`, 'good', '📖 斋志');
+  if (notifyFn) notifyFn('', 'good', '📖 斋志'); // v5.0：手动点击不写日志，仅 toast
   return { ok: true };
 }

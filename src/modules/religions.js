@@ -46,7 +46,7 @@ let _chronNotifyInstalled = false;
 function ensureChronNotify() {
   if (_chronNotifyInstalled) return;
   _chronNotifyInstalled = true;
-  setChronNotify((msg, cls, toastText) => { rlog(msg, cls); if (toastText && toastFn) toastFn(toastText); });
+  setChronNotify((msg, cls, toastText) => { if (msg) rlog(msg, cls); if (toastText && toastFn) toastFn(toastText); });
 }
 
 // v2.8.2 解锁前提（反馈：宗教解锁过于简单——超长线功能，需中后期资源积累）：
@@ -85,7 +85,6 @@ export function unlockReligion() {
   //   否则解锁期产速要在 100 上限内攒 4000，圣印线对新手直接死锁）。
   S.faith = Math.max(S.faith || 0, faithCap());
   save(S);
-  rlog(`信仰觉醒：消耗 ${fmt(cost)} EP 唤醒宗教系统（存储节点 ≥3 级 + RP 已觉醒）；初誓赠礼 +${fmt(FP_BALANCE.vowGrant)} FP 容量（已盛满）`, 'good');
   if (toastFn) toastFn(`🙏 信仰觉醒：宗教系统已解锁，初誓赠礼 +${fmt(FP_BALANCE.vowGrant)} FP`);
   return { ok: true };
 }
@@ -123,7 +122,6 @@ export function buyFaithVault() {
   S.upgrades = S.upgrades || {};
   S.upgrades.faith_vault = lv + 1;
   save(S);
-  rlog(`圣龛升至 Lv.${lv + 1}：FP 容量 ${fmt(faithCap())}`, 'good');
   return { ok: true, level: lv + 1 };
 }
 
@@ -161,7 +159,6 @@ export function toggleTemple() {
     const parts = [];
     if (faithLoss > 0) parts.push(`-${faithLoss.toFixed(2)} FP`);
     if (devLoss > 0) parts.push(`-${devLoss} 虔诚`);
-    rlog(`圣所已关闭：停止信仰产出与 EP 消耗${parts.length ? '（冷启动代价：' + parts.join('，') + '）' : '（无信仰/虔诚可损失）'}`, 'bad');
     if (toastFn) toastFn(`圣所已关闭${parts.length ? '（损失 ' + parts.join('，') + '）' : ''}`);
   } else {
     // 重启：无代价，恢复产出；v3.0.2：清除自动暂停标记
@@ -169,7 +166,6 @@ export function toggleTemple() {
     S.religion._templeAutoPaused = false;
     S._templeEpShortSec = 0;
     save(S);
-    rlog(`圣所已重启：恢复 FP 产出（+${templeFaithPerSec().toFixed(3)} FP/s，消耗 -${fmt(faithDrainPerSec())} EP/s）`, 'good');
     if (toastFn) toastFn('圣所已重启');
   }
   return { ok: true };
@@ -188,7 +184,6 @@ export function praiseSun() {
   S.devotion = (S.devotion || 0) + gain;
   S.faith = 0;
   save(S);
-  rlog(`赞颂：消耗 ${f.toFixed(2)} FP → +${gain} 虔诚（转化率 ×${praiseRate().toFixed(2)}，超验 ${transcendLevel()} 层）`, 'good');
   if (toastFn) toastFn(`🙏 赞颂完成：+${gain} 虔诚（累计 ${S.devotion}）`);
   return { ok: true, gain };
 }
@@ -201,7 +196,6 @@ export function transcendNow() {
   S.devotion -= cost;
   S.transcend = (S.transcend || 0) + 1;
   save(S);
-  rlog(`超验升入第 ${S.transcend} 层（-${cost} 虔诚）：赞颂转化率 ×${praiseRate().toFixed(2)}，隐密圣学门槛开放 ${SECRET_SANCTUMS.filter(x => x.needTranscend <= S.transcend).length}/3`, 'good');
   if (toastFn) toastFn(`🌌 超验 Lv.${S.transcend}：赞颂转化率 ×${praiseRate().toFixed(2)}`);
   return { ok: true, level: S.transcend };
 }

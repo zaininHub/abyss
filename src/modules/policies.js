@@ -11,10 +11,10 @@ import {
   POLICY_PICK_GAP_DAYS, policyGameDay, policyPickCooldown, // v4.8.12：组间选择间隔 1 游戏年
 } from '../data/policies.js';
 
-let logFn = null; let toastFn = null;
-export function setPolicyLogFn(fn) { logFn = fn; }
+let toastFn = null;
+// v5.0 反馈：手动点击类操作全部静默——保留 setter 供装配层调用，但不再写系统日志。
+export function setPolicyLogFn() { }
 export function setPolicyToastFn(fn) { toastFn = fn; }
-function plog(msg, cls) { if (logFn) logFn(`[政策] ${msg}`, cls); }
 
 // 选择政策（v2.8.30 ③：KG 链式——选定后本局锁定，层层解锁下一级政策）
 export function selectPolicy(groupId, policyId) {
@@ -34,7 +34,6 @@ export function selectPolicy(groupId, policyId) {
   S.policies[groupId] = { id: policyId, lv: 1 };
   S.policyPickDay = policyGameDay(); // 记录本次选择的本局游戏天，作为下一次选择的冷却起点
   save(S);
-  plog(`本轮政策：${g.name}·${p.name}——${p.desc}`, 'good');
   if (toastFn) toastFn(`🏛 ${g.name}·${p.name}：${p.desc}`);
   return { ok: true };
 }
@@ -49,7 +48,6 @@ export function upgradePolicy(groupId) {
   S.policies = S.policies || {};
   S.policies[groupId] = { id: nxt.id, lv: policyLv(groupId) + 1 };
   save(S);
-  plog(`政策推进：${g.name} → ${nxt.name}（第 ${policyLv(groupId)} 级）——${nxt.desc}`, 'good');
   if (toastFn) toastFn(`🏛 ${g.name} 推进至 ${nxt.name}：${nxt.desc}`);
   return { ok: true };
 }

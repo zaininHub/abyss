@@ -6,11 +6,10 @@ import { RELICS, PURIFIER_DEFS, relicLevel, relicCost, relicMult, relicsUnlocked
 import { accessCheck } from '../core/access.js';
 import { relicsTabOpen } from '../core/unlocks.js'; // v2.4.0：tab 可见性（章节 ∧ 裂隙）与购买权限分离
 
-let logFn = null;
 let toastFn = null;
-export function setRelicsLogFn(fn) { logFn = fn; }
+// v5.0 反馈：手动点击类操作全部静默——保留 setter 供装配层调用，但不再写系统日志。
+export function setRelicsLogFn() { }
 export function setRelicsToastFn(fn) { toastFn = fn; }
-function rlog(msg, cls) { if (logFn) logFn(`[遗物] ${msg}`, cls); }
 
 // 购买遗物等级（DM 消费；gate 进度门控；cap 上限）
 export function buyRelic(id) {
@@ -40,7 +39,7 @@ export function buyPurifier(id) {
   if (!gate.ok) return { ok: false, reason: gate.reason };
   const def = PURIFIER_DEFS.find(x => x[0] === id);
   if (!def) return { ok: false, reason: '未知节点' };
-  const [, nm, base, rate] = def;
+  const [, nm, base] = def;
   const lv = (S.upgrades && S.upgrades[id]) || 0;
   if (lv >= 3) return { ok: false, reason: `${nm} 已圆满（限 3 级）` };
   const cost = Math.ceil(base * Math.pow(1.8, lv));
@@ -49,7 +48,6 @@ export function buyPurifier(id) {
   spendRes('dm', cost); buyRes('dm'); // v4.6.37：净化节点与遗物同账（用户实测「购买后任务不增加个数」）
   S.upgrades[id] = lv + 1;
   save(S);
-  rlog(`${nm} 升至 Lv.${lv + 1}/3（-${fmt(cost)} DM）· 每秒清除 ${rate}% 腐化`, 'good');
   return { ok: true };
 }
 

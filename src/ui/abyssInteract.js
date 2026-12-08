@@ -2,7 +2,7 @@
 // 拆出来的意义：这两段自带节流窗口与成就结算，是最容易在改版中被误动的部分，单独可测。
 import { unlockAchievement } from '../core/achievementRegistry.js';
 
-export function bindAbyssInteract({ S, dirty, save, log, toast, fmt, setGazeInteract }) {
+export function bindAbyssInteract({ S, dirty, save, toast, setGazeInteract }) {
   let tentacleTaps = [];
   // v4.6.26 反馈①：点击热区从「整条 32px 全宽条带」改为**触手本体**——
   //   旧热区与异兽悬浮窗（#pet-float 同在底部条带）重叠，点异兽会误触触手交互。
@@ -37,7 +37,6 @@ export function bindAbyssInteract({ S, dirty, save, log, toast, fmt, setGazeInte
       const lost = (S.ep || 0) * 0.01;
       S.ep = Math.max(0, (S.ep || 0) - lost);
       unlockAchievement(S, 'tentacle_combo');
-      log(`深渊回应了你的执念：触手连击收走了 ${fmt(lost)} EP`, 'bad');
       toast('🐙 深渊连击！-1% EP');
       dirty.achievements = true; dirty.top = true; dirty.hero = true;
     }
@@ -62,14 +61,12 @@ export function bindAbyssInteract({ S, dirty, save, log, toast, fmt, setGazeInte
     }
     gazeTaps = [];
     if (done) { // 已点亮过：只保留「它记得你」的回应，不再重复扣 EP
-      log('深渊回望了你一眼——它记得你的凝视。', 'good');
       try { toast('👁 深渊记住了你'); } catch (_) { /* 同上 */ }
       return;
     }
     const lost = Math.max(0, (S.ep || 0) * 0.20);
     S.ep = Math.max(0, (S.ep || 0) - lost);
     unlockAchievement(S, 'gaze_stare');
-    log(`深渊回望了你：一次凝视收走 ${fmt(lost)} EP`, 'bad');
     try { toast('👁 五目相对！-20% EP'); } catch (_) { /* 同上 */ }
     save(S);
     dirty.achievements = true; dirty.top = true; dirty.hero = true;

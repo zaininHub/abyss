@@ -57,7 +57,6 @@ export function buyShape(orgId, st = S) {
   spendRes('fp', SHAPE_BUY_COST, st);
   buyRes('fp');
   recs[orgId] = { lv: 1, dormant: false };
-  log(`${def.icon} 异形【${def.name}】显形——${def.story}`, 'good');
   toast(`${def.icon} 异形【${def.name}】已显形（常驻，维持 ${fmt(shapeUpkeepPerSec(1))} FP/s）`);
   save(st);
   dirty.religion = true;
@@ -76,7 +75,6 @@ export function upgradeShape(orgId, st = S) {
   spendRes('fp', cost, st);
   buyRes('fp');
   rec.lv = (rec.lv || 1) + 1;
-  log(`${def.icon} 异形【${def.name}】精进至 ${rec.lv} 级（维持 ${fmt(shapeUpkeepPerSec(rec.lv))} FP/s）`, 'good');
   save(st);
   dirty.religion = true;
   return true;

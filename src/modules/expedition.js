@@ -101,7 +101,6 @@ export function buyRelativityPaper(id) {
   save(S);
   dirty.expedition = true;
   dirty.rp = true; // 掌握跃迁后研究点「跃迁理论」当帧显现
-  log(`相对论研究完成：《${p.title}》（${p.year}，-${fmt(cost)} CPS）`, 'good');
   if (relWarpMastered(S)) toast('⚡ 已掌握跃迁：跃迁加速已开放');
   else toast(`📄 相对论研究 ${relativityLearnedCount(S)}/${RELATIVITY_PAPERS.length}`);
   return { ok: true };
@@ -116,7 +115,6 @@ export function buyFuelMode() {
   st.fuelUnlocked = true;
   save(S);
   dirty.expedition = true;
-  log(`燃料调制器安装完成：燃料模式已解锁（-${fmt(FUEL_UNLOCK_COST)} CPS）`, 'good');
   toast('🔥 燃料模式已解锁');
   return { ok: true };
 }
@@ -265,7 +263,6 @@ export function warpExpedition(idx) {
   ex.startDay = st.day - ((ex.durDays || 0) - newLeft); // 等效提前出发 → 剩余游戏天缩短
   save(S);
   dirty.expedition = true;
-  log(`⚡ 跃迁引擎启动：${g.name} β=${jumpBeta().toFixed(2)}c / γ=${gamma.toFixed(2)}，剩余航程 ${durDaysLabel(left)} → ${durDaysLabel(newLeft)}（-${fmt(cost)} ${starResLabel(key)}）`, 'good');
   toast(`⚡ 跃迁完成：${g.name} 剩余时间压缩至 ${Math.round(100 / gamma)}%`);
   return { ok: true };
 }
@@ -291,7 +288,6 @@ export function launchExpedition(galaxyId) {
   S.ep -= c.ep; spendRes('ep', c.ep); S.rp -= c.rp; spendRes('rp', c.rp); S.pt -= c.pt; spendRes('pt', c.pt);
   const pets = Math.min(3, (S.activePets || []).filter(id => S.pets && S.pets[id]).length);
   S.expeditions.push({ galaxyId: g.id, startDay: starState().day, durDays: galaxyDurDays(g), pets });
-  log(`探索出发：${g.name}${pets > 0 ? `（携带 ${pets} 只出战异兽）` : ''}（-${fmt(c.ep)} EP${c.rp ? ` / -${fmt(c.rp)} RP` : ''}${c.pt ? ` / -${fmt(c.pt)} PT` : ''}）`, 'good');
   save(S);
   return { ok: true };
 }
@@ -333,7 +329,6 @@ function colonize(g) {
   S.colonies[g.id] = true;
   save(S);
   dirty.expedition = true;
-  log(`建立殖民地：${g.name}（-${fmt(cost)} CPS → 探索消耗 ×${BALANCE.jump.colonizeDiscount}、时间 ÷${BALANCE.jump.colonizeTimeDiv}、+${g.colonyRp} RP/s）`, 'good');
   toast(`🛸 ${g.name} 殖民地已建立`);
 }
 
@@ -567,7 +562,6 @@ function renderExpeditionContent(container, extraHtml = '') {
       if (!S.fuelMode && (S.starCps || 0) < FUEL_BURN_PER_SEC) { toast(`星际燃料不足（需 ≥ ${FUEL_BURN_PER_SEC} CPS）`); return; }
       S.fuelMode = !S.fuelMode;
       save(S);
-      log(S.fuelMode ? `燃料模式开启：每秒 -${FUEL_BURN_PER_SEC} CPS，全局产出 ${fmtMultDelta(FUEL_GLOBAL_MULT)}` : '燃料模式关闭：CPS 停止燃烧，全局加成失效', S.fuelMode ? 'good' : '');
       renderExpeditions(container);
     });
   }
