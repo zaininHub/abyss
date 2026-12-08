@@ -617,6 +617,8 @@ function renderTop() {
     || (S.expeditionsDone || 0) > 0 || (S.expeditions || []).length > 0 || hasTech('deep_space'));
   const meritOn = !!((S.mirror && ((S.mirror.merit || 0) > 0 || Object.keys(S.mirror.techs || {}).length))
     || (S.mirrorRun && (S.mirrorRun.contract || S.mirrorRun.council)));
+  const topRhythm = rhythmOf(topCh);
+  const topSlotCap = gp => (topRhythm && !topRhythm.legacy ? slotCapOf(gp, topCh) : 3);
   const topCandidates = [
     { gp: 'abyss', el: document.getElementById('h-dm-stat'), on: !!(disc.dm || (S.riftsSealed || 0) > 0 || (S.dm || 0) > 0) },
     { gp: 'pets', el: document.getElementById('h-pt-stat'), on: !!(disc.pt || (S.pt || 0) > 0 || Object.keys(S.pets || {}).length) },
@@ -624,7 +626,7 @@ function renderTop() {
     { gp: 'star', el: document.getElementById('starcps-stat'), on: starResOn },
     { gp: 'mirror', el: document.getElementById('h-merit-stat'), on: meritOn },
     { gp: 'delve', el: document.getElementById('vs-stat'), on: delveUnlocked() },
-  ].filter(c => c.el && slotCapOf(c.gp, topCh) > 0 && c.on)
+  ].filter(c => c.el && topSlotCap(c.gp) > 0 && c.on)
     .sort((a, b) => ((b.gp === featuredGp) - (a.gp === featuredGp))
       || ((CHAPTER_GATES[b.gp] || 0) - (CHAPTER_GATES[a.gp] || 0)));
   const topShown = new Set(topCandidates.slice(0, 3).map(c => c.el));
