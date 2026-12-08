@@ -27,6 +27,7 @@ const { RUN_RESET_KEYS, ABSOLUTE_CLOCK_PATHS, resetRunState } = await import('..
 const { log, clearLogs } = await import('../src/core/runtime.js');
 const { anchorDone, anchorShown } = await import('../src/modules/disclosure.js');
 const pg = await import('../src/modules/prestige.js');
+const { crossRunUpgradeSubset } = await import('../src/data/upgrades.js');
 
 const mainSrc = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 const prestigeSrc = readFileSync(new URL('../src/modules/prestige.js', import.meta.url), 'utf8');
@@ -36,6 +37,15 @@ const { availableResKinds, spawnProject } = await import('../src/modules/project
 function logCount() {
   return JSON.parse(store.get(LOG_KEY) || '[]').length;
 }
+
+test('v5.0 净化节点晋升不保留，深渊科技仍保留', () => {
+  const keep = crossRunUpgradeSubset({ purifier1: 3, purifier3: 1, dmsight: 2, dmprotocol: 1, storage: 9 });
+  assert.equal(keep.purifier1, undefined, '净化节点 I 应在本局重置');
+  assert.equal(keep.purifier3, undefined, '净化节点 III 应在本局重置');
+  assert.equal(keep.dmsight, 2, 'DM 科技跨晋升保留');
+  assert.equal(keep.dmprotocol, 1, 'DM 科技跨晋升保留');
+  assert.equal(keep.storage, undefined, '普通 EP 升级不保留');
+});
 
 test('L1 政策组开放不再写日志，只保留 toast', () => {
   assert.ok(!mainSrc.includes('「${g.name}」已开放'), '已移除「政策组…已开放」日志');

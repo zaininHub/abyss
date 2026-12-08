@@ -113,12 +113,10 @@ export function upgradeCost(u, count, costMultFn) {
 }
 
 // v4.2.X：bulkCost / isUpgradeUnlocked 死导出已删除（全仓零调用）。
-// v3.12.3 反馈⑤：花「跨转生货币」买的升级必须跨转生保留。
-//   深渊科技（cat:'dm'，DM 购买）与净化节点（cat:'purifier'，DM 购买）的计价货币 DM 本身就是
-//   跨转生资产（不在本局重置清单里），一旦连升级一起清零，玩家会看到「DM 还在、买到的节点没了」。
-//   晋升 / 轮回两条路径共用本函数，避免两份清单漂移。
+// v5.0：净化节点改为本局投资——晋升不保留；只保留 DM 计价的深渊科技。
+//   深渊科技（cat:'dm'）是跨转生科技树，DM 本身也是跨转生资产，故继续保留。
 export function crossRunUpgradeSubset(owned = {}) {
-  const keep = new Set(UPGRADES.filter(u => u.cat === 'dm' || u.cat === 'purifier').map(u => u.id));
+  const keep = new Set(UPGRADES.filter(u => u.cat === 'dm').map(u => u.id));
   const out = {};
   for (const [id, n] of Object.entries(owned || {})) if (keep.has(id) && n > 0) out[id] = n;
   return out;

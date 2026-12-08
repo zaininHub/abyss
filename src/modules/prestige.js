@@ -80,7 +80,7 @@ export function doPrestige(talentId) {
   // v3.12.0 反馈⑪：科技树不再保留 AI 管理核心（keepAiCore 选项仅保留给历史轮回路径兼容）
   recordPolicyRun(); // 必须在重置前记录本轮政策走向（读的是清空前的 S.policies）
   resetBazaarRun(); // 集市库存/汇率/刷新次数归位（成交笔数与等级跨周期保留）
-  // v3.12.3 反馈⑤：DM 计价的升级（深渊科技 / 净化节点）跨转生保留——DM 本身不清零，升级也不该清零。
+  // v5.0：净化节点晋升不保留（本局投资）；仅深渊科技（DM 科技树）跨转生保留。
   const keepUpgrades = crossRunUpgradeSubset(S.upgrades);
   const legacy = grantPrestigeLegacy(); // v4.2.X：遗物传承用「重置前」的本局维度挑选，返回项供日志
   // v4.2.X：轮回移除——晋升不保留 AI 核心，opts 不含 keepAiCore（resetRunState 会清空 tech）。
