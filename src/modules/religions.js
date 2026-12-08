@@ -22,13 +22,13 @@ import {
   buyRelicPage, advanceStep, syncSealed, SYNC_COST,
   dutyPool, orgSlots, recruitPilgrim, pilgrimCost,
   orgLineOf, buyBuilding, upgradeOrg, feedChips, stepBuildings, stepRivalry,
-  lineEpBonus, ensureBuildings, dutyDays, relicDiscount, loyaltyOf, loyaltyPerSecOf,
+  ensureBuildings, dutyDays, relicDiscount, loyaltyOf, loyaltyPerSecOf,
   unityOf, chipsOf, rallyChipsOf, chipMult,
   buyCoreBuilding, splitLine, npcOf, chosenOrgOfLine, orgChosen, orgActive,
   WORLD_PRODUCERS, worldUnlocked, worldCost, worldRate, buyWorldProducer, stepWorld,
   recapCost, recapEra, recapThreadGate
 } from './faithChronicle.js'; // v3.15.0 编年史 + v4.4.0 P2~P4 宗教线程/建筑组织对抗/大世界产线+回忆
-import { FAITH_LINES, FAITH_ORGS, pageState, chainComplete, DUTY, dutyTierOf } from '../data/faithCampaigns.js'; // v3.15.0：编年史纯状态机（零副作用）
+import { FAITH_LINES, FAITH_ORGS, pageState, chainComplete, stepCost, DUTY, dutyTierOf } from '../data/faithCampaigns.js'; // v3.15.0：编年史纯状态机（零副作用）
 import { BUILDINGS, buildingCost, buildingDays, ORG_UPG, RIVALRY, CORE_BUILDINGS, coreBuildingCost, coreBuildingDays, coreBuildingsByLine, coreBuildingUnlocked, splitChapterOf, coreTraitMult, orgsOfLine } from '../data/faithBuildings.js'; // v4.4.0 P3：发源地建筑；v4.8.7：通用建筑
 import { moodMultFor } from '../data/threads.js'; // v4.6.65：宗室线程卡心境口径
 import { tickShapes } from './shapes.js'; // v4.1.0：异形（组织常驻）维持节拍
@@ -384,7 +384,7 @@ export function refreshReligionAffordability() {
     const era = def && def.eras ? def.eras[line.eraIdx || 0] : null; // v3.15.0 多纪：按钮归属当前纪
     const step = era ? (era.steps || []).find(x => x.id === b.dataset.chronStepid) : null;
     if (!line || !step) continue;
-    setD(b, !(line.eraState === 'active' && (line.steps[era.id] || {})[step.id] === 'pending' && chapterNumOf(S) >= step.chapter && (S.faith || 0) >= step.cost));
+    setD(b, !(line.eraState === 'active' && (line.steps[era.id] || {})[step.id] === 'pending' && chapterNumOf(S) >= step.chapter && (S.faith || 0) >= stepCost(step)));
   }
   // v4.6.28：朝圣者编制按钮态（招募看 EP/槽位/冷静期，供能恒可点）
   const duty = S.religion && S.religion.duty;
@@ -448,7 +448,7 @@ export function refreshReligionAffordability() {
 }
 
 // v3.15.0：斋志 · 残页 / 战线 · 第一纪渲染。提案 §2.5 约束：机制散文零散落 UI——只展示状态与数值
-// （进行中 / 封存 · 待同步 / 已同步 · 可回看），残页链补全后收起为一行完成标注；feed 全量持久化、渲染最近 30 条。
+// （进行中 / 封存 · 待同步 / 已同步 · 可回看），残页收齐后默认收起为一行已完成；feed 全量持久化、渲染最近 30 条。
 function chronicleHtml(lineId) {
   if (!religionUnlocked()) return '';
   ensureChronNotify(); // v3.15.0：惰性注入（首次渲染也要装，防只点按钮不 tick 的边角）
@@ -465,7 +465,7 @@ function chronicleHtml(lineId) {
     const relics = def.relics || [];
     const org = FAITH_ORGS[line.org];
     const orgTag = org ? `${org.icon} ${org.name} · ${org.dir}` : '';
-    // 残页链（未补全时逐页展示；补全后收起一行）
+    // 残页链（未收齐时逐页展示；收齐后默认收起为一行「已完成」）
     let chain = '';
     if (!chainComplete(line, relics.length)) {
       chain = relics.map((relic, i) => {
@@ -481,8 +481,8 @@ function chronicleHtml(lineId) {
         return '';
       }).join('');
     }
-    // 战线多纪（12-03 拍板：三线多纪、无大结局）：过去纪折叠一行；当前纪详单；未来纪 dimmed 预告。
-    // 封存/已同步保留全部可见性——回看不藏内容。
+    // 战线多纪（12-03 拍板：三线多纪、无大结局）：过去纪折叠一行；当前纪详单；
+    // 未解锁的纪与章节未到的拍点一律不展示（不再预告「第 N 章后开启」）。
     let era = '';
     if (def.eras && def.eras.length && chainComplete(line, relics.length)) {
       const curIdx = line.eraIdx || 0;
@@ -493,33 +493,30 @@ function chronicleHtml(lineId) {
           const pastDict = (line.steps || {})[eraDef.id] || {};
           const skippedAny = (eraDef.steps || []).some(st => (pastDict[st.id] || 'pending') === 'pending');
           parts.push(skippedAny
-            ? `<div class="off-stat"><span>🔒 ${eraDef.name}</span><button class="btn" data-chron-recap="${def.id}" data-chron-era="${ei}" title="回忆：重开此纪按节拍推进（拍点奖励不再重发；${fmt(recapCost(def.id))} FP）">回忆（${fmt(recapCost(def.id))} FP）</button></div>`
+            ? `<div class="off-stat"><span>🔒 ${eraDef.name}</span><button class="btn" data-chron-recap="${def.id}" data-chron-era="${ei}" title="回忆：重开此纪按节拍推进（${fmt(recapCost(def.id))} FP）">回忆（${fmt(recapCost(def.id))} FP）</button></div>`
             : `<div class="off-stat"><span>✓ ${eraDef.name}</span><b style="color:var(--text-3)">已同步 · 回看</b></div>`);
           continue;
         }
-        if (ei > curIdx) {
-          parts.push(`<div class="off-stat" style="opacity:.55"><span>▸ ${eraDef.name}</span><b style="color:var(--text-3)">第 ${eraDef.floorCh} 章后开启</b></div>`);
-          continue;
-        }
+        if (ei > curIdx) continue; // 未解锁的纪不展示
+        if (eraState === 'dormant') continue; // 当前纪未到章节下限：整段不展示
         const dict = (line.steps || {})[eraDef.id] || {};
-        const stNow = eraState; // active / dormant / sealed / synced
+        const stNow = eraState; // active / sealed / synced
         const stepsHtml = (eraDef.steps || []).map(step => {
           const st = dict[step.id] || 'pending';
-          if (st === 'done') return `<div class="off-stat"><span>✓ ${step.title}（第 ${step.chapter} 章）</span><b style="color:var(--text-3)">已完成</b></div>`;
-          if (stNow === 'synced') return `<div class="off-stat"><span>✓ ${step.title}（第 ${step.chapter} 章）</span><b style="color:var(--text-3)">已同步 · 回看</b></div>`;
-          if (stNow === 'dormant') return `<div class="religion-seal-row" style="opacity:.6"><span>▸ ${step.title}（${fmt(step.cost)} FP · +${fmt(step.epReward)} EP）</span><span class="count">第 ${eraDef.floorCh} 章开拍</span></div>`;
-          if (chapterNumOf(S) < step.chapter) return `<div class="religion-seal-row" style="opacity:.6"><span>▸ ${step.title}</span><span class="count">需第 ${step.chapter} 章</span></div>`;
-          return `<div class="religion-seal-row"><span>▸ ${step.title}（${fmt(step.cost)} FP · +${fmt(step.epReward)} EP）</span><button class="btn" data-chron-step="${def.id}" data-chron-stepid="${step.id}">推进战线</button></div>`;
+          if (st === 'done') return `<div class="off-stat"><span>✓ ${step.title}</span><b style="color:var(--text-3)">已完成</b></div>`;
+          if (stNow === 'synced') return `<div class="off-stat"><span>✓ ${step.title}</span><b style="color:var(--text-3)">已同步 · 回看</b></div>`;
+          if (chapterNumOf(S) < step.chapter) return ''; // 章节未解锁的拍点不展示
+          if (stNow === 'sealed') return `<div class="religion-seal-row" style="opacity:.6"><span>▸ ${step.title}（${fmt(stepCost(step))} FP）</span><span class="count">封存 · 待同步</span></div>`;
+          return `<div class="religion-seal-row"><span>▸ ${step.title}（${fmt(stepCost(step))} FP）</span><button class="btn" data-chron-step="${def.id}" data-chron-stepid="${step.id}">推进</button></div>`;
         }).join('');
         const recapBanner = stNow === 'synced'
-          ? `<div class="religion-seal-row" style="border:1px dashed var(--border,#444);padding:4px 6px"><span>本纪已同步——回忆可重开节拍（拍点奖励不再重发）。</span><button class="btn" data-chron-recap="${def.id}" title="付 ${fmt(recapCost(def.id))} FP 回忆重开本纪；需朝圣者编制 ≥ ${recapThreadGate(def.id)}">回忆（${fmt(recapCost(def.id))} FP）</button></div>`
+          ? `<div class="religion-seal-row" style="border:1px dashed var(--border,#444);padding:4px 6px"><span>本纪已同步——回忆可重开节拍。</span><button class="btn" data-chron-recap="${def.id}" title="付 ${fmt(recapCost(def.id))} FP 回忆重开本纪；需朝圣者编制 ≥ ${recapThreadGate(def.id)}">回忆（${fmt(recapCost(def.id))} FP）</button></div>`
           : '';
         const sealBanner = stNow === 'sealed'
-          ? `<div class="religion-seal-row" style="border:1px dashed var(--border,#444);padding:4px 6px"><span>本纪已封存——新拍暂停；已获进度${orgTag ? '与组织身份' : ''}永久保留。</span><button class="btn" data-chron-sync="${def.id}" title="付 ${fmt(SYNC_COST)} FP 一键同步：补发本纪未拾取拍的剧情与奖励（不惩罚）">一键同步（${fmt(SYNC_COST)} FP）</button></div>`
+          ? `<div class="religion-seal-row" style="border:1px dashed var(--border,#444);padding:4px 6px"><span>本纪已封存——新拍暂停；已获进度${orgTag ? '与组织身份' : ''}永久保留。</span><button class="btn" data-chron-sync="${def.id}" title="付 ${fmt(SYNC_COST)} FP 一键同步：补发本纪未拾取拍的剧情（不惩罚）">一键同步（${fmt(SYNC_COST)} FP）</button></div>`
           : recapBanner;
         const eraStateTxt = stNow === 'sealed' ? '封存 · 待同步'
-          : stNow === 'synced' ? '已同步 · 可回看'
-          : stNow === 'dormant' ? `第 ${eraDef.floorCh} 章开拍` : '进行中';
+          : stNow === 'synced' ? '已同步 · 可回看' : '进行中';
         parts.push(`
         <div class="religion-sec-head"><span>⚔️ ${eraDef.name}</span><span class="religion-sec-total">${eraStateTxt}</span></div>
         ${sealBanner}
@@ -527,12 +524,18 @@ function chronicleHtml(lineId) {
       }
       era = parts.join('');
     }
-    const chainDone = chainComplete(line, relics.length)
-      ? `<div class="off-stat"><span>残页 · 已补全（${relics.length}/${relics.length}）</span><b style="color:var(--text-3)">「${def.name}」战线开放</b></div>`
-      : '';
+    if (chainComplete(line, relics.length)) {
+      // 残页是后续玩法的前置线索，不存在「补全 3/3」的完成阶段；收齐后默认收起，只留一行已完成。
+      return `
+      <details class="religion-done-fold">
+        <summary class="religion-sec-head"><span>📖 残页</span><span class="religion-sec-total">✓ 已完成${orgTag ? ` · ${orgTag}` : ''}</span></summary>
+        ${relics.map(r => `<div class="off-stat" style="opacity:.7"><span>✓ ${r.title}</span><b style="color:var(--text-3)">已寻访</b></div>`).join('')}
+      </details>
+      ${era}`;
+    }
     return `
     <div class="religion-sec-head"><span>📖 残页</span><span class="religion-sec-total">${orgTag}</span></div>
-    ${chain || chainDone}
+    ${chain}
     ${era}`;
   }).join('');
   // 斋志 feed：全量持久化，渲染最近 30 条 + 折叠更早
@@ -611,21 +614,19 @@ function dutyHtml(lineId) {
     const rival = FAITH_ORGS[npc.org] || { name: npc.org, icon: '' };
     const player = FAITH_ORGS[splitOrg] || { name: splitOrg, icon: '' };
     const po = (S.religion.orgs[splitOrg] || {});
-    const lv = lineEpBonus(lineId) || 0;
     const r = (S.religion.rivalry || {})[lineId] || { diff: 0 };
     const d = Math.abs(r.diff || 0);
     const moodTxt = d < 75 ? '表面平静' : d < 150 ? '暗流涌动' : d < 280 ? '剑拔弩张' : '一触即发';
     rivalryHtml = `<div class="religion-sec-head"><span>对立组织</span><span class="religion-sec-total">${rival.icon} ${rival.name} · 声势 ${Math.round(npc.power || 0)} · ${moodTxt}</span></div>
-    <div style="font-size:11px;color:var(--text-2);line-height:1.7">胜场 ${player.name} ×${po.wins || 0} / ${rival.name} ×${npc.wins || 0}${lv > 0 ? ` · 拍点奖励 +${Math.round(lv * 100)}%` : ''}。供奉筹码、抬高团结度，与系统接管的 ${rival.name} 争夺本线声势——赢面略高，但不会一边倒。</div>`;
+    <div style="font-size:11px;color:var(--text-2);line-height:1.7">胜场 ${player.name} ×${po.wins || 0} / ${rival.name} ×${npc.wins || 0}。供奉筹码、抬高团结度，与系统接管的 ${rival.name} 争夺本线声势——赢面略高，但不会一边倒。</div>`;
   } else if (rivalryUnlocked && lineId && orgs.length >= 2) {
-    const lv = lineEpBonus(lineId) || 0;
     const winsA = (S.religion.orgs[orgs[0].def.id] || {}).wins || 0;
     const winsB = (S.religion.orgs[orgs[1].def.id] || {}).wins || 0;
     const r = (S.religion.rivalry || {})[lineId] || { diff: 0 };
     const d = Math.abs(r.diff || 0);
     const moodTxt = d < 75 ? '表面平静' : d < 150 ? '暗流涌动' : d < 280 ? '剑拔弩张' : '一触即发';
     rivalryHtml = `<div class="religion-sec-head"><span>线内对抗</span><span class="religion-sec-total">${moodTxt}</span></div>
-    <div style="font-size:11px;color:var(--text-2);line-height:1.7">胜场 ${orgs[0].def.name} ×${winsA} / ${orgs[1].def.name} ×${winsB}${lv > 0 ? ` · 拍点奖励 +${Math.round(lv * 100)}%` : ''}。供奉筹码、抬高团结度，为自家组织挣声势——对决输赢各有机会。</div>`;
+    <div style="font-size:11px;color:var(--text-2);line-height:1.7">胜场 ${orgs[0].def.name} ×${winsA} / ${orgs[1].def.name} ×${winsB}。供奉筹码、抬高团结度，为自家组织挣声势——对决输赢各有机会。</div>`;
   }
   return `
     <div class="religion-sec-head"><span>宗室</span><span class="religion-sec-total">共 ${pool.length} 名朝圣者${duty.state === 'dead' ? ' · <span class="religion-sec-off">断供（停产）</span>' : ''}</span></div>

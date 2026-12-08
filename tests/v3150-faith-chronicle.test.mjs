@@ -50,7 +50,7 @@ test('A1 三线多纪契约：中土 2 纪 / 欧陆 1 纪 / 西部 2 级（最�
     for (const era of def.eras) {
       assert.ok(era.floorCh >= 3, `${def.id}/${era.id} 纪章节下限合理`);
       for (const st of era.steps) {
-        assert.ok(st.cost > 0 && st.epReward > 0 && st.chapter >= era.floorCh, `${def.id}/${era.id}/${st.id} 拍字段完整`);
+        assert.ok(st.cost > 0 && st.chapter >= era.floorCh, `${def.id}/${era.id}/${st.id} 拍字段完整`);
         assert.ok(st.story && st.title, `${def.id}/${era.id}/${st.id} 拍必须带完整故事（先写故事再贴章节）`);
       }
     }
@@ -89,13 +89,15 @@ test('A2 节拍与门槛契约：产出门 0.25、节拍 [1,2] 天、末拍外�
 test('A3 pageState 状态机：hidden / avail / waiting / done / locked 与顺序门', () => {
   const line = initChronLine(3, ztDef().eras);
   assert.equal(pageState(line, 0, false), 'hidden', '产出门未过 → 全部隐藏不预告');
-  assert.equal(pageState(line, 0, true), 'avail', '第 0 页过门即可寻访');
+  assert.equal(pageState(line, 0, true), 'waiting', '首拍也要游戏天（days 0 < nextAt 1）');
+  line.days = 1;
+  assert.equal(pageState(line, 0, true), 'avail', '首拍到点可寻访');
   assert.equal(pageState(line, 1, true), 'locked', '下一页未解锁前 locked（倒计时只挂当前页）');
   assert.equal(pageState(line, 2, true), 'locked');
   assert.equal(pageState(line, 5, true), 'locked', '越序页 locked');
-  line.pages = 1;
+  line.pages = 1; line.nextAt = 2;
   assert.equal(pageState(line, 0, true), 'done');
-  assert.equal(pageState(line, 1, true), 'waiting', '当前页等节拍（days 0 < nextAt 1）');
+  assert.equal(pageState(line, 1, true), 'waiting', '当前页等节拍（days 1 < nextAt 2）');
   assert.equal(pageState(line, 2, true), 'locked');
   line.days = 100; line.nextAt = 5;
   assert.equal(pageState(line, 1, true), 'avail', '节拍到期后可寻下一页');
@@ -340,7 +342,7 @@ test('B3 节拍钟：600s=1 天；dormant/synced/sealed 照走（残页常驻）
   assert.ok(west.days > w0, 'dormant 线残页节拍照走（解锁晚的线不缺预热）');
 });
 
-test('B4 寻访残页：扣 FP、记 nextAt=days+节拍、顺序门、战线开放播报（按 eraState 分支）', () => {
+test('B4 寻访残页：扣 FP、每页等游戏天、顺序门、收齐播报', () => {
   fresh();
   const chron = ensureChron();
   chron.lines.zhongtu.gateMet = true;
@@ -351,23 +353,27 @@ test('B4 寻访残页：扣 FP、记 nextAt=days+节拍、顺序门、战线开�
   let r = buyRelicPage('zhongtu', 1);
   assert.equal(r.ok, false, '乱序拒购（必须从第 0 页开始）');
   r = buyRelicPage('zhongtu', 0);
+  assert.equal(r.ok, false, '首拍也要游戏天');
+  assert.ok(/需再等 \d+ 天/.test(r.reason), '首拍未到点拒购理由含剩余天数');
+  zt.days = 1;
+  r = buyRelicPage('zhongtu', 0);
   assert.equal(r.ok, true);
   assert.equal(zt.pages, 1);
   assert.equal(S.faith, 2900);
-  assert.ok(Math.abs(zt.nextAt - 1) < 1e-9, 'nextAt = days(0) + 1 天（v5.0 首拍）');
+  assert.ok(Math.abs(zt.nextAt - 2) < 1e-9, 'nextAt = days(1) + 1 天（首拍后计时）');
   r = buyRelicPage('zhongtu', 1);
   assert.equal(r.ok, false, '节拍未到拒购');
   assert.ok(/需再等 \d+ 天/.test(r.reason), '拒购理由含剩余天数（在线节拍，攒资源快不了）');
-  zt.days = 100;
+  zt.days = 2;
   assert.equal(buyRelicPage('zhongtu', 1).ok, true);
-  assert.ok(Math.abs(zt.nextAt - 102) < 1e-9, 'nextAt = days(100) + 2 天（购买后计时）');
-  zt.days = 1000;
+  assert.ok(Math.abs(zt.nextAt - 4) < 1e-9, 'nextAt = days(2) + 2 天（购买后计时）');
+  zt.days = 4;
   r = buyRelicPage('zhongtu', 2);
   assert.equal(r.ok, true);
   assert.equal(zt.pages, 3);
   assert.ok(chainComplete(zt, 3));
-  const openFeed = chron.feed.filter(f => /战线正式开放/.test(f.txt));
-  assert.equal(openFeed.length, 1, '补全播报恰一次（active 态 → 正式开放）');
+  const openFeed = chron.feed.filter(f => /残页寻访完成/.test(f.txt));
+  assert.equal(openFeed.length, 1, '收齐播报恰一次');
   assert.ok(/山门异动/.test(openFeed[0].txt), '播报带当前纪名');
   const relicFeed = chron.feed.filter(f => f.tag === '斋志');
   assert.equal(relicFeed.length, 3, '每页一条寻访记录');
@@ -402,7 +408,7 @@ test('B4c 旧档超长节拍修复：nextAt 超过当前档位时按现节拍收
   assert.ok(Math.abs(zt.nextAt - 7) < 1e-9, 'nextAt 收缩为 days(5) + beatGapAt(1)=2');
 });
 
-test('B5 推进战线：章节门、纪门（dormant）、FP 门、EP 奖励、封存/回看态拒推进', () => {
+test('B5 推进战线：章节门、纪门（dormant）、FP 门、只耗 FP、封存/回看态拒推进', () => {
   fresh();
   const chron = ensureChron();
   chron.lines.zhongtu.gateMet = true;
@@ -413,7 +419,8 @@ test('B5 推进战线：章节门、纪门（dormant）、FP 门、EP 奖励、�
   let r = advanceStep('zhongtu', 's1');
   assert.equal(r.ok, true, '第 3 章可推进 s1');
   assert.equal(zt.steps.era1.s1, 'done', '嵌套 steps 落账');
-  assert.equal(S.ep, ep0 + 2000, 'EP 奖励入账（s1 = +2000）');
+  assert.equal(S.faith, 0, 's1 消耗 stepCost(500)=5000 FP');
+  assert.equal(S.ep, ep0, '推进不再发放 EP');
   r = advanceStep('zhongtu', 's2');
   assert.equal(r.ok, false, 's2 需第 5 章');
   assert.ok(/第 5 章/.test(r.reason));
@@ -421,7 +428,7 @@ test('B5 推进战线：章节门、纪门（dormant）、FP 门、EP 奖励、�
   S.faith = 100;
   r = advanceStep('zhongtu', 's2');
   assert.equal(r.ok, false, 'FP 不足拒推进');
-  S.faith = 5000;
+  S.faith = 20000;
   r = advanceStep('zhongtu', 's2');
   assert.equal(r.ok, true);
   r = advanceStep('zhongtu', 's3');
@@ -548,7 +555,7 @@ test('B7 组织身份落账（v4.2.0 分支退役）：残页链补全时按 DEF
   zt.gateMet = true; // 中土显形门槛最低，直接放行
   S.faith = 3200;
   for (let i = 0; i < 3; i++) {
-    if (i > 0) zt.days = 1000 * i; // 快进节拍（购买后计时）
+    zt.days = i === 0 ? 1 : 1000 * i; // 每页都要游戏天：首拍 1 天，其余快进节拍
     const r = buyRelicPage('zhongtu', i);
     assert.ok(r.ok, `寻访第 ${i + 1} 页应成功：${r.reason || ''}`);
   }

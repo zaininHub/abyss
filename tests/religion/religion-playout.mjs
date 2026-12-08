@@ -236,19 +236,18 @@ await step(page, '6a 投喂筹码（一次清空忠诚，v4.6.68）', async () =
   if (loy > 1) throw new Error('忠诚未清空 loy=' + loy);
   return { chips, loy };
 });
-await step(page, '6b 贴线触发对决：胜方烧 25% + 拍点 + 冷却 10 天', async () => {
+await step(page, '6b 贴线触发对决：胜方烧 25% + 冷却 10 天', async () => {
   // v4.6.66：筹码收益含发源地建筑加成（xuelang lv1 → chipMult 1.35），烧 25% 期望按实收筹码算
   const chipsBefore = await page.evaluate(() => (((window.S.religion.orgs || {}).xuanmen || {}).chips) || 0);
   await page.evaluate(() => { window.S.religion.rivalry = { zhongtu: { diff: 309 } }; });
   await page.evaluate(() => window.__R.tick(0.2));
   const s = await page.evaluate(() => {
     const r = window.S.religion.rivalry.zhongtu, o = window.S.religion.orgs;
-    return { wins: (o.xuanmen || {}).wins, epBonus: (o.xuanmen || {}).epBonus,
+    return { wins: (o.xuanmen || {}).wins,
       chipsAfter: (o.xuanmen || {}).chips, coolUntil: r.coolUntil, days: window.S.religion.duty.days,
       diff: r.diff, feed: (window.S.religion.chron.feed || []).map(f => f.txt).slice(-1)[0] };
   });
   if (!s.wins) throw new Error('对决未发生: ' + JSON.stringify(s));
-  if (s.epBonus < 0.2) throw new Error('拍点未记 epBonus=' + s.epBonus);
   if (!(s.coolUntil > s.days)) throw new Error('冷却未写');
   if (Math.abs(s.chipsAfter - chipsBefore * 0.75) > 0.01) throw new Error(`胜方筹码未按 25% 烧 chipsBefore=${chipsBefore} chipsAfter=${s.chipsAfter}`);
   return s;
@@ -261,9 +260,9 @@ await step(page, '6c 冷却期内不二场（diff 贴线也不触发）', async 
   return { cooledOk: true };
 });
 
-// ── 阶段 7：战线推进（拍点加成）───────────────────────────────────────
-await step(page, '7 战步 s1 推进：EP 奖励 ×(1+lineEpBonus)', async () => {
-  await page.evaluate(() => { window.S.faith = Math.max(window.S.faith, 3000); });
+// ── 阶段 7：战线推进（只耗 FP）───────────────────────────────────────
+await step(page, '7 战步 s1 推进：只消耗 FP、不发 EP', async () => {
+  await page.evaluate(() => { window.S.faith = Math.max(window.S.faith, 10000); });
   await page.evaluate(() => { window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); window.__qa.sim.render(); });
   const ep0 = await page.evaluate(() => window.S.ep);
   const info = await page.evaluate(() => {
@@ -271,19 +270,21 @@ await step(page, '7 战步 s1 推进：EP 奖励 ×(1+lineEpBonus)', async () =>
     const el = document.querySelector('[data-chron-step="zhongtu"][data-chron-stepid="s1"]');
     if (!el) return { err: 's1 按钮不存在' };
     const cls = el.className;
-    window.S.faith = Math.max(window.S.faith, 3000);
-    const ep0 = window.S.ep;
+    window.S.faith = Math.max(window.S.faith, 10000);
+    const ep0 = window.S.ep, faith0 = window.S.faith;
     el.click();
     const line = window.S.religion.chron.lines.zhongtu;
-    return { cls, epGot: Math.round(window.S.ep - ep0), s1: (line.steps.era1 || {}).s1, eraState: line.eraState,
+    return { cls, epGot: Math.round(window.S.ep - ep0), faithPaid: Math.round(faith0 - window.S.faith),
+      s1: (line.steps.era1 || {}).s1, eraState: line.eraState,
       feed: (window.S.religion.chron.feed || []).slice(-1).map(f => f.txt)[0],
       faith: Math.round(window.S.faith) };
   });
   if (info.err) throw new Error(info.err);
   await page.evaluate(() => window.__R.tick(0.05));
-  const s = { s1: info.s1, got: info.epGot, info };
+  const s = { s1: info.s1, paid: info.faithPaid, got: info.epGot, info };
   if (s.s1 !== 'done') throw new Error('s1 未完成: ' + JSON.stringify(s));
-  if (s.got < 2000) throw new Error('EP 奖励未到账（期望 ≥2400）: ' + s.got + ' info=' + JSON.stringify(info));
+  if (s.paid !== 5000) throw new Error('FP 消耗应为 stepCost(500)=5000: ' + s.paid);
+  if (s.got !== 0) throw new Error('推进不应发 EP: ' + s.got);
   return s;
 });
 

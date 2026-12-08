@@ -1770,6 +1770,12 @@ body.paused .pet-grid .pet-card {
 #religion-panel .off-stat span { color: var(--text-2); }
 #religion-panel .off-stat b { color: var(--accent); }
 #religion-panel .btn.disabled { opacity: .45; cursor: not-allowed; }
+/* 残页收齐后默认收起：整段折成一行「已完成」，展开才列已寻访页。 */
+.religion-done-fold { margin: 4px 0; }
+.religion-done-fold > summary { list-style: none; cursor: pointer; }
+.religion-done-fold > summary::-webkit-details-marker { display: none; }
+.religion-done-fold > summary::before { content: '▶'; display: inline-block; width: 12px; font-size: 10px; color: var(--text-3); }
+.religion-done-fold[open] > summary::before { content: '▼'; }
 
 /* ===== v2.6.0 深潜终局层 ===== */
 #delve-panel .delve-desc { font-size: 13px; line-height: 1.8; color: var(--text-2); margin-bottom: 10px; }

@@ -135,7 +135,7 @@ test('S7 NPC 对决：玩家略占优时赢下对决，进入冷却', () => {
   }
   const npc = S.religion.npc.zhongtu;
   assert.equal((npc.wins || 0) + (npc.losses || 0), 1, '发生一场对决');
-  assert.ok((S.religion.orgs.xuanmen.epBonus || 0) > 0, '玩家获胜拿到拍点奖励');
+  assert.ok((S.religion.orgs.xuanmen.wins || 0) > 0, '玩家获胜计胜场');
   assert.ok(S.religion.rivalry.zhongtu.coolUntil > 0, '进入冷却');
 });
 
@@ -169,5 +169,5 @@ test('S10 NPC 对决：玩家无战力时也会输，形成互有胜负', () => 
   const npc = S.religion.npc.zhongtu;
   assert.equal((npc.wins || 0) + (npc.losses || 0), 1, '发生一场对决');
   assert.equal(npc.wins, 1, '玩家无战力时落败');
-  assert.equal((S.religion.orgs.xuanmen.epBonus || 0), 0, '败方没有拍点奖励');
+  assert.equal((S.religion.orgs.xuanmen.wins || 0), 0, '败方没有胜场');
 });

@@ -13,7 +13,7 @@ const { BUILDINGS, CORE_BUILDINGS, buildingCost, buildingDays, orgsOfLine, lineB
 const {
   ensureChron, ensureBuildings, buyBuilding, stepBuildings, upgradeOrg,
   unityOf, powerOf, chipsOf, orgLive, orgSlots, orgEfficiency,
-  relicDiscount, chipMult, lineEpBonus, recruitPilgrim, advanceStep, buyRelicPage,
+  relicDiscount, chipMult, recruitPilgrim, advanceStep, buyRelicPage,
   feedChips, stepRivalry
  } =
   await import('../src/modules/faithChronicle.js');
@@ -65,7 +65,6 @@ test('A1 BUILDINGS 表契约：6 座 / 每线 2 座 / 属性点齐备 / 工期�
   assert.equal(ORG_UPG.length, 3);
   assert.deepEqual(ORG_UPG.map(u => u.needDuty), [3, 6, 9], '驻扎门槛 3/6/9（≤槽位 3/6/9，升级链无死锁）');
   assert.deepEqual(ORG_UPG.map(u => u.days), [5, 8, 12], '工期 5/8/12');
-  assert.equal(RIVALRY.winEpMult, 0.20, '胜方拍点 +20%');
   assert.equal(RIVALRY.threshold, 300); // v4.6.28 review：自然首场 3~5h
 });
 
@@ -181,8 +180,6 @@ test('B5 stepRivalry：ch6 前不动；差值累计+衰减；过阈值对决裁�
   stepRivalry(SEC_PER_DAY); // +15 -衰减 ≈ 309 ≥ 300 触发对决
   const xu = S.religion.orgs.xuanmen || {}, ri = S.religion.orgs.riyue || {};
   assert.equal((xu.wins || 0) + (ri.wins || 0), 1, '必出一场胜者');
-  const totalEp = (xu.epBonus || 0) + (ri.epBonus || 0);
-  assert.ok(totalEp > 0, '胜方拿拍点加成');
   const losersKicked = (S.cultists.filter(c => c.org === 'riyue').length < 5) || (S.cultists.filter(c => c.org === 'xuanmen').length < 5);
   assert.ok(losersKicked, '败方朝圣者被解散');
   const coolOrg = (S.religion.orgs.xuanmen._coolUntil !== undefined) || (S.religion.orgs.riyue._coolUntil !== undefined);
@@ -217,10 +214,7 @@ test('B5b 组合拳（v4.6.28 review）：烧筹码/冷却/空池没收/拍点�
   // ② 筹码消耗：胜方 ×0.75 = 75
   const chipsSum = (S.religion.orgs.xuanmen.chips || 0) + (S.religion.orgs.riyue.chips || 0);
   assert.ok(chipsSum < 200, `对决应烧筹码（双方各 25%），实际合计 ${chipsSum}`);
-  // ① 封顶：lineEpBonus ≤ 0.6
-  S.religion.orgs.xuanmen.epBonus = 5;
-  S.religion.orgs.riyue.epBonus = 5;
-  assert.equal(lineEpBonus('zhongtu'), 0.6, 'lineEpBonus 封顶 +60%');
+  // ① 封顶逻辑已随 EP 奖励删除，此处仅校验筹码消耗侧
   // ④ 空池没收：riyue 空池方 chips ×0.5（另一场：双方都无人）
   fresh(6);
   establishLine();
@@ -235,19 +229,19 @@ test('B5b 组合拳（v4.6.28 review）：烧筹码/冷却/空池没收/拍点�
   assert.ok(chipsSum2 <= 175, `空池败方应没收 50%（100×0.75+100×0.5=125 最坏），实际 ${chipsSum2}`);
 });
 
-test('B6 lineEpBonus 与 advanceStep 联动：胜场 ×(1+20%)', () => {
+test('B6 advanceStep 只消耗 FP（stepCost 放大）且不再发 EP', () => {
   fresh(6);
   establishLine();
   buildUp('xuelang', 1);
-  S.religion.orgs.xuanmen = { lv: 0, startedAt: null, chips: 0, wins: 2, epBonus: 0.4 };
-  assert.ok(Math.abs(lineEpBonus('zhongtu') - 0.4) < 1e-9, 'lineEpBonus = Σ组织 epBonus');
+  S.religion.orgs.xuanmen = { lv: 0, startedAt: null, chips: 0, wins: 2 };
   const chron = ensureChron();
-  S.faith = 10000;
+  S.faith = 20000;
   S.ep = 0;
   const r = advanceStep('zhongtu', 's1');
   assert.equal(r.ok, true, r.reason || '');
-  assert.ok(Math.abs(S.ep - 2000 * 1.4) < 1e-6, 's1 奖励 2800（含对决声势 +40%）');
-  assert.ok(chron.feed.some(f => f.txt.includes('对决声势')), 'feed 注记');
+  assert.equal(S.faith, 15000, 's1 = stepCost(500) = 5000 FP');
+  assert.equal(S.ep, 0, '无 EP 奖励');
+  assert.ok(!chron.feed.some(f => f.txt.includes('对决声势')), 'feed 不再注记 EP 加成');
 });
 
 test('B7 buyRelicPage 应用寻访折扣', () => {
@@ -257,6 +251,7 @@ test('B7 buyRelicPage 应用寻访折扣', () => {
   S.religion.orgs.xuanmen = { lv: 3, startedAt: null, chips: 0, wins: 0, epBonus: 0 }; // 折扣 15% 封顶
   S.religion.duty.days = 999;
   S.religion.chron.lines.zhongtu.pages = 0;
+  S.religion.chron.lines.zhongtu.nextAt = 999; // 首拍也需游戏天：days 999 已到点
   S.faith = 10000;
   const r = buyRelicPage('zhongtu', 0);
   assert.equal(r.ok, true, r.reason || '');

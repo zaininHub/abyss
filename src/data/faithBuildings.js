@@ -77,7 +77,6 @@ export const UNITY_LOYALTY_PER_POINT = 0.01;
 export const RIVALRY = Object.freeze({
   threshold: 300,        // 差值累计阈值（线内值）——v4.6.28 review：600 时自然首场要 17~50 真实小时，300 约 3~5h
   randomShare: 0.3,      // 对决随机项权重（胜负 = 对抗值 + rand×对抗值×randomShare，必含随机，拍板12/19）
-  winEpMult: 0.20,       // 胜方：该线拍点 EP +20% 永久（线内）
   loserKick: [1, 2],     // 败方随机逐出 1~2 线程（进冷静期）
   chipPerFeed: 40,       // 筹码投喂单价（FP → 对抗值）
   decayPerDay: 0.01,     // 差值自然衰减 1%/游戏天（无终局、此消彼长可逆）

@@ -15,7 +15,7 @@ import {computeCps, staffSalaryPerSec, staffOutputPerSec, staffNetPerSec, cpsBre
   isLazy, lazyPendSec, // v2.7.1：线程懒惰态（EP 满上限惩罚）；倍率值直接读 BALANCE.lazy（v4.0.3 徽章只留状态名）// v4.6.53 反馈①：怠工前倒计时（将怠工态）
   rpDistillRate, vehicleDmPerMin, vehicleEpPerDm, vehicleRateMult, probeFlowPerSec, rpProdPerSec, abyssFishbowlLevel, hasAbyssMarket, // v2.7.4 ⑦：RP 蒸馏效率 // v3.2.2 ①：DM 探采快捷开关解锁判定 // v3.3.3 反馈③：RP 效率递增 // v4.6.51 反馈②：DM 气泡乘区行 // v4.8.8：RP 气泡与工坊卡同源
   multBreakdown, drainMultBreakdown, addRp, addPt, rpCap, dmCap, ptCap, focusPerLevel, unitCost, fmtRes,
-  corruptionCap, researchMult, clampRunResourceBalances, spendRes, esCost, esGain } from './modules/economy.js'; // v3.10.2 ④：上限回落钳制 // v3.7.0 QA：腐化上限 / 研究读侧 // v2.8.22 ④：加成明细悬浮 + v2.8.30 专注曲线 // v3.4.1 ④：资源数值统一口径 // v3.12.13：资源增减统计（任务进度口径） // v4.2.6：esCost 走 economy 单参包装（闭包读 S.eternal，QA 钩子与产品读侧同源） // v4.2.8：esGain 供分章节推演累计晋升 ES 奖励（纯读函数）
+  corruptionCap, researchMult, clampRunResourceBalances, spendRes, esCost, esGain, discoverEs } from './modules/economy.js'; // v3.10.2 ④：上限回落钳制 // v3.7.0 QA：腐化上限 / 研究读侧 // v2.8.22 ④：加成明细悬浮 + v2.8.30 专注曲线 // v3.4.1 ④：资源数值统一口径 // v3.12.13：资源增减统计（任务进度口径） // v4.2.6：esCost 走 economy 单参包装（闭包读 S.eternal，QA 钩子与产品读侧同源） // v4.2.8：esGain 供分章节推演累计晋升 ES 奖励（纯读函数）
 // v2.0：特殊任务 + 彩蛋系统（从 events.js 提取，打破 main.js ↔ events.js 循环依赖）
 import { checkEasterEggs } from './modules/progression.js';
 // v2.5.4 ①：快照存档（最多 3 槽 / 覆盖当前本地游戏 / 二级确认）
@@ -58,7 +58,7 @@ import { renderMirror, handleMirrorClick, mirrorVisible } from './modules/mirror
 import { relicsUnlocked, RELICS, relicLevel, relicMult } from './data/relics.js'; // v2.7.0：遗物入口门控；v3.3.7 反馈①：结构签名 // v4.6.51 反馈②：VS 气泡烙印乘区行
 import { relicsTabOpen } from './core/unlocks.js'; // v2.4.0：遗物/探采 tab 只按「章节 ∧ 裂隙」开放（DM 不再是入口前置）
 import { accessStage } from './core/access.js'; // v2.6.0：解锁三态（open / gated=???灰显 / hidden=不显示）
-import { renderPetGrid, renderPetFloat, gainPetExp, activePetIds, refreshPetsAffordability, petStarving, ptHatchUpgCost, setPetDeathNotify } from './modules/pets.js'; // v4.6.1：孵化价 QA 钩子 // v2.8.26：PT 灰态每秒刷新 // v3.2.3 反馈⑥：休战过渡日志 // v4.6.30：饿死通知（维持结算移入 resourceFlows，v4.6.42 改「饿了才吃」口径）
+import { renderPetGrid, renderPetFloat, gainPetExp, activePetIds, refreshPetsAffordability, petStarving, ptHatchUpgCost, petFoodCap, petSnackCap, setPetDeathNotify } from './modules/pets.js'; // v4.6.1：孵化价 QA 钩子 // v2.8.26：PT 灰态每秒刷新 // v3.2.3 反馈⑥：休战过渡日志 // v4.6.30：饿死通知（维持结算移入 resourceFlows，v4.6.42 改「饿了才吃」口径）
 import { renderPrestige, renderTalentModal, doPrestige, canPrestige, prestigeEchoGain, prestigePanelVisible } from './modules/prestige.js';
 import { gateTasks, taskDone, taskProgress, prestigeTasksReady, chapterTasksReady, prestigeGateOpen, tasksFor as chapterTasks } from './modules/tasks.js'; // v4.5.0：晋升/章节职守门
 import { renderEchoShop } from './modules/echoShop.js'; // v4.2.X：轮回移除，回响商店并入晋升面板
@@ -66,6 +66,8 @@ import { moduleVisible, buyModuleUnlock } from './modules/moduleUnlocks.js'; // 
 import { isStageUnlocked } from './core/progressive.js';
 import { checkGate, getAllGates } from './core/gates.js';
 import { chapterRank, chapterProgress, chapterCode, chapterSeq, getStorylineEvents, getStorylinePets, validateEvent } from './core/storylineContent.js'; // v3.7.0：章节 ID 统一口径
+// v5.3 测试钩子：只发资源，不代写章节/晋升（供控制台与跨章节测试脚本使用）
+import { starState, addStarCore, galacticState } from './modules/starState.js';
 import { lineRule, lineFlag, allLineRuleKeys, LINE_RULE_LABELS } from './core/lineRules.js'; // v3.7.0 QA
 import { maybeTriggerEvent, peekNextEvent, eventPool } from './modules/events.js';
 import { applyOffline, renderOfflinePanel } from './modules/offline.js';
@@ -3203,6 +3205,8 @@ if (typeof window !== 'undefined') {
   //   __abyssCheat.fillChapter()         —— 同上，章节号取当前章
   //   __abyssCheat.fillChapter(5, true)  —— 原行为：补齐第 1~5 章资源并把 S.chapter 落到第 5 章
   //                                         （等价于 __abyssCheat.jumpChapter(5)，看后面章节内容时用）
+  // v5.3 测试口径：不再用 fillChapter 直接备齐晋升条件；改为 gain('资源', 数值) 发资源，
+  //   玩家自己拿资源去点购买、试玩法、走章节。示例：gain('ep', 1e6) / gain('rp', 500)。
   window.__abyssCheat = {
     fillChapter(n, jump = false) {
       const cur = parseInt(S.chapter, 10) || 1;
@@ -3245,7 +3249,46 @@ if (typeof window !== 'undefined') {
     },
     // 兼容旧用法：显式要求「落到第 N 章」（v4.3.36 行为）
     jumpChapter(n) { return window.__abyssCheat.fillChapter(n, true); },
+    // v5.3：只发资源，不代写章节、不备晋升。会截断的资源（信仰/口粮/零食）按真实上限到账，
+    //   其余资源（EP/RP/PT/DM/ES/PP/CPS/星核等）按真实入口发放，不做额外封顶，方便测试。
+    //   gain('ep', 1e6) / gain('rp', 500) / gain('faith', 2000) / gain('stardust', 300)
+    gain(res, n = 0) {
+      const key = String(res || '').toLowerCase();
+      const amount = Number(n);
+      if (!Number.isFinite(amount) || amount <= 0) return { ok: false, reason: '数值必须为正数' };
+      const capTo = (cur, cap) => Math.max(0, Math.min(cap, cur + amount));
+      let before = 0, after = 0;
+      if (key === 'ep') { before = S.ep || 0; addEp(amount); after = S.ep || 0; }
+      else if (key === 'rp') { before = S.rp || 0; addRp(amount); after = S.rp || 0; }
+      else if (key === 'pt') { before = S.pt || 0; addPt(amount); after = S.pt || 0; }
+      else if (key === 'dm') { before = S.dm || 0; addDm(amount); after = S.dm || 0; }
+      else if (key === 'faith' || key === 'fp') { before = S.faith || 0; S.faith = capTo(before, faithCap()); after = S.faith; }
+      else if (key === 'es') { before = S.es || 0; S.es = before + amount; discoverEs(); after = S.es; }
+      else if (key === 'pp' || key === 'prestige') { before = Math.round(S.prestigePoints || 0); S.prestigePoints = before + Math.round(amount); after = S.prestigePoints; }
+      else if (key === 'vs') { before = S.vs || 0; S.vs = before + amount; after = S.vs; }
+      else if (key === 'ember' || key === 'riftember') { before = S.riftEmber || 0; S.riftEmber = before + amount; after = S.riftEmber; }
+      else if (key === 'cps' || key === 'starcps') { before = S.starCps || 0; S.starCps = before + amount; after = S.starCps; }
+      else if (key === 'core' || key === 'starcore') { before = starState().starCore || 0; addStarCore(amount); after = starState().starCore || 0; }
+      else if (key === 'food' || key === 'petfood') { before = S.petFood || 0; S.petFood = capTo(before, petFoodCap()); after = S.petFood; }
+      else if (key === 'snack' || key === 'petsnack') { before = S.petSnack || 0; S.petSnack = capTo(before, petSnackCap()); after = S.petSnack; }
+      else if (key === 'credits') { const g = galacticState(); before = g.credits || 0; g.credits = before + amount; after = g.credits; }
+      else if (key === 'kyber') { const g = galacticState(); before = g.kyber || 0; g.kyber = before + amount; after = g.kyber; }
+      else if (key === 'echo' || key === 'abyssecho') { before = S.abyssEcho || 0; S.abyssEcho = before + amount; after = S.abyssEcho; }
+      else if (key === 'devotion') { before = S.devotion || 0; S.devotion = before + amount; after = S.devotion; }
+      else if (key === 'transcend') { before = S.transcend || 0; S.transcend = before + amount; after = S.transcend; }
+      else if (['stardust', 'voidmite', 'dmite', 'plasma', 'exo'].includes(key)) {
+        S.starRes = S.starRes || {};
+        before = S.starRes[key] || 0;
+        S.starRes[key] = before + amount;
+        after = S.starRes[key];
+      } else return { ok: false, reason: `未知资源：${res}` };
+      save(S);
+      dirty.top = dirty.shop = dirty.rp = dirty.tech = dirty.pets = dirty.religion = dirty.expedition = dirty.prestige = true;
+      return { ok: true, key, before, after, delta: after - before };
+    },
   };
+  // v5.3：控制台最短入口 —— 直接 gain('ep', 1e6)，不用记 __abyssCheat 前缀。
+  window.gain = (res, n) => window.__abyssCheat.gain(res, n);
   window.__qa = buildQaSurface({
     WAKE_LOCK_SUPPORTED, doClick, prestigePanelVisible, render, switchTab,
     getWakeLock: () => keepAwake.sentinel,

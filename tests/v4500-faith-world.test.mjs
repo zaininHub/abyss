@@ -172,7 +172,7 @@ test('B5 recapEra：跳过纪重开（eraIdx 回退 + steps pending + 节拍重�
   assert.equal(recapEra('zhongtu', 1).ok, false, 'eraIdx 之后/当前纪不能走跳过重开');
 });
 
-test('B6 回忆后推进：本世代首通仍发 EP（跳过纪从未玩过）', () => {
+test('B6 回忆后推进：只消耗 FP，不再发 EP', () => {
   fresh(12);
   const chron = ensureChron();
   chron.lines.zhongtu = {
@@ -185,12 +185,14 @@ test('B6 回忆后推进：本世代首通仍发 EP（跳过纪从未玩过）',
   recruitPilgrim('xuanmen'); recruitPilgrim('xuanmen');
   assert.equal(recapEra('zhongtu', 0).ok, true);
   S.ep = 0;
+  const faithBefore = S.faith;
   const r = advanceStep('zhongtu', 's1');
   assert.equal(r.ok, true, r.reason || '');
-  assert.equal(S.ep, 2000, '首通发 EP（claimed 未登记）');
+  assert.equal(S.ep, 0, '推进不再发放 EP');
+  assert.equal(S.faith, faithBefore - 5000, 's1 消耗 stepCost(500)=5000 FP');
 });
 
-test('B7 转生重玩：claimed 已登记 → 回忆重开推进不重发 EP', () => {
+test('B7 转生重玩：claimed 已登记 → 回忆重开推进仅回看剧情', () => {
   fresh(6);
   establishLine();
   // 模拟转生前已领过 s1

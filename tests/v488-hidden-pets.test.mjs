@@ -9,7 +9,7 @@ globalThis.performance = { now: () => Date.now() };
 globalThis.requestAnimationFrame = () => 0;
 
 const { S, defaultState } = await import('../src/state.js');
-const { HIDDEN_PETS, hiddenPetEvents, enqueueHiddenPets, hiddenPetLogTick, petBaseMult, petReligionRelicDiscount, petReligionEpMult, petGenericSnackExpMult } = await import('../src/data/pets.js');
+const { HIDDEN_PETS, hiddenPetEvents, enqueueHiddenPets, hiddenPetLogTick, petBaseMult, petReligionRelicDiscount, petGenericSnackExpMult } = await import('../src/data/pets.js');
 const { SEC_PER_DAY } = await import('../src/core/time.js');
 const { isUnlocked, feedPet } = await import('../src/modules/pets.js');
 const { PET_SNACK } = await import('../src/data/pets.js');
@@ -66,7 +66,7 @@ test('H4 宗教系走宗教机制、大世界系走玩法规则', () => {
   S.activePets = ['relic_moth'];
   assert.equal(petReligionRelicDiscount(S), 0.08, '残页蠹：残页寻访 -8%');
   S.activePets = ['schism_witness'];
-  assert.equal(petReligionEpMult(S), 1.10, '分宗见证者：本线拍点 EP +10%');
+  assert.equal(petBaseMult('schism_witness', 'exp'), 1, '分宗见证者：EP 加成因推进不再发 EP 而删除');
   S.activePets = ['table_guest'];
   assert.equal(petGenericSnackExpMult(S), 2, '斋堂食客：通用零食经验翻倍');
   assert.equal(petGenericSnackExpMult({ activePets: [] }), 1, '未出战不翻倍');

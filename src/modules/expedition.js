@@ -20,7 +20,7 @@ import {
   starState, starCoreCount, addStarCore, gachaUnlocked, starTasksUnlocked,
   deathStarRevealed,
 } from './starState.js';
-import { pullStarGacha, gachaPityInfo } from './starGacha.js';
+import { pullStarGacha, gachaPityInfo, upgradeStarThread } from './starGacha.js';
 import {
   ownedStarThreads, starLineState, starLineUnlocked, starLineSlots, starLineBonusOf,
   starDrainPerSec, starLinePerSec, activeStarThreadsInLine, upgradeStarLine,
@@ -32,7 +32,7 @@ import {
   taskState, startStarTask, deathStarStatus, assaultDeathStar, freeStarThreads,
 } from './galacticWar.js';
 import { STAR_LINES, STAR_LINE_BY_ID, MAX_LINE_LEVEL, lineUpgradeCost } from '../data/starLines.js';
-import { STAR_THREAD_BY_ID, STAR_RESOURCE_CARD_BY_ID } from '../data/starThreads.js';
+import { STAR_THREAD_BY_ID, STAR_RESOURCE_CARD_BY_ID, STAR_THREAD_MAX_LV, starThreadUpgradeCost } from '../data/starThreads.js';
 import { normalizeAlbum } from '../data/gachaAlbum.js';
 import { FACTIONS, FACTION_SWITCH_COST, SECTORS, SHIPS, SHIP_IDS, HEROES, HERO_IDS, WAR, STAR_TASKS, STAR_TASK_IDS } from '../data/galacticWar.js';
 export { fmtLongDuration }; // 保留原有导出路径，外部模块无需改动
@@ -813,6 +813,7 @@ function linesSectionHtml() {
     const line = starLineState(def.id);
     const slots = starLineSlots(def.id);
     const active = activeStarThreadsInLine(def.id);
+    const threads = ownedStarThreads().filter(x => x.def.line === def.id);
     const cost = lineUpgradeCost(line.lv);
     const canUp = unlocked && line.lv < MAX_LINE_LEVEL && line.points >= cost;
     html += `<div style="border:1px solid var(--border);border-radius:6px;padding:8px 10px;margin-bottom:8px;${unlocked ? '' : 'opacity:.55'}">
@@ -823,6 +824,7 @@ function linesSectionHtml() {
       <div style="font-size:10.5px;color:var(--text-3);margin-top:2px">${def.desc}</div>
       <div style="font-size:10.5px;color:var(--purple);margin-top:2px">${lineBonusText(def.id, line.lv)}</div>
       <div style="font-size:10.5px;color:var(--text-3);margin-top:2px">上阵 ${active.length}/${slots} · ${active.length ? active.map(x => x.def.name).join('、') : '暂无线程'} · ${starLinePerSec(def.id).toFixed(1)} 进度/s</div>
+      ${threads.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${threads.map(({ def: td, t }) => `<span style="font-size:10px;color:var(--text-3)">${td.icon}${td.name} Lv.${t.lv}${t.lv < STAR_THREAD_MAX_LV ? ` <button class="btn" data-star-up="${td.id}" style="font-size:10px;padding:0 6px">升级 · ${fmt(starThreadUpgradeCost(t.lv))}</button>` : ''}</span>`).join('')}</div>` : ''}
       ${unlocked && line.lv < MAX_LINE_LEVEL
         ? `<button class="btn${canUp ? '' : ' cant'}" data-line-up="${def.id}" style="margin-top:6px;font-size:11px;padding:2px 10px">升级 · ${fmt(cost)} 进度点</button>`
         : ''}
@@ -929,7 +931,7 @@ function ensureStarDelegation(container) {
   container._starDelegated = true;
   container.addEventListener('click', (ev) => {
     const t = ev.target.closest
-      ? ev.target.closest('[data-star-subtab],[data-gacha-pull],[data-line-up],[data-faction-pick],[data-sector-attack],[data-ship-build],[data-hero-recruit],[data-star-task],[data-ds-assault]')
+      ? ev.target.closest('[data-star-subtab],[data-gacha-pull],[data-line-up],[data-star-up],[data-faction-pick],[data-sector-attack],[data-ship-build],[data-hero-recruit],[data-star-task],[data-ds-assault]')
       : null;
     if (!t) return;
     let r = { ok: true };
@@ -944,6 +946,7 @@ function ensureStarDelegation(container) {
       if (r.ok) showGachaResults(r.results);
     }
     else if (t.dataset.lineUp) r = upgradeStarLine(t.dataset.lineUp);
+    else if (t.dataset.starUp) r = upgradeStarThread(t.dataset.starUp);
     else if (t.dataset.factionPick) r = chooseFaction(t.dataset.factionPick);
     else if (t.dataset.sectorAttack) r = attackSector(t.dataset.sectorAttack);
     else if (t.dataset.shipBuild) r = buildShip(t.dataset.shipBuild);
