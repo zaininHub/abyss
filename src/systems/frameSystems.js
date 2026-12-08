@@ -13,6 +13,7 @@
 // main.js 内的闭包函数（render / checkAch / tickTide 等）通过 deps 注入，
 // 避免声明层反向 import 主入口造成循环依赖，同时让本文件可在纯 Node 下用 stub deps 单测。
 import { registerSystem, FRAME_PHASES as P } from '../core/systemScheduler.js';
+import { tickPurchaseQueues } from '../core/purchaseQueueRuntime.js';
 import { log, toast } from '../core/runtime.js';
 import { computeCps, staffOutputPerSec, addRp, hasTech, tickCorruption, purgeCostFor } from '../modules/economy.js';
 import { tickWages } from '../modules/wages.js';
@@ -60,6 +61,12 @@ const { AFTER_EP_AUX, AFTER_PRODUCERS, FRAME } = P;
 export function registerFrameSystems(deps = {}) {
   const D = deps;
   const doc = () => (typeof document !== 'undefined' ? document : null);
+
+  // ===== ⓪ FRAME 最前：建造队列（游戏天）=====
+  registerSystem({
+    id: 'purchase-queue', phase: FRAME, order: 5,
+    run: (ctx) => { tickPurchaseQueues(ctx.dt); },
+  });
 
   // ===== ① AFTER_EP_AUX：薪资 → 线程晋升 → 个人贡献分摊 =====
   registerSystem({
@@ -650,6 +657,7 @@ export function buildTideSchedulingHtml(ctx) {
 }
 
 export const FRAME_SYSTEM_IDS = Object.freeze([
+  'purchase-queue',
   'wages', 'threads', 'crew-earned',
   'religion', 'policy-refresh', 'delve', 'bazaar', 'mirror',
   'tab-visibility', 'panel-check', 'rift', 'auto-purify', 'vehicle', 'projects',

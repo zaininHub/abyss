@@ -602,15 +602,15 @@ function renderTop() {
     hStarCps.textContent = fmt(S.starCps || 0);
     hStarCps.style.color = S.fuelMode ? 'var(--good, #3fb950)' : '';
   }
-  if (hDev && devStat) { // v2.8.30 ③：虔诚顶部展示（>0 才显示）
-    devStat.style.display = (S.devotion || 0) > 0 ? '' : 'none';
+  if (hDev && devStat) { // v5.1 5.3：虔诚是宗教子货币，只在宗教面板显示
+    devStat.style.display = 'none';
     hDev.textContent = S.devotion || 0;
   }
   const hEmber = document.getElementById('h-ember');
   const emberStat = document.getElementById('ember-stat');
-  if (hEmber && emberStat) { // v2.8.30 ③：裂隙余烬顶部展示（裂隙解锁后常显）
-    emberStat.style.display = riftShown(S) ? '' : 'none'; // v4.2.X：统一裂隙门控真源
-    hEmber.textContent = Math.floor(S.riftEmber || 0); // v3.3.8 反馈②：整数显示，与购买判定同口径（原四舍五入会出现「显示 20 但买不了 20 的项」）
+  if (hEmber && emberStat) { // v5.1 5.3：余烬降级为深渊子货币，只在深渊面板显示
+    emberStat.style.display = 'none';
+    hEmber.textContent = Math.floor(S.riftEmber || 0);
   }
   const hVs = document.getElementById('h-vs');
   const vsStat = document.getElementById('vs-stat');
@@ -624,7 +624,7 @@ function renderTop() {
   const echoStat = document.getElementById('echo-stat');
   if (hEcho && echoStat) {
     const echo = S.abyssEcho || 0;
-    echoStat.style.display = echo > 0 ? '' : 'none';
+    echoStat.style.display = 'none'; // v5.1 5.3：回响是元层资源，只在晋升面板显示
     hEcho.textContent = fmt(echo);
     echoStat.title = `深渊回响 ${echo} · 全局产出 +${(echo * (BALANCE.reincarn?.echoPerPoint ?? 0.05) * 100).toFixed(0)}%（晋升时结算，跨晋升保留）`;
   }
@@ -1318,9 +1318,7 @@ function bindFlowTipPop() {
   // v4.6.27 反馈①：全部顶栏资源 stat 接入同一弹层，光标统一 help（问号）。
   //   内容口径：只列「真实产出/消耗来源 + 速率」，不做静态科普。
   for (const [id, kind] of [['h-rp-stat', 'rp'], ['h-pt-stat', 'pt'], ['h-dm-stat', 'dm'],
-    ['h-es-stat', 'es'], ['h-faith-stat', 'faith'],
-    ['devotion-stat', 'devotion'], ['starcps-stat', 'starcps'],
-    ['ember-stat', 'ember'], ['h-vs-stat', 'vs']]) {
+    ['h-faith-stat', 'faith'], ['starcps-stat', 'starcps'], ['h-vs-stat', 'vs']]) {
     const zone = document.getElementById(id);
     if (!zone || zone._flowTipBound) continue;
     zone._flowTipBound = true;

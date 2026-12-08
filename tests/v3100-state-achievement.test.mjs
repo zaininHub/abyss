@@ -51,8 +51,8 @@ test('A1 清单内无孤儿键，defaultState 字段全集稳定', () => {
   // v4.6.23：孵化消耗 EMA `_hatchEma`（顶栏平滑显示实际扣款）→157；v4.6.27：满仓即停删除涓流计时器 _atriumTrickle/_ptTrickle →155；v4.6.28：乐园口粮 petFood →156
   // v4.6.38：专用零食入仓 `petSnackSpecial`（异兽卡投喂才消耗）→160
   // v4.8.9：口粮/零食分档解锁计数 `_petBuys`（跨晋升保留）→161
-  // v4.8.12：本局游戏天基准 `runStartedAt`（晋升归零）→162；政策组间冷却 `policyPickDay` →163
-  assert.equal(keys.length, 163, 'v4.8.12：政策选择冷却基准 policyPickDay（→163）');
+  // v4.8.12：本局游戏天基准 `runStartedAt`（晋升归零）→162；政策组间冷却 `policyPickDay` →163；5.3 建造队列 `_purchaseQueues` →164
+  assert.equal(keys.length, 164, 'v5.1：建造队列 _purchaseQueues（→164）');
   // v4.2.X：轮回移除，大模块买断只剩集市一项。
   assert.deepEqual(d.moduleUnlocks, { bazaar: false }, '新档集市未开启（轮回已移除）');
 });
@@ -63,8 +63,9 @@ test('A2 资源发现键 / 顶栏锚点 / 默认值三者同源', () => {
   for (const k of schema.ALWAYS_VISIBLE_RESOURCES) assert.equal(d[k], true);
   for (const r of schema.RESOURCE_DISCOVERY) assert.equal(d[r.key], false);
   assert.deepEqual(schema.RESOURCE_DISCOVERY.map(r => r.statId).sort(),
-    ['h-dm', 'h-es', 'h-faith', 'h-rank', 'h-rp', 'h-pt'].sort());
-  assert.ok(schema.RESOURCE_DISCOVERY.find(r => r.key === 'rank').anchorKey === 'es', '职级与 ES 同锚点');
+    ['h-dm', 'h-faith', 'h-rp', 'h-pt'].sort());
+  assert.ok(!schema.RESOURCE_DISCOVERY.some(r => r.key === 'es' || r.key === 'rank' || r.key === 'ember'),
+    'v5.1 5.3：ES/职级/余烬不上顶栏');
 });
 
 test('A3 各清单内部无重复，且跨局 / 补齐 / 重置口径互不越界', () => {

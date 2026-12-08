@@ -27,6 +27,8 @@ export function defaultState() {
     // 显式声明默认值，转生/轮回由 RUN_RUNTIME_KEYS 统一归零，避免跨局残留过高仓容。
     _rpOverflowSeen: false, _epCapBasisCps: 0, _epCapBasisSig: '',
     _hatchEma: 0, // v4.6.27：涓流计时器 _atriumTrickle/_ptTrickle 随满仓即停语义删除
+    // v5.1 5.3：建造队列（按游戏天推进；晋升清空）
+    _purchaseQueues: {},
     // 线程
     cultists: [], staffUnhappy: 0,
     // 升级/建筑

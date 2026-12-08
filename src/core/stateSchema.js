@@ -52,10 +52,11 @@ export const COMPAT_KEYS = Object.freeze([
   '_gainRes', '_spentRes', '_buyRes', '_projOnce', '_petActs', '_petBuys',
   'galaxyDone', // v3.12.7 ⑦：按星系的探索回数（与 colonies 同寿命，跨本局保留）
   'mirrorRun', // v2.5.0：镜像本局层（契约 / 议席 / 战功基准），旧档兜底补齐
+  '_purchaseQueues', // v5.1 5.3：建造队列（旧档缺省由 NESTED 兜底为空对象）
 ]);
 
 // ③ 深兜底：嵌套对象字段部分缺失时逐键补齐（不覆盖已有值）
-export const NESTED_DEFAULT_KEYS = Object.freeze(['wageState', 'ai', 'resDiscovered', 'resonance', 'moduleUnlocks', 'mirror', 'mirrorRun', '_projOnce']);
+export const NESTED_DEFAULT_KEYS = Object.freeze(['wageState', 'ai', 'resDiscovered', 'resonance', 'moduleUnlocks', 'mirror', 'mirrorRun', '_projOnce', '_purchaseQueues']);
 
 // ④ 绝对时间戳：弹框暂停恢复时整体顺延，否则 Date.now() 型计时会在弹框期间暗中流逝。
 //    支持 'a.b' 路径；只对有限正数生效（与原 `if (S.x > 0)` 口径一致，且更安全）。
@@ -94,6 +95,8 @@ export const RUN_RESET_KEYS = Object.freeze([
   'converterOn', 'atriumOn', '_probeEnabled', 'ptDistillOn', 'ptAutoHatch', 'ptHatchLv', 'riftAuto', 'autoPurify',
   // v2.5.0：镜像契约与议席是本局承诺，晋升后重新谈——战功/科技留在 S.mirror（跨转生）
   'mirrorRun',
+  // v5.1 5.3：建造队列随本局重置
+  '_purchaseQueues',
 ]);
 
 // ⑤-b 本局运行时快照：EP 上限「时间基座」与孵化消耗 EMA。
@@ -112,8 +115,7 @@ export const RUN_RUNTIME_KEYS = Object.freeze([
 export const ALWAYS_VISIBLE_RESOURCES = Object.freeze(['ep', 'cps', 'run', 'tide']);
 export const RESOURCE_DISCOVERY = Object.freeze([
   { key: 'rp',    statId: 'h-rp',    anchorKey: 'rp',    toast: '新资源：研究点 RP——科技树货币' },
-  { key: 'es',    statId: 'h-es',    anchorKey: 'es',    toast: '新资源：永恒碎片 ES' },
-  { key: 'rank',  statId: 'h-rank',  anchorKey: 'es',    toast: '晋升系统开启' },
+  // v5.1 5.3：顶栏只展示 EP/RP 可兑换资源；ES / 职级 / 回响 / 子货币一律不上顶栏。
   { key: 'faith', statId: 'h-faith', anchorKey: 'faith', toast: '新资源：信仰（FP）' },
   { key: 'pt',    statId: 'h-pt',    anchorKey: 'pt',    toast: '新资源：PT' },
   { key: 'dm',    statId: 'h-dm',    anchorKey: 'dm',    toast: '新资源：深渊物质 DM' },
