@@ -9,7 +9,7 @@ export const MAX_LINE_LEVEL = 5;
 export const STAR_LINES = Object.freeze([
   {
     id: 'explore', name: '远航', icon: '🛰', unlock: 3, chapter: 4,
-    desc: '缩短远征时间，提高远征 CPS / 星核 / 星尘产出',
+    desc: '缩短远征时间，提高远征 CPS / 星核产出',
   },
   {
     id: 'fleet', name: '船坞', icon: '🚀', unlock: 8, chapter: 5,
@@ -39,7 +39,7 @@ export function lineSlots(lv) {
 
 // 每级线路加成（相对 1 级基线的增量；1 级不加成，避免开局白送）
 export const LINE_BONUS_PER_LEVEL = Object.freeze({
-  explore: { time: 0.05, cps: 0.08, core: 0.10, res: 0.08 },
+  explore: { time: 0.05, cps: 0.08, core: 0.10 },
   fleet:   { power: 0.10, build: 0.05, capacity: 1 },
   war:     { income: 0.10, success: 0.04, defense: 0.08, deathstar: 0.10 },
   tech:    { paperCost: 0.06, warpCost: 0.05, jump: 0.06 },

@@ -10,7 +10,8 @@ import {
   FACTIONS, FACTION_SWITCH_COST, SECTORS, SECTOR_BY_ID, SHIPS, SHIP_IDS,
   HEROES, WAR, STAR_TASKS, DEATH_STAR_PHASES,
 } from '../data/galacticWar.js';
-import { starLineBonusOf, ownedStarThreads } from './starThreads.js';
+import { starLineBonusOf, ownedStarThreads, starThreadResting } from './starThreads.js';
+import { BALANCE } from '../data/balance.js';
 
 export function warUnlocked() {
   return expeditionsDone() >= WAR.unlockExpeditions && chapterAtLeast(WAR.unlockChapter, S);
@@ -167,7 +168,9 @@ export function taskBoundThreads() {
 }
 export function freeStarThreads() {
   const bound = taskBoundThreads();
-  return ownedStarThreads().filter(x => !bound.has(x.def.id)).map(x => x.def.id);
+  return ownedStarThreads()
+    .filter(x => !bound.has(x.def.id) && !starThreadResting(x.t))
+    .map(x => x.def.id);
 }
 
 export function startStarTask(type) {
@@ -187,9 +190,23 @@ export function startStarTask(type) {
   return { ok: true };
 }
 
+function taskResLabel(key) {
+  return (BALANCE.starRes && BALANCE.starRes.labels && BALANCE.starRes.labels[key]) || key;
+}
+
 function grantTaskReward(reward) {
-  if (reward.starCore) starState().starCore += reward.starCore;
-  return `星核 +${reward.starCore || 0}`;
+  const parts = [];
+  if (reward.starCore) {
+    starState().starCore += reward.starCore;
+    parts.push(`星核 +${reward.starCore}`);
+  }
+  if (reward.starRes) {
+    S.starRes = S.starRes || {};
+    const n = Math.round(reward.starRes.n * researchMult('starres'));
+    S.starRes[reward.starRes.key] = (S.starRes[reward.starRes.key] || 0) + n;
+    parts.push(`${taskResLabel(reward.starRes.key)} +${n}`);
+  }
+  return parts.join('、');
 }
 
 export function deathStarStatus() {
@@ -287,6 +304,14 @@ export function tickGalactic(dt) {
     if (day - task.startDay < task.durDays) continue;
     delete g.tasks[type];
     const gained = grantTaskReward(def.reward);
+    // v5.0 反馈②：任务结束后绑定线程进入休息——下线并记录恢复游戏天，期间不可再派遣/上阵。
+    const st = starState();
+    for (const tid of (task.threadIds || [])) {
+      const t = st.threads[tid];
+      if (!t) continue;
+      t.active = false;
+      t.restUntilDay = Math.max(Number(t.restUntilDay) || 0, day + (def.restDays || 0));
+    }
     log(`星际任务「${def.name}」完成：${gained}`, 'good');
     changed = true;
   }

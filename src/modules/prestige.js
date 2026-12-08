@@ -152,11 +152,8 @@ export function renderPrestige(container) {
   // 结构：换章才整体重建（避免慢速点击窗口内按钮被替换导致 click 丢失）
   if (container._prgChapter !== ch) {
     container._prgChapter = ch;
-    container.innerHTML = `<div style="font-size:11px;color:var(--text-2);margin-bottom:8px;line-height:1.7">把这一局的产量交还给矩阵，换一次重写自己的机会。职级、研究点、永恒碎片与深渊回响都会留下。</div>
-      <div class="off-stat"><span>本局累计</span><b id="prg-run">0</b></div>
-      <div class="off-stat"><span>晋升线</span><b id="prg-need">0</b></div>
-      <div class="prestige-bar" id="prg-bar"><div id="prg-bar-fill" style="width:0%"></div></div>
-      <div class="prg-tasks-head">本章职守 <span id="prg-task-count"></span></div>
+    container.innerHTML = `
+      <div class="prg-tasks-head" id="prg-basic-head" data-prg-fold-head="1">本章职守 <span id="prg-task-count"></span></div>
       <div id="prg-tasks"></div>
       <div class="prg-tasks-head" id="prg-hidden-head">隐藏回响 <span id="prg-hidden-count"></span></div>
       <div id="prg-hidden"></div>
@@ -172,6 +169,8 @@ export function renderPrestige(container) {
   if (!container._prgFoldBound) {
     container._prgFoldBound = true;
     container.addEventListener('click', (ev) => {
+      const head = ev.target && ev.target.closest ? ev.target.closest('[data-prg-fold-head]') : null;
+      if (head) { head.classList.toggle('folded'); return; }
       const row = ev.target && ev.target.closest ? ev.target.closest('.prg-task.done[data-prg-fold]') : null;
       if (row) row.classList.toggle('collapsed');
     });
@@ -184,14 +183,17 @@ export function renderPrestige(container) {
   const lack = Math.max(0, need - S.runEarned);
   const pct = Math.min(100, (S.runEarned / need) * 100);
   const set = (sel, text) => { const el = container.querySelector(sel); if (el) el.textContent = text; };
-  set('#prg-run', fmt(S.runEarned));
-  set('#prg-need', fmt(need));
-  const bar = container.querySelector('#prg-bar-fill');
-  if (bar) bar.style.width = pct + '%';
   // 职守进度（终局指标不计入晋升前置，单独标「里程碑」）
   const gs = gateTasks(ch);
   const doneCount = gs.filter(t => taskDone(t)).length;
   set('#prg-task-count', `${doneCount}/${gs.length}`);
+  // v5.0 反馈①：本章职守全部完成时默认收起；点击标题可手动展开/收起。
+  const basicHead = container.querySelector('#prg-basic-head');
+  const allDone = doneCount >= gs.length;
+  if (basicHead && allDone !== container._prgAllDone) {
+    container._prgAllDone = allDone;
+    basicHead.classList.toggle('folded', allDone);
+  }
   for (const t of tasksFor(ch)) updateTaskRow(container, t);
   const hs = hiddenTasks(ch);
   const hDone = hs.filter(t => taskDone(t)).length;

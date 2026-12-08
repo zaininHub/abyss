@@ -77,6 +77,12 @@ test('W5 基础任务：首次征召后开放，需空闲线程并扣 CPS，完�
   starState().day += STAR_TASKS.scout.durDays + 0.1;
   W.tickGalactic(0);
   assert.equal(starState().starCore, core0 + STAR_TASKS.scout.reward.starCore);
+  // v5.0 反馈②：完成后绑定线程下线休息，休息期间不可再派遣
+  const th = starState().threads.st_luke;
+  assert.equal(th.active, false, '任务完成后线程下线');
+  assert.ok(th.restUntilDay >= starState().day, '线程进入休息期');
+  assert.equal(W.freeStarThreads().length, 0, '休息期间没有空闲线程');
+  assert.equal(W.startStarTask('cruise').ok, false, '休息期间不可派遣');
 });
 
 test('W6 帝国反攻：防御不足丢星区，防御足够计入击退次数', () => {

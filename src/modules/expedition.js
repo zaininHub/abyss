@@ -502,7 +502,6 @@ function renderExpeditionContent(container, extraHtml = '') {
     if (c.rp) costParts.push(`${fmt(c.rp)} RP`);
     if (c.pt) costParts.push(`${fmt(c.pt)} PT`);
     const colonized = isColonized(g.id);
-    const resStr = g.res.map(k => `${starResLabel(k)}×${fmt(Math.round(g.resBase * starResMult() * petCpsBonus()))}`).join(' / ');
     const core = expeditionStarCoreReward(g);
     const rewardParts = [`${fmt(expeditionCpsReward(g))} CPS`];
     if (core) rewardParts.push(`${fmt(core)} 星核`);
@@ -514,7 +513,6 @@ function renderExpeditionContent(container, extraHtml = '') {
         <br><span style="color:var(--text-3)">${g.desc} · 用时 ${durDaysLabel(dur)}</span>
         <br><span style="color:var(--text-2)">消耗：${costParts.join(' + ')}</span>
         <br><span style="color:var(--cyan)">获得：${rewardParts.join(' · ')}</span>
-        <br><span style="color:var(--purple);font-size:10.5px">专属：${resStr}</span>
       </span>
       <button class="btn${blocked ? ' disabled' : ''}" data-galaxy="${g.id}" ${blocked ? 'disabled' : ''}>${busy ? '队列已满' : '派遣'}</button>
     </div>`;
@@ -602,12 +600,7 @@ export function tickExpeditions(dt = 0) {
       gainRes('es', g.es);
       msg += `、+${g.es} ES`;
     }
-    // v3.6.0 方向⑧：按星系群返回专属星际资源
-    const res = expeditionResReward(g);
-    for (const r of res) {
-      addStarRes(r.key, r.n);
-      msg += `、+${fmt(r.n)} ${starResLabel(r.key)}`;
-    }
+    // v5.0 反馈②：专属星资已从探索拆出，改由星际任务产出。
     log(msg, 'good');
     S.expeditionsDone++;
     markGalaxyDone(g.id); // v3.12.7 ⑦：该星系探索过 → 深空殖民入口解锁
@@ -714,9 +707,10 @@ function tasksSectionHtml() {
     const left = task ? Math.max(0, def.durDays - (starDay() - task.startDay)) : 0;
     const need = def.threads || 1;
     const blocked = !task && (freeCount < need || (S.starCps || 0) < def.cps);
+    const resTxt = def.reward.starRes ? ` · +${fmt(def.reward.starRes.n)} ${starResLabel(def.reward.starRes.key)}` : '';
     html += `<div class="star-task-card"${task ? ' style="opacity:.7"' : ''}>
       <div><b>${def.icon} ${def.name}</b> <span style="color:var(--text-3)">· ${def.durDays} 天</span></div>
-      <div class="star-task-reward">需 ${need} 线程 · -${fmt(def.cps)} CPS · +${fmt(def.reward.starCore)} 星核</div>
+      <div class="star-task-reward">需 ${need} 线程 · -${fmt(def.cps)} CPS · +${fmt(def.reward.starCore)} 星核${resTxt} · 休 ${def.restDays} 天</div>
       ${task
         ? `<button class="btn disabled" disabled>${left <= 0 ? '即将完成' : `${Math.ceil(left)} 天`}</button>`
         : `<button class="btn${blocked ? ' cant' : ''}" data-star-task="${id}"${blocked ? ' disabled' : ''}>派遣</button>`}
@@ -729,7 +723,7 @@ function tasksSectionHtml() {
 function lineBonusText(lineId, lv) {
   const b = starLineBonusOf(lineId);
   const pct = (v) => `${Math.round((v || 0) * 100)}%`;
-  if (lineId === 'explore') return `航行时间 -${pct(b.time)} · CPS +${pct(b.cps)} · 星核 +${pct(b.core)} · 星尘 +${pct(b.res)}`;
+  if (lineId === 'explore') return `航行时间 -${pct(b.time)} · CPS +${pct(b.cps)} · 星核 +${pct(b.core)}`;
   if (lineId === 'fleet') return `舰队战力 +${pct(b.power)} · 造舰成本 -${pct(b.build)} · 容量 +${b.capacity || 0}`;
   if (lineId === 'war') return `星区收益 +${pct(b.income)} · 任务成功 +${pct(b.success)} · 反攻防御 +${pct(b.defense)}`;
   return `论文成本 -${pct(b.paperCost)} · 跃迁燃料 -${pct(b.warpCost)} · 跃迁效率 +${pct(b.jump)}`;

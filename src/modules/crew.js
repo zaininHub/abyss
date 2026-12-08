@@ -19,7 +19,7 @@ import { BALANCE } from '../data/balance.js';
 import {
   starThreadsUnlocked, ownedStarThreads, starLineState, starLineUnlocked,
   starLineSlots, starLinePerSec, starDrainPerSec,
-  starThreadEffectiveOutput, toggleStarThread,
+  starThreadEffectiveOutput, toggleStarThread, starThreadRestDays,
 } from './starThreads.js';
 import { upgradeStarThread } from './starGacha.js';
 import { STAR_LINES, lineUpgradeCost } from '../data/starLines.js';
@@ -141,6 +141,7 @@ function renderStarSub(container, st = S) {
       const out = starThreadEffectiveOutput(def, t);
       const drain = starThreadDrain(def, t);
       const canUp = t.lv < STAR_THREAD_MAX_LV;
+      const rest = starThreadRestDays(t);
       return `<div class="crew-card">
         <div class="crew-line crew-line-id">
           <span class="crew-avatar" title="${escAttr(def.name)} · ${'★'.repeat(def.rarity)} · Lv.${t.lv}">${def.icon}</span>
@@ -148,11 +149,15 @@ function renderStarSub(container, st = S) {
           <span style="color:var(--gold,#e3b341);font-size:10.5px;margin-left:auto">${'★'.repeat(def.rarity)}</span>
         </div>
         <div class="crew-line crew-line-num">
-          <span class="crew-num">进度 +<b class="c-out">${out.toFixed(2)}</b>/s</span>
-          <span class="crew-num">-<b class="c-sal">${drain.toFixed(2)}</b> CPS/s</span>
+          ${rest > 0
+            ? '<span class="crew-num" style="color:var(--warn,#d29922)">任务后休息中</span>'
+            : `<span class="crew-num">进度 +<b class="c-out">${out.toFixed(2)}</b>/s</span>
+          <span class="crew-num">-<b class="c-sal">${drain.toFixed(2)}</b> CPS/s</span>`}
         </div>
         <div class="crew-line crew-line-act" style="display:flex;gap:6px">
-          <button class="btn" data-star-toggle="${def.id}" style="font-size:11px;padding:1px 8px">${t.active ? '停用' : '上阵'}</button>
+          ${rest > 0
+            ? `<span style="font-size:10.5px;color:var(--warn,#d29922)">休息 ${Math.ceil(rest)} 游戏天</span>`
+            : `<button class="btn" data-star-toggle="${def.id}" style="font-size:11px;padding:1px 8px">${t.active ? '停用' : '上阵'}</button>`}
           ${canUp ? `<button class="btn" data-star-up="${def.id}" style="font-size:11px;padding:1px 8px">升级</button>` : '<span style="font-size:10.5px;color:var(--text-3)">满级</span>'}
           <span style="font-size:10.5px;color:var(--text-3)">共鸣 ${t.dupe}/6</span>
         </div>

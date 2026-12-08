@@ -57,10 +57,11 @@ export const WAR = Object.freeze({
 
 // 基础星际任务（常驻 3 槽）：即使不打仗，也有稳定星核来源。
 export const STAR_TASKS = Object.freeze({
-  // v5.0 反馈⑤：任务与探索拆开产出——任务只产星核，但需绑定空闲星际线程并一次性消耗 CPS。
-  scout:     { id: 'scout',     name: '侦察', icon: '🔭', durDays: 0.5, threads: 1, cps: 20,  reward: { starCore: 4 } },
-  cruise:    { id: 'cruise',    name: '巡航', icon: '🛰', durDays: 1.5, threads: 1, cps: 60,  reward: { starCore: 8 } },
-  transport: { id: 'transport', name: '运输', icon: '📦', durDays: 3,   threads: 2, cps: 150, reward: { starCore: 14 } },
+  // v5.0 反馈⑤：任务与探索拆开产出——探索负责 CPS/ES，任务负责星核 + 专属星资。
+  // v5.0 反馈②（本轮）：任务完成后绑定线程需休息 game days，休息期间不可再派遣。
+  scout:     { id: 'scout',     name: '侦察', icon: '🔭', durDays: 0.5, threads: 1, cps: 20,  restDays: 0.5, reward: { starCore: 4,  starRes: { key: 'stardust', n: 20 } } },
+  cruise:    { id: 'cruise',    name: '巡航', icon: '🛰', durDays: 1.5, threads: 1, cps: 60,  restDays: 1,   reward: { starCore: 8,  starRes: { key: 'voidmite', n: 12 } } },
+  transport: { id: 'transport', name: '运输', icon: '📦', durDays: 3,   threads: 2, cps: 150, restDays: 2,   reward: { starCore: 14, starRes: { key: 'dmite', n: 6 } } },
 });
 export const STAR_TASK_IDS = Object.keys(STAR_TASKS);
 

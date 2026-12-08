@@ -41,8 +41,14 @@ export function starLineBonusOf(lineId) {
 }
 
 export function activeStarThreadsInLine(lineId) {
-  return ownedStarThreads().filter(x => x.def.line === lineId && x.t.active);
+  return ownedStarThreads().filter(x => x.def.line === lineId && x.t.active && !starThreadResting(x.t));
 }
+
+// v5.0 反馈②：任务结束后的线程休息（按在线游戏天）。
+export function starThreadRestDays(t) {
+  return Math.max(0, (Number(t && t.restUntilDay) || 0) - starState().day);
+}
+export function starThreadResting(t) { return starThreadRestDays(t) > 0; }
 
 export function starThreadEffectiveOutput(def, t) {
   return starThreadOutput(def, t) * moodMultFor({ mood: t.mood });
@@ -50,7 +56,7 @@ export function starThreadEffectiveOutput(def, t) {
 
 export function starDrainPerSec() {
   return ownedStarThreads()
-    .filter(x => x.t.active)
+    .filter(x => x.t.active && !starThreadResting(x.t))
     .reduce((sum, { def, t }) => sum + starThreadDrain(def, t), 0);
 }
 
@@ -73,6 +79,10 @@ export function toggleStarThread(id) {
   }
   if (!starLineUnlocked(def.line)) {
     return { ok: false, reason: `累计完成 ${STAR_LINE_BY_ID[def.line].unlock} 次探索后开放「${STAR_LINE_BY_ID[def.line].name}」线` };
+  }
+  const rest = starThreadRestDays(t);
+  if (rest > 0) {
+    return { ok: false, reason: `线程休息中（还需 ${Math.ceil(rest)} 游戏天）` };
   }
   const slots = starLineSlots(def.line);
   if (activeStarThreadsInLine(def.line).length >= slots) {

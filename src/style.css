@@ -1054,6 +1054,11 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
 /* v4.5.0：章节职守 / 隐藏回响（晋升面板） */
 .prg-tasks-head { display:flex; justify-content:space-between; align-items:baseline; margin:14px 0 6px; font-size:12px; font-weight:600; color:var(--text-2); }
 .prg-tasks-head span { font-size:11px; font-weight:400; color:var(--text-3); }
+/* v5.0 反馈①：本章职守可折叠；全部完成时默认收起（点击标题展开）。 */
+.prg-tasks-head[data-prg-fold-head] { cursor:pointer; user-select:none; }
+.prg-tasks-head[data-prg-fold-head]::after { content:'▾'; margin-left:6px; font-size:10px; color:var(--text-3); }
+.prg-tasks-head[data-prg-fold-head].folded::after { content:'▸'; }
+#prg-basic-head.folded + #prg-tasks { display:none; }
 .prg-task { border:1px solid var(--border); border-radius:6px; padding:8px 10px; margin-bottom:6px; background:#101218; }
 .prg-task.done { border-color: rgba(63,185,80,.35); background: rgba(63,185,80,.06); cursor:pointer; }
 .prg-task.done.collapsed .prg-task-desc,
