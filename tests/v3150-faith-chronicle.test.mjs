@@ -357,7 +357,7 @@ test('B4 寻访残页：扣 FP、记 nextAt=days+节拍、顺序门、战线开�
   assert.ok(Math.abs(zt.nextAt - 1) < 1e-9, 'nextAt = days(0) + 1 天（v5.0 首拍）');
   r = buyRelicPage('zhongtu', 1);
   assert.equal(r.ok, false, '节拍未到拒购');
-  assert.ok(/游戏天/.test(r.reason), '拒购理由含剩余天数（在线节拍，攒资源快不了）');
+  assert.ok(/需再等 \d+ 天/.test(r.reason), '拒购理由含剩余天数（在线节拍，攒资源快不了）');
   zt.days = 100;
   assert.equal(buyRelicPage('zhongtu', 1).ok, true);
   assert.ok(Math.abs(zt.nextAt - 102) < 1e-9, 'nextAt = days(100) + 2 天（购买后计时）');

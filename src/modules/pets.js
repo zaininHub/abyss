@@ -520,7 +520,8 @@ function petCardHtml(id, p, actives, starving) {
     : feedStock > 0
     ? (questOn ? '投喂该异兽：消耗 1 份零食' : `投喂该异兽：消耗 1 份零食——先吃它的心头好（专用 +${PET_SNACK_SPECIAL_EXP} 经验），再吃通用零食（+${PET_SNACK.exp * petGenericSnackExpMult(S)} 经验）`)
     : '投喂该异兽：消耗 1 份零食。库存已空，先去乐园购买';
-  const feedBtn = p.level >= 100 ? '' : `<button class="btn pet-feed-btn${feedBlocked ? ' disabled' : ''}" data-pet-feed="${id}"${feedBlocked ? ' disabled' : ''} style="flex:1;padding:3px 6px;font-size:11px" title="${feedTitle}">🍽️ 投喂</button>`;
+  // v5.0 反馈：可升级时经验已满、投喂本就不可用——隐藏投喂按钮，让「升级」独占整行，避免两按钮挤压导致文字溢出卡边。
+  const feedBtn = p.level >= 100 || xpReady ? '' : `<button class="btn pet-feed-btn${feedBlocked ? ' disabled' : ''}" data-pet-feed="${id}"${feedBlocked ? ' disabled' : ''} style="flex:1;padding:3px 6px;font-size:11px" title="${feedTitle}">🍽️ 投喂</button>`;
   const xpPct = Math.min(100, Math.floor(p.exp / xpNeed * 100));
   const xpBar = questOn
     ? `<div class="pet-xp quest" data-pet-xp="${id}" data-tip="${petQuestHint(id, p.name)}"><span>？？？</span></div>`

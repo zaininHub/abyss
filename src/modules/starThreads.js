@@ -82,7 +82,7 @@ export function toggleStarThread(id) {
   }
   const rest = starThreadRestDays(t);
   if (rest > 0) {
-    return { ok: false, reason: `线程休息中（还需 ${Math.ceil(rest)} 游戏天）` };
+    return { ok: false, reason: `线程休息中（还需 ${Math.ceil(rest)} 天）` };
   }
   const slots = starLineSlots(def.line);
   if (activeStarThreadsInLine(def.line).length >= slots) {

@@ -238,7 +238,7 @@ export function buyRelicPage(lineId, idx) {
   if (!relic) return { ok: false, reason: '未知残页' };
   if (idx !== (line.pages || 0)) return { ok: false, reason: '请按顺序寻访残页' };
   if (idx > 0 && line.days < (line.nextAt || 0)) {
-    return { ok: false, reason: `下一页需再等 ${Math.ceil((line.nextAt || 0) - line.days)} 游戏天（在线节拍，攒资源快不了）` };
+    return { ok: false, reason: `下一页需再等 ${Math.ceil((line.nextAt || 0) - line.days)} 天（在线节拍，攒资源快不了）` };
   }
   const disc = Math.min(0.30, relicDiscount(line.splitOrg || line.org) + coreRelicDiscount(lineId, S));
   // v4.8.7 残页蠹：出战时残页寻访再 -8%（乘法叠加，避免被 30% 上限吃掉）
@@ -347,7 +347,7 @@ export function buyBuilding(bid, st = S) {
   spendRes('fp', cost); buyRes('fp');
   rec.startedAt = dutyDays(st);
   rec.startLv = rec.lv;
-  chronFeed(`「${def.name}」破土动工（${buildingDays(def.line)} 游戏天后落成）`, '营造');
+  chronFeed(`「${def.name}」破土动工（${buildingDays(def.line)} 天后落成）`, '营造');
   save(S); dirty.religion = true;
   return { ok: true, cost };
 }
@@ -378,7 +378,7 @@ export function buyCoreBuilding(bid, st = S) {
   rec.startedAt = dutyDays(st);
   rec.startLv = rec.lv;
   const days = coreBuildingDays(def, nextLv);
-  chronFeed(`「${def.name}」开工（${days} 游戏天后落成）`, '营造');
+  chronFeed(`「${def.name}」开工（${days} 天后落成）`, '营造');
   save(S); dirty.religion = true;
   return { ok: true, cost, days };
 }
@@ -507,7 +507,7 @@ export function upgradeOrg(orgId, st = S) {
   if (n < next.needDuty) return { ok: false, reason: '人手尚不足以撑起更大的堂口' };
   o.startedAt = dutyDays(st);
   o.startLv = o.lv || 0;
-  chronFeed(`「${orgName(orgId)}」开始整肃扩充（${next.days} 游戏天后成事）`, '营造');
+  chronFeed(`「${orgName(orgId)}」开始整肃扩充（${next.days} 天后成事）`, '营造');
   save(S); dirty.religion = true;
   return { ok: true };
 }

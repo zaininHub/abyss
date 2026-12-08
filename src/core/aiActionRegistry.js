@@ -61,7 +61,7 @@ export const AI_ACTIONS = Object.freeze([
     id: 'feed', switchKey: 'autoFeed', name: '自动买粮', group: 'basic',
     // v4.6.44 用户拍板：不限绑定人数（每名助手每次检查多囤 1 包）；频率另按「每游戏天一次」节流（ai.feedTimer）
     crewSize: 1, crewMax: Infinity, cadence: 'decision', // v4.6.41：绑定后才执行（0 占编不跑，解绑即关）
-    desc: '购买激活后：每游戏天检查一次，粮仓低于半仓时按绑定人数囤口粮（PT 消耗，满仓自动停）',
+    desc: '购买激活后：每天检查一次，粮仓低于半仓时按绑定人数囤口粮（PT 消耗，满仓自动停）',
   }),
   Object.freeze({
     id: 'build', switchKey: 'autoBuild', name: '自动购建', group: 'advanced',

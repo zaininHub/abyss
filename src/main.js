@@ -1542,7 +1542,7 @@ function projectTimeColor(msLeft) {
 function projectProgText(p) {
   if (p.metric === 'petcare') {
     const d = (v) => ((v || 0) / 86400).toFixed(2);
-    return `${p.desc}：${d(p.progress)} / ${d(p.goal)} 游戏天`;
+    return `${p.desc}：${d(p.progress)} / ${d(p.goal)} 天`;
   }
   return `${p.desc}：${fmt(p.progress)} / ${fmt(p.goal)}`;
 }

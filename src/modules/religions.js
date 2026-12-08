@@ -475,7 +475,7 @@ function chronicleHtml(lineId) {
         // v5.0：后续残页不再整行消失——未到节拍/未轮到的页以锁定态可见，避免玩家以为玩法断了。
         if (st === 'waiting') {
           const remain = Math.max(0, Math.ceil((line.nextAt || 0) - (line.days || 0)));
-          return `<div class="religion-seal-row" style="opacity:.6"><span>🔒 ${relic.title}（${fmt(relic.cost)} FP）</span><span class="count">还需 ${remain} 游戏天</span></div>`;
+          return `<div class="religion-seal-row" style="opacity:.6"><span>🔒 ${relic.title}（${fmt(relic.cost)} FP）</span><span class="count">还需 ${remain} 天</span></div>`;
         }
         if (st === 'locked') return `<div class="religion-seal-row" style="opacity:.45"><span>🔒 ${relic.title}</span><span class="count">需先寻访前一页</span></div>`;
         return '';
@@ -588,7 +588,7 @@ function dutyHtml(lineId) {
     //   此前罩子只包名字行，编制/投喂等悬在框外。
     return `<div class="religion-seal-row" style="flex-direction:column;align-items:stretch;gap:4px">
       <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px">
-        <b>${o.icon} ${o.name}</b>${off ? ' · <span class="religion-sec-off">已停用</span>' : ''}${!live ? ' · <span class="religion-sec-off">发源地未落成</span>' : ''}${upgBuilding ? ` · <span style="color:var(--warn,#e0a800)">整肃中（约 ${upgRemain} 游戏天）</span>` : ''}
+        <b>${o.icon} ${o.name}</b>${off ? ' · <span class="religion-sec-off">已停用</span>' : ''}${!live ? ' · <span class="religion-sec-off">发源地未落成</span>' : ''}${upgBuilding ? ` · <span style="color:var(--warn,#e0a800)">整肃中（约 ${upgRemain} 天）</span>` : ''}
         <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end">
           <button class="btn ${live && !upgBuilding && upgDef ? '' : 'disabled'}" data-org-upg="${o.id}" title="${upgTip}">${upgLabel}</button>
           ${switchHtml({ on: !off, attrs: `data-org-toggle="${o.id}"`, label: off ? '已停用' : '运行中', title: '宗室运行开关：停用后不吃 FP、不产忠诚度', aria: `${o.name}运行开关` })}
@@ -812,7 +812,7 @@ function buildingsHtml(lineId) {
         <div style="font-size:11px;color:var(--text-2)">${b.desc}<br>${fxText}${blessed ? ` · <span style="color:var(--warn,#e0a800)">路线祝祷 +${Math.round((coreTraitMult(b.line, b.slot, S) - 1) * 100)}%</span>` : ''}</div>
       </span>
       <button class="btn ${building || maxed ? 'disabled' : ''}" data-core-build="${b.id}"
-        title="${maxed ? '已达最高规模' : building ? '已在营建中' : `支付 ${fmt(cost)} FP 开工，${days} 游戏天完工`}">${maxed ? '满级' : building ? `<span class="b-remain">剩余 ${remain} 天</span>` : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
+        title="${maxed ? '已达最高规模' : building ? '已在营建中' : `支付 ${fmt(cost)} FP 开工，${days} 天完工`}">${maxed ? '满级' : building ? `<span class="b-remain">剩余 ${remain} 天</span>` : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
     </div>`;
   }).join('');
 
@@ -854,7 +854,7 @@ function buildingsHtml(lineId) {
         ${locked ? `<div style="font-size:11px;color:var(--text-2)">已封存——本线已归 ${splitName}</div>` : ''}
       </span>
       <button class="btn ${locked || building || maxed ? 'disabled' : ''}" data-building-build="${b.id}"
-        title="${locked ? `本线已归 ${splitName}，另一路线不可营建` : maxed ? '已达最高规模' : building ? '已在营建中' : `支付 ${fmt(cost)} FP 开工，${days} 游戏天完工`}">${locked ? '已封存' : maxed ? '满级' : building ? `<span class="b-remain">剩余 ${remain} 天</span>` : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
+        title="${locked ? `本线已归 ${splitName}，另一路线不可营建` : maxed ? '已达最高规模' : building ? '已在营建中' : `支付 ${fmt(cost)} FP 开工，${days} 天完工`}">${locked ? '已封存' : maxed ? '满级' : building ? `<span class="b-remain">剩余 ${remain} 天</span>` : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
     </div>`;
   }).join('') : '';
 

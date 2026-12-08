@@ -156,7 +156,7 @@ function renderStarSub(container, st = S) {
         </div>
         <div class="crew-line crew-line-act" style="display:flex;gap:6px">
           ${rest > 0
-            ? `<span style="font-size:10.5px;color:var(--warn,#d29922)">休息 ${Math.ceil(rest)} 游戏天</span>`
+            ? `<span style="font-size:10.5px;color:var(--warn,#d29922)">休息 ${Math.ceil(rest)} 天</span>`
             : `<button class="btn" data-star-toggle="${def.id}" style="font-size:11px;padding:1px 8px">${t.active ? '停用' : '上阵'}</button>`}
           ${canUp ? `<button class="btn" data-star-up="${def.id}" style="font-size:11px;padding:1px 8px">升级</button>` : '<span style="font-size:10.5px;color:var(--text-3)">满级</span>'}
           <span style="font-size:10.5px;color:var(--text-3)">共鸣 ${t.dupe}/6</span>

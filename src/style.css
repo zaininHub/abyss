@@ -847,6 +847,15 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
   color: var(--text-2);
 }
 
+/* v5.0 反馈：升级/投喂按钮文字不得溢出卡面——窄卡时省略而不是撑破布局 */
+.pet-grid .pet-card .pet-up-btn,
+.pet-grid .pet-card .pet-feed-btn {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .pet-grid .pet-card .pet-xp {
   height: 3px;
   background: var(--border);

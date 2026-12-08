@@ -143,7 +143,7 @@ export function tickWages(dt, st = S) {
       w.dormantSec += gdt;
       if (w.dormantSec >= W.loseAfterGh) {
         w.state = 'losing'; w.loseTimer = 0;
-        wlog(`休眠持续 ${W.loseAfterGh} 游戏时（3 游戏天），进入流失预警：每 ${W.loseEveryGh} 游戏时 ${Math.round(wageLoseChance() * 100)}% 概率流失 1 线程`, 'bad');
+        wlog(`休眠持续 ${W.loseAfterGh} 游戏时（3 天），进入流失预警：每 ${W.loseEveryGh} 游戏时 ${Math.round(wageLoseChance() * 100)}% 概率流失 1 线程`, 'bad');
         crewPush('班组进入流失预警——再不回血就要有人离开', 'bad'); // v3.1.0 反馈③
         if (toastFn) toastFn('⚠️ 流失预警：线程可能流失！');
       }

@@ -29,7 +29,7 @@ export function selectPolicy(groupId, policyId) {
   if (cur) return { ok: false, reason: '该组已选定政策——不可改选' };
   // v4.8.12 反馈：组间选择间隔 1 游戏年——避免多组同时开放后开局就全部选完
   const cd = policyPickCooldown();
-  if (cd.active) return { ok: false, reason: `距上次政策选择不足 1 游戏年（还需 ${cd.remain} 游戏天）` };
+  if (cd.active) return { ok: false, reason: `距上次政策选择不足 1 游戏年（还需 ${cd.remain} 天）` };
   S.policies = S.policies || {};
   S.policies[groupId] = { id: policyId, lv: 1 };
   S.policyPickDay = policyGameDay(); // 记录本次选择的本局游戏天，作为下一次选择的冷却起点
@@ -76,7 +76,7 @@ export function renderPolicyPanel(container) {
   }
   const pickCd = policyPickCooldown(); // v4.8.12：组间选择间隔
   const cdNote = pickCd.active
-    ? `<span style="color:var(--warn)"> · 距上次选择还需 ${pickCd.remain} 游戏天（约 ${(pickCd.remain / POLICY_PICK_GAP_DAYS).toFixed(1)} 年）</span>`
+    ? `<span style="color:var(--warn)"> · 距上次选择还需 ${pickCd.remain} 天（约 ${(pickCd.remain / POLICY_PICK_GAP_DAYS).toFixed(1)} 年）</span>`
     : '';
   let html = `<div class="religion-desc">周期政策：每轮（晋升后）重选；本局已开放 ${groups.length} 组，逐组选定（选完一组后需间隔 1 游戏年才能选下一组）。<span style="color:var(--text-2)">${S.vowPolicyBoost ? '已立誓：政策正向幅度 +5%' : '中立'}</span>${cdNote}</div>`;
   const stateBadge = (kind) => {
@@ -115,7 +115,7 @@ export function renderPolicyPanel(container) {
       : '';
     const foot = kind === 'on' ? '已选定 · 本周期不可改选'
       : kind === 'done' ? '本组已选定其它政策'
-      : kind === 'wait' ? `距上次政策选择还需 ${pickCd.remain} 游戏天`
+      : kind === 'wait' ? `距上次政策选择还需 ${pickCd.remain} 天`
       : kind === 'lock' ? (p.lockText || '未满足前置')
       : '点击选定（本局锁定，晋升后重选）';
     return `<div class="item ${kind === 'on' ? 'policy-on' : kind === 'lock' || kind === 'wait' ? 'cant' : kind === 'done' ? 'policy-done' : ''}" data-policy-group="${g.id}" data-policy="${p.id}" data-tip="${p.name}：${p.desc}" style="cursor:pointer;${hueStyle}">

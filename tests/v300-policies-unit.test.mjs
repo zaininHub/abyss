@@ -214,7 +214,7 @@ test('v4.8.12 选定第一组后，第二组立即被拦下；满一年后才可
   assert.ok(Math.abs(S.policyPickDay - 400) < 0.01, '记录本次选择时的游戏天');
   const r = selectPolicy('faith', 'ascetic');
   assert.equal(r.ok, false, '同一天不能接着选第二组');
-  assert.match(r.reason, /还需 \d+ 游戏天/);
+  assert.match(r.reason, /还需 \d+ 天/);
   assert.equal(pol.hasPendingPolicy(), false, '冷却中不挂待选感叹号');
   S.runStartedAt = Date.now() - 800 * MS_PER_DAY;
   assert.equal(selectPolicy('faith', 'ascetic').ok, true, '满一个游戏年后放行');
