@@ -1,4 +1,5 @@
 import { S } from '../state.js';
+import { gameNow } from '../core/time.js'; // 5.3：临时增益/休眠补偿走游戏时钟
 import { clampCappedResources } from '../core/stateSchema.js';
 import { UPGRADES } from '../data/upgrades.js';
 import { ETERNALS, esCost as _esCost } from '../data/eternals.js';
@@ -197,7 +198,7 @@ export function setCollapseHooks(logFn, toastFn, choiceFn, st = S) { collapseLog
 export function collapseRemainMs(st = S) {
   if (st.collapsed) return 0;
   if (!st._collapseAt) return null;
-  return Math.max(0, st._collapseAt - Date.now());
+  return Math.max(0, st._collapseAt - gameNow(st));
 }
 
 // v2.8.4：长线科技乘数（各故事线终局研究：公理偏移/深渊意志/圣物科技 → 全局 ×1.1）
@@ -241,7 +242,7 @@ export function tickCollapse(dt, st = S) {
   // 仅主动净化（cancelCollapse）或终结抉择可解除
   if (!st._collapseAt) {
     if ((st.corruption || 0) < (BALANCE.corruption.max || 100)) return;
-    st._collapseAt = Date.now() + collapseMs(st); // 60 秒倒计时（稳定协议 180s）
+    st._collapseAt = gameNow(st) + collapseMs(st); // 60 秒倒计时（稳定协议 180s），游戏时钟（暂停冻结）
     st._collapseTimer = 0;
     if (collapseLogFn) collapseLogFn('⚠️ 深渊吞噬倒计时启动：已被深渊腐化，崩溃临近——主动净化（消耗 EP）可自救，转生无法脱离', 'bad');
     if (collapseToastFn) collapseToastFn('⚠️ 深渊吞噬倒计时：已被深渊腐化——主动净化自救，或直面终结');
@@ -257,7 +258,7 @@ export function tickCollapse(dt, st = S) {
     if (collapseToastFn) collapseToastFn(`🌊 线程【${lost.name}】被深渊吞没！`);
   }
   // 倒计时终结 → 命运抉择（贿赂深渊 / 同归于尽；弹框由 main.js 接管，期间一切计时暂停）
-  if (Date.now() >= st._collapseAt) {
+  if (gameNow(st) >= st._collapseAt) {
     st._collapseAt = null;
     st._collapseTimer = 0;
     st._collapseChoicePending = true;
@@ -404,7 +405,7 @@ export function clickMult(st = S) {
   if (st.runTalent === 'foc') m *= 5;
   m *= (1 + elv('click', st) * 0.1);
   m *= petMult('click', st);
-  if (Date.now() < st.clickBuffUntil) m *= st.clickBuffMult;
+  if (gameNow(st) < st.clickBuffUntil) m *= st.clickBuffMult;
   return m;
 }
 
@@ -938,9 +939,9 @@ export function computeCps(st = S) {
   m *= lazyProdMult(st); // v2.7.1：懒惰态线程产出 ×0.4
   // v1.3 模块 B：数据中心（每 10 线程全局产出加成）
   m *= datacenterMult(st);
-  if (Date.now() < st.buffUntil) m *= st.buffMult;
+  if (gameNow(st) < st.buffUntil) m *= st.buffMult;
   // v2.5.2 反馈①：休眠补偿 buff（休眠 ≥60s 恢复后 ×1.5 持续 60s）
-  if (st.restBonusUntil && Date.now() < st.restBonusUntil) m *= st.restBonusMult || 1.5;
+  if (st.restBonusUntil && gameNow(st) < st.restBonusUntil) m *= st.restBonusMult || 1.5;
   m *= critExpectedMult(st);  // v2.1：暴击反应堆期望乘算（死代码真实接线）
   m *= corruptionPenalty(st); // v2.0：矩阵腐化惩罚
   m *= tideMult('ep', st);      // v2.0：深渊潮汐相位乘数
@@ -1017,8 +1018,8 @@ export function multBreakdown(st = S) {
   if (lazyM !== 1) parts.push(`懒惰态 ×${lazyM.toFixed(2)}`);
   const dcM = datacenterMult(st);
   if (dcM !== 1) parts.push(`数据中心 ×${dcM.toFixed(2)}`);
-  if (Date.now() < st.buffUntil && st.buffMult) parts.push(`临时增益 ×${st.buffMult.toFixed(2)}`);
-  if (st.restBonusUntil && Date.now() < st.restBonusUntil) parts.push(`休眠补偿 ×${(st.restBonusMult || 1.5).toFixed(2)}`);
+  if (gameNow(st) < st.buffUntil && st.buffMult) parts.push(`临时增益 ×${st.buffMult.toFixed(2)}`);
+  if (st.restBonusUntil && gameNow(st) < st.restBonusUntil) parts.push(`休眠补偿 ×${(st.restBonusMult || 1.5).toFixed(2)}`);
   const crit = critExpectedMult(st);
   if (crit !== 1) parts.push(`暴击期望 ×${crit.toFixed(2)}`);
   const corM = corruptionPenalty(st);

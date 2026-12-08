@@ -1,7 +1,7 @@
 import { S, save, reset, SAVE_KEY, SAVE_VERSION } from './state.js'; // v2.5 ⑤：SAVE_KEY/SAVE_VERSION 供存档导出/导入
 import { fxBest, fxValue } from './core/effectEngine.js'; // v2.1 建筑驱动：点击暴击掷骰参数 // v4.6.51 反馈②：fxValue 供 DM 气泡建筑加成行
 import { fmtDepletionEta, epDepletionSec, fmtMultDelta, fmtRate } from './core/format.js'; // v3.12.0 反馈⑮：倍率 → 带符号百分比 // v3.10.2 ②：顶栏 EP 耗尽预估（纯函数） // v4.6.48 反馈①：极小数速率口径（DM 气泡 +0/s 修复）
-import { daysSince, MS_PER_DAY } from './core/time.js';
+import { daysSince, MS_PER_DAY, gameNow } from './core/time.js';
 import { fillChapterResources, fillChapterPromotion } from './core/devCheat.js'; // v4.3.31 隐藏测试命令（控制台一键补齐章节资源）// v4.3.37：fillChapterPromotion 只备「晋升出去」的条件，不代写章节
 import { switchHtml } from './core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块（独立可点版）
 import {computeCps, staffSalaryPerSec, staffOutputPerSec, staffNetPerSec, cpsBreakdown, displayedDrainBreakdown, displayedDrainPerSec, totalDrainPerSec,
@@ -38,7 +38,9 @@ import { rollProfession, aiSuggestedProfession, tickThreads, autoAssignThreads, 
 // v3.0.0 测试性解耦：侧效工具（日志/toast/脏检查/确认框）下沉到 DOM 无关的 core 模块，
 // 使 shop/expedition/echoShop/rift/tech 可在纯 Node 下单测，浏览器行为不变。
 import { dirty, log, toast, askConfirm, registerConfirmHooks, bindConfirmButtons, paintLogs } from './core/runtime.js';
-import { gateOpen, chapterAtLeast, CHAPTER_GATES, SUB_CHAPTERS } from './core/chapterGates.js'; // v4.2.0：章节门禁（一章一新模块） // v2.3.0：提示文案章号取表
+import { gateOpen, chapterAtLeast, chapterNumOf, CHAPTER_GATES, SUB_CHAPTERS } from './core/chapterGates.js'; // v4.2.0：章节门禁（一章一新模块） // v2.3.0：提示文案章号取表
+import { GAMEPLAYS } from './data/gameplays.js'; // 5.3：全局建造队列总览标签
+import { slotCapOf, rhythmOf } from './data/chapterRhythm.js'; // 5.3：顶栏玩法资源随章节槽位动态收放
 import { renderTech, refreshTechState, renderEternal, buyTech, buyEternal } from './modules/tech.js';
 import { ETERNALS } from './data/eternals.js'; // v4.2.6：分章节推演自动玩家购买永恒矩阵（QA 钩子；esCost 走 economy 包装版）
 import { getTechs } from './core/provider.js'; // v3.11.0：30 天推演经产品真实入口购买「自动研究」
@@ -563,7 +565,7 @@ function renderTop() {
   const etaSec = epDepletionSec(S.ep, cps, drain);
   // v3.12.3 反馈⑧：EP 耗尽预警不再并入「产出 / 消耗」两处气泡文案——
   // 改由消耗侧独立的 ❗ 承载（自带悬浮），气泡只陈述各自的来源与加成。
-  const now = Date.now();
+  const now = gameNow(S);
   let buffTag = '';
   if (now < S.buffUntil) {
     const left = Math.ceil((S.buffUntil - now) / 1000);
@@ -605,6 +607,47 @@ function renderTop() {
   if (hVs && vsStat) { // v3.0.3 第六批⑤：虚空碎片顶部展示（深潜解锁后常显）
     vsStat.style.display = delveUnlocked() ? '' : 'none';
     hVs.textContent = fmt(S.vs || 0);
+  }
+  // 5.3：玩法主资源动态上顶栏——按本章转化槽位开放 + 已发现，最多 3 个；
+  //   featured 玩法优先，其余按门禁章号从新到旧。EP/RP 恒常显，元层/子货币一律不上。
+  const topCh = chapterNumOf(S);
+  const featuredGp = rhythmOf(topCh)?.featured;
+  const disc = S.resDiscovered || {};
+  const starResOn = starChartUnlocked(S) && ((S.starCps || 0) > 0 || !!S.fuelMode
+    || (S.expeditionsDone || 0) > 0 || (S.expeditions || []).length > 0 || hasTech('deep_space'));
+  const meritOn = !!((S.mirror && ((S.mirror.merit || 0) > 0 || Object.keys(S.mirror.techs || {}).length))
+    || (S.mirrorRun && (S.mirrorRun.contract || S.mirrorRun.council)));
+  const topCandidates = [
+    { gp: 'abyss', el: document.getElementById('h-dm-stat'), on: !!(disc.dm || (S.riftsSealed || 0) > 0 || (S.dm || 0) > 0) },
+    { gp: 'pets', el: document.getElementById('h-pt-stat'), on: !!(disc.pt || (S.pt || 0) > 0 || Object.keys(S.pets || {}).length) },
+    { gp: 'religion', el: document.getElementById('h-faith-stat'), on: !!(disc.faith || (S.faith || 0) > 0 || !!(S.religion && S.religion.unlocked)) },
+    { gp: 'star', el: document.getElementById('starcps-stat'), on: starResOn },
+    { gp: 'mirror', el: document.getElementById('h-merit-stat'), on: meritOn },
+    { gp: 'delve', el: document.getElementById('vs-stat'), on: delveUnlocked() },
+  ].filter(c => c.el && slotCapOf(c.gp, topCh) > 0 && c.on)
+    .sort((a, b) => ((b.gp === featuredGp) - (a.gp === featuredGp))
+      || ((CHAPTER_GATES[b.gp] || 0) - (CHAPTER_GATES[a.gp] || 0)));
+  const topShown = new Set(topCandidates.slice(0, 3).map(c => c.el));
+  for (const el of ['h-dm-stat', 'h-pt-stat', 'h-faith-stat', 'starcps-stat', 'h-merit-stat', 'vs-stat']) {
+    const node = document.getElementById(el);
+    if (node) node.style.display = topShown.has(node) ? '' : 'none';
+  }
+  const hMerit = document.getElementById('h-merit');
+  if (hMerit) hMerit.textContent = fmt((S.mirror && S.mirror.merit) || 0);
+  // 5.3：工作台「全局队列」只读总览——所有玩法建造队列合并展示。
+  const gq = document.getElementById('global-queue');
+  if (gq) {
+    const rows = Object.entries(S._purchaseQueues || {})
+      .map(([id, q]) => {
+        const items = Array.isArray(q && q.items) ? q.items : [];
+        if (!items.length) return null;
+        const eta = items.reduce((a, it) => a + Math.max(0, Number(it.remaining) || 0), 0);
+        const gp = GAMEPLAYS.find(g => g.id === id);
+        return { id, name: gp ? gp.name : id, len: items.length, size: q.size || 1, eta, head: items[0] };
+      })
+      .filter(Boolean);
+    gq.style.display = rows.length ? '' : 'none';
+    gq.innerHTML = rows.map(r => `<span class="gq-item"><b>${r.name}</b> ${r.len}/${r.size} · 剩余 ${r.eta.toFixed(2)} 天${r.head ? ` · ${r.head.itemId}` : ''}</span>`).join('');
   }
   const hBuff = document.getElementById('h-buff');
   // v5.3：回响、湮灭残片、余烬均为元层/子货币，不再上顶栏（统一收进晋升/深渊面板）。
@@ -1116,6 +1159,7 @@ function resourceTipHtml(kind) {
     starcps: { name: 'CPS（星际燃料）', cur: () => S.starCps || 0 },
     ember: { name: '裂隙余烬', cur: () => S.riftEmber || 0 },
     vs: { name: 'VS（虚空碎片）', cur: () => S.vs || 0 },
+    merit: { name: '战功（镜像）', cur: () => (S.mirror && S.mirror.merit) || 0 },
   }[kind];
   if (!cfg) return '';
   const cap = cfg.cap ? cfg.cap() : null;
@@ -1183,7 +1227,7 @@ function resourceTipHtml(kind) {
 }
 function flowTipHtml(kind) {
   // 顶栏非 EP 资源只显示本资源的流；不能回退到 EP 的产出/消耗气泡。
-  if (['rp', 'pt', 'dm', 'faith', 'es', 'devotion', 'starcps', 'ember', 'vs'].includes(kind)) return resourceTipHtml(kind);
+  if (['rp', 'pt', 'dm', 'faith', 'es', 'devotion', 'starcps', 'ember', 'vs', 'merit'].includes(kind)) return resourceTipHtml(kind);
   const isOut = kind === 'output';
   const parts = isOut ? cpsBreakdown() : displayedDrainBreakdown();
   // v4.3.21 反馈③：消耗弹窗只显示「消耗减少」类乘区（drainMultBreakdown），不再复读产出侧全局加成
@@ -1291,7 +1335,7 @@ function bindFlowTipPop() {
   // v4.6.27 反馈①：全部顶栏资源 stat 接入同一弹层，光标统一 help（问号）。
   //   内容口径：只列「真实产出/消耗来源 + 速率」，不做静态科普。
   for (const [id, kind] of [['h-rp-stat', 'rp'], ['h-pt-stat', 'pt'], ['h-dm-stat', 'dm'],
-    ['h-faith-stat', 'faith'], ['starcps-stat', 'starcps'], ['h-vs-stat', 'vs']]) {
+    ['h-faith-stat', 'faith'], ['starcps-stat', 'starcps'], ['vs-stat', 'vs'], ['h-merit-stat', 'merit']]) {
     const zone = document.getElementById(id);
     if (!zone || zone._flowTipBound) continue;
     zone._flowTipBound = true;
@@ -1322,7 +1366,7 @@ function renderHero() {
     const riftCard = document.getElementById('rift-card'); // v3.3.8 反馈③：HUD 已移入裂隙卡，深入时确保卡片可见
     if (ex && riftCard) riftCard.style.display = '';
     if (ex) {
-      const left = Math.max(0, Math.ceil((ex.until - Date.now()) / 1000));
+      const left = Math.max(0, Math.ceil((ex.until - gameNow(S)) / 1000));
       expStatus.style.display = '';
       expStatus.className = 'rift-exp-hero';
       if (S.paused) {
@@ -2668,20 +2712,11 @@ function togglePause() {
   if (!S.paused) {
     S.paused = true;
     S.pausedAt = Date.now();
-    // v2.8.14：暂停时深入裂隙计时冻结（恢复时顺延剩余时长）
-    if (S.riftExpedition) {
-      const left = Math.max(0, (S.riftExpedition.until - Date.now()) / 1000);
-      S.riftExpedition.until = Date.now() + left * 1000;
-    }
+    // 5.3：裂隙计时走游戏时钟，暂停即冻结，无需再手工顺延。
     document.getElementById('pauseBtn').textContent = '继续';
     document.body.classList.add('paused');
     showPauseModal(); // v2.5 ⑥：暂停弹框展示预计离线时间与收入
   } else {
-    // v2.8.14：恢复时深入裂隙按冻结剩余继续计时
-    if (S.riftExpedition) {
-      const left = Math.max(0, (S.riftExpedition.until - Date.now()) / 1000);
-      S.riftExpedition.until = Date.now() + left * 1000;
-    }
     settlePause();
   }
   dirty.top = true; dirty.prestige = true; dirty.hero = true; // v2.8.14：暂停/恢复时同步刷新英雄区（深入裂隙「已暂停」状态显示）

@@ -11,7 +11,7 @@ const read = (path) => readFileSync(join(ROOT, path), 'utf8');
 test('rift expedition settles an already-expired run before charging another frame', () => {
   const rift = read('src/modules/rift.js');
   const settle = rift.match(/function settleRiftExpedition\(dt\)[\s\S]*?\n\}/)?.[0] || '';
-  assert.match(settle, /if \(Date\.now\(\) >= Number\(ex\.until\)\) \{ finishRiftExpedition\(ex\); return; \}/,
+  assert.match(settle, /if \(gameNow\(S\) >= Number\(ex\.until\)\) \{ finishRiftExpedition\(ex\); return; \}/,
     '过期深入必须在本帧扣 EP/累积产出之前结算，避免 UI 0s 卡住');
   assert.match(rift, /function finishRiftExpedition\(ex\)[\s\S]*?clearRiftExpedition\(\);/,
     '终局应统一清理深入状态');

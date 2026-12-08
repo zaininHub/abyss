@@ -48,7 +48,7 @@ export const COMPAT_KEYS = Object.freeze([
   'tasks', 'chapterPrestigeAt', '_taskChapter', '_echoBonus', 'chPrestigeCount', 'chPpAwarded', 'chEsAwarded', // v4.5.0：章节职守（跨晋升保留，换章重算）
   // v3.10.2 ④：本局运行时快照旧档缺省补齐（见 RUN_RUNTIME_KEYS）
   '_rpOverflowSeen', '_epCapBasisCps', '_epCapBasisSig', '_hatchEma',
-  '_epRate5d', '_rpRate5d', '_chTaskBase',
+  '_epRate5d', '_rpRate5d', '_chTaskBase', 'gameMs',
   '_purifierSeen',
   // v3.12.13：资源增减 / 升级购买统计（与 RUN_RUNTIME_KEYS 同源，旧档兜底补齐）
   '_gainRes', '_spentRes', '_buyRes', '_projOnce', '_petActs', '_petBuys',

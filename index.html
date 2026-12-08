@@ -24,6 +24,7 @@
     <div class="stat" id="devotion-stat" style="display:none" data-res-stat="devotion"><b>🙏虔诚</b><span id="h-devotion">0</span></div>
     <div class="stat" id="starcps-stat" style="display:none" data-res-stat="starcps"><b>🛰CPS</b><span id="h-starcps">0</span></div>
     <div class="stat" id="h-dm-stat" data-res-stat="dm"><b>🌀DM</b><span id="h-dm">0</span></div>
+    <div class="stat" id="h-merit-stat" style="display:none" data-res-stat="merit"><b>🏅战功</b><span id="h-merit">0</span></div>
     <div class="stat" id="vs-stat" style="display:none" data-res-stat="vs"><b>🌑VS</b><span id="h-vs">0</span></div>
     <div id="h-buff" title="当前全局增益/减益：来自随机事件、裂隙拥抱、项目奖励等。"></div>
     <!-- v2.0 潮汐状态 -->
@@ -240,6 +241,7 @@
         <div class="tab-pane on" id="tab-shop">
           <!-- v2.3.1 ⑥（rev18 9.4）：bulk-bar 倍率条整节移除，购买固定 ×1 -->
           <div id="shop-list" class="shop-grid"></div>
+          <div id="global-queue" class="global-queue" style="display:none"></div>
           <!-- v3.3.1 反馈①②：灵感工坊 / 异兽孵化升级并入「设施」区（卡内只有购买与升级；开关分别在研究点/异兽页） -->
           <!-- v3.4.7 反馈⑥：升级商店中所有不能无限购买的（线程强化 7 件全部限购、效能建筑全部族内封顶）整体并入「设施」区——
                两个原标题仅当区内存在可无限购买的项时才显示（当前均为空 → 恒隐藏），有限项在设施区尾部继续按原分组渲染 -->

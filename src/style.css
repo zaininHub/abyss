@@ -2692,3 +2692,18 @@ html.theme-autumn body {
 #pause-save-mount .snap-reset {
   display: none;
 }
+
+/* 5.3 全局建造队列总览（工作台内只读视图） */
+.global-queue {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 4px;
+  padding: 6px 10px;
+  border: 1px solid var(--line, #2a2f3a);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.02);
+  font-size: 12px;
+  color: var(--text-2, #9aa4b2);
+}
+.global-queue .gq-item b { color: var(--text, #e6edf3); font-weight: 600; }

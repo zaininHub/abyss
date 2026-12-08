@@ -20,6 +20,7 @@ export function defaultState() {
     ep: BALANCE.initialEp, rp: 0, es: 0, fa: 0, pt: 0, dm: 0,
     startedAt: Date.now(), // v3.6.0 方向⑦：模块解锁按游玩天数推进的基准（账号级，晋升不清）
     runStartedAt: Date.now(), // v4.8.12 反馈①：本局游戏天基准——晋升后归零，顶栏天数从第 0 天重新计
+    gameMs: Date.now(), // 5.3 游戏时钟：只在主循环运行时累加（暂停/离线冻结）
     // 统计
     totalClicks: 0, totalBuys: 0,
     runEarned: 0, allTimeEp: 0,

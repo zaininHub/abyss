@@ -14,3 +14,12 @@ export function daysSince(ts, now = Date.now()) {
   if (!(ts > 0)) return 0;
   return Math.max(0, (now - ts) / MS_PER_DAY);
 }
+
+/**
+ * 5.3 游戏时钟：只在主循环运行时累加（暂停/离线冻结）。
+ * 旧档没有 gameMs 时回落到现实时间，保证旧计时字段仍可继续比较。
+ */
+export function gameNow(s) {
+  const v = Number(s && s.gameMs);
+  return Number.isFinite(v) && v > 0 ? v : Date.now();
+}

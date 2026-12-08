@@ -33,6 +33,12 @@ function updateRateEma(S, key, target, dt) {
   const prev = Number(S[key]) || 0;
   S[key] = prev + alpha * ((Number(target) || 0) - prev);
 }
+/** 5.3 游戏时钟：只有主循环运行时推进；暂停 / 离线期间冻结。 */
+function tickGameClock(S, dt) {
+  if (!(dt > 0)) return;
+  if (!Number.isFinite(Number(S.gameMs)) || !(Number(S.gameMs) > 0)) S.gameMs = Date.now();
+  S.gameMs += dt * 1000;
+}
 
 // ========== v4.6.25 反馈③：帧内资源流水账 ==========
 // 目标：一帧内对同一资源的多次增 / 扣不再各自立即结算，而是先记入流水，
@@ -88,6 +94,7 @@ registerFlow({
     //   「净增量 / 净消耗」结算余额与统计。这样玩家看到的是「这一帧净赚多少」，
     //   而不是「加一点 → 扣一点 → 加一点」的锯齿；消费类任务（spend EP）也只按净消耗记账。
     const cps = computeCps();
+    tickGameClock(S, dt);
     updateRateEma(S, '_epRate5d', cps, dt);
     updateRateEma(S, '_rpRate5d', rpProdPerSec(S), dt);
     const gain = cps * dt;

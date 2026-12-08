@@ -6,6 +6,7 @@
 //       ④ 第三选项「深入裂隙」：持续 60s 探索（产出递增 + 腐化累积），结算时腐化超阈值损失 EP，可提前脱出。
 // 既有 sealDmReward / embraceDurMs / 封印与拥抱行为保持（v2.1/v2.4 断言依赖）。
 import { S, save } from '../state.js';
+import { gameNow } from '../core/time.js'; // 5.3：裂隙计时统一走游戏时钟（暂停/离线冻结）
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块
 import { computeCps, fmt, epStorageCap, sealDmReward, embraceDurMs, vehicleTier, echoLv, corruptionCap } from './economy.js';
 // v2.7.3 ⑤：回响·裂隙共鸣（余烬 ×2/级）
@@ -253,7 +254,7 @@ export function delveRift() {
   S.ep -= epCost;
   spendRes('ep', epCost);
   S.riftExpedition = {
-    until: Date.now() + BALANCE.rift.delveDurSec * 1000,
+    until: gameNow(S) + BALANCE.rift.delveDurSec * 1000,
     level: r.level,
     sealCost: r.sealCost,
     gainedDm: 0, gainedVs: 0,
@@ -302,7 +303,7 @@ function settleRiftExpedition(dt) {
   const ex = S.riftExpedition;
   if (!ex) return;
   // 终局取绝对截止时间为准：面板即使已显示 0s，也不能再因没有资源流帧而永久卡在深入态。
-  if (Date.now() >= Number(ex.until)) { finishRiftExpedition(ex); return; }
+  if (gameNow(S) >= Number(ex.until)) { finishRiftExpedition(ex); return; }
   const lv = ex.level;
   // v2.8.12：深入期间消耗 EP 换取 DM——EP 耗尽则探索立即失败（无奖励）
   // v3.4.8 反馈①：深入消耗随裂隙等级指数陡增（原线性 ×lv）
@@ -323,7 +324,7 @@ function settleRiftExpedition(dt) {
   if (S.delve && S.delve.unlocked) ex.gainedVs += BALANCE.rift.delveVsPerLevel * rewardMul * dt;
   // v3.5.0 反馈①：腐化按「单次深入 = 33%~50%」摊到每秒，等级越高单次腐化越多（净化成本同步抬升）
   S.corruption = Math.min(corruptionCap(), (S.corruption || 0) + riftDelveCorruptPerSec(lv) * dt);
-  if (Date.now() >= ex.until) finishRiftExpedition(ex);
+  if (gameNow(S) >= ex.until) finishRiftExpedition(ex);
   dirty.hero = true; // v2.6.4 ②：探索中顶部状态实时刷新
 }
 
@@ -335,7 +336,7 @@ export function tickRift(dt) {
   //   ② 线程门槛达标「低语逼近」——裂隙倒计时开始的预告（此刻距首裂 ≤10 分钟）。
   //   判定只用即时字段（startedAt / riftThreadsReady），标记跨转生保留（与 _riftSeen 同风格）；
   //   旧档两标记缺省补发一次不重复（标记写入即幂等）。置于深入结算 return 之前，保证任何状态都可触发。
-  if (!S._whisperSeen1 && (S.startedAt || 0) > 0 && (Date.now() - S.startedAt) >= 120000) {
+  if (!S._whisperSeen1 && (S.startedAt || 0) > 0 && (gameNow(S) - S.startedAt) >= 120000) {
     S._whisperSeen1 = true;
     log('工作台深处传来细微的低语……听不清内容，但它一直在。');
   }
@@ -390,7 +391,7 @@ export function tickRift(dt) {
         //   从第二只裂隙起 DM 奖励恢复正常——此时玩家已进入 DM 语义链。
         firstRift: !S._riftSeen,
         dmReward: Math.ceil(1 * level),
-        expiresAt: Date.now() + (BALANCE.rift.staySec || 600) * 1000, // v3.6.2 反馈②：在场 10 分钟（原 2 分钟）
+        expiresAt: gameNow(S) + (BALANCE.rift.staySec || 600) * 1000, // v3.6.2 反馈②：在场 10 分钟（原 2 分钟）
       };
       if (S.activeRift && S.riftAuto) {
         // v2.8.30：裂隙自动动作（互斥单开——开关值即升级 id）
@@ -410,11 +411,11 @@ export function tickRift(dt) {
     }
     }
   }
-  if (S.activeRift && Date.now() > S.activeRift.expiresAt) {
+  if (S.activeRift && gameNow(S) > S.activeRift.expiresAt) {
     // 放任裂隙：短期爆发但损失 EP
     S.activeRift = null;
     S.buffMult = 3;
-    S.buffUntil = Date.now() + 30000;
+    S.buffUntil = gameNow(S) + 30000;
     S.ep = S.ep * 0.9;
     log('裂隙自行闭合，但留下了残渣和 10% EP 损耗', 'bad');
   }
@@ -466,7 +467,7 @@ export function embraceRift() {
   S.buffMult = 5;
   // v1.3 模块 D 第 1 层：拥抱爆发时长 + 载具档位 ×5s（无载具 = 60s，与 v2.1.x 完全一致）
   const durMs = embraceDurMs();
-  S.buffUntil = Date.now() + durMs;
+  S.buffUntil = gameNow(S) + durMs;
   S.ep = S.ep * 0.8;
   grantRiftRewards(r, BALANCE.rift.emberEmbrace, true);
   S.activeRift = null;
@@ -568,7 +569,7 @@ export function renderRift(container) {
   // v2.1 R2：裂隙卡片只在「新裂隙出现」时重建一次 DOM；此后每帧只更新倒计时文本节点。
   if (sig !== riftSig || !container.querySelector('#seal-rift')) {
     riftSig = sig;
-    const left = Math.max(0, Math.ceil((r.expiresAt - Date.now()) / 1000));
+    const left = Math.max(0, Math.ceil((r.expiresAt - gameNow(S)) / 1000));
     const dmUnlock = !!(S.resDiscovered && S.resDiscovered.dm);
     // v5.0 反馈：不再展示 DM 余额，只留奖励；封印/拥抱/深入各自列出效果。
     const dmReward = r.firstRift ? 0 : sealDmReward(r) * riftDmMult();
@@ -598,7 +599,7 @@ export function renderRift(container) {
     }
   }
   const leftEl = container.querySelector('#rift-left');
-  if (leftEl) leftEl.textContent = Math.max(0, Math.ceil((r.expiresAt - Date.now()) / 1000));
+  if (leftEl) leftEl.textContent = Math.max(0, Math.ceil((r.expiresAt - gameNow(S)) / 1000));
   const dmEl = container.querySelector('#rift-dm');
   if (dmEl) dmEl.textContent = (r.firstRift ? 0 : sealDmReward(r) * riftDmMult()).toFixed(1);
   const durEl = container.querySelector('#rift-dur');
@@ -611,8 +612,8 @@ export function renderRiftPanel(container) {
   if (S.riftExpedition) {
     const ex = S.riftExpedition;
     const total = BALANCE.rift.delveDurSec;
-    const left = Math.max(0, Math.ceil((ex.until - Date.now()) / 1000));
-    const pct = Math.max(0, Math.min(100, (1 - (ex.until - Date.now()) / (total * 1000)) * 100));
+    const left = Math.max(0, Math.ceil((ex.until - gameNow(S)) / 1000));
+    const pct = Math.max(0, Math.min(100, (1 - (ex.until - gameNow(S)) / (total * 1000)) * 100));
     container.innerHTML = `
       <div style="margin:6px 0"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-2);margin-bottom:2px"><span>探索进度</span><span>剩余 ${left}s</span></div>
       ${progressBar(pct, 'linear-gradient(90deg,var(--cyan,#22d3ee),var(--accent,#a855f7))')}</div>
@@ -631,7 +632,7 @@ export function renderRiftPanel(container) {
     || (S.corruption || 0) >= (BALANCE.corruption.max || 100) || S.riftExpedition);
   const etaLabel = S.activeRift ? '当前裂隙' : '下次裂隙';
   const etaText = S.activeRift
-    ? `进行中 · 剩余 ${fmtEta(Math.max(0, Math.ceil((S.activeRift.expiresAt - Date.now()) / 1000)))}`
+    ? `进行中 · 剩余 ${fmtEta(Math.max(0, Math.ceil((S.activeRift.expiresAt - gameNow(S)) / 1000)))}`
     : fmtEta(riftEtaSec());
   let html = `<div class="off-stat"><span>封印次数</span><b>${S.riftsSealed || 0}</b></div>
     <div class="off-stat"><span>裂隙间隔</span><b>${fmtSpawnMin(riftSpawnSec())}</b></div>
