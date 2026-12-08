@@ -137,8 +137,9 @@ function expeditionPct(ex, day) {
   if (dur <= 0) return 100;
   return Math.min(100, Math.max(0, ((day - (ex.startDay || 0)) / dur) * 100));
 }
+// v5.0 反馈：进行中天数显示在探索按钮上
 function leftLabel(days) {
-  return days <= 0 ? '即将返回' : `${Math.max(1, Math.ceil(days))} 天后返回`;
+  return days <= 0 ? '即将返回' : `剩余 ${Math.max(1, Math.ceil(days))} 天`;
 }
 export function durDaysLabel(days) {
   return `${Math.max(1, Math.ceil(days || 0))} 天`;
@@ -346,6 +347,7 @@ export function refreshExpeditionAffordability() {
   if (!panel) return;
   // v3.12.7 ⑥：目的地行同样只切 cant（已解锁但 EP/RP/PT 不够 → 灰显）
   for (const el of panel.querySelectorAll('[data-galaxy]')) {
+    if (el.hasAttribute('data-exp-left')) continue; // 探索中：按钮显示剩余天数，不参与可购灰显
     const g = GALAXIES.find(x => x.id === el.dataset.galaxy);
     if (!g) continue;
     const c = galaxyCost(g);
@@ -459,35 +461,17 @@ function renderExpeditionContent(container, extraHtml = '') {
       ${resChips.join('')}
     </div>
   </div>`;
-  // v5.0 反馈：星级探索标题 + 按出场顺序排列的探索本体。
-  // v5.0 反馈①：进行中计数并入「星际探索」同行右侧（灰色），不再单独占一层块标题。
+  // v5.0 反馈：取消独立的「选择目的地」区与进行中列表——每个星球卡即目的地，
+  //   探索进度直接嵌在卡片底部，进行中时按钮显示剩余天数。
   html += starSectionHead('🚀 星际探索', `进行中 ${S.expeditions.length}/${maxExpeditions()}`);
-  if (S.expeditions.length > 0) {
-    const gamma = jumpGamma();
-    const showWarp = starResSeen() && relWarpMastered(S);
-    for (let idx = 0; idx < S.expeditions.length; idx++) {
-      const ex = S.expeditions[idx];
-      normalizeExpedition(ex, day);
-      const g = GALAXIES.find(x => x.id === ex.galaxyId) || GALAXIES[0];
-      const pct = expeditionPct(ex, day);
-      const left = remainingDays(ex, day);
-      const wc = warpCost(g), wkey = g.res[0];
-      const canWarp = starResAmount(wkey) >= wc && left > 1e-3;
-      html += `<div class="proj">
-        <div class="pn" style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span>${g.icon || '🛰'} ${g.name}</span><span class="mono" style="color:var(--cyan)" data-exp-left="${idx}">${leftLabel(left)}</span></div>
-        <div style="height:10px;background:rgba(255,255,255,.08);border-radius:5px;overflow:hidden"><div data-exp-fill="${idx}" style="height:100%;width:${pct.toFixed(1)}%;background:var(--cyan)"></div></div>
-        ${showWarp ? `<div style="margin-top:5px"><button class="btn-mini" data-warp="${idx}" style="cursor:pointer;border:1px solid var(--border);border-radius:4px;padding:3px 10px;font-size:10.5px;${canWarp ? 'color:var(--cyan)' : 'opacity:.45;color:var(--text-3)'}">⚡ 跃迁加速（${fmt(wc)} ${starResLabel(wkey)} · 剩余 ×${Math.round(100 / gamma)}%）</button></div>` : ''}
-      </div>`;
-    }
-  }
-  // 可选星系列表（按星球区分；殖民后消耗/时间优化）
-  // v4.8.12：只列「章节已达 ∧ 上一站已完成」的星系——刚开星图只有月球，逐站推进；
-  //   已解锁但 EP/RP/PT 不够的保留行 + cant 灰显，让玩家知道「差在哪」而不是「看不见」。
-  html += starSectionHead('🌌 选择目的地');
+  const gamma = jumpGamma();
+  const showWarp = starResSeen() && relWarpMastered(S);
   for (const g of GALAXIES) {
     if (!galaxyUnlocked(g)) continue;
-    const busy = S.expeditions.length >= maxExpeditions();
-    const sameGalaxy = S.expeditions.some(ex => ex.galaxyId === g.id);
+    const exIdx = S.expeditions.findIndex(ex => ex.galaxyId === g.id);
+    const ex = exIdx >= 0 ? S.expeditions[exIdx] : null;
+    if (ex) normalizeExpedition(ex, day);
+    const busy = !ex && S.expeditions.length >= maxExpeditions();
     const c = galaxyCost(g);
     const dur = galaxyDurDays(g) * expeditionTideTimeMult();
     const costParts = [];
@@ -500,14 +484,22 @@ function renderExpeditionContent(container, extraHtml = '') {
     if (core) rewardParts.push(`${fmt(core)} 星核`);
     if (g.es) rewardParts.push(`${g.es} ES`);
     const canAfford = (S.ep || 0) >= c.ep && (S.rp || 0) >= c.rp && (S.pt || 0) >= c.pt;
-    const blocked = busy || sameGalaxy || !canAfford;
-    html += `<div class="off-upg${!canAfford ? ' cant' : ''}">
+    const blocked = busy || !!ex || !canAfford;
+    const pct = ex ? expeditionPct(ex, day) : 0;
+    const left = ex ? remainingDays(ex, day) : 0;
+    const wc = warpCost(g), wkey = g.res[0];
+    const canWarp = !!ex && starResAmount(wkey) >= wc && left > 1e-3;
+    html += `<div class="off-upg${!canAfford && !ex ? ' cant' : ''}" style="flex-wrap:wrap">
       <span>${g.icon} ${g.name}${colonized ? ' · 🏴 已殖民' : ''}${galaxyDone(g.id) > 0 ? ` · 已探索 ${galaxyDone(g.id)} 次` : ''}
         <br><span style="color:var(--text-3)">${g.desc} · 用时 ${durDaysLabel(dur)}</span>
         <br><span style="color:var(--text-2)">消耗：${costParts.join(' + ')}</span>
         <br><span style="color:var(--cyan)">获得：${rewardParts.join(' · ')}</span>
       </span>
-      <button class="btn${blocked ? ' disabled' : ''}" data-galaxy="${g.id}" ${blocked ? 'disabled' : ''}>${sameGalaxy ? '探索中' : busy ? '队列已满' : '派遣'}</button>
+      <button class="btn${blocked ? ' disabled' : ''}" data-galaxy="${g.id}" ${ex ? `data-exp-left="${exIdx}"` : ''} ${blocked ? 'disabled' : ''}>${ex ? leftLabel(left) : busy ? '队列已满' : '派遣'}</button>
+      ${ex ? `<div style="flex-basis:100%;margin-top:6px">
+        <div style="height:10px;background:rgba(255,255,255,.08);border-radius:5px;overflow:hidden"><div data-exp-fill="${exIdx}" style="height:100%;width:${pct.toFixed(1)}%;background:var(--cyan)"></div></div>
+        ${showWarp ? `<div style="margin-top:5px"><button class="btn-mini" data-warp="${exIdx}" style="cursor:pointer;border:1px solid var(--border);border-radius:4px;padding:3px 10px;font-size:10.5px;${canWarp ? 'color:var(--cyan)' : 'opacity:.45;color:var(--text-3)'}">⚡ 跃迁加速（${fmt(wc)} ${starResLabel(wkey)} · 剩余 ×${Math.round(100 / gamma)}%）</button></div>` : ''}
+      </div>` : ''}
     </div>`;
   }
   html += renderColoniesHtml();
