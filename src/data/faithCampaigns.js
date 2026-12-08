@@ -6,7 +6,7 @@
 //   · 战线序列绝不写进主线 S.chapter（v4.6.17 教训：变体不得越权）——本表自带 steps 章 gate，
 //     判定复用 core/chapterGates 的 chapterNumOf（由模块层传入，本文件不 import）。
 //   · 宗教无全局效果（拍板 16；12-03 复确认：不加「恩宠」乘区，全局加成位归心境/心经）：
-//     本表所有奖励只发局内资源（EP），不改任何全局乘区。
+//     本表只产出剧情进度；战线推进只消耗 FP，不发 EP 奖励。
 //   · 叙事口径（12-03 拍板）：历史是基底，线程是主角——每拍主语是线程，人名虚化；
 //     三条线先写完整故事再贴章节门；无「大结局」概念（线的终点是下一次中继）。
 //   · 高潮错峰（12-03 二次拍板）：三线不同时进入高潮——各线占据连续的「聚光灯窗口」，
@@ -253,7 +253,7 @@ export function eraSealNeeded(line, prevCh, nowCh, era) {
   return Object.values(dict).some(st => st === 'pending');
 }
 
-// 一键同步：本纪全部 pending 步骤 → synced（补发全额剧情与奖励，不惩罚——§1.5.1 对称原则的延伸）。
+// 一键同步：本纪全部 pending 步骤 → synced（补发未拾取拍的剧情，不惩罚——§1.5.1 对称原则的延伸）。
 // 返回被补发的步骤 id 列表。
 export function resolveSync(line, era) {
   if (!line || line.eraState !== 'sealed' || !era) return [];

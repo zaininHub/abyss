@@ -23,7 +23,7 @@ import {
 import { pullStarGacha, gachaPityInfo, upgradeStarThread } from './starGacha.js';
 import {
   ownedStarThreads, starLineState, starLineUnlocked, starLineSlots, starLineBonusOf,
-  starDrainPerSec, starLinePerSec, activeStarThreadsInLine, upgradeStarLine,
+  starThreadLine, starDrainPerSec, starLinePerSec, activeStarThreadsInLine, upgradeStarLine,
 } from './starThreads.js';
 import {
   warUnlocked, faction, chooseFaction, sectorState, controlledSectors,
@@ -420,9 +420,9 @@ function relativityBlockHtml() {
       rows += `<div class="off-upg${afford ? '' : ' cant'}" style="margin-top:6px;align-items:flex-start">
         <span><b style="color:var(--cyan)">《${p.title}》</b> <span class="mono" style="font-size:10.5px;color:var(--text-3)">${p.year}</span>
           <br><span style="color:var(--text-3)">获得：${p.desc}</span>
-          <br><span style="color:var(--text-2)">消耗：${fmt(cost)} CPS · 需累计远征 ${p.flights} 次（当前 ${S.expeditionsDone || 0} 次）</span>
+          <br><span style="color:var(--text-2)">消耗：${fmt(cost)} CPS</span>
         </span>
-        <button class="btn${afford ? '' : ' disabled'}" data-rel-paper="${p.id}" ${afford ? '' : 'disabled'}>研读</button>
+        <button class="btn${afford ? '' : ' disabled'}" data-rel-paper="${p.id}" ${afford ? '' : 'disabled'} title="${enoughFlights ? '' : `需累计远征 ${p.flights} 次（当前 ${S.expeditionsDone || 0} 次）`}">研读</button>
       </div>`;
       break;
     }
@@ -626,6 +626,8 @@ function starSubTabs() {
   // 按出场顺序：总揽（探索）→ 征召（首次拿到星核）→ 星球大战（战争线解锁）。
   const tabs = [{ id: 'overview', name: '总揽' }];
   if (gachaUnlocked()) tabs.push({ id: 'gacha', name: '征召' });
+  // v5.0：研究解锁类内容单独成页，排在征召右侧。
+  if ((S.expeditionsDone || 0) >= 1) tabs.push({ id: 'research', name: '研究' });
   if (warUnlocked()) tabs.push({ id: 'war', name: '星球大战' });
   return tabs;
 }
@@ -637,7 +639,7 @@ function overviewExtrasHtml() {
   html += `<div class="star-overview-mod">${fuelUpgradeHtml()}</div>`; // 燃料模式作为升级项（解锁后才出现开关）
   if (starTasksUnlocked()) html += `<div class="star-overview-mod">${tasksSectionHtml()}</div>`; // 首次征召 → 星际任务
   if (ownedStarThreads().length > 0) html += `<div class="star-overview-mod">${linesSectionHtml()}</div>`; // 抽到线程 → 星际线路
-  if ((S.expeditionsDone || 0) >= 1) html += `<div class="star-overview-mod">${relativityBlockHtml()}</div>`; // 首次远征返回 → 相对论
+  // v5.0：相对论等研究解锁类内容移入「研究」页签（征召右侧）。
   return html;
 }
 
@@ -807,25 +809,27 @@ function lineBonusText(lineId, lv) {
 }
 
 function linesSectionHtml() {
+  // v5.0：只展示已解锁线路——未解锁的线路不再以灰卡/解锁条件文案占位。
+  const unlockedDefs = STAR_LINES.filter(d => starLineUnlocked(d.id));
+  if (!unlockedDefs.length) return '';
   let html = starSectionHead('🛰 星际线路', `${starDrainPerSec().toFixed(1)} CPS/s · ${starState().supplyCut ? '断供停产' : '供能正常'}`);
-  for (const def of STAR_LINES) {
-    const unlocked = starLineUnlocked(def.id);
+  for (const def of unlockedDefs) {
     const line = starLineState(def.id);
     const slots = starLineSlots(def.id);
     const active = activeStarThreadsInLine(def.id);
-    const threads = ownedStarThreads().filter(x => x.def.line === def.id);
+    const threads = ownedStarThreads().filter(x => starThreadLine(x.def, x.t) === def.id);
     const cost = lineUpgradeCost(line.lv);
-    const canUp = unlocked && line.lv < MAX_LINE_LEVEL && line.points >= cost;
-    html += `<div style="border:1px solid var(--border);border-radius:6px;padding:8px 10px;margin-bottom:8px;${unlocked ? '' : 'opacity:.55'}">
+    const canUp = line.lv < MAX_LINE_LEVEL && line.points >= cost;
+    html += `<div style="border:1px solid var(--border);border-radius:6px;padding:8px 10px;margin-bottom:8px">
       <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
         <b style="color:var(--cyan)">${def.icon} ${def.name}线 · Lv.${line.lv}</b>
-        <span class="mono" style="font-size:11px;color:var(--text-3)">${unlocked ? `${Math.floor(line.points)} 进度点` : `第 ${def.chapter || 1} 章 · 累计 ${def.unlock} 次探索`}</span>
+        <span class="mono" style="font-size:11px;color:var(--text-3)">${Math.floor(line.points)} 进度点</span>
       </div>
       <div style="font-size:10.5px;color:var(--text-3);margin-top:2px">${def.desc}</div>
       <div style="font-size:10.5px;color:var(--purple);margin-top:2px">${lineBonusText(def.id, line.lv)}</div>
       <div style="font-size:10.5px;color:var(--text-3);margin-top:2px">上阵 ${active.length}/${slots} · ${active.length ? active.map(x => x.def.name).join('、') : '暂无线程'} · ${starLinePerSec(def.id).toFixed(1)} 进度/s</div>
       ${threads.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${threads.map(({ def: td, t }) => `<span style="font-size:10px;color:var(--text-3)">${td.icon}${td.name} Lv.${t.lv}${t.lv < STAR_THREAD_MAX_LV ? ` <button class="btn" data-star-up="${td.id}" style="font-size:10px;padding:0 6px">升级 · ${fmt(starThreadUpgradeCost(t.lv))}</button>` : ''}</span>`).join('')}</div>` : ''}
-      ${unlocked && line.lv < MAX_LINE_LEVEL
+      ${line.lv < MAX_LINE_LEVEL
         ? `<button class="btn${canUp ? '' : ' cant'}" data-line-up="${def.id}" style="margin-top:6px;font-size:11px;padding:2px 10px">升级 · ${fmt(cost)} 进度点</button>`
         : ''}
     </div>`;
@@ -922,7 +926,9 @@ export function renderExpeditions(container) {
     container.insertAdjacentHTML('afterbegin', bar);
     return;
   }
-  const body = starSubTab === 'gacha' ? gachaSectionHtml() : starSubTab === 'war' ? warSectionHtml() : '';
+  const body = starSubTab === 'gacha' ? gachaSectionHtml()
+    : starSubTab === 'research' ? relativityBlockHtml()
+    : starSubTab === 'war' ? warSectionHtml() : '';
   container.innerHTML = bar + body;
 }
 

@@ -296,7 +296,7 @@ await step(page, '8a 进新章（末章 8 之后）触发封存', async () => {
   if (st !== 'sealed') throw new Error('未封存 eraState=' + st);
   return { eraState: st };
 });
-await step(page, '8b 一键同步：补发全额 + eraAfterSync 开二纪（ch9<12 → dormant）', async () => {
+await step(page, '8b 一键同步：补发剧情 + eraAfterSync 开二纪（ch9<12 → dormant）', async () => {
   await page.evaluate(() => { window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); window.__R.click('[data-chron-sync="zhongtu"]'); });
   await page.evaluate(() => window.__R.tick(0.1));
   const s = await page.evaluate(() => {
@@ -310,7 +310,7 @@ await step(page, '8b 一键同步：补发全额 + eraAfterSync 开二纪（ch9<
 });
 await step(page, '8c 历史纪回忆：era2 玩完后重开节拍（pending 恢复）', async () => {
   // ch13 → era2 激活 → 推进 z2s1 → ch14 封存 → 同步 → era2 成为历史纪（synced）→ 回忆
-  await page.evaluate(() => { window.S.chapter = '13'; window.S.faith = Math.max(window.S.faith, 3000); });
+  await page.evaluate(() => { window.S.chapter = '13'; window.S.faith = Math.max(window.S.faith, 45000); });
   await page.evaluate(() => window.__R.tick(0.2));
   await page.evaluate(() => { window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); window.__R.click('[data-chron-step="zhongtu"][data-chron-stepid="z2s1"]'); });
   await page.evaluate(() => window.__R.tick(0.1));
@@ -318,7 +318,7 @@ await step(page, '8c 历史纪回忆：era2 玩完后重开节拍（pending 恢�
   await page.evaluate(() => window.__R.tick(0.2));
   await page.evaluate(() => { window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); window.__R.click('[data-chron-sync="zhongtu"]'); });
   await page.evaluate(() => window.__R.tick(0.1));
-  await page.evaluate(() => { window.S.faith = Math.max(window.S.faith, 3000); window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); });
+  await page.evaluate(() => { window.S.faith = Math.max(window.S.faith, 45000); window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); });
   const r = await page.evaluate(() => {
     const el = document.querySelector('[data-chron-recap="zhongtu"]:not([data-chron-era])');
     if (!el) return { err: '当前纪回忆按钮不存在（synced 横幅未渲染）' };

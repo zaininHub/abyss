@@ -26,9 +26,9 @@ import {
   unityOf, chipsOf, rallyChipsOf, chipMult,
   buyCoreBuilding, splitLine, npcOf, chosenOrgOfLine, orgChosen, orgActive,
   WORLD_PRODUCERS, worldUnlocked, worldCost, worldRate, buyWorldProducer, stepWorld,
-  recapCost, recapEra, recapThreadGate
+  recapCost, recapEra, recapThreadGate, campaignStepCost
 } from './faithChronicle.js'; // v3.15.0 编年史 + v4.4.0 P2~P4 宗教线程/建筑组织对抗/大世界产线+回忆
-import { FAITH_LINES, FAITH_ORGS, pageState, chainComplete, stepCost, DUTY, dutyTierOf } from '../data/faithCampaigns.js'; // v3.15.0：编年史纯状态机（零副作用）
+import { FAITH_LINES, FAITH_ORGS, pageState, chainComplete, DUTY, dutyTierOf } from '../data/faithCampaigns.js'; // v3.15.0：编年史纯状态机（零副作用）
 import { BUILDINGS, buildingCost, buildingDays, ORG_UPG, RIVALRY, CORE_BUILDINGS, coreBuildingCost, coreBuildingDays, coreBuildingsByLine, coreBuildingUnlocked, splitChapterOf, coreTraitMult, orgsOfLine } from '../data/faithBuildings.js'; // v4.4.0 P3：发源地建筑；v4.8.7：通用建筑
 import { moodMultFor } from '../data/threads.js'; // v4.6.65：宗室线程卡心境口径
 import { tickShapes } from './shapes.js'; // v4.1.0：异形（组织常驻）维持节拍
@@ -384,7 +384,7 @@ export function refreshReligionAffordability() {
     const era = def && def.eras ? def.eras[line.eraIdx || 0] : null; // v3.15.0 多纪：按钮归属当前纪
     const step = era ? (era.steps || []).find(x => x.id === b.dataset.chronStepid) : null;
     if (!line || !step) continue;
-    setD(b, !(line.eraState === 'active' && (line.steps[era.id] || {})[step.id] === 'pending' && chapterNumOf(S) >= step.chapter && (S.faith || 0) >= stepCost(step)));
+    setD(b, !(line.eraState === 'active' && (line.steps[era.id] || {})[step.id] === 'pending' && chapterNumOf(S) >= step.chapter && (S.faith || 0) >= campaignStepCost(step)));
   }
   // v4.6.28：朝圣者编制按钮态（招募看 EP/槽位/冷静期，供能恒可点）
   const duty = S.religion && S.religion.duty;
@@ -506,8 +506,8 @@ function chronicleHtml(lineId) {
           if (st === 'done') return `<div class="off-stat"><span>✓ ${step.title}</span><b style="color:var(--text-3)">已完成</b></div>`;
           if (stNow === 'synced') return `<div class="off-stat"><span>✓ ${step.title}</span><b style="color:var(--text-3)">已同步 · 回看</b></div>`;
           if (chapterNumOf(S) < step.chapter) return ''; // 章节未解锁的拍点不展示
-          if (stNow === 'sealed') return `<div class="religion-seal-row" style="opacity:.6"><span>▸ ${step.title}（${fmt(stepCost(step))} FP）</span><span class="count">封存 · 待同步</span></div>`;
-          return `<div class="religion-seal-row"><span>▸ ${step.title}（${fmt(stepCost(step))} FP）</span><button class="btn" data-chron-step="${def.id}" data-chron-stepid="${step.id}">推进</button></div>`;
+          if (stNow === 'sealed') return `<div class="religion-seal-row" style="opacity:.6"><span>▸ ${step.title}（${fmt(campaignStepCost(step))} FP）</span><span class="count">封存 · 待同步</span></div>`;
+          return `<div class="religion-seal-row"><span>▸ ${step.title}（${fmt(campaignStepCost(step))} FP）</span><button class="btn" data-chron-step="${def.id}" data-chron-stepid="${step.id}">推进</button></div>`;
         }).join('');
         const recapBanner = stNow === 'synced'
           ? `<div class="religion-seal-row" style="border:1px dashed var(--border,#444);padding:4px 6px"><span>本纪已同步——回忆可重开节拍。</span><button class="btn" data-chron-recap="${def.id}" title="付 ${fmt(recapCost(def.id))} FP 回忆重开本纪；需朝圣者编制 ≥ ${recapThreadGate(def.id)}">回忆（${fmt(recapCost(def.id))} FP）</button></div>`

@@ -3,6 +3,7 @@
 // 跨晋升保留：S.starchart / S.galactic 不在 RUN_RESET_KEYS 中，晋升时原样保留。
 import { S } from '../state.js';
 import { emptyAlbum, normalizeAlbum, bestThreadFromOwned } from '../data/gachaAlbum.js';
+import { STAR_THREAD_BY_ID } from '../data/starThreads.js';
 
 export const STAR_UNLOCK = Object.freeze({
   fleet: 8,
@@ -45,6 +46,12 @@ export function starState() {
     if (best) g.album.thread = best;
   }
   if (!st.threads || typeof st.threads !== 'object') st.threads = {};
+  // v5.0：线程新增「航线」字段——空字符串 = 空闲；旧档已上阵线程回填原线路。
+  for (const [id, t] of Object.entries(st.threads)) {
+    if (!t || typeof t !== 'object') continue;
+    if (typeof t.line !== 'string') t.line = t.active ? (STAR_THREAD_BY_ID[id] ? STAR_THREAD_BY_ID[id].line : '') : '';
+    if (typeof t.active !== 'boolean') t.active = !!t.line;
+  }
   if (!st.lines || typeof st.lines !== 'object') st.lines = defaultLines();
   for (const [id, def] of Object.entries(defaultLines())) {
     if (!st.lines[id] || typeof st.lines[id] !== 'object') st.lines[id] = def;

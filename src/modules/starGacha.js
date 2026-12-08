@@ -34,7 +34,8 @@ export function pullStarGacha(count = 1) {
       const owned = st.gacha.owned[r.id] || 0;
       st.gacha.owned[r.id] = owned + 1;
       if (!st.threads[r.id]) {
-        st.threads[r.id] = { lv: 1, dupe: 0, mood: r.mood || '正常', active: false };
+        // v5.0：抽到即入班组「星际」池，默认空闲（未分配航线）；只有空闲线程可执行任务。
+        st.threads[r.id] = { lv: 1, dupe: 0, mood: r.mood || '正常', line: '', active: false };
         r.isNew = true;
       } else {
         const t = st.threads[r.id];

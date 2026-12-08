@@ -183,7 +183,7 @@ export const PETS = [
     near: (st) => _relLines(st).some(l => (l.pages || 0) >= 2),
     hint: '旧纸堆深处传来细碎的啃食声，等你靠近时又停了。',
     reveal: '一只沾着纸灰的小虫从残页里钻出来，抖了抖翅膀，落在你的袖口。'},
-  {id:'schism_witness',icon:'🕯️',name:'分宗见证者',price:9600,tier:5,desc:'出战 分宗见证',anim:'b',spark:'❖',hidden:true,scope:'religion',
+  {id:'schism_witness',icon:'🕯️',name:'分宗见证者',price:9600,tier:5,desc:'出战 本线推进 FP -10%',anim:'b',spark:'❖',hidden:true,scope:'religion',
     cond: (st) => _relLines(st).some(l => !!l.splitOrg),
     near: (st) => parseInt(st && st.chapter, 10) >= 5,
     hint: '远处有人压低声音争论「正统」二字，灯影里多了一道不属于任何一派的影子。',
@@ -246,6 +246,10 @@ export function petIsActive(st, id) {
 }
 export function petReligionRelicDiscount(st) {
   return petIsActive(st, 'relic_moth') ? 0.08 : 0;
+}
+// 战线推进只消耗 FP：分宗见证者出战 → 本线推进 FP -10%
+export function petReligionStepDiscount(st) {
+  return petIsActive(st, 'schism_witness') ? 0.10 : 0;
 }
 // 大世界玩法：斋堂食客出战时，通用零食投喂经验翻倍（不改任务进度/产出数值）
 export function petGenericSnackExpMult(st) {

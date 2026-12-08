@@ -18,7 +18,7 @@ import { BALANCE } from '../data/balance.js';
 // v5.0：星际线程独立池（参考宗室，不占本职班组、不与宗室抢人）
 import {
   starThreadsUnlocked, ownedStarThreads, starLineUnlocked,
-  starLineSlots, starThreadEffectiveOutput, toggleStarThread, starThreadRestDays,
+  starThreadEffectiveOutput, assignStarThreadLine, starThreadRestDays,
 } from './starThreads.js';
 import { STAR_LINES } from '../data/starLines.js';
 import { starThreadDrain } from '../data/starThreads.js';
@@ -44,9 +44,7 @@ let crewFilter = ''; // v3.4.6 反馈⑥：岗位筛选（'' = 全部；'free' =
 let crewFilterOpen = false; // v4.6.65（用户 12-05）：岗位筛选默认收起，点「筛选」按钮展开——会话级，不落盘
 // v4.6.28：线程管理平级子 tab——'crew'（班组，原样）| 'faith'（宗教编制）。会话级，不落盘。
 let crewSubTab = 'crew';
-// v5.0：星际子页只做「查看 + 上阵/停用」——线路由下拉框选择，升级统一在星级大模块。
-let starLineFilter = '';
-let starLineOpen = false;
+// v5.0：星际子页只做「查看 + 分配航线」——每张线程卡用下拉框选空闲/航线，升级统一在星级大模块。
 let starPage = 1;
 
 // 班组流水：cap 40 滚动窗口，随存档持久化
@@ -123,8 +121,6 @@ function renderFaithSub(container, st = S) {
         const v = tab.dataset.subTab;
         crewSubTab = v === 'faith' ? 'faith' : v === 'star' ? 'star' : 'crew';
         crewFilterOpen = false; // v4.6.65：切页时筛选保持收起
-        starLineOpen = false;
-        clearTimeout(container._starLineTimer);
         clearTimeout(container._starIdleTimer);
         container._lastSig = ''; // v4.6.65：子页互切强制整页重建
         renderCrewPanel(container, st);
@@ -137,17 +133,12 @@ function renderFaithSub(container, st = S) {
 function renderStarSub(container, st = S) {
   const owned = ownedStarThreads();
   const unlockedLines = STAR_LINES.filter(l => starLineUnlocked(l.id));
-  if (!unlockedLines.some(l => l.id === starLineFilter)) {
-    const withThreads = unlockedLines.find(l => owned.some(x => x.def.line === l.id));
-    starLineFilter = (withThreads || unlockedLines[0] || {}).id || '';
-  }
-  const lineDef = STAR_LINES.find(l => l.id === starLineFilter) || null;
-  const list = owned.filter(x => x.def.line === starLineFilter);
+  const list = owned;
   const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   if (starPage > pageCount) starPage = pageCount;
   const shown = list.slice(0, starPage * PAGE_SIZE);
-  const slots = starLineFilter ? starLineSlots(starLineFilter) : 0;
-  const activeCount = list.filter(x => x.t.active).length;
+  const idleCount = list.filter(x => !x.t.active).length;
+  const bound = new Set(Object.values((st.galactic && st.galactic.tasks) || {}).flatMap(t => (t && t.threadIds) || []));
   const keep = container._starKeepScroll != null ? container._starKeepScroll : container.scrollTop;
   container._starKeepScroll = null;
   container._starTotal = list.length;
@@ -156,6 +147,12 @@ function renderStarSub(container, st = S) {
     const out = starThreadEffectiveOutput(def, t);
     const drain = starThreadDrain(def, t);
     const rest = starThreadRestDays(t);
+    const lineId = t.line || '';
+    const working = !!lineId && !!t.active && rest <= 0;
+    const isBound = bound.has(def.id);
+    const opts = [`<option value=""${lineId ? '' : ' selected'}>空闲</option>`]
+      .concat(unlockedLines.map(l => `<option value="${l.id}"${lineId === l.id ? ' selected' : ''}>${l.icon} ${l.name}线</option>`))
+      .join('');
     return `<div class="crew-card">
       <div class="crew-line crew-line-id">
         <span class="crew-avatar" title="${escAttr(def.name)} · ${'★'.repeat(def.rarity)} · Lv.${t.lv}">${def.icon}</span>
@@ -165,33 +162,26 @@ function renderStarSub(container, st = S) {
       <div class="crew-line crew-line-num">
         ${rest > 0
           ? '<span class="crew-num" style="color:var(--warn,#d29922)">任务后休息中</span>'
-          : `<span class="crew-num">进度 +<b class="c-out">${out.toFixed(2)}</b>/s</span>
-        <span class="crew-num">-<b class="c-sal">${drain.toFixed(2)}</b> CPS/s</span>`}
+          : working
+            ? `<span class="crew-num">进度 +<b class="c-out">${out.toFixed(2)}</b>/s</span>
+        <span class="crew-num">-<b class="c-sal">${drain.toFixed(2)}</b> CPS/s</span>`
+            : '<span class="crew-num" style="color:var(--text-3)">空闲</span>'}
       </div>
-      <div class="crew-line crew-line-act" style="display:flex;gap:6px">
-        ${rest > 0
-          ? `<span style="font-size:10.5px;color:var(--warn,#d29922)">休息 ${Math.ceil(rest)} 天</span>`
-          : `<button class="btn" data-star-toggle="${def.id}" style="font-size:11px;padding:1px 8px">${t.active ? '停用' : '上阵'}</button>`}
-        <span style="font-size:10.5px;color:var(--text-3)">共鸣 ${t.dupe}/6</span>
+      <div class="crew-line crew-line-act" style="display:flex;gap:6px;align-items:center">
+        <select data-star-line="${def.id}"${isBound || rest > 0 ? ' disabled' : ''} title="${isBound ? '执行星际任务中，无法调整航线' : rest > 0 ? `休息 ${Math.ceil(rest)} 天` : '分配航线'}">${opts}</select>
+        <span style="font-size:10.5px;color:var(--text-3);white-space:nowrap">共鸣 ${t.dupe}/6</span>
       </div>
     </div>`;
   }).join('');
 
   const deadTip = st.starchart && st.starchart.supplyCut
     ? `<div style="font-size:12px;color:var(--bad,#f85149);margin:6px 0">⚠️ 星际燃料断供——全部星际线程停产，CPS 补足自动恢复</div>` : '';
-  const lineOptions = unlockedLines
-    .map(l => `<option value="${l.id}"${l.id === starLineFilter ? ' selected' : ''}>${l.icon} ${l.name}线</option>`)
-    .join('');
 
   container.innerHTML = `
     ${crewTabBarHtml('star', religionUnlocked() && faithSubReady(st), true)}
-    <div class="crew-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
-      <button class="btn" data-star-line-toggle="1" style="font-size:12px">${lineDef ? `${lineDef.icon} ${lineDef.name}线` : '选择线路'} ${starLineOpen ? '▴' : '▾'}</button>
-      ${starLineOpen ? `<select data-star-line-select style="font-size:12px;padding:3px 8px;max-width:180px">${lineOptions}</select>` : ''}
-      <span style="font-size:11px;color:var(--text-3)">上阵 ${activeCount}/${slots}</span>
-    </div>
+    <div style="font-size:11px;color:var(--text-3);margin-bottom:6px">空闲 ${idleCount} · 共 ${list.length}</div>
     ${deadTip}
-    ${cards ? `<div class="crew-grid">${cards}</div>` : '<div style="font-size:11px;color:var(--text-3)">该线路暂无线程</div>'}`;
+    ${cards ? `<div class="crew-grid">${cards}</div>` : '<div style="font-size:11px;color:var(--text-3)">尚无星际线程——征召后自动出现在这里</div>'}`;
 
   if (keep > 0) requestAnimationFrame(() => { container.scrollTop = keep; });
 
@@ -203,41 +193,16 @@ function renderStarSub(container, st = S) {
         const v = tab.dataset.subTab;
         crewSubTab = v === 'faith' ? 'faith' : v === 'star' ? 'star' : 'crew';
         crewFilterOpen = false;
-        starLineOpen = false;
-        clearTimeout(container._starLineTimer);
         clearTimeout(container._starIdleTimer);
         container._lastSig = '';
-        renderCrewPanel(container, st);
-        return;
-      }
-      const lt = ev.target.closest && ev.target.closest('[data-star-line-toggle]');
-      if (lt) {
-        starLineOpen = !starLineOpen;
-        clearTimeout(container._starLineTimer);
-        if (starLineOpen) {
-          // 与班组列表同款 10s 无操作回缩：线路下拉长时间不选自动收起。
-          container._starLineTimer = setTimeout(() => {
-            starLineOpen = false;
-            renderCrewPanel(container, st);
-          }, 10000);
-        }
-        renderCrewPanel(container, st);
-        return;
-      }
-      const tg = ev.target.closest && ev.target.closest('[data-star-toggle]');
-      if (tg) {
-        const r = toggleStarThread(tg.dataset.starToggle);
-        if (!r.ok) crewPush(r.reason, 'bad');
         renderCrewPanel(container, st);
       }
     });
     container.addEventListener('change', (ev) => {
-      const sel = ev.target.closest && ev.target.closest('[data-star-line-select]');
+      const sel = ev.target.closest && ev.target.closest('[data-star-line]');
       if (!sel) return;
-      starLineFilter = sel.value;
-      starPage = 1;
-      starLineOpen = false;
-      clearTimeout(container._starLineTimer);
+      const r = assignStarThreadLine(sel.dataset.starLine, sel.value);
+      if (!r.ok) crewPush(r.reason, 'bad');
       renderCrewPanel(container, st);
     });
     container.addEventListener('scroll', () => {
@@ -529,8 +494,6 @@ export function renderCrewPanel(container, st = S) {
         const v = tabBtn.dataset.subTab;
         crewSubTab = v === 'faith' ? 'faith' : v === 'star' ? 'star' : 'crew';
         crewFilterOpen = false; // v4.6.65：切页时筛选保持收起
-        starLineOpen = false;
-        clearTimeout(container._starLineTimer);
         clearTimeout(container._starIdleTimer);
         container._lastSig = ''; // v4.6.65：子页互切必须整页重建（faith 子页不更新 _lastSig，否则切回班组被增量刷新挡掉）
         renderCrewPanel(container, st);

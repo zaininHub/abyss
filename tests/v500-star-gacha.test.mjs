@@ -20,7 +20,7 @@ const { STAR_LINES, STAR_LINE_IDS, lineBonus, lineUpgradeCost, lineSlots } = awa
 const { pullStarGacha, upgradeStarThread, gachaPityInfo } = await import('../src/modules/starGacha.js');
 const { gachaUnlocked, warLineUnlocked, techLineUnlocked, deathStarRevealed, fleetUnlocked, starState } = await import('../src/modules/starState.js');
 const { emptyAlbum, normalizeAlbum, recordAlbum } = await import('../src/data/gachaAlbum.js');
-const { starThreadEffectiveOutput, starThreadsUnlocked } = await import('../src/modules/starThreads.js');
+const { starThreadEffectiveOutput, starThreadsUnlocked, assignStarThreadLine, activeStarThreadsInLine, starThreadLine } = await import('../src/modules/starThreads.js');
 const E = await import('../src/modules/expedition.js');
 
 function reset(patch = {}) {
@@ -174,6 +174,29 @@ test('D11 成长口径：等级 / 共鸣提高线程产出，耗速随等级提�
   assert.ok(starThreadOutput(def, lv10) > starThreadOutput(def, lv1));
   assert.ok(starThreadDrain(def, lv10) > starThreadDrain(def, lv1));
   assert.ok(starThreadEffectiveOutput(def, lv1) > 0);
+});
+
+test('D11b 航线分配：默认空闲，分配后上阵，取消后回到空闲', () => {
+  reset({
+    chapter: '9', expeditionsDone: 20,
+    starchart: {
+      day: 0, starCore: 0, gacha: { pity5: 0, pity4: 0, total: 1, seed: 1, owned: {} },
+      papers: {}, threads: { st_luke: { lv: 1, dupe: 0, mood: '正常', line: '', active: false } },
+      lines: { explore: { lv: 5, points: 0 }, fleet: { lv: 0, points: 0 }, war: { lv: 0, points: 0 }, tech: { lv: 0, points: 0 } },
+    },
+  });
+  const t = starState().threads.st_luke;
+  assert.equal(starThreadLine(null, t), '', '抽到默认空闲');
+  assert.equal(activeStarThreadsInLine('explore').length, 0);
+  const r = assignStarThreadLine('st_luke', 'explore');
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(t.line, 'explore');
+  assert.equal(t.active, true);
+  assert.equal(activeStarThreadsInLine('explore').length, 1);
+  assert.equal(assignStarThreadLine('st_luke', '').ok, true);
+  assert.equal(t.line, '');
+  assert.equal(t.active, false);
+  assert.equal(activeStarThreadsInLine('explore').length, 0);
 });
 
 // ===== v5.0 征召图册：每类只保留最高级；虚空占位 =====

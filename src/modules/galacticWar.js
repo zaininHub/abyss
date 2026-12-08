@@ -169,7 +169,8 @@ export function taskBoundThreads() {
 export function freeStarThreads() {
   const bound = taskBoundThreads();
   return ownedStarThreads()
-    .filter(x => !bound.has(x.def.id) && !starThreadResting(x.t))
+    // v5.0：只有空闲线程可执行任务——已分配航线/上阵的线程不参与派遣。
+    .filter(x => !x.t.active && !bound.has(x.def.id) && !starThreadResting(x.t))
     .map(x => x.def.id);
 }
 

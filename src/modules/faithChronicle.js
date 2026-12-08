@@ -28,7 +28,7 @@ import {
   CORE_BUILDINGS, coreBuildingCost, coreBuildingDays, coreBuildingsByLine,
   splitChapterOf, coreBuildingUnlocked, CORE_UNLOCK_LV, coreRelicDiscount, coreLoyalBonus,
 } from '../data/faithBuildings.js';
-import { enqueueHiddenPets, petReligionRelicDiscount } from '../data/pets.js'; // v4.8.7：隐藏异兽的含蓄日志与宗教系效果
+import { enqueueHiddenPets, petReligionRelicDiscount, petReligionStepDiscount } from '../data/pets.js'; // v4.8.7：隐藏异兽的含蓄日志与宗教系效果
 import { religionUnlocked, templeFaithPerSec, secretSanctumLv, faithCap } from '../data/religions.js';
 import {
   RELIC_FP_GATE, SYNC_COST, BEAT_GAPS, beatGapAt, chainComplete, stepCost,
@@ -211,7 +211,7 @@ export function stepChronicle(dt) {
         notify(`[宗教] 战线 · ${eraName(def, line)}现世`, 'good', `⚔️ ${eraName(def, line)}——战线开拍`);
       } else if (eraState === 'active' && eraSealNeeded(line, prevCh, ch, curEra)) {
         line.eraState = 'sealed';
-        chronFeed(`进入新章——「${eraName(def, line)}」未拾取的拍被封存。已获进度保留；付 FP 可一键同步（补发剧情与奖励）。`, '封存');
+        chronFeed(`进入新章——「${eraName(def, line)}」未拾取的拍被封存。已获进度保留；付 FP 可一键同步（补发剧情）。`, '封存');
         notify(`[宗教] 战线 · ${eraName(def, line)}已封存（可付 FP 同步回看）`, 'warn', '⚔️ 战线拍被封存——可在宗教面板同步');
       }
     }
@@ -693,6 +693,11 @@ export function stepRivalry(dt, st = S) {
   }
 }
 
+// 推进实际价格：只消耗 FP，叠加分宗见证者折扣（UI 展示与结算同源）
+export function campaignStepCost(step) {
+  return Math.max(0, Math.round(stepCost(step) * (1 - petReligionStepDiscount(S))));
+}
+
 export function advanceStep(lineId, stepId) {
   if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
   const def = FAITH_LINES.find(l => l.id === lineId);
@@ -714,7 +719,7 @@ export function advanceStep(lineId, stepId) {
   const dict = line.steps[era.id] || (line.steps[era.id] = {});
   if (dict[stepId] !== 'pending') return { ok: false, reason: '该拍已完成' };
   if (chapterNumOf(S) < step.chapter) return { ok: false, reason: `需推进至第 ${step.chapter} 章` };
-  const cost = stepCost(step); // 只消耗 FP
+  const cost = campaignStepCost(step); // 只消耗 FP（含分宗见证者折扣）
   if ((S.faith || 0) < cost) return { ok: false, reason: `FP 不足（需 ${fmt(cost)}，当前 ${fmt(S.faith || 0)}）` };
   // 剧情每内容首通一次；回忆/转生重玩只回看（claimed 跨转生保留），不再发放 EP。
   line.claimed = line.claimed || {};
@@ -1099,7 +1104,7 @@ export function recapThreadGate(lineId, st = S) {
 }
 
 // 回忆：把「跳过的纪（过去纪 steps 有 pending）」或「玩完的当前纪（eraState synced）」重开为可推进态。
-// 拍点 EP 奖励按 claimed 首通登记不重发（转生重玩=回看剧情+重开驻扎/寻访）。
+// 剧情按 claimed 首通登记不重发；转生重玩=回看剧情+重开驻扎/寻访。
 export function recapEra(lineId, eraIdx = null, st = S) {
   if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
   const def = FAITH_LINES.find(l => l.id === lineId);
@@ -1137,7 +1142,7 @@ export function recapEra(lineId, eraIdx = null, st = S) {
   line.days = 0;
   line.nextAt = beatGapAt(0);
   // ann 不重置：残页「现世」播报是历史事件，回忆重开不该重播
-  chronFeed(`回忆 ·「${era.name}」重开——旧事重演，按节拍推进（拍点奖励不再重发）`, '斋志');
+  chronFeed(`回忆 ·「${era.name}」重开——旧事重演，按节拍推进`, '斋志');
   save(S); dirty.religion = true;
   if (notifyFn) notifyFn('', 'good', '📖 斋志'); // v5.0：手动点击不写日志，仅 toast
   return { ok: true };
