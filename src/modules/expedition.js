@@ -441,10 +441,24 @@ function renderExpeditionContent(container, extraHtml = '') {
   const unlockedFuel = !!st.fuelUnlocked;
   // v4.8.13：头部只保留 CPS 余额与燃料控制；说明性散文全部移除。
   //   燃料模式需先用 CPS 买断，买断前只显示解锁按钮。
+  // v5.0 反馈③：总揽顶部一次列出所有已解锁的星际资源——CPS / 星核 / 各星系群专属资源。
+  const resChips = [
+    `<span style="font-size:12.5px;color:var(--cyan)">🛰 星际燃料（CPS）：<b class="mono">${fmt(S.starCps || 0)}</b></span>`,
+    `<span style="font-size:12.5px;color:var(--purple)">🧩 星核：<b class="mono">${fmt(starCoreCount())}</b></span>`,
+  ];
+  const seenRes = new Set();
+  for (const grp of (BALANCE.starRes.groups || [])) {
+    // 只展示「已有星系解锁」的资源，未抵达的星系群不提前露出
+    if (!GALAXIES.some(x => x.group === grp.id && galaxyUnlocked(x))) continue;
+    for (const k of grp.res) {
+      if (seenRes.has(k)) continue;
+      seenRes.add(k);
+      resChips.push(`<span style="font-size:12.5px;color:var(--text-2)">${starResLabel(k)}：<b class="mono" style="color:var(--cyan)">${fmt(starResAmount(k))}</b></span>`);
+    }
+  }
   let html = `<div style="border:1px solid var(--border);border-radius:6px;padding:8px 10px;margin-bottom:10px;background:var(--bg-2,#141821)">
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-      <span style="font-size:12.5px;color:var(--cyan)">🛰 星际燃料（CPS）：<b class="mono">${fmt(S.starCps || 0)}</b></span>
-      <span style="font-size:12.5px;color:var(--purple)">🧩 星核：<b class="mono">${fmt(starCoreCount())}</b></span>
+      ${resChips.join('')}
       ${unlockedFuel
         ? `<button class="btn-mini" data-fuel-toggle title="每秒消耗 ${FUEL_BURN_PER_SEC} CPS，全局产出 ${fmtMultDelta(FUEL_GLOBAL_MULT)}" style="margin-left:auto;cursor:pointer;border:1px solid var(--border);border-radius:4px;padding:4px 14px;font-size:12px;${fuelOn ? 'color:var(--good,#3fb950);border-color:var(--good,#3fb950)' : 'color:var(--text-3)'}">${fuelOn ? '🔥 燃料模式 开' : '燃料模式 关'}</button>`
         : `<button class="btn-mini${(S.starCps || 0) < FUEL_UNLOCK_COST ? ' cant' : ''}" data-fuel-unlock style="margin-left:auto;cursor:pointer;border:1px solid var(--border);border-radius:4px;padding:4px 14px;font-size:12px;color:var(--text-3)">解锁燃料模式（${fmt(FUEL_UNLOCK_COST)} CPS）</button>`}
@@ -452,24 +466,8 @@ function renderExpeditionContent(container, extraHtml = '') {
   </div>`;
   // v5.0 反馈：星级探索标题 + 按出场顺序排列的探索本体。
   html += starSectionHead('🚀 星际探索', `已探索 ${S.expeditionsDone || 0} 次`);
-  // v4.8.13：星系分组在首次获得专属资源前没有阅读价值——延迟到有资源后再露出。
-  if (starResSeen()) {
-    html += panelShell({
-      title: '🌌 星系分组', cls: 'star-res',
-      body: (() => {
-        let rows = '';
-        for (const grp of (BALANCE.starRes.groups || [])) {
-          // v4.8.12：未解锁的星系群不提前露出（含其专属资源）——随逐站解锁渐次出现。
-          const worlds = GALAXIES.filter(x => x.group === grp.id && galaxyUnlocked(x));
-          if (!worlds.length) continue;
-          const inv = grp.res.map(k => `${starResLabel(k)} ${fmt(starResAmount(k))}`).join(' / ');
-          rows += `<div style="border:1px solid var(--border);border-radius:5px;padding:5px 8px;font-size:10.5px;min-width:150px">
-        <b style="color:var(--purple)">${grp.name}</b><br><span style="color:var(--text-3)">${worlds.map(x => x.icon + x.name).join('、')}</span><br><span style="color:var(--cyan)">${inv}</span></div>`;
-        }
-        return `<div style="display:flex;flex-wrap:wrap;gap:6px">${rows}</div>`;
-      })(),
-    });
-  }
+  // v5.0 反馈①：取消独立的「星系分组」嵌套框——顶部资源条已列出全部专属资源，
+  //   每个目的地的「专属」行也标明产出，分组不再单独占一块 UI。
   // 当前进行中
   const masteredWarp = relWarpMastered(S);
   const relStatus = starResSeen() && !masteredWarp
@@ -723,22 +721,19 @@ function taskRewardText(reward) {
 
 function tasksSectionHtml() {
   let html = starSectionHead('📦 星际任务');
-  html += `<div style="display:flex;flex-wrap:wrap;gap:6px">`;
+  // v5.0 反馈②：任务卡改等宽网格——此前 flex-wrap 按内容宽度排布，长短不齐。
+  html += `<div class="star-task-grid">`;
   for (const id of STAR_TASK_IDS) {
     const def = STAR_TASKS[id];
     const task = taskState(id);
-    if (task) {
-      const left = Math.max(0, def.durDays - (starDay() - task.startDay));
-      html += `<div class="off-upg" style="opacity:.7">
-        <span>${def.icon} ${def.name} · ${def.durDays} 天<br><span style="color:var(--text-3)">获得：${taskRewardText(def.reward)}</span></span>
-        <button class="btn disabled" disabled>${left <= 0 ? '即将完成' : `${Math.ceil(left)} 天`}</button>
-      </div>`;
-    } else {
-      html += `<div class="off-upg">
-        <span>${def.icon} ${def.name} · ${def.durDays} 天<br><span style="color:var(--text-3)">获得：${taskRewardText(def.reward)}</span></span>
-        <button class="btn" data-star-task="${id}">派遣</button>
-      </div>`;
-    }
+    const left = task ? Math.max(0, def.durDays - (starDay() - task.startDay)) : 0;
+    html += `<div class="star-task-card"${task ? ' style="opacity:.7"' : ''}>
+      <div><b>${def.icon} ${def.name}</b> <span style="color:var(--text-3)">· ${def.durDays} 天</span></div>
+      <div class="star-task-reward">获得：${taskRewardText(def.reward)}</div>
+      ${task
+        ? `<button class="btn disabled" disabled>${left <= 0 ? '即将完成' : `${Math.ceil(left)} 天`}</button>`
+        : `<button class="btn" data-star-task="${id}">派遣</button>`}
+    </div>`;
   }
   html += `</div>`;
   return html;

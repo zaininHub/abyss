@@ -1107,6 +1107,30 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
 
 .off-upg .cost { color: var(--accent); }
 
+/* v5.0 星际任务：等宽网格卡片——内容长短不再影响列宽/行高 */
+.star-task-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 6px;
+}
+.star-task-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  background: #1c2128;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 12px;
+}
+.star-task-card .star-task-reward {
+  flex: 1 1 auto;
+  color: var(--text-3);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+.star-task-card .btn { align-self: flex-start; }
+
 /* ========== 任务版 ========== */
 /* v3.3.7 反馈③：任务版尺寸固定——任务完成/新增时面板高度不再跳动（内容超出内部滚动） */
 /* v3.7.3 反馈④：高度缩到刚好放下 3 个任务——真实 Chrome 实测进行中卡 76px + 下边距 6px，
