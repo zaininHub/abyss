@@ -71,14 +71,14 @@ const CH_HINT = {
   51: '相位共鸣叠到 15 层',
 };
 // v4.5.0：天数门移除后，章节卷改为展示「晋升职守」条数（节奏由内容量决定）。
-const dutyCount = (id) => chapterTasks(id).filter(t => !t.hidden && !t.capstone).length;
+const dutyCount = (id) => { const total = chapterTasks(id).length; return total ? Math.min(total, Math.max(1, Math.ceil(total * 5 / 7))) : 0; };
 const chRow = (id) => {
   const c = chById(id);
   if (!c) return '';
   const n = dutyCount(id);
   return `<tr><td>${c.id}</td><td>${esc(c.name)}</td><td>${CH_HINT[id] || '—'}</td><td>${n ? n + ' 项' : '—'}</td><td>${chUnlockNames(id)}</td></tr>`;
 };
-const CH_TABLE_HEAD = '<tr><th>章</th><th>名称</th><th>推进条件</th><th>晋升职守</th><th>本章新开</th></tr>';
+const CH_TABLE_HEAD = '<tr><th>章</th><th>名称</th><th>推进条件</th><th>晋升任务</th><th>本章新开</th></tr>';
 
 // 研究分组的开启条件（与 shop.js rpGroupShown 同口径的人话版）
 const RP_GATE = {
@@ -124,7 +124,7 @@ export const WIKI_SECTIONS = [
       <tr><td>线程产出突然变低</td><td>「线程与薪资」——欠薪、休眠、掉落、懒惰四态各有一条</td></tr>
       <tr><td>研究点攒不起来</td><td>「资源 · RP」——手动蒸馏、灵感工坊、任务奖励三条来源</td></tr>
       <tr><td>腐化快满了</td><td>「潮汐与腐化」——主动净化换 DM，或吞噬倒计时里二选一</td></tr>
-      <tr><td>什么时候晋升</td><td>「晋升循环」——累计产出过门槛后会先看到职守清单，清完再晋升</td></tr>
+      <tr><td>什么时候晋升</td><td>「晋升循环」——累计产出过门槛后会先看到本章任务清单，完成约 5/7 项即可晋升，多完成的每项叠晋升加成</td></tr>
       <tr><td>某个系统找不到</td><td>「章节」卷按进度查，或「解锁条件总表」按名字查</td></tr>
     </table>
     <h4>新手建议</h4>
@@ -159,7 +159,7 @@ export const WIKI_SECTIONS = [
       <tr><td>晋升越晚越划算</td><td>门槛按 ^1.5 涨，越晚单位时间收益越低</td></tr>
       <tr><td>腐化会自己消</td><td>只有主动净化与吞噬时的命运抉择；满额后倒计时启动即锁晋升</td></tr>
       <tr><td>AI 助手用一次少一个</td><td>常驻编制，只决定自动化动作每周期跑几次</td></tr>
-      <tr><td>章节能一口气冲</td><td>一次只推进一章：职守全清 + 本章至少晋升一次</td></tr>
+      <tr><td>章节能一口气冲</td><td>一次只推进一章：完成本章任务门槛 + 本章至少晋升一次</td></tr>
     </table>
   ` },
 
@@ -302,7 +302,7 @@ export const WIKI_SECTIONS = [
       <li><b>第 4 章</b>：拿到第 1 枚 ES 即推进；星际在这一章接入——远征队可以出发，探采的高级内容（深渊商店 + 后三档载具）同时放开。晋升开始沉淀跨局货币，等第 ${CHAPTER_GATES.eternals} 章永恒矩阵开门。<b>深渊集市不在本章</b>，第 7 章才开张。</li>
       <li><b>第 5 章</b>：完成 8 次远征；岔路口出现——秩序 / 深渊 / 信仰三线立誓，单局锁定；相位共鸣也在本章接进编排卡。</li>
     </ul>
-    <p class="wiki-hint">章节只进不退；一次只推进一章，条件是「本章职守全清 + 本章至少晋升一次」。别把资源全押在「提前解锁下一章」上。</p>
+    <p class="wiki-hint">章节只进不退；一次只推进一章，条件是「完成本章任务门槛（约 5/7） + 本章至少晋升一次」。别把资源全押在「提前解锁下一章」上。</p>
     <p class="wiki-hint">没解锁的东西长什么样？<b>本章还轮不到</b>的系统与标签页直接不显示；<b>本章能开但前置没做</b>的会以 <code>???</code> 灰显，例如第 4 章还没开星际时，遗物页里的深渊商店就是一张 ??? 卡。看到 ??? 说明「这一章内动手就能开」，不是「以后再说」。</p>
   ` },
   { id: 'ch6_10', name: '第 6~10 章 · 中局', unlock: null, body: () => `
@@ -586,7 +586,7 @@ export const WIKI_SECTIONS = [
       <tr><td>相位共鸣</td><td>第 ${CHAPTER_GATES.resonance} 章 ∧ 完成 12 个任务或职级 ≥2</td><td>效能编排卡内</td></tr>
       <tr><td>深潜</td><td>第 ${CHAPTER_GATES.delve} 章 ∧ ES ≥3 ∧ DM 已发现 ∧ 宗教已信奉</td><td>终局层，跨轮保留</td></tr>
       <tr><td>深渊集市</td><td>第 ${CHAPTER_GATES.bazaar} 章 ∧ 职级 ≥1（5 PP 买断）</td><td>集市页，富余资源换稀缺资源</td></tr>
-      <tr><td>晋升</td><td>本局累计 EP 达 ${fmt(PRESTIGE_GATES[1])} 后出现页签</td><td>职守全清后才可晋升</td></tr>
+      <tr><td>晋升</td><td>本局累计 EP 达 ${fmt(PRESTIGE_GATES[1])} 后出现页签</td><td>完成本章任务门槛（约 5/7）后可晋升</td></tr>
       <tr><td>星际（远征）</td><td>第 ${CHAPTER_UNLOCKS.find(x => x.id === 'starchart').chapter} 章 ∧ 异兽/PT 锚点完成 ∧ RP 锚点完成 ∧（科技「深空探测」或已有远征记录）</td><td>消耗 EP/RP/PT 换 CPS/星核；EP 成本 ×5；PT 本局制，转生后需重新点亮</td></tr>
       <tr><td>星际征召</td><td>获得首个星核（首次远征返回）</td><td>星核抽卡；3★ 只出资源卡，4★/5★ 才出线程</td></tr>
       <tr><td>星际基础任务</td><td>完成首次征召 ∧ 拥有空闲星际线程</td><td>绑定线程并消耗 CPS，产星核与专属星资；完成后线程休息</td></tr>

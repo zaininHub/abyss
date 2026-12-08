@@ -53,7 +53,16 @@ export function taskDone(t, s = S) {
 }
 
 export function gateDone(chapter, s = S) {
-  return gateTasks(chapter).every(t => taskDone(t, s));
+  return doneTaskCount(chapter, s) >= tasksNeeded(chapter);
+}
+// v5.0 反馈②：取消「本章职守 / 隐藏回响」两套口径——本章任务合并计数，
+//   完成 ceil(总数 × 5/7) 项即可晋升（7 项 → 5 项），每多完成 1 项叠晋升加成。
+export function tasksNeeded(chapter) {
+  const total = tasksFor(chapter).length;
+  return total > 0 ? Math.min(total, Math.max(1, Math.ceil(total * 5 / 7))) : 0;
+}
+export function doneTaskCount(chapter, s = S) {
+  return tasksFor(chapter).filter(t => taskDone(t, s)).length;
 }
 export function allBasicDone(chapter, s = S) {
   return basicTasks(chapter).every(t => taskDone(t, s));
@@ -62,9 +71,10 @@ export function hiddenDoneCount(chapter, s = S) {
   return hiddenTasks(chapter).filter(t => taskDone(t, s)).length;
 }
 
-// 隐藏回响加成：每个 +15%，最多计 3 个
+// 超额完成加成：每多完成 1 项 +15%，最多计 3 项（隐藏任务单纯是未揭晓的普通任务）。
 export function prestigeEchoBonus(chapter = chapterId(), s = S) {
-  return 0.15 * Math.min(3, hiddenDoneCount(chapter, s));
+  const extra = Math.max(0, doneTaskCount(chapter, s) - tasksNeeded(chapter));
+  return 0.15 * Math.min(3, extra);
 }
 
 // 发放奖励 + 记录本章职守完成（可推进章节）。幂等，可在每帧安全调用。
@@ -100,7 +110,7 @@ export function syncTasks(s = S) {
       grantReward(t.reward, s);
     }
   }
-  // 隐藏回响加成写回 S，供 economy.prestigeGain 读取（每个 +15%，最多 3 个）
+  // 超额完成加成写回 S，供 economy.prestigeGain 读取（每多完成 1 项 +15%，最多 3 项）
   s._echoBonus = prestigeEchoBonus(ch, s);
   if (gateDone(ch, s)) st.cleared[ch] = true;
 }
@@ -130,7 +140,7 @@ export function chapterTasksReady(s = S) {
   if (!s) return true;
   syncTasks(s);
   const ch = chapterId(s);
-  if (!store(s).cleared[ch] && !allBasicDone(ch, s)) return false;
+  if (!store(s).cleared[ch] && !gateDone(ch, s)) return false;
   // v4.6.17：终章（18）没有下一章，晋升不再是「可以开下一章」的凭证；继续要求一次章内晋升
   //   会让终章永久卡死（高转生下 prestigeNeed 已超过 EP 存储上限，canPrestige 恒 false）。
   //   终章的节奏由本章累计产出职守控制。
