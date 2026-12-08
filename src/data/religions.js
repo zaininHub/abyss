@@ -71,20 +71,21 @@ export const PRAISE = {
   transcendGrowth: 3.0, // v2.8.30 ⑤：超验涨价（2.2→3.0，后期虔诚消耗更重）
 };
 export const SECRET_SANCTUMS = [
-  { id: 'black_sanctum', name: '黑曜圣所', needTranscend: 1, costEmberBase: 10, costEmberGrowth: 1.8, devGate: 10,
+  { id: 'black_sanctum', name: '黑曜圣所', needTranscend: 1, costFaithBase: 10, costFaithGrowth: 1.8, devGate: 10,
     fx: { key: 'devCap', v: 0.10 }, desc: '虔诚加成软上限 +10%/座' },
-  { id: 'star_hall',     name: '星辰回廊', needTranscend: 3, costEmberBase: 50, costEmberGrowth: 1.8, devGate: 50,
+  { id: 'star_hall',     name: '星辰回廊', needTranscend: 3, costFaithBase: 50, costFaithGrowth: 1.8, devGate: 50,
     fx: { key: 'faith', v: 0.10 }, desc: '信仰产出 +10%/座' },
-  { id: 'void_altar',    name: '虚空祭坛', needTranscend: 5, costEmberBase: 200, costEmberGrowth: 1.8, devGate: 200,
+  { id: 'void_altar',    name: '虚空祭坛', needTranscend: 5, costFaithBase: 200, costFaithGrowth: 1.8, devGate: 200,
     fx: { key: 'faithCap', v: 0.50 }, desc: '信仰存储上限 +50%/座' },
 ];
 export function devotion() { return S.devotion || 0; }
 export function transcendLevel() { return (S.transcend) || 0; }
 export function secretSanctumLv(id) { return (S.secretSanctums && S.secretSanctums[id]) || 0; }
+// 5.3：隐密圣学改为消耗 FP（原余烬改为 ×100 的 FP 口径），不再跨玩法消耗深渊子货币
 export function secretSanctumCost(id) {
   const d = SECRET_SANCTUMS.find(x => x.id === id);
   if (!d) return 0;
-  return Math.round(d.costEmberBase * Math.pow(d.costEmberGrowth, secretSanctumLv(id)));
+  return Math.round(d.costFaithBase * 100 * Math.pow(d.costFaithGrowth, secretSanctumLv(id)));
 }
 // 赞颂转化率 = 1 + 0.25 × 超验层级²（KG 风格：每层平方提升）
 export function praiseRate() {

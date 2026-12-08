@@ -51,7 +51,7 @@ rec('V2 AI 激活按钮未达标灰态（cant class）+ 点击二次校验', sho
 rec('V2 AI 激活仍校验全部资源解锁', ai.includes("if (!allResDiscovered(S)) return { ok: false, reason: '未解锁全部资源点' };"), 'activateAutoBuild（仍在 ai.js）');
 
 // ===== ③ 宗教 =====
-rec('V3 唤醒按钮未达标带 disabled 属性（含每秒 affordability 刷新）', rel.includes('data-religion-unlock="1" ${ok && (S.ep || 0) >= religionWakeCost() ? \'\' : \'disabled\'}') && rel.includes('w.disabled = !canUnlockReligion() || (S.ep || 0) < religionWakeCost()'), '');
+rec('V3 唤醒按钮未达标带 disabled 属性（含每秒 affordability 刷新）', rel.includes('data-religion-unlock="1"') && /data-religion-unlock="1"[\s\S]{0,200}?'disabled'/.test(rel) && rel.includes('w.disabled = !canUnlockReligion() || (S.ep || 0) < religionWakeCost() || qFull'), '');
 // v4.2.0 反馈①：宗教入口改走章节门禁，_religionHintSeen 旧标记已在 load() 一次性清除且不再重写。
 rec('V3 宗教入口走章节门禁（旧 _religionHintSeen 标记不再重写）', !main.includes('S._religionHintSeen = true') && main.includes('religionUnlocked() || canUnlockReligion()'), 'refreshTabVisibility');
 rec('V3 _religionHintSeen 入 defaultState + crossRun', state.includes('_religionHintSeen: false') && schema.includes("'_religionHintSeen'") && schema.includes('CROSS_RUN_KEYS'), '');

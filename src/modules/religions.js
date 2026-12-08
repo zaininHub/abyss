@@ -32,6 +32,8 @@ import { FAITH_LINES, FAITH_ORGS, pageState, chainComplete, DUTY, dutyTierOf } f
 import { BUILDINGS, buildingCost, buildingDays, ORG_UPG, RIVALRY, CORE_BUILDINGS, coreBuildingCost, coreBuildingDays, coreBuildingsByLine, coreBuildingUnlocked, splitChapterOf, coreTraitMult, orgsOfLine } from '../data/faithBuildings.js'; // v4.4.0 P3：发源地建筑；v4.8.7：通用建筑
 import { moodMultFor } from '../data/threads.js'; // v4.6.65：宗室线程卡心境口径
 import { tickShapes } from './shapes.js'; // v4.1.0：异形（组织常驻）维持节拍
+import { canEnqueue, enqueue, purchaseDays, queueSummary } from '../core/purchaseQueue.js'; // 5.3：建造队列
+import { registerQueueHandler } from '../core/purchaseQueueRuntime.js'; // 5.3：队列完成结算
 
 let logFn = null;
 let toastFn = null;
@@ -70,6 +72,59 @@ export function religionWakeCost() {
   return 120000; // v2.8.30：唤醒价格大幅上涨（50K→200K，固定值）；v4.8.10 反馈⑥：EP 获取削减后回落至 12 万
 }
 
+// ===== 5.3：宗教购买统一走建造队列（入队即扣费，完成时生效）=====
+const RELIGION_QUEUE_SIZE = 1;
+
+export function religionQueue() {
+  return queueSummary(S, 'religion');
+}
+
+function enqueueReligion(action, { cost = null, days, payload = {} } = {}) {
+  if (!canEnqueue(S, 'religion', RELIGION_QUEUE_SIZE)) return { ok: false, reason: '队列已满' };
+  const r = enqueue(S, 'religion', {
+    itemId: action,
+    days: Math.max(0.1, Number(days) || 0.5),
+    payload: { kind: 'religion', action, ...payload },
+  }, { size: RELIGION_QUEUE_SIZE });
+  if (!r.ok) return r;
+  save(S);
+  return { ok: true, queued: true, days: r.days, cost };
+}
+
+function completeReligionPurchase(item) {
+  const p = item.payload || {};
+  if (!S.religion) S.religion = {};
+  switch (p.action) {
+    case 'unlock':
+      S.religion.unlocked = true;
+      if (S.resDiscovered) S.resDiscovered.faith = true;
+      S.faith = Math.max(S.faith || 0, faithCap());
+      if (toastFn) toastFn(`🙏 信仰觉醒：宗教系统已解锁，初誓赠礼 +${fmt(FP_BALANCE.vowGrant)} FP`);
+      break;
+    case 'seal':
+      S.religion.seal = (S.religion.seal || 0) + 1;
+      break;
+    case 'vault':
+      S.upgrades = S.upgrades || {};
+      S.upgrades.faith_vault = (S.upgrades.faith_vault || 0) + 1;
+      break;
+    case 'temple':
+      S.religion.temple = (S.religion.temple || 0) + 1;
+      break;
+    case 'sanctum':
+      if (p.id) {
+        S.secretSanctums = S.secretSanctums || {};
+        S.secretSanctums[p.id] = (S.secretSanctums[p.id] || 0) + 1;
+      }
+      break;
+    default:
+      return false;
+  }
+  return true;
+}
+
+registerQueueHandler('religion', completeReligionPurchase);
+
 export function unlockReligion() {
   if (religionUnlocked()) return { ok: false, reason: '已解锁' };
   if (!canUnlockReligion()) return { ok: false, reason: accessReason('religion.unlock', S) };
@@ -77,32 +132,27 @@ export function unlockReligion() {
   const cost = religionWakeCost();
   if ((S.ep || 0) < cost) return { ok: false, reason: `EP 不足：唤醒需 ${fmt(cost)} EP` };
   S.ep -= cost;
-  S.religion = S.religion || {};
-  S.religion.unlocked = true;
-  if (S.resDiscovered) S.resDiscovered.faith = true;
-  // v4.2.0 组织时代：八分支退役——唤醒后直接进入组织时代玩法（组织归属由残页补全/发源地建筑决定）
-  // v3.12.18：初誓赠礼——容量 +vowGrant 并盛满（20 万 EP 的唤醒价实质买断首枚圣印的 FP，
-  //   否则解锁期产速要在 100 上限内攒 4000，圣印线对新手直接死锁）。
-  S.faith = Math.max(S.faith || 0, faithCap());
-  save(S);
-  if (toastFn) toastFn(`🙏 信仰觉醒：宗教系统已解锁，初誓赠礼 +${fmt(FP_BALANCE.vowGrant)} FP`);
-  return { ok: true };
+  // 5.3：唤醒是建造项，需 0.5 游戏天；完成时才发放初誓赠礼并开放面板
+  const q = enqueueReligion('unlock', { cost, days: 0.5 });
+  if (!q.ok) { S.ep += cost; return q; }
+  return q;
 }
 
 // v4.2.0 组织时代：selectBranch 已随八分支退役删除——唤醒即入组织时代。
 
-// 圣印升级（消耗信仰；等级上限随进度解锁）
+// 圣印升级（消耗信仰；等级上限随进度解锁）——5.3：入队扣 FP，完成时 +1 级
 export function upgradeSeal() {
   if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
   const lv = sealLevel();
   if (lv >= sealMaxLevel()) return { ok: false, reason: `圣印已达当前进度上限（Lv.${sealMaxLevel()}，解锁更多资源点可提升）` };
   const cost = sealUpgradeCost(lv);
   if ((S.faith || 0) < cost) return { ok: false, reason: `FP 不足（需 ${fmt(cost)}，当前 ${fmt(S.faith || 0)}）` };
+  if (!canEnqueue(S, 'religion', RELIGION_QUEUE_SIZE)) return { ok: false, reason: '队列已满' };
   S.faith -= cost;
   spendRes('fp', cost); buyRes('fp');
-  S.religion.seal = lv + 1;
-  save(S);
-  return { ok: true, level: lv + 1 };
+  const q = enqueueReligion('seal', { cost, days: purchaseDays({ baseDays: 0.2, growth: 1.15, level: lv }) });
+  if (!q.ok) { S.faith += cost; return q; }
+  return q;
 }
 
 // v4.2.0 组织时代：圣龛（FP 容量）购买入口自商店收拢——定价与商店同源（bulkGeomCost + costMult）。
@@ -118,24 +168,25 @@ export function buyFaithVault() {
   const cost = faithVaultNextCost();
   if (!isFinite(cost)) return { ok: false, reason: '圣龛定义缺失' };
   if ((S.ep || 0) < cost) return { ok: false, reason: `EP 不足（需 ${fmt(cost)}）` };
+  if (!canEnqueue(S, 'religion', RELIGION_QUEUE_SIZE)) return { ok: false, reason: '队列已满' };
   S.ep -= cost;
-  S.upgrades = S.upgrades || {};
-  S.upgrades.faith_vault = lv + 1;
-  save(S);
-  return { ok: true, level: lv + 1 };
+  const q = enqueueReligion('vault', { cost, days: 0.3 });
+  if (!q.ok) { S.ep += cost; return q; }
+  return q;
 }
 
-// 圣所购买（EP 建筑，信仰产出）
+// 圣所购买（EP 建筑，信仰产出）——5.3：入队扣 EP，完成时 +1 级
 export function buyTemple() {
   if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
   const lv = (S.religion && S.religion.temple) || 0;
   // v3.4.7 反馈③：圣所不设等级上限（cost ×1.35/级 + 单位 EP 消耗随级递增，天然限速）
   const cost = templeCost();
   if (S.ep < cost) return { ok: false, reason: `EP 不足（需 ${fmt(cost)}）` };
+  if (!canEnqueue(S, 'religion', RELIGION_QUEUE_SIZE)) return { ok: false, reason: '队列已满' };
   S.ep -= cost;
-  S.religion.temple = lv + 1;
-  save(S);
-  return { ok: true };
+  const q = enqueueReligion('temple', { cost, days: purchaseDays({ baseDays: 0.5, growth: 1.08, level: lv }) });
+  if (!q.ok) { S.ep += cost; return q; }
+  return q;
 }
 
 // v3.0.1：圣所关闭/重启开关——关闭时停止信仰产出（不消耗 EP），但每次关闭损失信仰 30% + 虔诚 15%（冷启动代价）
@@ -199,7 +250,7 @@ export function transcendNow() {
   if (toastFn) toastFn(`🌌 超验 Lv.${S.transcend}：赞颂转化率 ×${praiseRate().toFixed(2)}`);
   return { ok: true, level: S.transcend };
 }
-// 隐密圣学：余烬 + 虔诚门槛（跨周期保留；解锁科技每轮重研=门槛每轮重新达成）
+// 隐密圣学：FP + 虔诚门槛（跨周期保留；5.3：不再消耗深渊余烬）
 export function buySecretSanctum(id) {
   if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
   if (!transcendUnlocked()) return { ok: false, reason: `隐密圣学需推进至第 ${CHAPTER_GATES.transcend} 章解锁` };
@@ -208,13 +259,13 @@ export function buySecretSanctum(id) {
   if (transcendLevel() < d.needTranscend) return { ok: false, reason: `需超验 Lv.${d.needTranscend}` };
   const cost = secretSanctumCost(id);
   if ((S.devotion || 0) < d.devGate) return { ok: false, reason: `需虔诚 ≥${d.devGate}（当前 ${S.devotion || 0}）` };
-  if ((S.riftEmber || 0) < cost) return { ok: false, reason: `余烬不足（需 ${cost}，当前 ${fmt(S.riftEmber || 0)}）` };
-  S.riftEmber -= cost;
-  S.secretSanctums = S.secretSanctums || {};
-  S.secretSanctums[id] = (S.secretSanctums[id] || 0) + 1;
-  save(S);
-  if (toastFn) toastFn(`${d.icon ? d.icon + ' ' : ''}${d.name} 建成：${d.desc}`);
-  return { ok: true, level: S.secretSanctums[id] };
+  if ((S.faith || 0) < cost) return { ok: false, reason: `FP 不足（需 ${fmt(cost)}，当前 ${fmt(S.faith || 0)}）` };
+  if (!canEnqueue(S, 'religion', RELIGION_QUEUE_SIZE)) return { ok: false, reason: '队列已满' };
+  S.faith -= cost;
+  spendRes('fp', cost); buyRes('fp');
+  const q = enqueueReligion('sanctum', { cost, days: 0.5, payload: { id } });
+  if (!q.ok) { S.faith += cost; return q; }
+  return q;
 }
 
 // 每帧信仰产出（圣所确定性产出；神龛/万神殿/远征/晋升为既有源，不重复处理）
@@ -339,16 +390,18 @@ export function capHint(cost) {
 export function refreshReligionAffordability() {
   // v2.8.30 ⑦：唤醒按钮（未解锁态）EP 不足实时灰显
   const w = document.querySelector('[data-religion-unlock]');
-  if (w) { w.disabled = !canUnlockReligion() || (S.ep || 0) < religionWakeCost(); w.classList.toggle('disabled', w.disabled); }
+  if (w) { const q = religionQueue(); const qFull = q.length >= q.size; w.disabled = !canUnlockReligion() || (S.ep || 0) < religionWakeCost() || qFull; w.classList.toggle('disabled', w.disabled); }
   if (!religionUnlocked()) return;
+  const q = religionQueue();
+  const qFull = q.length >= q.size;
   const seal = sealLevel(), sealMax = sealMaxLevel();
   const sealCost = seal >= sealMax ? null : sealUpgradeCost(seal);
   const setD = (b, x) => { b.disabled = x; b.classList.toggle('disabled', x); };
   const b1 = document.querySelector('[data-religion-seal]');
-  if (b1) setD(b1, sealCost === null || (S.faith || 0) < sealCost);
+  if (b1) setD(b1, sealCost === null || (S.faith || 0) < sealCost || qFull);
   const tCost = templeCost(); // v3.4.7 反馈③：圣所无上限，永远可买（EP 不足自动禁用）
   const b2 = document.querySelector('[data-religion-temple]');
-  if (b2) setD(b2, S.ep < tCost);
+  if (b2) setD(b2, S.ep < tCost || qFull);
   const b3 = document.querySelector('[data-religion-praise]');
   if (b3) setD(b3, (S.faith || 0) < faithCap() * PRAISE.thresholdRatio);
   const b4 = document.querySelector('[data-religion-transcend]');
@@ -357,14 +410,16 @@ export function refreshReligionAffordability() {
     const s2 = SECRET_SANCTUMS.find(x => x.id === b.dataset.religionSanctum);
     if (!s2) continue;
     const cost = secretSanctumCost(s2.id);
-    setD(b, transcendLevel() < s2.needTranscend || (S.devotion || 0) < s2.devGate || (S.riftEmber || 0) < cost);
+    setD(b, transcendLevel() < s2.needTranscend || (S.devotion || 0) < s2.devGate || (S.faith || 0) < cost || qFull);
   }
   // v4.2.0 组织时代：圣龛（FP 容量）购买入口从商店收拢进宗教面板
   const bV = document.querySelector('[data-religion-vault]');
   if (bV) {
     const vCost = faithVaultNextCost();
-    setD(bV, (S.ep || 0) < vCost);
+    setD(bV, (S.ep || 0) < vCost || qFull);
   }
+  const qEl = document.querySelector('[data-religion-queue]');
+  if (qEl) qEl.textContent = `${q.length}/${q.size} · 剩余 ${q.etaDays.toFixed(2)} 天`;
   // v3.15.0：斋志节拍倒计时与编年史按钮可购态每秒同步（残页现世/战线推进/封存同步）
   const chron = ensureChron();
   for (const wEl of document.querySelectorAll('[data-chron-wait]')) {
@@ -643,11 +698,16 @@ function fpEconomyHtml() {
   const tCost = templeCost();
   const vLv = (S.upgrades && S.upgrades.faith_vault) || 0;
   const vCost = faithVaultNextCost();
+  // 5.3：建造队列——队列满时所有购买按钮禁用，行内显示剩余游戏天
+  const q = religionQueue();
+  const qFull = q.length >= q.size;
+  const qHint = q.length > 0 ? `<div class="religion-sec-head"><span>建造队列</span><span class="religion-sec-total" data-religion-queue>${q.length}/${q.size} · 剩余 ${q.etaDays.toFixed(2)} 天</span></div>` : '';
   return `
+    ${qHint}
     <div class="religion-sec-head"><span>圣龛</span><span class="religion-sec-total">FP上限 +${fmt(faithCapNextDelta())}</span></div>
     <div class="religion-seal-row">
       <span>Lv.${vLv}</span>
-      <button class="btn ${S.ep < vCost ? 'disabled' : ''}" data-religion-vault="1"
+      <button class="btn ${S.ep < vCost || qFull ? 'disabled' : ''}" data-religion-vault="1"
         title="EP 扩容 FP 上限（自商店资源仓库区收拢至此）">${`扩容（${fmt(vCost)} EP）`}</button>
     </div>
     ${(() => {
@@ -655,11 +715,11 @@ function fpEconomyHtml() {
       if (!s2 || transcendLevel() < s2.needTranscend) return '';
       const vaLv = secretSanctumLv('void_altar');
       const vaCost = secretSanctumCost('void_altar');
-      const vaOk = transcendLevel() >= s2.needTranscend && (S.devotion || 0) >= s2.devGate && (S.riftEmber || 0) >= vaCost;
+      const vaOk = transcendLevel() >= s2.needTranscend && (S.devotion || 0) >= s2.devGate && (S.faith || 0) >= vaCost && !qFull;
       return `<div class="religion-seal-row">
         <span>🌀 虚空祭坛 ×${vaLv}（容量 ×1.5/座；${s2.desc}）</span>
         <button class="btn ${vaOk ? '' : 'disabled'}" data-religion-sanctum="void_altar"
-          title="${s2.desc}">${vaLv > 0 ? `扩建（${fmt(vaCost)} 余烬）` : `建造（${fmt(vaCost)} 余烬）`}</button>
+          title="${s2.desc}">${vaLv > 0 ? `扩建（${fmt(vaCost)} FP）` : `建造（${fmt(vaCost)} FP）`}</button>
       </div>`;
     })()}
     ${(() => {
@@ -684,7 +744,7 @@ function fpEconomyHtml() {
     <div class="religion-sec-head"><span>圣印</span></div>
     <div class="religion-seal-row">
       <span>Lv.${seal}/${sealMax} · 全局产出 +8%/级</span>
-      <button class="btn ${cost === null || (S.faith || 0) < cost ? 'disabled' : ''}" data-religion-seal="1"
+      <button class="btn ${cost === null || (S.faith || 0) < cost || qFull ? 'disabled' : ''}" data-religion-seal="1"
         title="消耗 FP 升级；等级上限随资源点解锁提升">${cost === null ? `已达上限（解锁更多资源点）` : `升级（${fmt(cost)} FP）`}</button>
     </div>
     <div class="religion-sec-head">
@@ -700,7 +760,7 @@ function fpEconomyHtml() {
     </div>
     <div class="religion-seal-row">
       <span>Lv.${templeLv} · 下一级 +${templeMarginalNext().fp.toFixed(3)} FP/s -${fmt(templeMarginalNext().ep)} EP/s</span>
-      <button class="btn ${S.ep < tCost ? 'disabled' : ''}" data-religion-temple="1"
+      <button class="btn ${S.ep < tCost || qFull ? 'disabled' : ''}" data-religion-temple="1"
         title="EP 购买，持续产出信仰；等级不设上限，消耗随等级递增">${`建造 / 升级（${fmt(tCost)} EP）`}</button>
     </div>
     ${seal >= 1 && transcendUnlocked() ? `
@@ -727,11 +787,11 @@ function fpEconomyHtml() {
     ${SECRET_SANCTUMS.filter(s2 => s2.id !== 'void_altar').map(s2 => {
       const lv = secretSanctumLv(s2.id);
       const cost = secretSanctumCost(s2.id);
-      const canBuy = transcendLevel() >= s2.needTranscend && (S.devotion || 0) >= s2.devGate && (S.riftEmber || 0) >= cost;
+      const canBuy = transcendLevel() >= s2.needTranscend && (S.devotion || 0) >= s2.devGate && (S.faith || 0) >= cost && !qFull;
       return `<div class="religion-seal-row">
         <span>${s2.name} ×${lv}（需超验 Lv.${s2.needTranscend} + 虔诚 ≥${s2.devGate}；${s2.desc}）</span>
         <button class="btn ${canBuy ? '' : 'disabled'}" data-religion-sanctum="${s2.id}"
-          title="${s2.desc}">${lv > 0 ? `升级（${fmt(cost)} 余烬）` : `建造（${fmt(cost)} 余烬）`}</button>
+          title="${s2.desc}">${lv > 0 ? `升级（${fmt(cost)} FP）` : `建造（${fmt(cost)} FP）`}</button>
       </div>`;
     }).join('')}
     ` : ''}
@@ -744,6 +804,8 @@ export function renderReligionPanel(container) {
     const ok = canUnlockReligion();
     // v3.4.6 反馈⑫：前置文案「存储节点」→「备用粮仓」（曲线对调后粮仓是前期关键件）
     const granaryLv = Math.max(S.upgrades.reserve_bin || 0, S.upgrades.storage || 0);
+    const q = religionQueue();
+    const qFull = q.length >= q.size;
     container.innerHTML = `
       <div class="religion-desc">矩阵底层潜伏着更古老的信仰……备用粮仓 ≥3 级且 RP 已觉醒后，需消耗大量 EP 唤醒。</div>
       <div style="font-size:12px;line-height:1.9;color:var(--text-2)">
@@ -751,7 +813,8 @@ export function renderReligionPanel(container) {
         RP 觉醒：${(S.resDiscovered && S.resDiscovered.rp) ? '✓' : '（未觉醒）'}<br>
         唤醒消耗：${fmt(religionWakeCost())} EP
       </div>
-      <button class="btn ${ok && (S.ep || 0) >= religionWakeCost() ? '' : 'disabled'}" data-religion-unlock="1" ${ok && (S.ep || 0) >= religionWakeCost() ? '' : 'disabled'} title="${ok ? (S.ep || 0) >= religionWakeCost() ? '唤醒信仰（消耗大量 EP）' : 'EP 不足' : '前置未达标'}">唤醒信仰</button>
+      ${q.length ? `<div style="font-size:11px;color:var(--text-2);margin-top:4px" data-religion-queue>建造队列 ${q.length}/${q.size} · 剩余 ${q.etaDays.toFixed(2)} 天</div>` : ''}
+      <button class="btn ${ok && (S.ep || 0) >= religionWakeCost() && !qFull ? '' : 'disabled'}" data-religion-unlock="1" ${ok && (S.ep || 0) >= religionWakeCost() && !qFull ? '' : 'disabled'} title="${ok ? (S.ep || 0) >= religionWakeCost() ? '唤醒信仰（消耗大量 EP）' : 'EP 不足' : '前置未达标'}">唤醒信仰</button>
       <div style="font-size:11px;color:var(--text-2);margin-top:6px">唤醒前提：备用粮仓 ≥3 级、RP 已觉醒、EP ≥ 唤醒消耗。条件未达成时入口保持可见。</div>`;
     return;
   }
