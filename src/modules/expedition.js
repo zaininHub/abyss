@@ -1,4 +1,5 @@
 import { S, save } from '../state.js';
+import { switchHtml } from '../core/uiSwitch.js';
 import { BALANCE } from '../data/balance.js';
 import { fmt, hasTech, addEp, addRp, addDm, addPt, unitCost, researchMult, spendRes, gainRes, tideMult } from './economy.js';
 import { log, toast, dirty } from '../core/runtime.js'; // v3.0.0 测试性解耦：侧效工具下沉到 DOM 无关的 core
@@ -362,11 +363,18 @@ export function refreshExpeditionAffordability() {
     if (!g || isColonized(g.id)) continue;
     el.classList.toggle('cant', (S.starCps || 0) < g.colonyCps);
   }
-  // v4.8.13：燃料模式买断按钮同样的可购态快刷
+  // v4.8.13：燃料模式研究按钮同样的可购态快刷
   for (const el of panel.querySelectorAll('[data-fuel-unlock]')) {
     const afford = (S.starCps || 0) >= FUEL_UNLOCK_COST;
     el.classList.toggle('cant', !afford);
     el.disabled = !afford;
+  }
+  // v5.0：总揽燃料模式滑块的状态快刷（CPS 耗尽会自动熄火，滑块要跟着回落）
+  for (const el of panel.querySelectorAll('[data-fuel-toggle]')) {
+    el.classList.toggle('on', !!S.fuelMode);
+    el.setAttribute('aria-checked', S.fuelMode ? 'true' : 'false');
+    const lab = el.querySelector('.ui-switch-label');
+    if (lab) lab.textContent = S.fuelMode ? '开启中' : '已关闭';
   }
   // v5.0：相对论只按 CPS 快刷可购态——CPS 够了必须能点（旧逻辑漏了 disabled 回写）。
   for (const el of panel.querySelectorAll('[data-rel-paper]')) {
@@ -637,30 +645,37 @@ function starSubTabs() {
 // v5.0 反馈④：每个模块包一层统一间距容器，区块之间不再贴在一起。
 function overviewExtrasHtml() {
   let html = '';
-  html += `<div class="star-overview-mod">${fuelUpgradeHtml()}</div>`; // 燃料模式作为升级项（解锁后才出现开关）
+  html += fuelToggleHtml(); // v5.0：燃料模式改为研究解锁——总揽仅在掌握后显示开关
   if (starTasksUnlocked()) html += `<div class="star-overview-mod">${tasksSectionHtml()}</div>`; // 首次征召 → 星际任务
   if (ownedStarThreads().length > 0) html += `<div class="star-overview-mod">${linesSectionHtml()}</div>`; // 抽到线程 → 星际线路
   // v5.0：相对论等研究解锁类内容移入「研究」页签（征召右侧）。
   return html;
 }
 
-// v5.0 反馈④：燃料模式并入「升级项」——未升级只展示解锁卡，升级后原地变成开关。
-function fuelUpgradeHtml() {
+// v5.0：燃料模式的「学习」入口放在研究页；总揽只负责掌握后的开关。
+function fuelResearchHtml() {
   const unlocked = !!starState().fuelUnlocked;
-  const on = !!S.fuelMode;
   const afford = (S.starCps || 0) >= FUEL_UNLOCK_COST;
-  let html = starSectionHead('⚡ 升级');
-  html += unlocked
-    ? `<div class="off-upg" style="align-items:flex-start">
-        <span><b>🔥 燃料模式</b><br><span style="color:var(--text-3)">全局产出 ${fmtMultDelta(FUEL_GLOBAL_MULT)} · 开启后每秒消耗 ${FUEL_BURN_PER_SEC} CPS</span></span>
-        <button class="btn" data-fuel-toggle style="${on ? 'color:var(--good,#3fb950);border-color:var(--good,#3fb950)' : ''}">${on ? '开启中' : '已关闭'}</button>
-      </div>`
-    : `<div class="off-upg${afford ? '' : ' cant'}" style="align-items:flex-start">
-        <span><b>🔥 燃料模式</b><br><span style="color:var(--text-3)">全局产出 ${fmtMultDelta(FUEL_GLOBAL_MULT)} · 开启后每秒消耗 ${FUEL_BURN_PER_SEC} CPS</span>
-          <br><span style="color:var(--text-2)">解锁消耗：${fmt(FUEL_UNLOCK_COST)} CPS</span></span>
-        <button class="btn${afford ? '' : ' disabled'}" data-fuel-unlock ${afford ? '' : 'disabled'}>解锁</button>
-      </div>`;
-  return html;
+  return `${starSectionHead('⚡ 研究')}
+    <div class="off-upg${unlocked || afford ? '' : ' cant'}" style="align-items:flex-start">
+      <span><b>🔥 燃料模式</b><br><span style="color:var(--text-3)">全局产出 ${fmtMultDelta(FUEL_GLOBAL_MULT)} · 开启后每秒消耗 ${FUEL_BURN_PER_SEC} CPS</span>
+        ${unlocked
+          ? '<br><span style="color:var(--good,#3fb950)">已掌握 · 可在总揽星际燃料处开启</span>'
+          : `<br><span style="color:var(--text-2)">学习消耗：${fmt(FUEL_UNLOCK_COST)} CPS</span>`}</span>
+      ${unlocked ? '' : `<button class="btn${afford ? '' : ' disabled'}" data-fuel-unlock ${afford ? '' : 'disabled'}>学习</button>`}
+    </div>`;
+}
+
+function fuelToggleHtml() {
+  if (!starState().fuelUnlocked) return '';
+  const on = !!S.fuelMode;
+  return `<div class="star-overview-mod">
+    ${starSectionHead('⚡ 星际燃料')}
+    <div class="off-upg" style="align-items:center">
+      <span><b>🔥 燃料模式</b><br><span style="color:var(--text-3)">全局产出 ${fmtMultDelta(FUEL_GLOBAL_MULT)} · 开启后每秒消耗 ${FUEL_BURN_PER_SEC} CPS</span></span>
+      ${switchHtml({ on, attrs: 'data-fuel-toggle="1"', label: on ? '开启中' : '已关闭', title: '燃料模式开关（默认关闭）', aria: '燃料模式' })}
+    </div>
+  </div>`;
 }
 
 // 统一区块标题（沿用宗教面板的 sec-head 样式，保持全局面板一致）
@@ -931,7 +946,7 @@ export function renderExpeditions(container) {
     return;
   }
   const body = starSubTab === 'gacha' ? gachaSectionHtml()
-    : starSubTab === 'research' ? relativityBlockHtml()
+    : starSubTab === 'research' ? `${fuelResearchHtml()}${relativityBlockHtml()}`
     : starSubTab === 'war' ? warSectionHtml() : '';
   container.innerHTML = bar + body;
 }
