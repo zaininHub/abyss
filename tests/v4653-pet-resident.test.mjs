@@ -129,7 +129,7 @@ test('R9 出战滑块并入等级行：整卡不切换、等级/效果行不标�
   const foodAt = body.indexOf('data-food-bar');
   assert.ok(toggleAt > 0 && toggleAt < foodAt, '滑块随等级行位于果腹条上方');
   assert.match(body, /const lvRight = isRes[\s\S]*?switchHtml\(\{ on: isActive, attrs: `data-pet-active-toggle/, '滑块放在等级行右侧');
-  assert.match(body, /const lvRow = `<div class="lv" style="display:flex/, '等级文字与滑块同排');
+  assert.match(body, /const lvRow = `<div class="lv" style="position:relative;display:flex;align-items:center;justify-content:center/, '等级文字居中、滑块绝对定位不参与居中');
   assert.ok(!body.includes('pet-active-row') && !body.includes('upkLine'), '不再为滑块/状态单占一行');
   assert.ok(!/· 出战/.test(body), '等级行不再拼接「出战」');
   assert.ok(!/'出战 ' \+/.test(body), '效果行不再拼「出战」前缀');

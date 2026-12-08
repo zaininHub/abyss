@@ -512,10 +512,10 @@ function petCardHtml(id, p, actives, starving) {
   //   避免与投喂/升级误触；等级行与效果行也不标注「出战」字样。常驻型不可出战，右侧只留断粮提示。
   const lvText = `Lv.${p.level}${isActive && starving ? ' · <span style="color:var(--warn)">💤 休战中</span>' : ''}`;
   const lvRight = isRes
-    ? (starving ? '<span style="font-size:10px;color:var(--red,#f85149)">断粮</span>' : '')
-    : switchHtml({ on: isActive, attrs: `data-pet-active-toggle="${id}"`, title: isActive ? '出战：开' : '出战：关', aria: '出战开关' });
-  // 卡面整体 text-align:center——等级行显式改成整宽左对齐，避免等级文字被继承的居中带偏
-  const lvRow = `<div class="lv" style="display:flex;width:100%;align-items:center;justify-content:flex-start;gap:6px;min-height:16px;line-height:16px;text-align:left"><span style="margin-right:auto">${lvText}</span>${lvRight}</div>`;
+    ? (starving ? '<span style="position:absolute;right:0;top:50%;transform:translateY(-50%);font-size:10px;color:var(--red,#f85149)">断粮</span>' : '')
+    : `<span style="position:absolute;right:0;top:50%;transform:translateY(-50%);display:inline-flex">${switchHtml({ on: isActive, attrs: `data-pet-active-toggle="${id}"`, title: isActive ? '出战：开' : '出战：关', aria: '出战开关' })}</span>`;
+  // 等级文字居中；出战滑块绝对定位到行右端，不参与居中计算，避免把等级挤偏
+  const lvRow = `<div class="lv" style="position:relative;display:flex;align-items:center;justify-content:center;min-height:16px;line-height:16px;text-align:center"><span>${lvText}</span>${lvRight}</div>`;
   // v4.6.30 反馈②：卡面双进度条——经验条（粉）+ 粮食条（绿，全局粮仓水位），百分比写进条内；
   //   不再显示「果腹度」文字行（饥饿状态由粮食条颜色表达：<30% 黄=饿肚子风险，0% 红=濒死）
   // v4.6.32 反馈①：卡面粮食条改显示「果腹度」（这只异兽自己的饥饿值），不再显示全仓水位——

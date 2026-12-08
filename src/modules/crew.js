@@ -173,9 +173,9 @@ function renderStarSub(container, st = S) {
         <span class="crew-num">-<b class="c-sal">${drain.toFixed(2)}</b> CPS/s</span>`
             : '<span class="crew-num" style="color:var(--text-3)">空闲</span>'}
       </div>
-      <div class="crew-line crew-line-act" style="display:flex;gap:6px;align-items:center">
-        <select data-star-line="${def.id}"${isBound ? ' disabled' : ''} title="${isBound ? '执行星际任务中，无法调整航线' : rest > 0 ? `休息 ${Math.ceil(rest)} 天` : '分配航线'}">${opts}</select>
-      </div>
+      ${isBound || rest > 0 ? '' : `<div class="crew-line crew-line-act" style="display:flex;gap:6px;align-items:center">
+        <select data-star-line="${def.id}" title="分配航线">${opts}</select>
+      </div>`}
     </div>`;
   }).join('');
 
