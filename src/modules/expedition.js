@@ -420,14 +420,14 @@ function relativityBlockHtml() {
   let rows = '';
   for (const p of RELATIVITY_PAPERS) {
     if (relPaperLearned(S, p.id)) {
-      rows += `<div style="font-size:10.5px;color:var(--text-3);line-height:1.7">✓ 《${p.title}》（${p.year}） · ${p.desc}</div>`;
+      rows += `<div style="font-size:10.5px;color:var(--text-3);line-height:1.7">✓ 《${p.title}》 · ${p.desc}</div>`;
       continue;
     }
     if (next && p.id === next.id) {
       const cost = relativityPaperCost(p);
       const afford = (S.starCps || 0) >= cost;
       rows += `<div class="off-upg${afford ? '' : ' cant'}" style="margin-top:6px;align-items:flex-start">
-        <span><b style="color:var(--cyan)">《${p.title}》</b> <span class="mono" style="font-size:10.5px;color:var(--text-3)">${p.year}</span>
+        <span><b style="color:var(--cyan)">《${p.title}》</b>
           <br><span style="color:var(--text-3)">获得：${p.desc}</span>
           <br><span style="color:var(--text-2)">消耗：${fmt(cost)} CPS</span>
         </span>
@@ -531,13 +531,6 @@ function renderExpeditionContent(container, extraHtml = '') {
     div.addEventListener('click', () => {
       const r = launchExpedition(div.dataset.galaxy);
       if (!r.ok) { toast(r.reason); return; }
-      renderExpeditions(container);
-    });
-  });
-  container.querySelectorAll('[data-rel-paper]').forEach(div => {
-    div.addEventListener('click', () => {
-      const r = buyRelativityPaper(div.dataset.relPaper);
-      if (!r.ok) toast(r.reason);
       renderExpeditions(container);
     });
   });
@@ -956,7 +949,7 @@ function ensureStarDelegation(container) {
   container._starDelegated = true;
   container.addEventListener('click', (ev) => {
     const t = ev.target.closest
-      ? ev.target.closest('[data-star-subtab],[data-gacha-pull],[data-line-up],[data-star-up],[data-faction-pick],[data-sector-attack],[data-ship-build],[data-hero-recruit],[data-star-task],[data-ds-assault]')
+      ? ev.target.closest('[data-star-subtab],[data-gacha-pull],[data-line-up],[data-star-up],[data-faction-pick],[data-sector-attack],[data-ship-build],[data-hero-recruit],[data-star-task],[data-ds-assault],[data-rel-paper]')
       : null;
     if (!t) return;
     let r = { ok: true };
@@ -978,6 +971,7 @@ function ensureStarDelegation(container) {
     else if (t.dataset.heroRecruit) r = recruitHero(t.dataset.heroRecruit);
     else if (t.dataset.starTask) r = startStarTask(t.dataset.starTask);
     else if (t.dataset.dsAssault) r = assaultDeathStar();
+    else if (t.dataset.relPaper) r = buyRelativityPaper(t.dataset.relPaper);
     if (!r.ok) toast(r.reason);
     renderExpeditions(container);
   });
