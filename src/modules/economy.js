@@ -331,8 +331,7 @@ export function globalMult(st = S) {
   m *= policyMult('global'); // v2.8.6 B2a：牺牲——全局 -10%
   m *= leaderGlobalMult(); // v4.3.25 反馈③：领导全局加成线性口径——Lv1 +1%，每级 +0.01 个百分点
   m *= researchMult('crew'); // v4.3.14 反馈②：班组扩编（rp_crew）乘区改挂全局——原只放大领导加成
-  // v3.4.6 反馈③：星际燃料模式——持续燃烧 CPS 加速全局产出（星图页开关，CPS 耗尽自动熄火）
-  if (st.fuelMode && (st.starCps || 0) > 0) m *= 1.5;
+  // v3.4.6 反馈③：星际燃料模式——5.3 起只在星际内部放大 CPS/航行，不再进入全局乘区。
   // v3.7.0：线专属全局乘区统一走规则表，并置于软上限「之前」。
   //   旧版信仰线 ×3 写在压缩之后，等于绕过防无限滚钳制（本次 review 修复的数值缺陷）。
   m *= lineRule(K.GLOBAL_MULT, 1, st);
@@ -1009,7 +1008,7 @@ export function multBreakdown(st = S) {
   if (polG !== 1) parts.push(`政策·${POLICY_KEY_LABEL.global} ×${polG.toFixed(2)}${polG > 1 ? vowSuffix() : ''}`);
   const crew = researchMult('crew', st);
   if (crew !== 1) parts.push(`研究·班组 ×${crew.toFixed(2)}`);
-  if (st.fuelMode && (st.starCps || 0) > 0) parts.push('星际燃料 ×1.50');
+  if (st.fuelMode && (st.starCps || 0) > 0) parts.push('星际燃料（内部）');
   const wageM = wageOutputMult(st);
   if (wageM !== 1) parts.push(`薪资状态 ×${wageM.toFixed(2)}`);
   const lazyM = lazyProdMult(st);

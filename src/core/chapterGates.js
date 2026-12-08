@@ -95,13 +95,23 @@ export function gateChapterText(id) {
 // 旧档的 _religionHintSeen 是「曾满足粮仓/RP 条件」的持久标记，会让宗教 tab 在首章常驻显示。
 // v4.2 起宗教实质功能改走章节门禁；该标记失去意义且会与新门禁冲突，版本更新时一次性清除。
 // 同族清洗项统一登记在此，供 load() 迁移钩子调用（不改 SAVE_VERSION，走独立 _upgradeVer 标记）。
-export const UPGRADE_VER = 1; // 数据清洗版本号（与 SAVE_VERSION 解耦，专管「版本更新时一次性清洗」）
+export const UPGRADE_VER = 2; // 数据清洗版本号（与 SAVE_VERSION 解耦，专管「版本更新时一次性清洗」）
 
 export function runUpgrades(data) {
   const from = data._upgradeVer || 0;
   if (from >= UPGRADE_VER) return data;
   // v4.2：清掉宗教早解锁残留标记——此后宗教入口只由章节门禁 + 真实解锁态决定。
   if (data._religionHintSeen) delete data._religionHintSeen;
+  // v5.3：星尘 5→3——voidmite/dmite/plasma 1:1 合并为 voidcrystal。
+  if (data.starRes && typeof data.starRes === 'object') {
+    const legacy = ['voidmite', 'dmite', 'plasma'];
+    let merged = 0;
+    for (const key of legacy) {
+      if (Number.isFinite(data.starRes[key])) merged += data.starRes[key];
+      delete data.starRes[key];
+    }
+    if (merged > 0) data.starRes.voidcrystal = (data.starRes.voidcrystal || 0) + merged;
+  }
   data._upgradeVer = UPGRADE_VER;
   return data;
 }

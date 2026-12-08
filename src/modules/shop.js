@@ -28,7 +28,7 @@ import { autoBuildUnlocked, autoBuildActivateCost, autoBuildActivable, activateA
 // v2.3.2 反馈②：命名彩蛋移除后 checkEasterEggs 在本模块零调用，import 一并清理
 import { loadStoryline, lockStorylineSwitch } from '../core/storylineManager.js';
 import { getStorylinePackage } from '../core/storylineManager.js';
-import { warpMastered } from '../data/relativity.js'; // v4.8.14：相对论论文链掌握后才开放「跃迁理论」
+// v4.8.14：相对论论文链掌握后才开放「跃迁理论」；5.3 已移除该研究项（迁入星际科技线）。
 import { museumStationProgress, hoarderStorageProgress } from './progression.js'; // v2.0.0：囤囤鼠认证实时进度 // v4.3.25 反馈①：馆藏认证按当前工位实时复核
 
 // v2.3.1 ⑥（rev18 9.4）：倍率交互整节移除——bulkN / setBulk / getBulk 删除，
@@ -1808,7 +1808,7 @@ export const RESEARCH_RES_ANCHORS = Object.freeze({ faith: 'faith' });
 //   谓词只读已持久化字段（与 policies unlock 同口径），模块解锁当帧由既有门控刷新链带动重建。
 // v4.8.14（用户 12-07）：AI 助手面板与「购买助手」解锁同步——研究 ai_core 后立刻开放「助手扩编协议」，
 //   不再等「深渊协议」累计 4 级；其余 AI 相关升级（拟我协议等）仍按原节奏后续解锁。
-const RES_GROUP_IDS = ['rp_dm', 'rp_faith', 'rp_policy', 'rp_crew', 'rp_expedition', 'rp_bazaar', 'rp_singularity', 'rp_offline'];
+const RES_GROUP_IDS = ['rp_dm', 'rp_faith', 'rp_policy', 'rp_crew', 'rp_singularity', 'rp_offline'];
 const RESEARCH_MODULE_GATES = {
   // v4.2.8：星尘精炼门控收紧——裂隙触发只解锁探采平台，DM 真实入账（顶栏出现）才显示该项；
   //   旧口径 _riftSeen 会在玩家尚未购入载具时提前摆出（用户实测：DM 未解锁即见「星尘精炼」）
@@ -1818,15 +1818,8 @@ const RESEARCH_MODULE_GATES = {
   //   加成本身只作用于载具采集（economy researchMult('dm') 是 vehicles 乘区），正确同源门 =
   //   converterUnlocked('vehicles')（已有载具 > 0），与 v4.3.7 反馈③ 探采页头开关完全同源。
   rp_dm:         (s) => converterUnlocked('vehicles', s),               // 载具 DM：已购任一载具（采集真实可用）
-  rp_expedition: (s) => starChartUnlocked(s),                           // 远征：星图已开启
-  rp_bazaar:     (s) => !!(s.bazaar && s.bazaar.unlocked),              // 集市：职级点买断后
   // v4.8.14：拟我协议（AI 效率）仍在「深渊协议」累计 4 级后开放；助手扩编协议在 ai_core 后立即开放（见 rp_ai_unit.requiresTech）。
   rp_ai:         (s) => !!(s.tech && s.tech.ai_core) && RES_GROUP_IDS.reduce((n, id) => n + ((s.rpTheories && s.rpTheories[id]) || 0), 0) >= 4,
-  // v4.2.8：星际资源类研究——星图开启只代表「能去」，星际专属资源真实入账（首支远征返航）才算「已有」；
-  //   未派过远征时星际资源全为 0，+6% 产出的升级卡提前出现属于未解锁资源提前解锁
-  rp_starres:    (s) => (s.expeditionsDone || 0) > 0,                   // 星蕴提纯：星际专属资源（首支远征返航）
-  rp_colony2:    (s) => Object.keys(s.colonies || {}).some(k => s.colonies[k]), // 星殖民拓：已拥有殖民地
-  rp_fleet:      (s) => Object.keys(s.colonies || {}).some(k => s.colonies[k]), // 舰队工程：已拥有殖民地
   // v4.3.5 反馈②：未解锁资源的同源研究项补门控——离线协议挂「远程协作」（与 ⑩ 离线升级同病根：
   //   远程协作未研究时离线收益本体都未解锁，+12%/级 提前摆出）；深渊观测挂深潜解锁、
   //   裂隙数学挂裂隙已触发（深渊两轴的消费主体未出现时升级卡不提前）。
@@ -1839,9 +1832,6 @@ const RESEARCH_MODULE_GATES = {
   //   门禁与 policies.js:policyOpenGroups() 同源（同一 gateOpen('policy')），
   //   章节推进当帧由 frameSystems 置 dirty.rp 立即重建；老玩家已买等级照常生效（不回收）。
   rp_policy:     (s) => gateOpen('policy', s),                          // 律令演绎：周期政策（第 3 章）开放后
-  // v4.8.14：跃迁理论是「掌握跃迁」之后的持续效率长线——论文链未完成前不摆出，
-  //   避免玩家先买效率却用不了跃迁；旧档以 rp_jump 等级/跃迁次数视为已掌握，卡片照常可见。
-  rp_jump:       (s) => warpMastered(s),
 };
 export function researchResourceUnlocked(u, state = S) {
   const key = RESEARCH_RES_ANCHORS[u && u.fx ? u.fx.key : ''];
@@ -1907,7 +1897,7 @@ export const RP_GROUPS = [ // v3.6.0：导出供单测校验「研究项全部�
   // v3.12.0 反馈⑤：本组需要「研究点已解锁 + 星图已开启」双门控，过去只看前组累计 4 级，
   //   导致星图还没开，研究点里就冒出「星际」一整组。
   // v3.12.12 ⑧：拟我移入独立 AI 组后，本组更名「星际」（v3.6.0 时旧名「星际与拟我」）。
-  { key: 'star',  name: '星际',      anchor: 'rp', requireStar: true, ids: ['rp_jump', 'rp_starres', 'rp_colony2', 'rp_fleet', 'rp_sync'],                      unlock: { prev: 'res', need: 4 } },
+  { key: 'star',  name: '星际',      anchor: 'rp', requireStar: true, ids: ['rp_sync'],                      unlock: { prev: 'res', need: 4 } },
 ];
 let rpFold = {}; // 类目折叠状态（会话级，不落盘）
 

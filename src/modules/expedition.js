@@ -1,7 +1,7 @@
 import { S, save } from '../state.js';
 import { switchHtml } from '../core/uiSwitch.js';
 import { BALANCE } from '../data/balance.js';
-import { fmt, hasTech, addEp, addRp, addDm, addPt, unitCost, researchMult, spendRes, gainRes, tideMult } from './economy.js';
+import { fmt, hasTech, spendRes, tideMult } from './economy.js';
 import { log, toast, dirty } from '../core/runtime.js'; // v3.0.0 测试性解耦：侧效工具下沉到 DOM 无关的 core
 import { panelShell } from '../ui/widgets.js'; // v3.6.1 抽出共性 UI 构件（面板壳）
 import { fmtLongDuration, fmtMultDelta } from '../core/format.js';
@@ -11,8 +11,6 @@ import {
   RELATIVITY_PAPERS, relPaperLearned, relativityLearnedCount, nextRelativityPaper,
   relativityLegacy, warpMastered as relWarpMastered, relativityJumpBonus, relativityWarpCostMult,
 } from '../data/relativity.js';
-// v4.3.25 反馈④：领导全局加成接入殖民 RP 产出
-import { leaderGlobalMult } from './threadBinding.js';
 // v4.4：一天 = 10 分钟的唯一真源（航行时间不能再按 86400s 算）
 // v4.8.13：远征改「在线游戏天」——只随在线帧 dt 推进，暂停/离线都冻结
 import { SEC_PER_DAY, MS_PER_DAY } from '../core/time.js';
@@ -45,24 +43,17 @@ export { fmtLongDuration }; // 保留原有导出路径，外部模块无需改�
 //   按星球区分探索，每个星系归属一个星系群（BALANCE.starRes.groups），返回该群专属星际资源
 //   （stardust/voidmite/dmite/plasma/exo），researchMult('starres') 提升专属资源产出。
 export const GALAXIES = [
-  // v4.3.3 反馈⑧（CH4 修复）：moon 的 RP/PT 门槛按 ch4 经济重标定（RP 峰值 ~650、PT 上限 ~1.2e3）——
-  //   原 rp:1e5/pt:8e4 与 ch4 差两个数量级，星图解锁后仍无法派出任何远征 → ch5 条件 expeditionsDone>=8 永不可达。
-  //   EP 1e6 不动（数量级链 1e6→1e11 保持，v360 单测零改）；后续星系成本不变，仅首站门槛对齐。
-  // v4.4.0：ch4 只开月球一站（1/6≈17%）；PT 约 300/2 日，8 趟 = 800 RP/2400 PT，按 ch4 经济重标。
-  // v4.6.28 压章门（实测 ch4 驻留 321 天的元凶）：首支远征启动成本对齐 ch4 早期产能——
-  //   原 pt:300 在早期 PT 产率下要攒 ~250 天（AI day570 才派出第一支远征），整个远征资源链
-  //   被首站门槛卡死。ep 1e6→3e5 / rp 100→50 / pt 300→120；durDays/产出不动，中后期无感。
-  // v5.0：EP 部分在 galaxyCost() 统一 ×5（数据表保留原量级，便于旧测试与逐站链条阅读）。
-  { id: 'moon',      name: '月球基地',   icon: '🌙', group: 'g6', durDays: 1,  minChapter: 4, cost: { ep: 3e5,  rp: 50,   pt: 120 },   cps: 2,    starCore: 8,  res: ['stardust', 'exo'],     resBase: 20,   colonyCps: 200,   colonyRp: 0.1,  desc: '近地深空前哨' },
-  { id: 'mars',      name: '火星前哨',   icon: '🔴', group: 'g1', durDays: 2,  minChapter: 5, cost: { ep: 1e7,  rp: 1e6,  pt: 8e5 },   cps: 10,   starCore: 12, res: ['stardust', 'voidmite'], resBase: 60, colonyCps: 1500,  colonyRp: 0.5,  desc: '红色行星采样' },
-  { id: 'jupiter',   name: '木星轨道',   icon: '🪐', group: 'g4', durDays: 4,  minChapter: 5, cost: { ep: 1e8,  rp: 1e7,  pt: 8e6 },   cps: 40,   starCore: 18, res: ['voidmite', 'dmite'],  resBase: 200, colonyCps: 1.2e4, colonyRp: 2,    desc: '气态巨行星勘探' },
-  { id: 'centauri',  name: '半人马座',   icon: '⭐', group: 'g2', durDays: 7,  minChapter: 6, cost: { ep: 1e9,  rp: 1e8,  pt: 8e7 },   cps: 200,  starCore: 28, res: ['dmite', 'plasma'],   resBase: 600, colonyCps: 1e5,   colonyRp: 10,   desc: '恒星际远航' },
-  { id: 'edge',      name: '银河边缘',   icon: '🌌', group: 'g3', durDays: 14, minChapter: 6, cost: { ep: 1e10, rp: 1e9,  pt: 8e8 },   cps: 800,  es: 2, starCore: 45, res: ['exo', 'stardust'], resBase: 2000, colonyCps: 8e5, colonyRp: 50, desc: '银河边缘 · 额外 ES' },
-  { id: 'andromeda', name: '仙女座',     icon: '🌠', group: 'g5', durDays: 30, minChapter: 7, cost: { ep: 1e11, rp: 1e10, pt: 8e9 },   cps: 3000, es: 10, starCore: 70, res: ['plasma', 'exo'],  resBase: 8000, colonyCps: 6e6, colonyRp: 300, desc: '河外远征 · 丰厚 ES' },
+  // 5.3：门票只保留 EP+RP（整表删除 PT）；ES 不再作为门票或奖励，仅由晋升产出；
+  //   殖民地不再持续产 RP（删除 colonyRp），只保留探索折扣 / 航行时间缩短 / 每殖民地 +10% 探索奖励。
+  { id: 'moon',      name: '月球基地',   icon: '🌙', group: 'g6', durDays: 1,  minChapter: 4, cost: { ep: 3e5,  rp: 50 },   cps: 2,    starCore: 8,  res: ['stardust', 'exo'],     resBase: 20,   colonyCps: 200,   desc: '近地深空前哨' },
+  { id: 'mars',      name: '火星前哨',   icon: '🔴', group: 'g1', durDays: 2,  minChapter: 5, cost: { ep: 1e7,  rp: 1e6 },  cps: 10,   starCore: 12, res: ['stardust', 'voidcrystal'], resBase: 60, colonyCps: 1500,  desc: '红色行星采样' },
+  { id: 'jupiter',   name: '木星轨道',   icon: '🪐', group: 'g4', durDays: 4,  minChapter: 5, cost: { ep: 1e8,  rp: 1e7 },  cps: 40,   starCore: 18, res: ['voidcrystal', 'stardust'], resBase: 200, colonyCps: 1.2e4, desc: '气态巨行星勘探' },
+  { id: 'centauri',  name: '半人马座',   icon: '⭐', group: 'g2', durDays: 7,  minChapter: 6, cost: { ep: 1e9,  rp: 1e8 },  cps: 200,  starCore: 28, res: ['voidcrystal', 'exo'],   resBase: 600, colonyCps: 1e5,   desc: '恒星际远航' },
+  { id: 'edge',      name: '银河边缘',   icon: '🌌', group: 'g3', durDays: 14, minChapter: 6, cost: { ep: 1e10, rp: 1e9 },  cps: 800,  starCore: 45, res: ['exo', 'stardust'], resBase: 2000, colonyCps: 8e5, desc: '银河边缘深空' },
+  { id: 'andromeda', name: '仙女座',     icon: '🌠', group: 'g5', durDays: 30, minChapter: 7, cost: { ep: 1e11, rp: 1e10 }, cps: 3000, starCore: 70, res: ['voidcrystal', 'exo'],  resBase: 8000, colonyCps: 6e6, desc: '河外远征' },
 ];
 
 export const FUEL_BURN_PER_SEC = 2;   // 燃料模式：每秒燃烧 CPS
-export const FUEL_GLOBAL_MULT = 1.5;  // 燃料模式：全局产出 ×1.5（globalMult 接线）
 export const FUEL_UNLOCK_COST = 120;  // v4.8.13：燃料模式改为 CPS 一次性买断（不再开局免费）
 
 // ===== v5.0：星图改名「星际」；运行时状态由 modules/starState.js 统一懒初始化 =====
@@ -148,14 +139,16 @@ export function durDaysLabel(days) {
   return `${Math.max(1, Math.ceil(days || 0))} 天`;
 }
 
-// v3.6.0 方向⑤⑧：跃迁效率——研究点「跃迁理论」(+6%/级) × 相对论论文链(加法)
+// v3.6.0 方向⑤⑧：跃迁效率——相对论论文链 + 星际科技线（5.3：不再吃大世界 rp_jump 研究）
 // v4.8.14：论文只算真正学过的；旧档的「已掌握继承」不额外白送论文加成。
 export function jumpMult() {
   // v5.0：科技线追加跃迁效率（只作用于星际航行）
-  return researchMult('jump') * (1 + relativityJumpBonus(S)) * (1 + (starLineBonusOf('tech').jump || 0));
+  return (1 + relativityJumpBonus(S)) * (1 + (starLineBonusOf('tech').jump || 0));
 }
-// v3.6.0 方向⑧：星际专属资源产出倍率——researchMult('starres') 由研究点「星蕴提纯」提供（+6%/级）
-export function starResMult() { return researchMult('starres'); }
+// 5.3：星蕴提纯等全局研究不再放大星际子货币；星际资源产出只由星际科技线提供。
+export function starResMult() { return 1; }
+// 5.3：燃料模式内部化——只放大星际 CPS 产出与航行效率，不再进入全局乘区。
+export function fuelModeMult() { return (S.fuelMode && (S.starCps || 0) > 0) ? 1.5 : 1; }
 export function isColonized(gid) { return !!(S.colonies && S.colonies[gid]); }
 
 // v5.0：EP 消耗大幅提高（×5）——星际探索成为需要经营 EP 的长期投入。
@@ -166,7 +159,6 @@ export function galaxyCost(g) {
   return {
     ep: Math.round((g.cost.ep || 0) * disc * EXPEDITION_EP_MULT),
     rp: Math.round((g.cost.rp || 0) * disc),
-    pt: Math.round((g.cost.pt || 0) * disc),
   };
 }
 // v5.0：探索线只影响星际内部（航行时间 / 产出），不碰大世界资源。
@@ -177,7 +169,7 @@ export function exploreLineBonus() {
 export function galaxyDurDays(g) {
   const div = isColonized(g.id) ? (BALANCE.jump.colonizeTimeDiv) : 1;
   const time = Math.max(0.2, 1 - (exploreLineBonus().time || 0));
-  return g.durDays / (jumpMult() * div * time);
+  return g.durDays / (jumpMult() * div * time * fuelModeMult());
 }
 // 旧导出保留「秒」口径（外部/历史测试仍在使用）；面板与内部计时一律用 galaxyDurDays。
 export function galaxyDur(g) { return galaxyDurDays(g) * SEC_PER_DAY; }
@@ -208,19 +200,15 @@ export function galaxyUnlockReason(g) {
 }
 // v3.10.2：fmtLongDuration 已下沉 core/format.js，本文件顶部 import 后 re-export。
 
-export function petCpsBonus() {
-  // 出战异兽随队加成：每只 +10%（出战位上限 3）
-  const n = Math.min(3, (S.activePets || []).filter(id => S.pets && S.pets[id]).length);
-  return 1 + 0.10 * n;
-}
 export function expeditionCpsReward(g) {
   const colonyBonus = 1 + (BALANCE.colonyExploreBonus || 0) * starColonyLevel();
   const line = 1 + (exploreLineBonus().cps || 0);
-  return Math.round(g.cps * petCpsBonus() * colonyBonus * researchMult('expedition') * line); // v3.12.0 反馈⑩：远征后勤
+  // 5.3：异兽随队与全局研究不再放大星际主资源，只保留殖民地加成与星际科技线
+  return Math.round(g.cps * colonyBonus * line * fuelModeMult());
 }
-// v3.6.0 方向⑧：专属星际资源奖励——每个星系按其群产出 2 种专属资源，受星蕴提纯加成与随队加成
+// v3.6.0 方向⑧：专属星际资源奖励——只吃星际探索线，不吃全局研究/异兽乘区
 export function expeditionResReward(g) {
-  const m = starResMult() * petCpsBonus() * researchMult('expedition') * (1 + (exploreLineBonus().res || 0)); // v3.12.0 反馈⑩：远征后勤
+  const m = (1 + (exploreLineBonus().res || 0));
   return g.res.map(key => ({ key, n: Math.round(g.resBase * m) }));
 }
 // v5.0：星核奖励（抽卡货币），受探索线加成。
@@ -238,8 +226,8 @@ export function addStarRes(key, n) { S.starRes = S.starRes || {}; S.starRes[key]
 // 跃迁以该星系所属星系群的专属资源为燃料——专属资源至此形成「探索产出 → 跃迁加速」闭环。
 export function jumpBeta() {
   const J = BALANCE.jump;
-  const lv = (S.rpTheories && S.rpTheories.rp_jump) || 0;
-  return Math.min(0.99, (J.baseSpeed || 0.6) + (J.speedPerLevel || 0.05) * lv);
+  // 5.3：跃迁理论（rp_jump）已迁入星际科技线；β 只保留相对论基线，速度提升走 jumpMult。
+  return Math.min(0.99, (J.baseSpeed || 0.6));
 }
 export function jumpGamma() { const b = jumpBeta(); return 1 / Math.sqrt(1 - b * b); }
 export function jumpSpeedKmS() { return Math.round(jumpBeta() * (BALANCE.jump.c || 299792.458)); }
@@ -292,10 +280,8 @@ export function launchExpedition(galaxyId) {
   const c = galaxyCost(g);
   if ((S.ep || 0) < c.ep) return { ok: false, reason: `EP 不足（需 ${fmt(c.ep)}）` };
   if ((S.rp || 0) < c.rp) return { ok: false, reason: `RP 不足（需 ${fmt(c.rp)}）` };
-  if ((S.pt || 0) < c.pt) return { ok: false, reason: `PT 不足（需 ${fmt(c.pt)}）` };
-  S.ep -= c.ep; spendRes('ep', c.ep); S.rp -= c.rp; spendRes('rp', c.rp); S.pt -= c.pt; spendRes('pt', c.pt);
-  const pets = Math.min(3, (S.activePets || []).filter(id => S.pets && S.pets[id]).length);
-  S.expeditions.push({ galaxyId: g.id, startDay: starState().day, durDays: galaxyDurDays(g) * expeditionTideTimeMult(), pets });
+  S.ep -= c.ep; spendRes('ep', c.ep); S.rp -= c.rp; spendRes('rp', c.rp);
+  S.expeditions.push({ galaxyId: g.id, startDay: starState().day, durDays: galaxyDurDays(g) * expeditionTideTimeMult() });
   save(S);
   return { ok: true };
 }
@@ -316,16 +302,9 @@ export function starColonyLevel() {
 // v4.2.0：深空殖民绑第 12 章「造物」（写自己的服务器=建殖民地）——原门控保留，AND 章节门禁。
 // v2.3.0：四条件收敛到 access 的 'colony.claim'（章节 / 星图 / 深空探测），与 colonize 同一出口。
 export function starColoniesUnlocked() { return accessCheck('colony.claim', S).ok; }
-export function colonyRpPerSec() {
-  let rp = 0;
-  for (const g of GALAXIES) if (isColonized(g.id)) rp += g.colonyRp * researchMult('colony'); // v3.6.0 方向⑤：rp_colony2（星殖民拓）提升殖民 RP 产出 +8%/级
-  // v4.3.25 反馈④：领导全局加成作用于殖民 RP 持续产出（与手动蒸馏/任务奖励区分开）
-  return rp * leaderGlobalMult();
-}
-export function tickColonies(dt) {
-  const rp = colonyRpPerSec();
-  if (rp > 0) addRp(rp * dt); // v2.8.27 ②：RP 上限
-}
+// 5.3：殖民地不再持续产出 RP（玩法不得反哺基础资源），只保留探索折扣/时间缩短/探索奖励。
+export function colonyRpPerSec() { return 0; }
+export function tickColonies() {}
 function colonize(g) {
   const gate = accessCheck('colony.claim', S);
   if (!gate.ok) { toast(gate.reason); return; }
@@ -354,7 +333,7 @@ export function refreshExpeditionAffordability() {
     const g = GALAXIES.find(x => x.id === el.dataset.galaxy);
     if (!g) continue;
     const c = galaxyCost(g);
-    const ok = (S.ep || 0) >= c.ep && (S.rp || 0) >= c.rp && (S.pt || 0) >= c.pt;
+    const ok = (S.ep || 0) >= c.ep && (S.rp || 0) >= c.rp;
     el.classList.toggle('cant', !ok);
     el.style.cursor = ok ? 'pointer' : 'not-allowed';
   }
@@ -400,7 +379,7 @@ function renderColoniesHtml() {
     html += `<div class="off-upg${!colonized && (S.starCps || 0) < cost ? ' cant' : ''}" data-colonize="${g.id}" style="${colonized ? 'opacity:.55' : ''}">
       <span>${g.icon} ${g.name} 殖民地<br><span style="color:var(--text-3);font-size:10.5px">${
         colonized
-          ? `已殖民 · +${g.colonyRp} RP/s · 探索消耗 ×${BALANCE.jump.colonizeDiscount} / 时间 ÷${BALANCE.jump.colonizeTimeDiv}`
+          ? `已殖民 · 探索消耗 ×${BALANCE.jump.colonizeDiscount} / 时间 ÷${BALANCE.jump.colonizeTimeDiv}`
           : `建立消耗 ${fmt(cost)} CPS · 解锁后探索消耗 ×${BALANCE.jump.colonizeDiscount}、时间 ÷${BALANCE.jump.colonizeTimeDiv}`
       }</span></span>
       <span style="color:var(--cyan)">${colonized ? '✓' : '建立'}</span></div>`;
@@ -493,13 +472,11 @@ function renderExpeditionContent(container, extraHtml = '') {
     const costParts = [];
     if (c.ep) costParts.push(`${fmt(c.ep)} EP`);
     if (c.rp) costParts.push(`${fmt(c.rp)} RP`);
-    if (c.pt) costParts.push(`${fmt(c.pt)} PT`);
     const colonized = isColonized(g.id);
     const core = expeditionStarCoreReward(g);
     const rewardParts = [`${fmt(expeditionCpsReward(g))} CPS`];
     if (core) rewardParts.push(`${fmt(core)} 星核`);
-    if (g.es) rewardParts.push(`${g.es} ES`);
-    const canAfford = (S.ep || 0) >= c.ep && (S.rp || 0) >= c.rp && (S.pt || 0) >= c.pt;
+    const canAfford = (S.ep || 0) >= c.ep && (S.rp || 0) >= c.rp;
     const blocked = busy || !!ex || !canAfford;
     const pct = ex ? expeditionPct(ex, day) : 0;
     const left = ex ? remainingDays(ex, day) : 0;
@@ -581,29 +558,15 @@ export function tickExpeditions(dt = 0) {
   for (const ex of done) {
     const g = GALAXIES.find(x => x.id === ex.galaxyId);
     if (!g) continue;
-    // v3.4.6 反馈③：奖励改星际燃料 CPS（出战异兽随队 +10%/只，出发时快照在 ex.pets；
-    // 旧档在途任务无 pets 字段按当前出战数计）；银河边缘/仙女座额外保留 ES 奖励
-    const petN = Number.isFinite(ex.pets) ? ex.pets : Math.min(3, (S.activePets || []).filter(id => S.pets && S.pets[id]).length);
-    const gain = Math.round(g.cps * (1 + 0.10 * Math.min(3, petN)) * expBonus);
+    // v3.4.6 反馈③：奖励改星际燃料 CPS（5.3：取消异兽随队与 ES 奖励）
+    const gain = Math.round(g.cps * expBonus * fuelModeMult());
     S.starCps = (S.starCps || 0) + gain;
     const core = expeditionStarCoreReward(g);
     if (core > 0) addStarCore(core);
-    let msg = `探索返回：${g.name}，+${fmt(gain)} 星际燃料 CPS${core > 0 ? `、+${fmt(core)} 星核` : ''}`;
-    if (g.es) {
-      S.es += g.es;
-      gainRes('es', g.es);
-      msg += `、+${g.es} ES`;
-    }
-    // v5.0 反馈②：专属星资已从探索拆出，改由星际任务产出。
+    const msg = `探索返回：${g.name}，+${fmt(gain)} 星际燃料 CPS${core > 0 ? `、+${fmt(core)} 星核` : ''}`;
     log(msg, 'good');
     S.expeditionsDone++;
     markGalaxyDone(g.id); // v3.12.7 ⑦：该星系探索过 → 深空殖民入口解锁
-    // 深空探索有概率获得信仰
-    if ((ex.galaxyId === 'edge' || ex.galaxyId === 'andromeda') && Math.random() < 0.15) {
-      S.faith = (S.faith || 0) + 1;
-      gainRes('fp', 1);
-      log('探索中感受到神意：+1 FP', 'good');
-    }
     toast(`探索完成：${g.name}（+${fmt(gain)} CPS）`);
   }
 }
@@ -655,7 +618,7 @@ function fuelResearchHtml() {
   const afford = (S.starCps || 0) >= FUEL_UNLOCK_COST;
   return `${starSectionHead('⚡ 研究')}
     <div class="off-upg${unlocked || afford ? '' : ' cant'}" style="align-items:flex-start">
-      <span><b>🔥 燃料模式</b><br><span style="color:var(--text-3)">全局产出 ${fmtMultDelta(FUEL_GLOBAL_MULT)} · 开启后每秒消耗 ${FUEL_BURN_PER_SEC} CPS</span>
+      <span><b>🔥 燃料模式</b><br><span style="color:var(--text-3)">星际燃料产出与航行效率 ${fmtMultDelta(0.5)} · 开启后每秒消耗 ${FUEL_BURN_PER_SEC} CPS</span>
         ${unlocked
           ? '<br><span style="color:var(--good,#3fb950)">已掌握</span>'
           : `<br><span style="color:var(--text-2)">学习消耗：${fmt(FUEL_UNLOCK_COST)} CPS</span>`}</span>

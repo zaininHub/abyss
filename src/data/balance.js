@@ -305,13 +305,14 @@ export const BALANCE = {
   },
   // v3.6.0 星际探索：按星系分组的专属资源 + 跃迁（相对论）配置
   starRes: {
-    labels: { stardust: '星尘', voidmite: '星髓', dmite: '暗物质晶', plasma: '等离子', exo: '异星遗物' },
+    // 5.3：星尘合并为 3 种（原 voidmite/dmite/plasma 1:1 合并为 voidcrystal）
+    labels: { stardust: '星尘', exo: '异星遗物', voidcrystal: '虚空结晶' },
     groups: [
-      { id: 'g1', name: '猎户臂',       res: ['stardust', 'voidmite'] },
-      { id: 'g2', name: '英仙臂',       res: ['dmite', 'plasma'] },
+      { id: 'g1', name: '猎户臂',       res: ['stardust', 'voidcrystal'] },
+      { id: 'g2', name: '英仙臂',       res: ['voidcrystal', 'exo'] },
       { id: 'g3', name: '矩尺臂',       res: ['exo', 'stardust'] },
-      { id: 'g4', name: '盾牌-半人马臂', res: ['voidmite', 'dmite'] },
-      { id: 'g5', name: '船底-外缘臂',   res: ['plasma', 'exo'] },
+      { id: 'g4', name: '盾牌-半人马臂', res: ['voidcrystal', 'stardust'] },
+      { id: 'g5', name: '船底-外缘臂',   res: ['voidcrystal', 'exo'] },
       { id: 'g6', name: '本地泡',       res: ['stardust', 'exo'] },
     ],
   },
@@ -503,17 +504,13 @@ export const BALANCE = {
     { id: 'rp_faith',       name: '圣颂研究',   cap: 5,  base: 600,  growth: 1.8,  fx: { key: 'faith',   v: 0.05 }, desc: 'FP 产出 +5%/级' },
     { id: 'rp_policy',      name: '律令演绎',   cap: 8,  base: 1560, growth: 1.70, fx: { key: 'policy',  v: 0.06 }, desc: '政策效果 +6%/级' },
     { id: 'rp_crew',        name: '班组扩编',   cap: 8,  base: 9600, growth: 1.88, fx: { key: 'crew',    v: 0.03 }, desc: '全局产出 +3%/级' }, // v5.0：减半 // v4.3.14 反馈②：乘区改挂 economy.globalMult
-    { id: 'rp_expedition',  name: '远征后勤',   cap: 8,  base: 12000, growth: 1.90, fx: { key: 'expedition', v: 0.12 }, desc: '远征收益 +12%/级' },
-    { id: 'rp_bazaar',      name: '集市协议',   cap: 8,  base: 14400, growth: 1.92, fx: { key: 'bazaar',  v: 0.12 }, desc: '集市交易收益 +12%/级' },
     // —— 深渊扩展（累计 4 级后显现）——反馈⑤：深渊研究定位为「扩展玩法」而非单纯 +X%/级，
     //   desc 改写为解锁/推进深渊玩法机制，但仍保留 delve/rift 乘区供既有消费点读取（不破 v342/v360 断言）。
     { id: 'rp_delve',       name: '深渊观测',   cap: 8,  base: 1950, growth: 1.8,  fx: { key: 'delve',   v: 0.10 }, desc: '深潜观测协议：+10% 深潜产出，并拓展一层可观测深潜区' },
     { id: 'rp_rift',        name: '裂隙数学',   cap: 8,  base: 2400, growth: 1.8,  fx: { key: 'rift',    v: 0.15 }, desc: '裂隙数学：+15% 余烬析出，并稳定一层裂隙相位' },
-    // —— 星际（研究点已解锁 + 星图已开启 双门控；拟我已移入独立 AI 助手组）——
-    { id: 'rp_jump',        name: '跃迁理论',   cap: 8,  base: 900,  growth: 1.70, fx: { key: 'jump',    v: 0.06 }, desc: '星际跃迁效率 +6%/级' },
-    { id: 'rp_starres',     name: '星蕴提纯',   cap: 8,  base: 1050, growth: 1.70, fx: { key: 'starres', v: 0.06 }, desc: '星际专属资源产出 +6%/级' },
-    { id: 'rp_colony2',     name: '星殖民拓',   cap: 8,  base: 1200, growth: 1.75, fx: { key: 'colony',  v: 0.08 }, desc: '星殖民产出 +8%/级' },
-    { id: 'rp_fleet',       name: '舰队工程',   cap: 8,  base: 1650, growth: 1.80, fx: { key: 'fleet',   v: 0.08 }, desc: '舰队战力 +8%/级（只作用于星际战争线）' },
+    // —— 星际 ——
+    // 5.3：删除所有「全局研究直接放大星际玩法资源」的研究项（rp_expedition/rp_jump/rp_starres/
+    //   rp_colony2/rp_fleet）——跃迁/航程/产出加成已迁入星际科技线（starLines.js）。
     { id: 'rp_ai',          name: '拟我协议',   cap: 8,  base: 5400, growth: 1.80, fx: { key: 'ai',      v: 0.08 }, desc: 'AI 助手效率 +8%/级' },
     // v3.12.12 反馈⑧：AI 助手「购买（扩编）」从 EP 直接购买按钮迁至研究点单独类目——
     // 每级 +1 名助手（绑定动作后自动执行），需先研究科技树「AI 管理核心」（解锁仍留在升级商店）。

@@ -60,15 +60,15 @@ test('v5.0 相对论只校验 CPS：满足 CPS 即可研读，不再要求累计
   assert.match(r.reason, /CPS 不足/);
 });
 
-test('v4.8.14 全部学完才掌握跃迁；之后「跃迁理论」研究项才可见', () => {
+test('5.3：跃迁理论研究项已移除；跃迁效率只由论文链提供', () => {
   setup({ starCps: 10000, expeditionsDone: 100 });
-  assert.equal(researchResourceUnlocked(RP_JUMP, S), false, '未掌握时跃迁理论不摆出');
   for (const p of R.RELATIVITY_PAPERS) {
     assert.equal(E.buyRelativityPaper(p.id).ok, true, `应可学习 ${p.id}`);
   }
   assert.equal(E.warpMastered(), true);
   assert.ok(Math.abs(E.jumpMult() - 1.30) < 1e-9, '六篇论文合计 +30% 效率');
-  assert.equal(researchResourceUnlocked(RP_JUMP, S), true, '掌握后跃迁理论可见');
+  assert.equal(RP_JUMP, undefined, '5.3：大世界「跃迁理论」研究项已删除');
+  assert.ok(!BALANCE.researchUpgs.some(u => u.id === 'rp_jump'), '研究表中不再有 rp_jump');
 });
 
 test('v4.8.14 质能等价论文降低跃迁燃料消耗', () => {
@@ -84,12 +84,11 @@ test('v4.8.14 质能等价论文降低跃迁燃料消耗', () => {
   assert.ok(E.warpCost(g) < afterSR, '质能等价后跃迁燃料下降');
 });
 
-test('v4.8.14 旧档：已有跃迁理论等级自动继承掌握，但不白送论文加成', () => {
+test('v4.8.14 旧档：已有跃迁理论等级自动继承掌握，但不再提供大世界乘区', () => {
   setup({ rpTheories: { rp_jump: 4 } });
   assert.equal(E.warpMastered(), true, '旧档继承掌握');
-  assert.equal(researchResourceUnlocked(RP_JUMP, S), true, '跃迁理论卡照常可见');
-  assert.ok(Math.abs(E.jumpMult() - 1.24) < 1e-9, '只吃 rp_jump 等级，不额外送 30%');
   assert.equal(R.relativityLearnedCount(S), 0, '论文进度仍从 0 开始，可继续研读拿加成');
+  assert.equal(E.jumpMult(), 1, '5.3：跃迁效率只由论文链与星际科技线提供');
 });
 
 test('v4.8.14 星图面板包含相对论研究区块', () => {

@@ -72,19 +72,10 @@ test('G1 星尘精炼：载具门（converterUnlocked vehicles）未完成不显
   assert.equal(shop.researchResourceUnlocked(u('rp_dm'), { ...S, upgrades: { convoy: 1 } }), true, '购入任意载具 → 显示');
 });
 
-test('G2 星蕴提纯：未派远征不显示，首支远征返航后放行', () => {
-  const chartOn = { ...S, tech: { deep_space: true }, chapter: '3', upgrades: { atrium: 1 }, pt: 5, expeditionsDone: 0 };
-  assert.equal(shop.researchResourceUnlocked(u('rp_starres'), chartOn), false, '星图开启但零远征 → 不显示');
-  assert.equal(shop.researchResourceUnlocked(u('rp_starres'), { ...chartOn, expeditionsDone: 1 }), true, 'expeditionsDone>=1 → 显示');
-});
-
-test('G3 星殖民拓/宇宙工程：无殖民地不显示，殖民地到位放行', () => {
-  const chartOn = { ...S, tech: { deep_space: true }, chapter: '3', upgrades: { atrium: 1 }, pt: 5, expeditionsDone: 1 };
-  assert.equal(shop.researchResourceUnlocked(u('rp_colony2'), chartOn), false, '零殖民地 → 不显示');
-  assert.equal(shop.researchResourceUnlocked(u('rp_fleet'), chartOn), false, '零殖民地 → 不显示');
-  const colonized = { ...chartOn, colonies: { moon: true } };
-  assert.equal(shop.researchResourceUnlocked(u('rp_colony2'), colonized), true, '有殖民地 → 显示');
-  assert.equal(shop.researchResourceUnlocked(u('rp_fleet'), colonized), true, '有殖民地 → 显示');
+test('G2/G3 5.3：星际资源类研究项已删除（不再有全局放大）', () => {
+  for (const id of ['rp_starres', 'rp_colony2', 'rp_fleet']) {
+    assert.equal(u(id), undefined, `${id} 应从研究表删除`);
+  }
 });
 
 test('G4 渲染/购买/签名/分组标题多处消费同一谓词（沿用 v3102 C4 范式）', () => {
@@ -95,24 +86,24 @@ test('G4 渲染/购买/签名/分组标题多处消费同一谓词（沿用 v310
   assert.ok(SHOP_SRC.includes('.filter(u => u && researchResourceUnlocked(u))'), '分组标题不列隐藏项');
 });
 
-test('G5 行为：门控状态变化当帧重建研究面板（远征返航后 rp_starres 出现）', () => {
+test('G5 行为：门控状态变化当帧重建研究面板（星际同调项随之出现）', () => {
   fresh();
-  S.tech = { deep_space: true }; // 星图开启（starChartUnlocked 真实口径）
+  S.tech = {}; // 深空探测未研究 → 星际同调（requiresTech）不显示
   S.chapter = '4'; // v2.4.0：星图门禁从第 3 章后移到第 4 章
   S.upgrades = { atrium: 1 }; // RP 锚点
   S.pt = 5;                   // 宠物模块解锁
   S.rp = 1e9;
   // 组链解锁：prod 累计 4 级→res 显形；res 累计 4 级→star 显形（star 另需星图开启）
-  S.rpTheories = { rp_entropy: 4, rp_policy: 4, rp_jump: 4 };
+  S.rpTheories = { rp_entropy: 4, rp_policy: 4 };
   const c = fakeContainer();
   shop.renderResearchUpgrades(c);
   const before = collectResearchIds(c);
-  assert.ok(before.includes('rp_jump'), '同组 rp_jump 正常渲染（夹具有效）');
-  assert.ok(!before.includes('rp_starres'), '零远征时星际资源研究不渲染');
-  S.expeditionsDone = 1;
+  assert.ok(!before.includes('rp_sync'), '星际同调需深空探测科技前置，未满足时不渲染');
+  S.tech = { deep_space: true };
   shop.renderResearchUpgrades(c);
   const after = collectResearchIds(c);
-  assert.ok(after.includes('rp_starres'), '远征返航当帧重建并出现');
+  assert.ok(after.includes('rp_sync'), '前置满足当帧重建并出现');
+  assert.ok(!after.includes('rp_starres'), '5.3：星际资源研究项已删除，永不渲染');
 });
 
 test('G6 行为：载具未购时 rp_dm 不渲染，载具购入后出现（金库旁路封堵）', () => {

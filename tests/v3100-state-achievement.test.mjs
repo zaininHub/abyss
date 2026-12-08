@@ -425,7 +425,7 @@ test('E3 红包数值回归数据表单一真源', () => {
 test('E4 内容扩充数量与 UI 分组一一对应（无死数据）', () => {
   assert.equal(CHAPTERS.length, 51); // v3.12.9 并行审查内容扩充：46→51 章
   assert.equal(EVENTS.length, 82);    // v3.12.9：74→82 事件
-  assert.equal(BALANCE.researchUpgs.length, 20); // v5.0：删除薪酬协商（薪资减免）→ 21→20
+  assert.equal(BALANCE.researchUpgs.length, 14); // 5.3：删除 6 项作用于玩法资源的星尘/星际/集市研究 → 20→14
   assert.equal(BALANCE.miles.length, 16);
   assert.equal(WIKI_SECTIONS.length, 32); // v2.1.0：按 KG wiki 的「资源 + 章节」重做 → 32 节五卷
   assert.equal(POLICY_GROUPS.length, 13);
@@ -434,7 +434,7 @@ test('E4 内容扩充数量与 UI 分组一一对应（无死数据）', () => {
   const grouped = RP_GROUPS.flatMap(g => g.ids).sort();
   assert.deepEqual(grouped, BALANCE.researchUpgs.map(u => u.id).sort(),
     'RP_GROUPS ↔ researchUpgs：新增研究项必须玩家可见可买');
-  assert.ok(SHOP_SRC.includes('rp_entropy') && SHOP_SRC.includes('rp_fleet'));
+  assert.ok(SHOP_SRC.includes('rp_entropy') && SHOP_SRC.includes('rp_crew'));
 });
 
 test('E5 新增事件 / 章节 / 政策条件全部可执行且类型合法', () => {

@@ -43,7 +43,7 @@ global.requestAnimationFrame = (fn) => fn();
 
 // ============ ① 研究升级数据完整性 ============
 const NEW_RESEARCH = ['rp_entropy', 'rp_matrix', 'rp_singularity', 'rp_offline',
-  'rp_storage', 'rp_dm', 'rp_faith', 'rp_policy', 'rp_jump'];
+  'rp_storage', 'rp_dm', 'rp_faith', 'rp_policy', 'rp_crew'];
 
 test('研究升级：9 个现存项齐备且 cap>0、fx.key 合法（v5.0 删除薪酬协商）', () => {
   for (const id of NEW_RESEARCH) {

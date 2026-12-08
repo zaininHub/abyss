@@ -1,11 +1,11 @@
 // v5.0 战争线：阵营 / 星区 / 舰队 / 帝国反攻 / 死星。
 // 只使用星际内部货币（信用点 / 凯伯 / CPS），不产出任何大世界资源。
 import { S, save } from '../state.js';
-import { fmt, spendRes, gainRes, researchMult } from './economy.js';
+import { fmt } from './economy.js';
 import { log, toast, dirty } from '../core/runtime.js';
 import { chapterAtLeast } from '../core/chapterGates.js';
 import { SEC_PER_DAY } from '../core/time.js';
-import { galacticState, starState, expeditionsDone, starTasksUnlocked } from './starState.js';
+import { galacticState, starState, expeditionsDone, starTasksUnlocked, addStarCore } from './starState.js';
 import {
   FACTIONS, FACTION_SWITCH_COST, SECTORS, SECTOR_BY_ID, SHIPS, SHIP_IDS,
   HEROES, WAR, STAR_TASKS, DEATH_STAR_PHASES,
@@ -25,10 +25,8 @@ export function chooseFaction(id) {
   const g = galacticState();
   if (g.faction === id) return { ok: false, reason: '已经是该阵营' };
   if (g.faction) {
-    if ((S.ep || 0) < FACTION_SWITCH_COST.ep) return { ok: false, reason: `EP 不足（需 ${fmt(FACTION_SWITCH_COST.ep)}）` };
     if ((g.credits || 0) < FACTION_SWITCH_COST.credits) return { ok: false, reason: `信用点不足（需 ${fmt(FACTION_SWITCH_COST.credits)}）` };
     if ((S.starCps || 0) < FACTION_SWITCH_COST.cps) return { ok: false, reason: `CPS 不足（需 ${fmt(FACTION_SWITCH_COST.cps)}）` };
-    S.ep -= FACTION_SWITCH_COST.ep; spendRes('ep', FACTION_SWITCH_COST.ep);
     g.credits -= FACTION_SWITCH_COST.credits;
     S.starCps -= FACTION_SWITCH_COST.cps;
   }
@@ -73,7 +71,7 @@ export function fleetPower() {
   const fleet = galacticState().fleet;
   const base = SHIP_IDS.reduce((sum, id) => sum + (fleet[id] || 0) * (SHIPS[id].power || 0), 0);
   const line = starLineBonusOf('fleet');
-  return base * (1 + (line.power || 0)) * (1 + heroPowerBonus()) * researchMult('fleet');
+  return base * (1 + (line.power || 0)) * (1 + heroPowerBonus());
 }
 
 export function fleetCapacity() {
@@ -203,7 +201,7 @@ function grantTaskReward(reward) {
   }
   if (reward.starRes) {
     S.starRes = S.starRes || {};
-    const n = Math.round(reward.starRes.n * researchMult('starres'));
+    const n = Math.round(reward.starRes.n);
     S.starRes[reward.starRes.key] = (S.starRes[reward.starRes.key] || 0) + n;
     parts.push(`${taskResLabel(reward.starRes.key)} +${n}`);
   }
@@ -273,9 +271,8 @@ export function assaultDeathStar() {
   g.deathStar.won = true;
   g.deathStar.phase = DEATH_STAR_PHASES.length;
   g.kyber += WAR.assaultReward.kyber;
-  S.es = (S.es || 0) + WAR.assaultReward.es;
-  gainRes('es', WAR.assaultReward.es);
-  S.vs = (S.vs || 0) + WAR.assaultReward.vs;
+  g.credits += WAR.assaultReward.credits || 0;
+  if (WAR.assaultReward.starCore) addStarCore(WAR.assaultReward.starCore);
   save(S);
   dirty.expedition = true;
   toast('💥 死星已被摧毁');

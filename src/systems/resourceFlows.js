@@ -268,7 +268,7 @@ registerFlow({
     }
     S.starCps = 0;
     S.fuelMode = false;
-    if (log) log('星际燃料耗尽：燃料模式已熄火（全局加成失效）', 'warn');
+    if (log) log('星际燃料耗尽：燃料模式已熄火（星际产出加速失效）', 'warn');
   },
 });
 

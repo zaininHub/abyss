@@ -164,7 +164,6 @@ export function faithVaultNextCost() {
 }
 export function buyFaithVault() {
   if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
-  const lv = (S.upgrades && S.upgrades.faith_vault) || 0;
   const cost = faithVaultNextCost();
   if (!isFinite(cost)) return { ok: false, reason: '圣龛定义缺失' };
   if ((S.ep || 0) < cost) return { ok: false, reason: `EP 不足（需 ${fmt(cost)}）` };

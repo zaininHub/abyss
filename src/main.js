@@ -3274,11 +3274,13 @@ if (typeof window !== 'undefined') {
       else if (key === 'echo' || key === 'abyssecho') { before = S.abyssEcho || 0; S.abyssEcho = before + amount; after = S.abyssEcho; }
       else if (key === 'devotion') { before = S.devotion || 0; S.devotion = before + amount; after = S.devotion; }
       else if (key === 'transcend') { before = S.transcend || 0; S.transcend = before + amount; after = S.transcend; }
-      else if (['stardust', 'voidmite', 'dmite', 'plasma', 'exo'].includes(key)) {
+      else if (['stardust', 'voidmite', 'dmite', 'plasma', 'voidcrystal', 'exo'].includes(key)) {
+        // 5.3：星尘合并为 3 种，旧键 1:1 归入 voidcrystal
+        const k = (key === 'voidmite' || key === 'dmite' || key === 'plasma') ? 'voidcrystal' : key;
         S.starRes = S.starRes || {};
-        before = S.starRes[key] || 0;
-        S.starRes[key] = before + amount;
-        after = S.starRes[key];
+        before = S.starRes[k] || 0;
+        S.starRes[k] = before + amount;
+        after = S.starRes[k];
       } else return { ok: false, reason: `未知资源：${res}` };
       save(S);
       dirty.top = dirty.shop = dirty.rp = dirty.tech = dirty.pets = dirty.religion = dirty.expedition = dirty.prestige = true;

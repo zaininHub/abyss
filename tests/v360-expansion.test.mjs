@@ -21,16 +21,19 @@ test('v3.6.0 ① 现存研究项齐全且 fx.key 正确', () => {
   const want = [
     ['rp_entropy', 'ep'], ['rp_matrix', 'thread'], ['rp_singularity', 'global'],
     ['rp_delve', 'delve'], ['rp_rift', 'rift'], ['rp_storage', 'storage'],
-    ['rp_dm', 'dm'], ['rp_jump', 'jump'], ['rp_starres', 'starres'], ['rp_ai', 'ai'],
+    ['rp_dm', 'dm'], ['rp_crew', 'crew'], ['rp_faith', 'faith'], ['rp_ai', 'ai'],
   ];
   for (const [id, key] of want) {
     const u = BALANCE.researchUpgs.find(x => x.id === id);
     assert.ok(u, `缺少研究项 ${id}`);
     assert.equal(u.fx.key, key, `${id} 的 fx.key 应为 ${key}`);
-    assert.ok(u.cap >= 6 && u.cap <= 10, `${id} cap 在 6~10 区间`);
+    assert.ok(u.cap >= 5 && u.cap <= 10, `${id} cap 在 5~10 区间`);
   }
-  // v3.12.11 反馈②：研究项裁剪到 21 项（每轴一个锚点），不再要求 >=30
-  assert.ok(BALANCE.researchUpgs.length >= 20, `研究点至少 20 项，实际 ${BALANCE.researchUpgs.length}`);
+  // 5.3：只保留作用于 EP/RP 的研究，删除直接放大玩法资源的研究项
+  assert.ok(BALANCE.researchUpgs.length >= 14, `研究点至少 14 项，实际 ${BALANCE.researchUpgs.length}`);
+  for (const gone of ['rp_jump', 'rp_starres', 'rp_colony2', 'rp_fleet', 'rp_expedition', 'rp_bazaar']) {
+    assert.ok(!BALANCE.researchUpgs.some(u => u.id === gone), `5.3 应删除 ${gone}`);
+  }
 });
 
 // ===== T1b 防回归：每个研究项都必须在面板分组中可见、可购买 =====
@@ -43,16 +46,15 @@ test('v3.6.0 ① 研究菜单分组与全部研究项一一对应，无遗漏/�
   assert.equal(all.length, defined.length, '分组覆盖全部研究项（数量与实际表动态对齐）');
   for (const id of defined) assert.ok(all.includes(id), `研究项 ${id} 未进分组 → 面板不可见/不可购买`);
   for (const id of all) assert.ok(defined.includes(id), `分组引用了不存在的研究项 ${id}`);
-  assert.ok(RP_GROUPS.some(g => g.key === 'star' && g.ids.includes('rp_jump')), '新增「星际与拟我」整组菜单');
+  assert.ok(RP_GROUPS.some(g => g.key === 'star' && g.ids.includes('rp_sync')), '「星际」整组菜单保留同调项');
   assert.ok(RP_GROUPS.some(g => g.key === 'ai' && g.ids.includes('rp_ai_unit')), 'AI 助手独立分组含扩编协议（反馈⑧）');
 });
 
 // ===== T2 researchMult 对各新键生效 =====
 test('v3.6.0 ② 新研究键经 researchMult 生效（lv8）', () => {
   const cases = [
-    ['rp_jump', 'jump'], ['rp_starres', 'starres'], ['rp_policy', 'policy'],
-    ['rp_faith', 'faith'], ['rp_ai', 'ai'], ['rp_colony2', 'colony'],
-    ['rp_fleet', 'fleet'], ['rp_rift', 'rift'], ['rp_delve', 'delve'], ['rp_entropy', 'ep'],
+    ['rp_policy', 'policy'], ['rp_faith', 'faith'], ['rp_ai', 'ai'],
+    ['rp_rift', 'rift'], ['rp_delve', 'delve'], ['rp_entropy', 'ep'],
   ];
   for (const [id, key] of cases) {
     S.rpTheories = { [id]: 8 };
@@ -60,11 +62,10 @@ test('v3.6.0 ② 新研究键经 researchMult 生效（lv8）', () => {
     assert.ok(m > 1, `${key} 在 lv8 应 >1（实际 ${m}）`);
   }
   S.rpTheories = {};
-  // 跃迁/星蕴提纯在星际模块读侧
-  S.rpTheories = { rp_jump: 8 };
-  assert.ok(Math.abs(E.jumpMult() - 1.48) < 1e-9, `jumpMult=1+0.06*8=1.48（实际 ${E.jumpMult()}）`);
-  S.rpTheories = { rp_starres: 8 };
-  assert.ok(Math.abs(E.starResMult() - 1.48) < 1e-9, `starResMult=1+0.06*8=1.48（实际 ${E.starResMult()}）`);
+  // 5.3：全局研究不再放大星际玩法（rp_jump/rp_starres 已删除，星际内部科技线接管）
+  S.rpTheories = { rp_jump: 8, rp_starres: 8 };
+  assert.equal(E.jumpMult(), 1, 'jumpMult 不再吃大世界研究');
+  assert.equal(E.starResMult(), 1, 'starResMult 不再吃大世界研究');
   S.rpTheories = {};
 });
 
@@ -114,7 +115,7 @@ test('v3.6.0 ④ 星系时间按天计；殖民后消耗 ×0.1、时间 ÷24（�
   assert.ok(Math.abs(E.galaxyDur(moon) - 25) < 1, '殖民后月球航行 1 天÷24 = 25s（1 游戏小时）');
   S.colonies = {};
 });
-test('v3.6.0 ④ 专属星际资源按星系群产出，星蕴提纯加成', () => {
+test('v3.6.0 ④ 专属星际资源按星系群产出，全局研究不再加成', () => {
   const moon = E.GALAXIES[0];
   S.rpTheories = {};
   const base = E.expeditionResReward(moon);
@@ -122,18 +123,17 @@ test('v3.6.0 ④ 专属星际资源按星系群产出，星蕴提纯加成', () 
   const baseN = base[0].n;
   S.rpTheories = { rp_starres: 8 };
   const boosted = E.expeditionResReward(moon)[0].n;
-  assert.ok(boosted > baseN && Math.abs(boosted - Math.round(baseN * 1.48)) < 2, `星蕴提纯 +48% 产出（${baseN}→${boosted}）`);
+  assert.equal(boosted, baseN, '5.3：子货币不吃全局研究乘区');
   S.rpTheories = {};
 });
 
 // ===== T4b 跃迁引擎：相对论 β/γ 硬顶 + 专属资源燃料闭环 =====
-test('v3.6.0 ⑧ 跃迁 β 随研究提升但恒 <c（相对论硬约束）', () => {
+test('v3.6.0 ⑧ 跃迁 β 恒为相对论基线且 <c（5.3：不再吃 rp_jump）', () => {
   S.rpTheories = {};
   assert.ok(Math.abs(E.jumpBeta() - 0.6) < 1e-9, '基础巡航 0.6c');
   assert.ok(Math.abs(E.jumpGamma() - 1.25) < 1e-9, 'γ = 1/√(1-0.36) = 1.25');
   S.rpTheories = { rp_jump: 8 };
-  assert.equal(E.jumpBeta(), 0.99, '0.6 + 8×0.05 = 1.0 → 硬顶 0.99c（不可超光速）');
-  assert.ok(E.jumpGamma() > 7, 'β=0.99 时 γ≈7.09');
+  assert.ok(Math.abs(E.jumpBeta() - 0.6) < 1e-9, '大世界研究不再改变 β（星际科技线接管）');
   assert.ok(E.jumpSpeedKmS() < 299792.458, '跃迁速度恒低于真空光速');
   S.rpTheories = {};
 });

@@ -55,8 +55,8 @@ function compact(n) {
 
 console.log('[D] 内容完整性与卡面数值');
 
-test('D1 研究项 20 项，全部归属 RP_GROUPS 且无幽灵 id', () => {
-  assert.equal(BALANCE.researchUpgs.length, 20); // v5.0：删除薪酬协商（薪资减免）→ 21→20
+test('D1 研究项 14 项，全部归属 RP_GROUPS 且无幽灵 id', () => {
+  assert.equal(BALANCE.researchUpgs.length, 14); // 5.3：删除 6 项作用于玩法资源的研究 → 20→14
   const grouped = RP_GROUPS.flatMap(g => g.ids);
   const defined = BALANCE.researchUpgs.map(u => u.id);
   assert.equal(new Set(grouped).size, grouped.length, '分组内 id 不重复');

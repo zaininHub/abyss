@@ -43,8 +43,8 @@ export const STAR_RESOURCE_CARDS = Object.freeze([
   { id: 'sr_cps_s',   name: '燃料补给',   icon: '⛽', tier: 1, item: 'cps',     itemName: '燃料',   cps: 60,      desc: '星际燃料 CPS' },
   { id: 'sr_cps_m',   name: '燃料罐',     icon: '🛢️', tier: 2, item: 'cps',     itemName: '燃料',   cps: 150,     desc: '大量星际燃料 CPS' },
   { id: 'sr_dust',    name: '星尘袋',     icon: '✨', tier: 1, item: 'dust',    itemName: '星尘',   starRes: { key: 'stardust', n: 80 }, desc: '星尘' },
-  { id: 'sr_void',    name: '虚空螨笼',   icon: '🦠', tier: 1, item: 'voidmite', itemName: '虚空螨', starRes: { key: 'voidmite', n: 40 }, desc: '虚空螨' },
-  { id: 'sr_dmite',   name: '暗物质矿',   icon: '🌀', tier: 2, item: 'dmite',   itemName: '暗物质', starRes: { key: 'dmite', n: 30 },    desc: '暗物质矿' },
+  { id: 'sr_void',    name: '虚空结晶笼', icon: '🦠', tier: 1, item: 'voidcrystal', itemName: '虚空结晶', starRes: { key: 'voidcrystal', n: 40 }, desc: '虚空结晶' },
+  { id: 'sr_dmite',   name: '虚空结晶矿', icon: '🌀', tier: 2, item: 'voidcrystal', itemName: '虚空结晶', starRes: { key: 'voidcrystal', n: 60 }, desc: '大量虚空结晶' },
   { id: 'sr_credits', name: '信用点券',   icon: '💳', tier: 1, item: 'credits', itemName: '信用点', credits: 120, desc: '战争线信用点' },
 ]);
 

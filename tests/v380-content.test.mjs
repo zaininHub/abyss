@@ -61,7 +61,7 @@ test('E1 各内容表扩充幅度落在 10%~30% 区间', () => {
   }
   assert.equal(CHAPTERS.length, 51);
   assert.equal(EVENTS.length, 82);
-  assert.equal(BALANCE.researchUpgs.length, 20); // v5.0：删除薪酬协商（薪资减免）→ 21→20
+  assert.equal(BALANCE.researchUpgs.length, 14); // 5.3：删除 6 项作用于玩法资源的研究 → 20→14
   assert.equal(POLICY_GROUPS.length, 13);
   assert.equal(WIKI_SECTIONS.length, 32); // v2.1.0：按 KG wiki 的「资源 + 章节」重做 → 导览 1 / 资源 9 / 章节 5 / 系统 13 / 查阅 4
   assert.equal(BALANCE.miles.length, 16);
