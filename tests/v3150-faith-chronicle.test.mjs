@@ -76,12 +76,12 @@ test('A1 三线多纪契约：中土 2 纪 / 欧陆 1 纪 / 西部 2 级（最�
 
 test('A2 节拍与门槛契约：产出门 0.25、节拍 [5,15] 天、末拍外推 ×1.6、同步价 600', () => {
   assert.equal(RELIC_FP_GATE, 0.25, '产出门锚 v31210 F4 atLevel(5) = 0.25 FP/s');
-  assert.deepEqual([...BEAT_GAPS], [45, 120], '整链约 1 游戏年：首拍 45 天、次拍 120 天（12-05 拍板）');
-  assert.equal(beatGapAt(0), 45);
-  assert.equal(beatGapAt(1), 120);
-  assert.equal(beatGapAt(2), 192, '越界外推 = 末拍 × 1.6（整链 ≈ 357 天 ≈ 1 游戏年）');
-  assert.equal(beatGapAt(3), 307, '外推连乘 120 × 1.6² ≈ 307');
-  assert.equal(beatGapAt(99), 365, '长尾外推封顶 = 游戏年（拍板 17）');
+  assert.deepEqual([...BEAT_GAPS], [10, 25], 'v5.0：节拍压缩——首拍 10 天、次拍 25 天');
+  assert.equal(beatGapAt(0), 10);
+  assert.equal(beatGapAt(1), 25);
+  assert.equal(beatGapAt(2), 40, '越界外推 = 末拍 × 1.6');
+  assert.equal(beatGapAt(3), 64, '外推连乘 25 × 1.6² = 64');
+  assert.equal(beatGapAt(99), 120, '长尾外推封顶 120 天');
   assert.equal(SYNC_COST, 600, '封存一键同步价');
 });
 
@@ -352,13 +352,13 @@ test('B4 寻访残页：扣 FP、记 nextAt=days+节拍、顺序门、战线开�
   assert.equal(r.ok, true);
   assert.equal(zt.pages, 1);
   assert.equal(S.faith, 2900);
-  assert.ok(Math.abs(zt.nextAt - 45) < 1e-9, 'nextAt = days(0) + 45 天（首拍，整链约 1 游戏年）');
+  assert.ok(Math.abs(zt.nextAt - 10) < 1e-9, 'nextAt = days(0) + 10 天（v5.0 首拍）');
   r = buyRelicPage('zhongtu', 1);
   assert.equal(r.ok, false, '节拍未到拒购');
   assert.ok(/游戏天/.test(r.reason), '拒购理由含剩余天数（在线节拍，攒资源快不了）');
   zt.days = 100;
   assert.equal(buyRelicPage('zhongtu', 1).ok, true);
-  assert.ok(Math.abs(zt.nextAt - 220) < 1e-9, 'nextAt = days(100) + 120 天（购买后计时）');
+  assert.ok(Math.abs(zt.nextAt - 125) < 1e-9, 'nextAt = days(100) + 25 天（购买后计时）');
   zt.days = 1000;
   r = buyRelicPage('zhongtu', 2);
   assert.equal(r.ok, true);

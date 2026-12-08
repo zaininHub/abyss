@@ -6,7 +6,7 @@ import { TALENTS } from '../data/talents.js';
 import { crossRunUpgradeSubset } from '../data/upgrades.js'; // v3.12.3 反馈⑤：DM 计价升级跨转生保留
 import { BALANCE } from '../data/balance.js'; // v4.2.X：回响/遗物传承配置单一真源
 import { renderEchoShop } from './echoShop.js'; // v4.2.X：回响商店并入晋升面板（轮回已移除）
-import { prestigeGain, prestigeRpGain, esGain, prestigeNeed, fmt, elv, discoverEs, addRp, clampRunResourceBalances, gainRes } from './economy.js';
+import { prestigeGain, esGain, prestigeNeed, fmt, elv, discoverEs, addRp, clampRunResourceBalances, gainRes } from './economy.js';
 import { ppQuota, esQuota, ppQuotaLeft, esQuotaLeft } from '../data/rewardCaps.js'; // v4.6.0：晋升奖励限幅与章节配额
 import { spawnProject } from './projects.js';
 import { resetBazaarRun } from './bazaar.js'; // v3.0.0：集市本局状态（库存/汇率/刷新次数）每轮重置
@@ -64,7 +64,6 @@ export function doPrestige(talentId) {
   // v4.6.0：本章晋升计奖次数 +1（第 13 次起奖励降为保底），换章时由 tasks.syncTasks 清零。
   S.chPrestigeCount = Math.max(0, Math.floor(Number(S.chPrestigeCount) || 0)) + 1;
   const gain = prestigeGain();
-  const rpg = prestigeRpGain();
   const esg = esGain();
   const echo = prestigeEchoGain(); // v4.2.X：回响在重置前按本局评分结算
   // v4.6.0：把本次奖励记入本章配额（换章由 tasks.syncTasks 清零）。
@@ -95,8 +94,7 @@ export function doPrestige(talentId) {
   // v4.2.X：回响与遗物跨晋升保留（原轮回专属收益并入）——发放放在重置后，避免被清零。
   S.abyssEcho = (S.abyssEcho || 0) + echo;
   if (legacy) crewPush(`晋升传承：深渊遗存·${legacy.name}（跨晋升保留）`, 'good');
-  // v3.12.0 反馈⑪：本次晋升的 RP 奖励在重置之后发放（否则会被清零），仍受新上限约束。
-  addRp(rpg);
+  // v5.0 反馈：删除晋升赠送 RP（相对研究点价格太少，不如不送）——只保留永恒摇篮的开局 RP。
   // v3.12.12 反馈⑥：永恒摇篮——开局 RP 启动资金，提前启动研究点扩展玩法（受 RP 上限钳制）
   const smoothRp = elv('smooth') * 12;
   if (smoothRp > 0) addRp(smoothRp);
@@ -132,7 +130,7 @@ export function doPrestige(talentId) {
   }
   // v4.8.12 反馈②：清空本局日志——下一章推进时，节日公告会落在干净的日志面板上。
   clearLogs();
-  return { gain, rpg, esg, echo, legacy };
+  return { gain, esg, echo, legacy };
 }
 
 export function getTalentChoices() {

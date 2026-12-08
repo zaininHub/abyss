@@ -27,11 +27,9 @@ test('v4.6.2 奇偶校验：economy 与纯函数在 1~11 章 × 多档产出下�
     for (const mult of [0.5, 1, 2, 3.7, 4, 9, 1000]) {
       seed({ chapter, prestige: 0, runEarned: need * mult });
       const pp = econ.prestigeGain();
-      const rp = econ.prestigeRpGain();
       const es = econ.esGain();
       const leftPp = ppQuotaLeft(S, chapter);
       assert.equal(pp, math.prestigeGainOf({ runEarned: S.runEarned, need, quotaLeft: leftPp }), `PP ch${ch} ×${mult}`);
-      assert.equal(rp, math.prestigeRpGainOf({ runEarned: S.runEarned, need }), `RP ch${ch} ×${mult}`);
       if (ch >= 5) {
         assert.equal(es, math.esGainOf({ runEarned: S.runEarned, esCap: esCapForChapter(chapter), quotaLeft: esQuotaLeft(S, chapter) }), `ES ch${ch} ×${mult}`);
       } else {
@@ -43,7 +41,6 @@ test('v4.6.2 奇偶校验：economy 与纯函数在 1~11 章 × 多档产出下�
 
 test('v4.6.2 纯函数边界：未达门槛 0、超线封顶、配额用尽保底', () => {
   assert.equal(math.prestigeGainOf({ runEarned: 99, need: 100 }), 0, '未达门槛 PP 0');
-  assert.equal(math.prestigeRpGainOf({ runEarned: 99, need: 100 }), 0, '未达门槛 RP 0');
   assert.equal(math.prestigeGainOf({ runEarned: 100, need: 100 }), 1, '刚达门槛 PP 1');
   assert.equal(math.prestigeGainOf({ runEarned: 100 * 400, need: 100 }), 2, '×4 封顶后 PP 2');
   assert.equal(math.prestigeGainOf({ runEarned: 1e9, need: 100, quotaLeft: 0 }), 1, '配额用尽 PP 保底 1');

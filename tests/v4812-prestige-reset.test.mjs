@@ -51,7 +51,7 @@ test('L2 晋升后清空当前日志', () => {
   clearLogs();
   assert.equal(logCount(), 0, 'clearLogs 清空缓存');
   // doPrestige 末尾调用 clearLogs：晋升过程中的日志一起清掉，等待新章节日志
-  assert.match(prestigeSrc, /clearLogs\(\);\s*\n\s*return \{ gain, rpg, esg, echo, legacy \}/);
+  assert.match(prestigeSrc, /clearLogs\(\);\s*\n\s*return \{ gain, esg, echo, legacy \}/);
 });
 
 test('L3 FP / PT / DM 归入本局重置（不携带到下一章节）', () => {

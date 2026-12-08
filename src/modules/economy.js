@@ -20,7 +20,7 @@ import { orchestrationMult } from '../core/orchestration.js';
 import { V21_BUILDINGS, buildingCostV21 } from '../data/buildings.js';
 import { esCapForChapter, ppQuotaLeft, esQuotaLeft } from '../data/rewardCaps.js';
 import { prestigeNeedFor, compressCps, cpsCapFor } from '../data/curve.js';
-import { prestigeGainOf, prestigeRpGainOf, esGainOf } from '../core/prestigeMath.js';
+import { prestigeGainOf, esGainOf } from '../core/prestigeMath.js';
 import { relicMult } from '../data/relics.js';
 import { mirrorGlobalMult, mirrorOfflineMult } from './mirror.js';
 import {
@@ -451,11 +451,6 @@ export function offlineCap(st = S) {
 // 原面板展示/暂停预览/暂停结算漏乘 researchMult('offline')，「离线协议」升级后当前离线效率不涨
 export function offlineEffRate(st = S) {
   return offlineRate(st) * researchMult('offline') * mirrorOfflineMult(); // v2.5.0：冷存储 + 静谧议席
-}
-
-export function rpMult(st = S) {
-  // v2.1 建筑驱动：初探实验台/RP蒸馏塔/理论突破台（加法）+ 深度实验室/传奇研究所（乘算）
-  return (1 + fxValue('rpAdd')) * fxValue('rpMul');
 }
 
 export function ppMult(st = S) {
@@ -938,14 +933,6 @@ export function prestigeGain(st = S) {
     ppMult: ppMult(st),
     echoBonus: st._echoBonus,
     quotaLeft: ppQuotaLeft(st, st.chapter),
-  });
-}
-
-export function prestigeRpGain(st = S) {
-  return prestigeRpGainOf({
-    runEarned: st.runEarned,
-    need: prestigeNeed(st),
-    rpMult: rpMult(st),
   });
 }
 

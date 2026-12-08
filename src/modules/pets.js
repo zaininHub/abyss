@@ -490,7 +490,7 @@ function petCardHtml(id, p, actives, starving) {
   // v5.0 反馈：卡面高度固定——状态行/果腹条/按钮区常驻占位，避免出现进度条或按钮时卡片高度跳动。
   const upkText = isRes ? (starving ? '断粮' : '') : isActive ? (starving ? '已回家' : '') : '未出战';
   const upkColor = starving && (isRes || isActive) ? 'var(--red,#f85149)' : 'var(--text-3)';
-  const upkLine = `<div class="lv" style="min-height:14px;line-height:14px;font-size:10px;color:${upkColor}">${upkText}</div>`;
+  const upkLine = `<div class="lv" style="min-height:12px;line-height:12px;font-size:10px;color:${upkColor}">${upkText}</div>`;
   // v4.6.30 反馈②：卡面双进度条——经验条（粉）+ 粮食条（绿，全局粮仓水位），百分比写进条内；
   //   不再显示「果腹度」文字行（饥饿状态由粮食条颜色表达：<30% 黄=饿肚子风险，0% 红=濒死）
   // v4.6.32 反馈①：卡面粮食条改显示「果腹度」（这只异兽自己的饥饿值），不再显示全仓水位——
@@ -504,7 +504,7 @@ function petCardHtml(id, p, actives, starving) {
     : questOn ? petQuestHint(id, p.name)
     : `经验 ${Math.floor(Math.min(p.exp, xpNeed))} / ${Math.floor(xpNeed)} · 还需陪伴 ${fmtPetDur(petXpRemainSec(p))}${xpReady ? ` · 点击「升级」消耗 ${fmt(petPtNeed(p.level, petTierOf(id, p)))} PT` : ''}`;
   const upBtn = xpReady
-    ? `<button class="btn pet-up-btn${(S.pt || 0) >= petPtNeed(p.level, petTierOf(id, p)) ? '' : ' disabled'}" data-pet-up="${id}" style="margin-top:4px;padding:3px 10px;font-size:11px;width:100%">升级 -${fmt(petPtNeed(p.level, petTierOf(id, p)))} PT</button>`
+    ? `<button class="btn pet-up-btn${(S.pt || 0) >= petPtNeed(p.level, petTierOf(id, p)) ? '' : ' disabled'}" data-pet-up="${id}" style="flex:1;padding:3px 6px;font-size:11px">升级 -${fmt(petPtNeed(p.level, petTierOf(id, p)))} PT</button>`
     : '';
   // v4.6.38 反馈（m09922）：零食消费唯一入口——卡面「投喂」按钮（先吃专用后通用）
   // v4.6.39 反馈（m10193）：按钮不显示存量细节——优先级（专用→通用）与库存细节进悬浮说明即可
@@ -520,7 +520,7 @@ function petCardHtml(id, p, actives, starving) {
     : feedStock > 0
     ? (questOn ? '投喂该异兽：消耗 1 份零食' : `投喂该异兽：消耗 1 份零食——先吃它的心头好（专用 +${PET_SNACK_SPECIAL_EXP} 经验），再吃通用零食（+${PET_SNACK.exp * petGenericSnackExpMult(S)} 经验）`)
     : '投喂该异兽：消耗 1 份零食。库存已空，先去乐园购买';
-  const feedBtn = p.level >= 100 ? '' : `<button class="btn pet-feed-btn${feedBlocked ? ' disabled' : ''}" data-pet-feed="${id}"${feedBlocked ? ' disabled' : ''} style="margin-top:4px;padding:3px 10px;font-size:11px;width:100%" title="${feedTitle}">🍽️ 投喂</button>`;
+  const feedBtn = p.level >= 100 ? '' : `<button class="btn pet-feed-btn${feedBlocked ? ' disabled' : ''}" data-pet-feed="${id}"${feedBlocked ? ' disabled' : ''} style="flex:1;padding:3px 6px;font-size:11px" title="${feedTitle}">🍽️ 投喂</button>`;
   const xpPct = Math.min(100, Math.floor(p.exp / xpNeed * 100));
   const xpBar = questOn
     ? `<div class="pet-xp quest" data-pet-xp="${id}" data-tip="${petQuestHint(id, p.name)}"><span>？？？</span></div>`
@@ -541,7 +541,7 @@ function petCardHtml(id, p, actives, starving) {
       ${upkLine}
       ${foodBar}
       ${xpBar}
-      <div style="height:56px">${upBtn}${feedBtn}</div></div>`;
+      <div style="display:flex;gap:6px;height:24px;margin-top:4px">${upBtn}${feedBtn}</div></div>`;
 }
 
 // 结构未变时只做原地数值刷新（经验条/倒计时/按钮灰态）——原实现每帧因经验条宽度变化整面重建，

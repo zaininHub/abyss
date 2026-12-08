@@ -11,8 +11,8 @@ if (!globalThis.localStorage) {
 }
 
 const { defaultState, S } = await import('../src/state.js');
-const { prestigeGain, prestigeRpGain, esGain, prestigeNeed } = await import('../src/modules/economy.js');
-const { esCapForChapter, PP_CAP, RP_CAP, CHAPTER_REWARD_COUNT } = await import('../src/data/rewardCaps.js');
+const { prestigeGain, esGain, prestigeNeed } = await import('../src/modules/economy.js');
+const { esCapForChapter, PP_CAP, CHAPTER_REWARD_COUNT } = await import('../src/data/rewardCaps.js');
 
 function seed(over = {}) {
   const fresh = defaultState();
@@ -25,7 +25,6 @@ test('v4.6.0 单次 PP/RP 封顶：超线 1000 倍时落在 ×4 倍口径，且�
   // 无建筑乘区时 sqrt(4)=2；有乘区时被 PP_CAP 截断
   assert.equal(prestigeGain(), Math.round(Math.sqrt(4)), 'PP 按 ×4 倍超线计奖');
   assert.ok(prestigeGain() <= PP_CAP, 'PP 不超过 12');
-  assert.ok(prestigeRpGain() <= RP_CAP, 'RP 不超过 6');
 });
 
 test('v4.6.0 超线倍数封顶：4 倍与 1000 倍的 PP 相同', () => {

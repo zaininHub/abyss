@@ -515,7 +515,7 @@ export const WIKI_SECTIONS = [
   ` },
   { id: 'prestige', name: '晋升循环', unlock: 'prestige', body: () => `
     <h4>晋升（唯一循环）</h4>
-    <p>本局累计 EP ≥ ${fmt(3e9*Math.pow((S.prestige||0)+1,1.5))} → 晋升：清空本局，获职级点（前 30 点每点全局 +10%，之后减速）+ RP + ES + 深渊回响，三选一天赋，并按本局最强维度传承 1 座「深渊遗存」。</p>
+    <p>本局累计 EP ≥ ${fmt(3e9*Math.pow((S.prestige||0)+1,1.5))} → 晋升：清空本局，获职级点（前 30 点每点全局 +10%，之后减速）+ ES + 深渊回响，三选一天赋，并按本局最强维度传承 1 座「深渊遗存」。</p>
     <table class="wiki-tbl"><tr><th>升</th><th>留</th></tr>
       <tr><td>EP、RP、PT、CPS、线程、升级、建筑、任务、政策、编排、裂隙等级</td><td>职级点、RP 累计、ES、回响、余烬、虔诚、宗教、遗物、深潜等级与经验、集市等级、成就、故事线进度</td></tr>
     </table>
