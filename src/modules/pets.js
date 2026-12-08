@@ -557,10 +557,10 @@ function petCardHtml(id, p, actives, starving) {
   const foodCapNow = petFoodCap();
   const hgCls = hgPct >= Math.floor(HUNGER_SLOW_BELOW / HUNGER_MAX * 100) ? 'food' : 'food low';
   const foodTitle = `果腹度 ${Math.floor(hunger)}/${HUNGER_MAX}（${hgPct}%）——果腹以上正常经验，饿肚子经验 ×${HUNGER_SLOW_MULT}，归零后 ${STARVE_DEATH_SEC} 游戏秒不吃就饿死。粮仓 ${foodNow}/${foodCapNow}${inSvc ? '（与全体进食异兽共享）' : '（未出战不消耗）'}`;
-  // 未服役时也渲染一条等高的空果腹条，保证卡片高度不因出战状态变化而跳动
+  // v5.0 反馈：未服役不再渲染隐形空条——占一行空白很丑，卡片按内容自然缩短
   const foodBar = inSvc
     ? `<div class="pet-bar ${hgCls}" data-food-bar="${id}" title="${foodTitle}"><div style="width:${hgPct}%"></div><span>果腹 ${hgPct}%</span></div>`
-    : `<div class="pet-bar food" style="visibility:hidden"><div style="width:0%"></div></div>`;
+    : '';
   return `<div class="pet-card${isActive ? ' on' : ''}${starving && (isActive || isRes) ? ' starving' : ''}" data-pet-card="${id}">${genTag}
       <div class="icon">${def ? def.icon : p.icon}</div>
       <div class="n">${p.name}</div>
@@ -568,7 +568,7 @@ function petCardHtml(id, p, actives, starving) {
       <div class="pet-fx" title="当前实际加成（含等级/世代/里程碑乘区）">${petEffectText(id, p)}</div>
       ${foodBar}
       ${xpBar}
-      <div style="display:flex;gap:6px;height:24px;margin-top:4px">${upBtn}${feedBtn}</div></div>`;
+      ${upBtn || feedBtn ? `<div style="display:flex;gap:6px;height:24px;margin-top:4px">${upBtn}${feedBtn}</div>` : ''}</div>`;
 }
 
 // 结构未变时只做原地数值刷新（经验条/倒计时/按钮灰态）——原实现每帧因经验条宽度变化整面重建，

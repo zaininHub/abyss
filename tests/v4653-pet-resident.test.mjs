@@ -114,7 +114,8 @@ test('R7 卡面：常驻标 + 果腹条常驻显示（无需出战）', () => {
   const start = src.indexOf('function petCardHtml');
   const body = src.slice(start, src.indexOf('function refreshPetGridLive'));
   assert.ok(!/🏠 常驻/.test(body), 'Lv 行常驻标已撤（v3.13.1）');
-  assert.ok(/inSvc\s*\?\s*`<div class="pet-bar \$\{hgCls\}" data-food-bar/.test(body), '果腹条按服役口径显示（常驻型也有；未服役时渲染等高空条）');
+  assert.ok(/inSvc\s*\?\s*`<div class="pet-bar \$\{hgCls\}" data-food-bar/.test(body), '果腹条按服役口径显示（常驻型也有）');
+  assert.ok(!/visibility:hidden/.test(body), '未服役不再渲染隐形空果腹条（不占一行空白）');
   assert.ok(!body.includes('进食中'), 'v5.0：删除「进食中」状态词');
   assert.ok(body.includes('断粮'), '常驻型仍保留断粮提示');
   assert.ok(!/'常驻'|"常驻"|'待食'/.test(body), '常驻/待食状态词已全部撤除（v3.13.1）');
@@ -134,6 +135,13 @@ test('R9 出战滑块并入等级行：整卡不切换、等级/效果行不标�
   assert.ok(!/· 出战/.test(body), '等级行不再拼接「出战」');
   assert.ok(!/'出战 ' \+/.test(body), '效果行不再拼「出战」前缀');
   assert.ok(!/togglePetActive\(id\)/.test(src.slice(src.indexOf("container.addEventListener('click'"))), '整卡点击不再切换出战');
+});
+
+test('R10 卡面紧凑：效果行不再固定两行高度', () => {
+  const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  const m = css.match(/\.pet-grid \.pet-card \.pet-fx\s*\{([^}]+)\}/);
+  assert.ok(m, '存在 pet-fx 规则');
+  assert.ok(!/height:\s*26px/.test(m[1]), '效果行不再固定 26px，单行加成不会留一行空白');
 });
 
 test('R8 旧档迁移：出战位里的常驻型自动摘下（幂等，不 bump 版本）', () => {
