@@ -176,8 +176,9 @@ export function stepChronicle(dt) {
     }
     const eraState = line.eraState || 'locked';
     // 门槛二 · 节拍门：在线游戏天累计（1 天 = SEC_PER_DAY 秒）。
-    // 封存停走（封存只锁新拍）；synced/dormant 照走——残页是常驻内容，不等战线开纪。
-    if (eraState !== 'sealed' && eraState !== 'locked' && !chainComplete(line, (def.relics || []).length)) {
+    // 残页是常驻内容，不等战线开纪——封存只锁战线新拍，不冻结残页节拍钟；
+    // 否则玩家在残页链补全前跨章封存，第 3 页会被永久卡住（后续玩法也随之前置失效）。
+    if (!chainComplete(line, (def.relics || []).length)) {
       line.days += dt / SEC_PER_DAY;
     }
     // 新页现世播报（每页一次：line.ann 记录已播报到的页序）

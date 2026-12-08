@@ -22,6 +22,7 @@ const {
 } = await import('../src/modules/faithChronicle.js');
 const { ACHIEVEMENTS } = await import('../src/data/achievements.js');
 const { CROSS_RUN_KEYS } = await import('../src/core/stateSchema.js');
+const { SEC_PER_DAY } = await import('../src/core/time.js');
 
 function fresh() {
   const d = defaultState();
@@ -310,7 +311,7 @@ test('B2 显形产出门：逐线抬升 + 60/70/80/90% 暗线日志（不点破�
   assert.equal(chron.lines.oulu.gateMet, true, '欧陆 0.40 ≥ 0.35 显形');
 });
 
-test('B3 节拍钟：600s=1 天；sealed 停走、dormant/synced 照走（残页常驻）、补全后停走', () => {
+test('B3 节拍钟：600s=1 天；dormant/synced/sealed 照走（残页常驻）、补全后停走', () => {
   fresh();
   const chron = ensureChron();
   chron.lines.zhongtu.gateMet = true;
@@ -323,8 +324,9 @@ test('B3 节拍钟：600s=1 天；sealed 停走、dormant/synced 照走（残页
   stepChronicle(6000);
   assert.ok(Math.abs(zt.days - 1.5) < 1e-9, '残页链补全后天数停走');
   zt.pages = 2; zt.eraState = 'sealed';
+  const dSealed = zt.days;
   stepChronicle(6000);
-  assert.ok(Math.abs(zt.days - 1.5) < 1e-9, '封存停走（只锁新拍）');
+  assert.ok(zt.days > dSealed, '封存态残页节拍照走（只锁战线新拍，不冻结残页）');
   zt.eraState = 'synced';
   const d0 = zt.days;
   stepChronicle(600);
@@ -369,6 +371,23 @@ test('B4 寻访残页：扣 FP、记 nextAt=days+节拍、顺序门、战线开�
   assert.ok(/山门异动/.test(openFeed[0].txt), '播报带当前纪名');
   const relicFeed = chron.feed.filter(f => f.tag === '斋志');
   assert.equal(relicFeed.length, 3, '每页一条寻访记录');
+});
+
+test('B4b 封存态下残页节拍照走：第 3 页不会因战线封存被永久卡住', () => {
+  fresh();
+  const chron = ensureChron();
+  const zt = chron.lines.zhongtu;
+  zt.gateMet = true;
+  zt.pages = 2;
+  zt.ann = 1;
+  zt.days = 0;
+  zt.nextAt = beatGapAt(1);
+  zt.eraState = 'sealed';
+  zt.lastCh = 3;
+  stepChronicle(beatGapAt(1) * SEC_PER_DAY);
+  assert.ok(zt.days >= beatGapAt(1), '封存不应冻结残页节拍钟');
+  assert.equal(zt.ann, 2, '第 3 页仍按时现世');
+  assert.equal(pageState(zt, 2, true), 'avail', '第 3 页到点可寻访');
 });
 
 test('B5 推进战线：章节门、纪门（dormant）、FP 门、EP 奖励、封存/回看态拒推进', () => {
