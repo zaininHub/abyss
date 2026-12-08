@@ -16,7 +16,7 @@ import { delveDepth } from '../modules/delve.js';
 import { getRegisteredStorylines, getStorylinePackage } from '../core/storylineManager.js';
 import { LINE_RULE_LABELS } from '../core/lineRules.js';
 import { GALAXIES } from '../modules/expedition.js';
-import { CHAPTER_GATES } from '../core/chapterGates.js';
+import { CHAPTER_GATES, SUB_CHAPTERS } from '../core/chapterGates.js';
 import { CHAPTERS } from './chapters.js';
 import { CHAPTER_UNLOCKS } from './chapterUnlocks.js';
 import { RP_GROUPS } from '../modules/shop.js';
@@ -294,10 +294,10 @@ export const WIKI_SECTIONS = [
     <table class="wiki-tbl">${CH_TABLE_HEAD}${[1,2,3,4,5].map(chRow).join('')}</table>
     <h4>该做什么</h4>
     <ul>
-      <li><b>第 1 章</b>：招线程、买备用粮仓、让 EP 溢出一次，拿下矩阵存储库与研究点。深渊裂隙（8 线程 + 10 分钟）也会在本章睁开：探采平台随裂隙可用（先买外勤摩托队就能挣 DM），遗物页同时开放，深渊商店要等第 ${CHAPTER_GATES.starchart} 章星际接入。</li>
+      <li><b>第 1 章</b>：招线程、买备用粮仓、让 EP 溢出一次，拿下矩阵存储库与研究点。深渊裂隙（8 线程 + 10 分钟）也会在本章睁开：探采平台随裂隙可用（先买外勤摩托队就能挣 DM），遗物页同时开放，深渊商店要等第 ${SUB_CHAPTERS.starchart} 章星际接入。</li>
       <li><b>第 2 章</b>：晋升满 2 次或拿到第 1 个职级点即可推进；本章解锁饵料仓库，PT/异兽线打开。</li>
       <li><b>第 3 章</b>：科技 + 建筑合计 8 项；宗教与周期政策在这一章接入（星际已后移到第 4 章）。政策每轮重选，升幅与立誓绑定。</li>
-      <li><b>第 4 章</b>：拿到第 1 枚 ES 即推进；星际在这一章接入——远征队可以出发，探采的高级内容（深渊商店 + 后三档载具）同时放开。晋升开始沉淀跨局货币，等第 ${CHAPTER_GATES.eternals} 章永恒矩阵开门。</li>
+      <li><b>第 4 章</b>：拿到第 1 枚 ES 即推进；星际在这一章接入——远征队可以出发，探采的高级内容（深渊商店 + 后三档载具）同时放开。晋升开始沉淀跨局货币，等第 ${SUB_CHAPTERS.eternals} 章永恒矩阵开门。</li>
       <li><b>第 5 章</b>：完成 8 次远征；岔路口出现——秩序 / 深渊 / 信仰三线立誓，单局锁定；相位共鸣也在本章接进编排卡。</li>
     </ul>
     <p class="wiki-hint">章节只进不退；一次只推进一章，条件是「完成本章任务门槛（约 5/7） + 本章至少晋升一次」。别把资源全押在「提前解锁下一章」上。</p>
@@ -305,7 +305,7 @@ export const WIKI_SECTIONS = [
   ` },
   { id: 'ch6_10', name: '第 6~10 章 · 中局', unlock: null, body: () => `
     <h4>这一阶段的目标：把长线系统接上</h4>
-    <p>宗教与政策已在第 3 章接入，星际与相位共鸣在第 4~5 章落地；这一阶段把长线资产接上：永恒矩阵（第 ${CHAPTER_GATES.eternals} 章，与超验同章）、镜像协议（第 ${CHAPTER_GATES.mirror} 章）、算力战争（第 ${CHAPTER_GATES.mirrorwar} 章）、三方议会（第 ${CHAPTER_GATES.mirrorcouncil} 章）。主线从这一阶段开始要求「晋升次数」而不是单纯堆资源。</p>
+    <p>宗教与政策已在第 3 章接入，星际与相位共鸣在第 4~5 章落地；这一阶段把长线资产接上：永恒矩阵（第 ${SUB_CHAPTERS.eternals} 章，与超验同章）、镜像协议（第 ${CHAPTER_GATES.mirror} 章）、算力战争（第 ${SUB_CHAPTERS.mirrorwar} 章）、三方议会（第 ${SUB_CHAPTERS.mirrorcouncil} 章）。主线从这一阶段开始要求「晋升次数」而不是单纯堆资源。</p>
     <table class="wiki-tbl">${CH_TABLE_HEAD}${[6,7,8,9,10].map(chRow).join('')}</table>
     <h4>该做什么</h4>
     <ul>
@@ -546,7 +546,7 @@ export const WIKI_SECTIONS = [
     <table class="wiki-tbl"><tr><th>内容</th><th>解锁条件</th></tr>
       <tr><td>科技树</td><td>第 1 章 ∧ 购入矩阵存储库</td></tr>
       <tr><td>宗教 / 政策</td><td>第 ${CHAPTER_GATES.religion} 章（同章开放）</td></tr>
-      <tr><td>星际（远征）</td><td>第 ${CHAPTER_GATES.starchart} 章 ∧ 异兽与 RP 锚点 ∧ 科技「深空探测」</td></tr>
+      <tr><td>星际（远征）</td><td>第 ${SUB_CHAPTERS.starchart} 章 ∧ 异兽与 RP 锚点 ∧ 科技「深空探测」</td></tr>
       <tr><td>晋升</td><td>本局累计 EP 达 ${fmt(PRESTIGE_GATES[1])} 后出现页签（之后每章门槛更高）</td></tr>
       <tr><td>深潜</td><td>第 ${CHAPTER_GATES.delve} 章 ∧ ES ≥3 ∧ DM 已发现 ∧ 宗教已信奉</td></tr>
     </table>
@@ -559,28 +559,28 @@ export const WIKI_SECTIONS = [
       <tr><td>异兽（PT）</td><td>购入饵料仓库 / PT 金库，或首次持有 PT</td><td>本局制；孵化需先买「孵化升级」；星际在异兽之后</td></tr>
       <tr><td>灵感工坊</td><td>EP 或累计产出 ≥4,500 后商店摆出首购卡</td><td>首购 15K EP，自动蒸馏 RP</td></tr>
       <tr><td>探采平台（基础）</td><td>首次触发深渊裂隙</td><td>外勤摩托队即可开张；载具只消耗 EP 换 DM，不产 EP</td></tr>
-      <tr><td>探采高级 / 深渊商店</td><td>第 ${CHAPTER_GATES.starchart} 章（星际接入）</td><td>后三档载具与 4 项深渊升级随星际放开</td></tr>
-      <tr><td>深渊遗物</td><td>第 ${CHAPTER_GATES.relics} 章 ∧ 裂隙已触发 ∧ DM 已发现</td><td>遗物页</td></tr>
+      <tr><td>探采高级 / 深渊商店</td><td>第 ${SUB_CHAPTERS.starchart} 章（星际接入）</td><td>后三档载具与 4 项深渊升级随星际放开</td></tr>
+      <tr><td>深渊遗物</td><td>第 ${CHAPTER_GATES.abyss} 章 ∧ 裂隙已触发 ∧ DM 已发现</td><td>遗物页</td></tr>
       <tr><td>裂隙页</td><td>首次触发深渊裂隙</td><td>余烬升级树、深入探索</td></tr>
       <tr><td>宗教</td><td>第 ${CHAPTER_GATES.religion} 章 ∧ 备用粮仓 ≥3 ∧ RP 觉醒</td><td>面板「唤醒信仰」，选一锁定</td></tr>
-      <tr><td>政策</td><td>第 ${CHAPTER_GATES.policy} 章 ∧ 开放任一政策组</td><td>每轮重选，有可选项时页签挂感叹号</td></tr>
-      <tr><td>相位共鸣</td><td>第 ${CHAPTER_GATES.resonance} 章 ∧ 完成 12 个任务或职级 ≥2</td><td>效能编排卡内</td></tr>
+      <tr><td>政策</td><td>第 ${CHAPTER_GATES.religion} 章 ∧ 开放任一政策组</td><td>每轮重选，有可选项时页签挂感叹号</td></tr>
+      <tr><td>相位共鸣</td><td>第 ${SUB_CHAPTERS.resonance} 章 ∧ 完成 12 个任务或职级 ≥2</td><td>效能编排卡内</td></tr>
       <tr><td>深潜</td><td>第 ${CHAPTER_GATES.delve} 章 ∧ ES ≥3 ∧ DM 已发现 ∧ 宗教已信奉</td><td>终局层，跨轮保留</td></tr>
       <tr><td>晋升</td><td>本局累计 EP 达 ${fmt(PRESTIGE_GATES[1])} 后出现页签</td><td>完成本章任务门槛（约 5/7）后可晋升</td></tr>
       <tr><td>星际（远征）</td><td>第 ${CHAPTER_UNLOCKS.find(x => x.id === 'starchart').chapter} 章 ∧ 异兽/PT 锚点完成 ∧ RP 锚点完成 ∧（科技「深空探测」或已有远征记录）</td><td>消耗 EP/RP/PT 换 CPS/星核；EP 成本 ×5；PT 本局制，转生后需重新点亮</td></tr>
       <tr><td>星际征召</td><td>获得首个星核（首次远征返回）</td><td>星核抽卡；3★ 只出资源卡，4★/5★ 才出线程</td></tr>
       <tr><td>星际基础任务</td><td>完成首次征召 ∧ 拥有空闲星际线程</td><td>绑定线程并消耗 CPS，产星核与专属星资；完成后线程休息</td></tr>
       <tr><td>星际线程 / 线路进度</td><td>抽到首个 4★/5★ 线程</td><td>线程在「班组 → 星际」独立编制，只吃 CPS</td></tr>
-      <tr><td>星际战争线</td><td>累计 12 次探索 ∧ 第 ${CHAPTER_GATES.starchart + 1} 章</td><td>阵营、星区、舰队、帝国反攻</td></tr>
+      <tr><td>星际战争线</td><td>累计 12 次探索 ∧ 第 ${SUB_CHAPTERS.starchart + 1} 章</td><td>阵营、星区、舰队、帝国反攻</td></tr>
       <tr><td>死星攻坚</td><td>累计 24 次探索 ∧ 第 8 章揭示 ∧ 第 9 章开放</td><td>4 星区 + 1500 舰队战力，三阶段</td></tr>
-      <tr><td>故事线 / 岔路口</td><td>第 ${CHAPTER_GATES.resonance - 1} 章前后开放</td><td>三线立誓，单局锁定</td></tr>
+      <tr><td>故事线 / 岔路口</td><td>第 ${SUB_CHAPTERS.resonance - 1} 章前后开放</td><td>三线立誓，单局锁定</td></tr>
       <tr><td>效能建筑</td><td>购入矩阵存储库</td><td>商店「效能建筑」分区</td></tr>
       <tr><td>离线续航</td><td>科技「远程协作」+ 离线升级</td><td>最高 110% 效率、上限 10 小时</td></tr>
       <tr><td>AI 助手</td><td>科技树「AI 管理核心」（300 RP + 30 万 EP）</td><td>本局科技：晋升后科技树清空，需重新研究才会恢复面板；扩编走研究「助手扩编协议」，自动购建需全资源点解锁后一次性激活</td></tr>
-      <tr><td>永恒矩阵</td><td>第 ${CHAPTER_GATES.eternals} 章 ∧ 首次晋升获得 ES</td><td>科技树页底部</td></tr>
+      <tr><td>永恒矩阵</td><td>第 ${SUB_CHAPTERS.eternals} 章 ∧ 首次晋升获得 ES</td><td>科技树页底部</td></tr>
       <tr><td>镜像契约</td><td>第 ${CHAPTER_GATES.mirror} 章 ∧ 职级 ≥1</td><td>镜像页第一块：每局签 1 份，达成后本局产出 +20%~30%</td></tr>
-      <tr><td>算力战争</td><td>第 ${CHAPTER_GATES.mirrorwar} 章</td><td>镜像页第二块：本局产出折算战功，买跨转生军备</td></tr>
-      <tr><td>三方议会</td><td>第 ${CHAPTER_GATES.mirrorcouncil} 章</td><td>镜像页第三块：每局一席，三席齐 → 永久 +5% 全局</td></tr>
+      <tr><td>算力战争</td><td>第 ${SUB_CHAPTERS.mirrorwar} 章</td><td>镜像页第二块：本局产出折算战功，买跨转生军备</td></tr>
+      <tr><td>三方议会</td><td>第 ${SUB_CHAPTERS.mirrorcouncil} 章</td><td>镜像页第三块：每局一席，三席齐 → 永久 +5% 全局</td></tr>
     </table>`)}
     <h4>存储与资源建筑</h4>
     <p><b>矩阵存储库</b>：EP 溢出一次后开放，购入解锁研究点（RP 上限 = 2,500 + 逐级扩容 + 产出基座）。<b>星尘金库</b>：首辆载具或 DM 到手后开放（DM 上限 1,000 起）。<b>饵料仓库</b>：第 ${CHAPTER_UNLOCKS.find(x => x.id === 'pets').chapter} 章后开放（PT 上限 1,000 起）。三座仓库都要求「EP 存储上限 ≥ 全价」才摆出，避免摆出买不起的死锁。</p>

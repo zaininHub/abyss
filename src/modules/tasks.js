@@ -3,7 +3,8 @@
 // 隐藏回响只提供晋升加成（每个 +15%，最多计 3 个），永不阻塞流程。
 import { S } from '../state.js';
 import { chapterTasks, prestigeGate, chapterEp } from '../data/tasks.js';
-import { addPt, discoverEs, gainRes } from './economy.js';
+import { addPt, addDm, addEp, addRp, discoverEs, gainRes } from './economy.js';
+import { faithCap } from '../data/religions.js';
 
 const NOOP = { cleared: {}, rewarded: {}, done: {} };
 
@@ -37,18 +38,33 @@ export function gateTasks(chapter) {
 
 export function taskProgress(t, s = S) {
   if (!t || !s) return 0;
+  if (!taskUnlocked(t, s)) return 0;
   let v = 0;
   try { v = Number(t.progress && t.progress(s)); } catch { v = 0; }
   if (!Number.isFinite(v)) v = 0;
   return Math.max(0, Math.min(t.goal, Math.floor(v)));
 }
 
+// 引导链顺序：requires 里的任务全部完成后才解锁（UI 未解锁显示「???」）。
+export function taskUnlocked(t, s = S, seen) {
+  if (!t || !Array.isArray(t.requires) || t.requires.length === 0) return true;
+  const guard = seen || new Set();
+  if (guard.has(t.id)) return true;
+  guard.add(t.id);
+  const pool = tasksFor(t.chapter);
+  return t.requires.every(id => {
+    const prev = pool.find(x => x.id === id);
+    return !prev || taskDone(prev, s, guard);
+  });
+}
+
 // 完成即存档：晋升会清空科技/升级/资源，但「做过一次」不该被回溯掉。
-export function taskDone(t, s = S) {
+export function taskDone(t, s = S, seen) {
   if (!t || !s) return false;
   const st = store(s);
   const doneCh = st.done[t.chapter];
   if (doneCh && doneCh[t.id]) return true;
+  if (!taskUnlocked(t, s, seen)) return false;
   return taskProgress(t, s) >= t.goal;
 }
 
@@ -69,6 +85,14 @@ export function allBasicDone(chapter, s = S) {
 }
 export function hiddenDoneCount(chapter, s = S) {
   return hiddenTasks(chapter).filter(t => taskDone(t, s)).length;
+}
+export function guideTasks(chapter) {
+  return tasksFor(chapter).filter(t => t.kind === 'guide');
+}
+/** 引导链是否全部完成（章节推进的硬条件之一）。 */
+export function guideDone(chapter, s = S) {
+  const list = guideTasks(chapter);
+  return list.length === 0 || list.every(t => taskDone(t, s));
 }
 
 // 超额完成加成：每多完成 1 项 +15%，最多计 3 项（隐藏任务单纯是未揭晓的普通任务）。
@@ -92,6 +116,21 @@ export function syncTasks(s = S) {
     s.chPrestigeCount = 0; // v4.6.0：每章重置晋升计奖次数
     s.chPpAwarded = 0;     // v4.6.0：每章重置奖励配额已发放量
     s.chEsAwarded = 0;
+    // 5.3：本章起点计数器快照，供「本章 N 次」类日常/引导任务取增量。
+    s._chTaskBase = {
+      expeditionsDone: Number(s.expeditionsDone) || 0,
+      jumpUses: Number(s.jumpUses) || 0,
+      petFeed: Number((s._petActs && s._petActs.feed) || 0),
+      petCare: Number((s._petActs && s._petActs.care) || 0),
+    };
+  }
+  if (!s._chTaskBase || typeof s._chTaskBase !== 'object') {
+    s._chTaskBase = {
+      expeditionsDone: Number(s.expeditionsDone) || 0,
+      jumpUses: Number(s.jumpUses) || 0,
+      petFeed: Number((s._petActs && s._petActs.feed) || 0),
+      petCare: Number((s._petActs && s._petActs.care) || 0),
+    };
   }
   if (typeof s.chEpStart !== 'number') s.chEpStart = 0;
   // v4.6.28 review 三：v4.5.0~v4.6.27 中途升级档已持久化 _taskChapter，不会命中章切换基线块——
@@ -100,6 +139,7 @@ export function syncTasks(s = S) {
   if (typeof s.chapterPrestigeAt !== 'number') s.chapterPrestigeAt = Number(s.prestige) || 0;
 
   for (const t of tasksFor(ch)) {
+    if (!taskUnlocked(t, s)) continue;
     if (taskProgress(t, s) >= t.goal) {
       if (!st.done[ch]) st.done[ch] = {};
       st.done[ch][t.id] = true;
@@ -117,6 +157,31 @@ export function syncTasks(s = S) {
 
 function grantReward(r, s = S) {
   if (!r || !s) return;
+  // 5.3：只发本章玩法主资源或 EP/RP（旧档任务仍用 kind 字段）。
+  if (r.res) {
+    const n = Number(r.amount) || 0;
+    if (n <= 0) return;
+    if (r.res === 'ep') addEp(n, s);
+    else if (r.res === 'rp') addRp(n, s);
+    else if (r.res === 'pt') addPt(n, s);
+    else if (r.res === 'dm') addDm(n, s);
+    else if (r.res === 'faith') {
+      const before = Number(s.faith) || 0;
+      s.faith = Math.min(faithCap(s), before + n);
+      gainRes('faith', Math.max(0, s.faith - before), s);
+    } else if (r.res === 'starCps') {
+      s.starCps = (Number(s.starCps) || 0) + n;
+      gainRes('starCps', n, s);
+    } else if (r.res === 'merit') {
+      if (!s.mirror) s.mirror = { merit: 0, techs: {}, seen: {}, allSeen: false };
+      s.mirror.merit = (Number(s.mirror.merit) || 0) + n;
+      gainRes('merit', n, s);
+    } else if (r.res === 'vs') {
+      s.vs = (Number(s.vs) || 0) + n;
+      gainRes('vs', n, s);
+    }
+    return;
+  }
   if (r.kind === 'pt') addPt(r.amount || 0);
   else if (r.kind === 'es') {
     s.es = (s.es || 0) + (r.amount || 0);
@@ -135,25 +200,29 @@ export function prestigeTasksReady(s = S) {
   return !!store(s).cleared[ch] || gateDone(ch, s);
 }
 
-// 章节推进前置：职守全清 + 本章内至少晋升一次
+// 章节推进前置：世界指标（由 data/chapters.js 的 cond 判定）+ 引导链完成 + 5/7 项。
+//   5.3：不再要求「本章内至少晋升一次」（§3.9 规则 4）。
 export function chapterTasksReady(s = S) {
   if (!s) return true;
   syncTasks(s);
   const ch = chapterId(s);
   if (!store(s).cleared[ch] && !gateDone(ch, s)) return false;
-  // v4.6.17：终章（18）没有下一章，晋升不再是「可以开下一章」的凭证；继续要求一次章内晋升
-  //   会让终章永久卡死（高转生下 prestigeNeed 已超过 EP 存储上限，canPrestige 恒 false）。
-  //   终章的节奏由本章累计产出职守控制。
-  if (ch >= 18) return true;
-  return (Number(s.prestige) || 0) > (Number(s.chapterPrestigeAt) || 0);
+  return guideDone(ch, s);
 }
 
-// 开发/测试用：直接标记某章职守已清（不写 S.chapter，不动资源）
+// 开发/测试用：直接标记某章职守已清（不写 S.chapter，不动资源）。
+//   引导链一并标记完成，保证「已清」与 chapterTasksReady 的新口径一致。
 export function markChapterTasksCleared(s, chapter) {
   if (!s) return;
-  if (!s.tasks || typeof s.tasks !== 'object') s.tasks = { cleared: {}, rewarded: {} };
+  if (!s.tasks || typeof s.tasks !== 'object') s.tasks = { cleared: {}, rewarded: {}, done: {} };
   if (!s.tasks.cleared) s.tasks.cleared = {};
-  s.tasks.cleared[parseInt(String(chapter), 10)] = true;
+  if (!s.tasks.done) s.tasks.done = {};
+  const ch = parseInt(String(chapter), 10);
+  s.tasks.cleared[ch] = true;
+  if (!s.tasks.done[ch]) s.tasks.done[ch] = {};
+  for (const t of tasksFor(ch)) {
+    if (t.kind === 'guide') s.tasks.done[ch][t.id] = true;
+  }
 }
 
 // v4.6.0：经济准入——本章累计产出达到门槛，晋升模块才出现（门槛不外显）。

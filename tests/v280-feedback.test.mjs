@@ -125,13 +125,13 @@ test('⑦补充 AI 效用购买：腐化偏高且有 DM 时买净化节点', () 
   assert.equal((S.upgrades.purifier1 || 0) >= 1, true, '应当买下第一级净化节点');
 });
 
-test('⑧第 8~12 章门槛不再依赖升降次数（源码级）', () => {
+test('⑧第 8~12 章门槛不再依赖升降次数与单资源（5.3 世界指标门，源码级）', () => {
   const src = read('src/data/chapters.js');
-  assert.ok(/id:8[\s\S]{0,150}mirrorContractSigned\(s\) \|\| galacticRaidRepelled\(s\)/.test(src), '第 8 章 = 签约或击退帝国反攻');
-  assert.ok(/id:9[\s\S]{0,120}eternalBought\(s\) \|\| mirrorTechLevels\(s\) >= 1/.test(src), '第 9 章 = 永恒矩阵或算力战争');
-  assert.ok(/id:10[\s\S]{0,120}councilSeated\(s\)/.test(src), '第 10 章 = 坐过议席');
-  assert.ok(/id:12[\s\S]{0,120}delveRan\(s\)/.test(src), '第 12 章 = 跑过深潜');
+  for (const id of [8, 9, 10, 11, 12]) {
+    assert.ok(new RegExp(`id:${id}[^]*?cond:worldCond\\(${id}\\)`).test(src), `第 ${id} 章应使用 worldCond(${id})`);
+  }
   assert.ok(!/cond:s=>s\.prestige>=40/.test(src), '旧的晋升 40 门槛应删除');
+  assert.ok(!/cond:s=>(s\.riftEmber\|\|0)>=/.test(src), '番外不再用余烬存量当门槛');
 });
 
 test('②补充 净化节点区不再输出「DM 购买 · 深入辅助（限 3 级）」与其上方的分隔横线（v2.8.1）', () => {

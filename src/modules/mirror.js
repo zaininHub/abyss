@@ -11,7 +11,7 @@ import { S, save } from '../state.js';
 import { fmt } from '../core/format.js';
 import { toast } from '../core/runtime.js';
 import { accessCheck } from '../core/access.js';
-import { gateOpen, CHAPTER_GATES } from '../core/chapterGates.js';
+import { gateOpen, chapterAtLeast, CHAPTER_GATES, SUB_CHAPTERS } from '../core/chapterGates.js';
 import {
   MIRROR_CONTRACTS, MIRROR_WAR_TECHS, MIRROR_COUNCIL, MIRROR_COUNCIL_ALL_BONUS,
   MIRROR_MERIT_PER_EP, warTechCost,
@@ -34,8 +34,8 @@ export function ensureMirror() {
 export function mirrorVisible() {
   return gateOpen('mirror', S) && (S.prestige || 0) >= 1;
 }
-export function warUnlocked() { return gateOpen('mirrorwar', S); }
-export function councilUnlocked() { return gateOpen('mirrorcouncil', S); }
+export function warUnlocked() { return chapterAtLeast(SUB_CHAPTERS.mirrorwar, S); }
+export function councilUnlocked() { return chapterAtLeast(SUB_CHAPTERS.mirrorcouncil, S); }
 
 export function contractDef(id) {
   return MIRROR_CONTRACTS.find((c) => c.id === id) || null;
@@ -196,7 +196,7 @@ export function renderMirror(container) {
 
   // ② 算力战争
   if (!warUnlocked()) {
-    html += card('② 算力战争', `第 ${CHAPTER_GATES.mirrorwar} 章解锁：镜像开始截取你的算力，战功可换永久军备。`, '');
+    html += card('② 算力战争', `第 ${SUB_CHAPTERS.mirrorwar} 章解锁：镜像开始截取你的算力，战功可换永久军备。`, '');
   } else {
     const rows = MIRROR_WAR_TECHS.map((t) => {
       const lv = warLevel(t.id);
@@ -215,7 +215,7 @@ export function renderMirror(container) {
 
   // ③ 三方议会
   if (!councilUnlocked()) {
-    html += card('③ 三方议会', `第 ${CHAPTER_GATES.mirrorcouncil} 章解锁：三个你坐下来分算力。`, '');
+    html += card('③ 三方议会', `第 ${SUB_CHAPTERS.mirrorcouncil} 章解锁：三个你坐下来分算力。`, '');
   } else {
     const cur = councilPick();
     const seats = MIRROR_COUNCIL.map((x) => {

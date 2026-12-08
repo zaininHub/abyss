@@ -232,7 +232,7 @@ export function policyGroupAvailable(g, state = S) {
 // 「AI 自动采纳每组最优政策」入口此前定义在此处，但全库无调用点，且内部调用了只存在于
 // modules/policies.js 的 selectPolicy —— data 层反向依赖 modules 层，一旦触发即抛 ReferenceError。
 // 该功能从未生效，故移除；如需启用，应在 modules/policies.js 内实现并显式接线，避免破坏分层。
-// v2.9.0：政策门禁在第 3 章（CHAPTER_GATES.policy）——这里仍统一 AND accessCheck，
+// v2.9.0：政策门禁在第 3 章（宗教玩法门禁）——这里仍统一 AND accessCheck，
 //   各组再用自带 chapter 排序（2.9.0 之前所有组都是第 7 章开门，门槛里塞 prestige 阶梯，
 //   现在改为「章 + 资产」两条轴）。
 export function policyOpenGroups() {

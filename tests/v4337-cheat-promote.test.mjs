@@ -27,7 +27,7 @@ function clickPrestige(S, gain = 1) {
   S.prestigePoints = (Number(S.prestigePoints) || 0) + gain;
 }
 
-test('第 1 章 → 第 2 章：不写章节，晋升次数留最后一次，点一次晋升即达标', async () => {
+test('第 1 章 → 第 2 章（5.3 世界指标门）：不再要求手动晋升，补齐即达标', async () => {
   const S = defaultState();
   const before = S.chapter;
   const r = fillChapterPromotion(S, 1);
@@ -35,56 +35,41 @@ test('第 1 章 → 第 2 章：不写章节，晋升次数留最后一次，点
   assert.equal(r.chapter, 1, '入参章节即「你所在的章」');
   assert.equal(r.target, 2, '目标是下一章（要晋升进入的章）');
   assert.equal(r.days, 0, 'v4.5.0：天数门已移除，不再回拨驻留');
-  assert.equal(r.manualPrestige, true, '第 2 章门槛是晋升 → 必须留一次手动晋升');
+  assert.equal(r.manualPrestige, false, '5.3：主线 1~12 章由世界指标门裁决，不再手动晋升');
 
   // 章节一个字节都不写
   assert.equal(S.chapter, before, 'S.chapter 不得被改写');
   assert.ok(!S.chaptersUnlocked || !Object.keys(S.chaptersUnlocked).length, '不得代写章节图鉴');
-
-  // 晋升条件「差最后一次」
-  assert.equal(S.prestige, 1, '晋升次数补到 门槛-1（2-1）');
-  assert.equal(S.prestigePoints, 0, '职级点不代打（最后 1 点由玩家点晋升拿到）');
-  assert.ok(S.runEarned >= prestigeNeed(), '本局累计必须抬过晋升线，否则按钮点不动');
-  assert.equal(CHAPTERS[1].cond(S), false, '补完后仍未达标：等玩家自己点晋升');
-
-  clickPrestige(S);
-  assert.equal(CHAPTERS[1].cond(S), true, '点一次晋升后第 2 章 cond 成立');
-
-  // 章节推进由游戏判定：条件 + 职守 + 本章晋升 都满足 → 前进一步
+  assert.ok(S._epRate5d > 0, '应补齐 EP 速率');
+  assert.equal(CHAPTERS[1].cond(S), true, '世界指标补齐后第 2 章 cond 成立');
   assert.equal(currentChapter(S).id, 2, '条件满足 → 数据层推进到第 2 章');
   const { currentChapter: storyChapter } = await import('../src/modules/story.js');
-  assert.equal(storyChapter(S).id, 2, '真实调用链：点完晋升 + 职守已清 → 第 2 章');
+  assert.equal(storyChapter(S).id, 2, '真实调用链：职守已清 → 第 2 章');
 });
 
-test('非晋升门槛章（第 2 → 第 3 章）：条件直接成立，不需要手动晋升', async () => {
+test('第 2 → 第 3 章：世界指标门直接成立，不需要手动晋升', async () => {
   const S = defaultState();
   S.chapter = '2';
   const r = fillChapterPromotion(S, 2);
 
   assert.equal(r.target, 3);
-  assert.equal(r.manualPrestige, false, '科技数门槛与晋升无关');
+  assert.equal(r.manualPrestige, false, '5.3：世界指标门与晋升无关');
   assert.equal(S.chapter, '2', 'S.chapter 不得被改写');
-  assert.equal(CHAPTERS[2].cond(S), true, '第 3 章 cond 直接成立（科技 + 建筑 ≥8）');
+  assert.equal(CHAPTERS[2].cond(S), true, '世界指标补齐后第 3 章 cond 成立');
   assert.ok(Object.keys(r.fields).length > 0, '应有字段被改写');
   assert.equal(currentChapter(S).id, 3, '条件成立 → 数据层推进到第 3 章');
-  S.prestige = 1; // v4.5.0：章节推进还要求「本章内至少晋升一次」，这里模拟玩家已晋升
   const { currentChapter: storyChapter } = await import('../src/modules/story.js');
   assert.equal(storyChapter(S).id, 3, '真实调用链：职守已清 → 第 3 章');
 });
 
-test('晋升次数门槛章（第 6 → 第 7 章）：补到 14 次，点一次晋升即 15', () => {
+test('第 6 → 第 7 章：世界指标门补齐即成立（5.3 不再要求 15 次晋升）', () => {
   const S = defaultState();
   const r = fillChapterPromotion(S, 6);
 
   assert.equal(r.target, 7);
-  assert.equal(r.manualPrestige, true);
-  assert.equal(S.prestige, 14, '晋升门槛 15 次 → 补到 14 次');
-  assert.ok(S.prestigePoints >= 0, '职级点合法');
-  assert.equal(CHAPTERS[6].cond(S), false, '差最后一次晋升');
+  assert.equal(r.manualPrestige, false);
   assert.equal(S.chapter, '1', 'S.chapter 不得被改写');
-
-  clickPrestige(S);
-  assert.equal(CHAPTERS[6].cond(S), true, '点一次晋升后第 7 章 cond 成立');
+  assert.equal(CHAPTERS[6].cond(S), true, '世界指标达标后第 7 章 cond 成立');
 });
 
 test('末章没有下一章：target 为 null，不抛错，驻留按本章 minDays', () => {
@@ -123,16 +108,16 @@ test('全章节 1..51 逐章调用：都不写 S.chapter，只抬不降', () => 
   }
 });
 
-test('晋升门槛口径与 economy.prestigeNeed() 同源（防 devCheat 与线上漂移）', () => {
-  // devCheat 内部用 pricing.powerScale 复算（不能 import economy：会拉起全局存档）。
-  // 这里用线上真源反推：fillChapterPromotion 抬出的 runEarned 必须恰好 = ceil(prestigeNeed()*1.05)。
-  for (const p of [0, 1, 7]) {
-    LIVE_S.prestige = p;
-    LIVE_S.runEarned = 0;
-    fillChapterPromotion(LIVE_S, 6); // 第 7 章门槛是晋升次数 → 必定补 runEarned
-    assert.equal(LIVE_S.runEarned, Math.ceil(prestigeNeed() * 1.05),
-      `prestige=${p} 时 runEarned 口径应与 prestigeNeed() 一致`);
-  }
+test('晋升门槛口径与 economy.prestigeNeed() 同源（legacy 13 章仍走晋升门）', () => {
+  // 5.3：主线 1~12 不再补晋升；13 章起仍是 legacy 晋升门槛 → 用 12→13 验证口径。
+  LIVE_S.chapter = '12';
+  LIVE_S.prestige = 0;
+  LIVE_S.runEarned = 0;
+  const r = fillChapterPromotion(LIVE_S, 12);
+  assert.equal(r.target, 13);
+  assert.equal(r.manualPrestige, true, 'legacy 13 章仍要一次手动晋升');
+  assert.equal(LIVE_S.runEarned, Math.ceil(prestigeNeed() * 1.05),
+    'runEarned 口径应与 prestigeNeed() 一致');
 });
 
 test('下一章 cond 本就成立时不再提示晋升、也不白抬 runEarned', () => {

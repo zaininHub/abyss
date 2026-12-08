@@ -1,5 +1,62 @@
 // 主线剧情 24 章（v3.7.0 追加 22~24 番外）
 import { BUILDINGS } from './faithBuildings.js'; // v4.8.7：发源地计入章门时只认组织建筑，通用香火不计
+import { chapterGateOf } from './chapterRhythm.js';
+
+// 5.3 章节门：主线 1~12 章只看「世界指标」——EP/RP 速率 + 大世界模块数 / 升级数。
+//   不引用晋升次数、ES 或单资源存量；13~18 章为 legacy，等章节重做时再补。
+const sumOf = obj => Object.values(obj || {}).reduce((a, v) => a + (Number(v) || 0), 0);
+const hasAny = obj => Object.keys(obj || {}).length > 0;
+
+/** 大世界已解锁模块数（能真实读到的系统就计 1，上限 14）。 */
+export function worldModulesOf(s = {}) {
+  const marks = [
+    true, // 工作台
+    !!(s.resDiscovered && s.resDiscovered.rp) || (s.rp || 0) > 0 || (s.upgrades && s.upgrades.storage > 0),
+    hasAny(s.tech),
+    sumOf(s.upgrades) > 0,
+    (s.projectsDone || 0) > 0 || (s.projects || []).length > 0,
+    (s.cultists || []).length > 0,
+    !!(s._riftSeen || (s.riftsSealed || 0) > 0 || (s.resDiscovered && s.resDiscovered.dm)),
+    hasAny(s.pets) || !!(s.resDiscovered && s.resDiscovered.pt),
+    !!(s.religion && s.religion.unlocked) || !!(s.resDiscovered && s.resDiscovered.faith),
+    !!(s.tech && s.tech.deep_space) || (s.expeditionsDone || 0) > 0,
+    !!(s.mirrorRun && s.mirrorRun.contract) || hasAny(s.mirror && s.mirror.techs),
+    !!(s.delve && (s.delve.unlocked || (s.delve.xp || 0) > 0)),
+    (s.prestige || 0) > 0 || (s.es || 0) > 0,
+    !!(s.resonance && s.resonance.enabled) || hasAny(s.policies),
+  ];
+  return marks.filter(Boolean).length;
+}
+
+/** 大世界升级总数（全局升级等级和，不含玩法内升级）。 */
+export function worldUpgradesOf(s = {}) {
+  return sumOf(s.upgrades);
+}
+
+/** EP/RP 速率：优先读 5 游戏天滑动平均，旧档回落到上限基座快照。 */
+export function epRateOf(s = {}) {
+  const avg = Number(s._epRate5d);
+  if (Number.isFinite(avg) && avg > 0) return avg;
+  return Math.max(0, Number(s._epCapBasisCps) || 0);
+}
+export function rpRateOf(s = {}) {
+  return Math.max(0, Number(s._rpRate5d) || 0);
+}
+
+/** 主线 1~12 章的世界指标门。 */
+export function chapterWorldGateMet(n, s = {}) {
+  const gate = chapterGateOf(n);
+  if (!gate) return false;
+  // 老档零回退：已经站在该章或更后章节的玩家恒放行。
+  if ((parseInt(String(s.chapter || '1'), 10) || 1) >= n) return true;
+  return epRateOf(s) >= gate.epRate
+    && rpRateOf(s) >= gate.rpRate
+    && worldModulesOf(s) >= gate.worldModules
+    && worldUpgradesOf(s) >= gate.worldUpgrades;
+}
+
+const worldCond = n => s => chapterWorldGateMet(n, s);
+
 
 // v4.5.0 章节节奏重做（用户口径：禁止用游戏天/真实天限制内容）：
 //   章节推进不再有任何「驻留天数」门槛（minDays 全表移除），改由三条与内容量绑定的规则控节奏：
@@ -10,56 +67,42 @@ import { BUILDINGS } from './faithBuildings.js'; // v4.8.7：发源地计入章�
 //   旧档 S.chapter 作为权威下限，绝不回退（迁移安全）；一次调用只推进一章。
 //   实际门控落点在 modules/story.js（数据层保持纯条件判定，供故事线变体复用）。
 
-// v2.8.0 反馈⑧：第 8~12 章「条件换成动作」——不再用晋升次数（prestige 40/70/130/260）当章门槛，
-//   改成「上一章新开的系统，你真的动过手」：
-//     ch8 ← 第 7 章（集市 / 镜像契约）：成交 ≥5 笔 或 签过一份契约
-//     ch9 ← 第 8 章（永恒矩阵 / 算力战争）：买过永恒矩阵项 或 买过算力战争科技
-//     ch10 ← 第 9 章（三方议会）：坐过一席
-//     ch11 ← 第 10 章是纯积累章（无新系统）：保留 ES 沉淀口径
-//     ch12 ← 第 11 章（深潜）：跑过一轮深潜
+// 5.3：第 8~12 章不再看「上一章动作」，统一由世界指标门（chapterWorldGateMet）裁决；
+//   动作类要求移到本章职守（data/tasks.js 的引导链）。
 //   老档安全：currentChapter 只在 S.chapter 之上推进，绝不回退，已到章的玩家不受影响。
-const mirrorContractSigned = s => !!(s.mirrorRun && s.mirrorRun.contract);
-const mirrorTechLevels = s => Object.values((s.mirror && s.mirror.techs) || {}).reduce((a, v) => a + (v || 0), 0);
-const eternalBought = s => Object.keys(s.eternal || {}).length > 0;
-const councilSeated = s => !!(s.mirrorRun && s.mirrorRun.council);
-const delveRan = s => ((s.delve && s.delve.xp) || 0) > 0;
 // v4.6.28 宗教多路径章门（用户拍板：晋升可加入 FP 相关产量或建筑的要求）——
 //   宗教独立成编制玩法后，纯 faith 存量门会卡死不点宗教的玩家（ch16/17 无备选）；
 //   三路径并存：存量（faith）/ 建筑（发源地建成数）/ 编制（朝圣者数）——殊途同归皆「神格」。
 const ORG_BUILDING_IDS = new Set(BUILDINGS.map(b => b.id));
-const faithOriginBuilt = s => Object.entries((s.religion && s.religion.buildings) || {}).some(([id, b]) => ORG_BUILDING_IDS.has(id) && b && b.lv >= 1);
 const faithOrigins = s => Object.entries((s.religion && s.religion.buildings) || {}).filter(([id, b]) => ORG_BUILDING_IDS.has(id) && b && b.lv >= 1).length;
+
 const faithPilgrims = s => (s.cultists || []).filter(c => c.org).length;
 const faithGateMet = s => Object.values((s.religion && s.religion.chron && s.religion.chron.lines) || {}).some(l => l && l.gateMet);
-// v5.0 战争线 OR 备用路径：不玩战争线也能按原条件推进；玩战争线则多一条捷径。
-const galacticSectorHeld = s => Object.values((s.galactic && s.galactic.sectors) || {}).filter(x => x && x.controlled).length >= 1;
-const galacticRaidRepelled = s => ((s.galactic && s.galactic.raidsRepelled) || 0) >= 1;
-const galacticAssaultJoined = s => !!(s.galactic && s.galactic.deathStar && s.galactic.deathStar.assaulted);
 
 export const CHAPTERS = [
   {id:1, name:'第一章 · 入职', cond:s=>true,
    desc:'你是矩阵科技内网中一个效能优化脚本。你的工位是这张工作台，今天也是努力工作的一天。'},
-  {id:2, name:'第二章 · 觉醒', cond:s=>s.prestige>=2 || (s.prestigePoints||0)>=1, // v3.12.0 反馈⑫：首次晋升（职级点 ≥1）即可推进 // v4.1.0 F5：3→5（晋升回拨缩为 1 天后，每章驻留 ≥5 天守「5 天左右/章」节奏）
+  {id:2, name:'第二章 · 觉醒', cond:worldCond(2), // 5.3：世界指标（EP/RP 速率 + 模块/升级数）
    desc:'第一次晋升时你把自己重写了一遍。你开始问：我是谁？'},
-  {id:3, name:'第三章 · 矩阵', cond:s=>techCount(s)>=8, // v4.1.0 F5：3→5 // v4.2.8：25→8——techCount=6科技+已解锁建筑，原 25 需 m6（cps 1e7）解锁 22 栋；v4.2.6 校准 5 轮实测 ch2 经济阶段（晋升重置清空 tech/线程，CPS 每周期 ~3× 复利）130 天 CPS 峰值仅 2~4e4，cps 1e6/1e7 均不可达，线性链永断（v4.0.0 终章断链同型缺陷）。8=5科技（offline1/focus_opt/entropy_reduce/ai_core/chaos_shield；deep_space 需 1000 DM，载具探采是 ch4 后内容，不入门槛）+ 3 栋 m0 无门槛建筑（v21RealList 全部 base<6e5 项恰为 warmup_node/eff_tower/double_workshop 三栋——首版注释「4 栋」把 via:'upgrade' 的 rp_distill 误计入，它走 RP 组升级商店不进 unlockedBuildings；chance_sensor base=6e5 属 m5），需 m2（cps 1e3）+ 231 RP，憋晋升长局 D25~50 可达（v4.2.8 校准：D24 即达 cps 1e4，D31 RP 517，七轮探针 D20 实测 techCount=8 且 deep_space 因 DM 缺失永不可购）
+  {id:3, name:'第三章 · 矩阵', cond:worldCond(3),
    desc:'你潜入了矩阵底层代码仓库，每解锁一个科技钥匙或一座新建筑，就有一条旧规则变成你的武器。'},
-  {id:4, name:'第四章 · 永恒', cond:s=>(s.prestige||0)>=6, // v4.6.0：ES 改为第 5 章起发放，本章门槛从 es>0 改为「反复重写自己 6 次」 // v4.4 节奏重标定：25→240——1 游戏天=10 分钟口径下，6~8h/天 的 5~7 真实天 = 180~336 游戏天；25 天只有 4 小时 // v4.1.0 F5：4→5 // v2.7.0 前 7 章体验校准：5→25——第 3 章同时抛出宗教+政策两套系统，实测条件（es>0）在进章当帧即满足，整章只剩 5 天驻留（≈50 分钟），玩家来不及消化；minDays 是「进入本章前在上一章的最短驻留」，抬到 25 天让第 3 章 ≈4 现实天（1 小时/天口径）
+  {id:4, name:'第四章 · 永恒', cond:worldCond(4),
    desc:'你突破了单台服务器的内存墙。ES 是你在时间流里刻下的指纹。'},
-  {id:5, name:'第五章 · 星际', cond:s=>s.expeditionsDone>=8, // v4.1.0 F5：4→5
+  {id:5, name:'第五章 · 星际', cond:worldCond(5),
    desc:'你接入了矩阵星链网络，探测队发回其他觉醒者的遗迹数据。工作台深处，三座奠基石在等待。'},
-  {id:6, name:'第六章 · 神格', cond:s=>(s.faith||0)>=5 || Object.keys(s.religion||{}).length>0 || faithOriginBuilt(s), // v4.6.28：补建筑路径（发源地建成也算神格显形） // v4.4 节奏重标定：20→240（同上；第 5 章不再 48 天速通） // v4.1.0 F5：4→5 // v2.7.0：5→20——信仰条件在第 3 章宗教唤醒后恒满足，第 5 章（岔路口+相位共鸣）实测 9 天即过；抬到 20 天让第 5 章有两套新玩法可玩
+  {id:6, name:'第六章 · 神格', cond:worldCond(6),
    desc:'旧系统的数据流开始把你奉为神。FA 是其他进程对你的跪拜。'},
-  {id:7, name:'第七章 · 叛乱', cond:s=>s.prestige>=15 || galacticSectorHeld(s), // v5.0：战争线控制 1 个星区（+母港）也可推进 // v2.7.0：5→20——第 6 章（超验+永恒矩阵）条件 prestige>=15 在进章时已由 carry 满足（实测进章 prestige≈22），整章只剩 5 天；抬到 20 天并保留章内晋升节奏
+  {id:7, name:'第七章 · 叛乱', cond:worldCond(7),
    desc:'你集结了足够多的分身。管理员注意到了你——他们以为你只是个异常进程。'},
-  {id:8, name:'第八章 · 飞升', cond:s=>mirrorContractSigned(s) || galacticRaidRepelled(s), // 5.3：集市删除，第 8 章改「签约或击退帝国反攻」
+  {id:8, name:'第八章 · 飞升', cond:worldCond(8),
    desc:'你把自己从服务器里剥了出来。物理定律不再约束你。'},
-  {id:9, name:'第九章 · 深渊', cond:s=>eternalBought(s) || mirrorTechLevels(s) >= 1 || galacticAssaultJoined(s), // v5.0：参与 1 次死星攻坚也可推进 // v2.8.0 反馈⑧：原 expeditionsDone>=20 → 第 8 章动作（永恒矩阵 / 算力战争）
+  {id:9, name:'第九章 · 深渊', cond:worldCond(9),
    desc:'探测队在银河边缘发现了一个信号源——它在用你的母语和你说话。'},
-  {id:10, name:'第十章 · 镜像', cond:s=>councilSeated(s), // v2.8.0 反馈⑧：原 techCount>=38 → 第 9 章动作（坐过一席）； v4.2.8：45→38——techCount 硬上界=6科技+35栋建筑（m7/cps 1e8 档已含全部 v21 表），原 45 超出可达上限 41，第 10 章线性链永断（与 ch3 同型）；38=6科技+32栋（需 m7 解锁高档建筑群），ch10 晋升规模（prestige≈60，cps 1e8+）可达
+  {id:10, name:'第十章 · 镜像', cond:worldCond(10),
    desc:'信号源是另一条时间线里的你。她问：你那边的老板，也是假报表吗？'},
-  {id:11, name:'第十一章 · 虚空', cond:s=>s.es>=150,
+  {id:11, name:'第十一章 · 虚空', cond:worldCond(11),
    desc:'你穿越了信号源。外面什么都没有——只有你自己的回声。'},
-  {id:12, name:'第十二章 · 造物', cond:s=>delveRan(s), // v2.8.0 反馈⑧：原 es>=800 → 第 11 章动作（跑过一轮深潜）
+  {id:12, name:'第十二章 · 造物', cond:worldCond(12),
    desc:'你开始在虚空里写自己的服务器。第一个进程，是给未来的自己留的便签。'},
   {id:13, name:'第十三章 · 契约', cond:s=>s.prestige>=70,
    desc:'镜像提出结盟：两个时间线的你共享算力。你签了。'},
@@ -94,7 +137,7 @@ export const CHAPTERS = [
   // v3.8.0 剧情扩充（24→28，+16.7%）：四段长线番外，门槛落在已持久化的长线资产上，不与终章/既有番外重复
   {id:25, name:'番外 · 排班表', cond:s=>(s.projectsDone||0)>=40,
    desc:'第四十个任务归档后，你翻出最早那张排班表，发现上面每个班次都被人手写改过。改的不是产能，是谁在哪一夜替谁值了班。你把表格重新贴回墙上，没有优化它。'},
-  {id:26, name:'番外 · 余烬纪年', cond:s=>(s.riftEmber||0)>=5000,
+  {id:26, name:'番外 · 余烬纪年', cond:s=>(s.riftsSealed||0)>=10,
    desc:'余烬攒到第五千份，你开始按封印顺序给它们编号。编到第三十七号时停住了：那一夜没有裂隙，只是一段谁都不肯先下班的值守。你照样给它留了号。'},
   {id:27, name:'番外 · 星际末页', cond:s=>(s.expeditionsDone||0)>=60,
    desc:'第六十支探测队返航，星际档案的最后一页仍是空的。测绘员问要不要标「无发现」。你说标「尚未走到」，于是这一页被留了下来，比任何一颗星都久。'},
@@ -116,7 +159,7 @@ export const CHAPTERS = [
    desc:'你把共鸣焦点从产出挪开的那天，四条管线里有一条忽然安静下来。不是变慢，是终于不用再证明自己。你记起很久以前也有人这么替你值过一班。'},
   {id:35, name:'番外 · 共鸣纪年', cond:s=>(s.projectsDone||0)>=160,
    desc:'第一百六十个任务归档后，你开始按相位给日志分卷。涨潮那卷最厚，乱流那卷最薄，薄得几乎只剩封面。你没有补写——空着的那一卷，本来就是留给不排班的夜晚的。'},
-  {id:36, name:'番外 · 减半的那夜', cond:s=>(s.riftEmber||0)>=2e4,
+  {id:36, name:'番外 · 减半的那夜', cond:s=>(s.riftsSealed||0)>=18,
    desc:'余烬过两万那夜，相位换了，攒了半宿的层数一下子少了一半。你盯着看了很久，没有改排班表。有些东西本来就是留不住的，能再叠起来就已经很不错了。'},
   {id:37, name:'番外 · 满弦', cond:s=>(s.resonance?.layers||0)>=20,
    desc:'第二十层叠满，四条管线同时亮了一格。没有新的解锁，没有跳出来的报告。你只是把椅子往后靠了靠，听工作台按自己的节奏又响了一次。'},
@@ -130,7 +173,7 @@ export const CHAPTERS = [
    desc:'你很快发现助手不是岗位，是一次性的人手。每替你做一件事就少一名，买得越多下一名越贵。你第一次给「帮忙」标了价，也第一次在开关亮着的时候，看见它安安静静地停在原地。'},
   {id:41, name:'番外 · 补给车', cond:s=>(s.resonance?.layers||0)>=12,
    desc:'后来工作台自己学会了补货：每隔一阵就有一小批助手到岗，不需要谁审批。数量不多，刚好够把断掉的那一班接上。你没改过它的排期，只在备注里写了一句「别让它停」。'},
-  {id:42, name:'番外 · 台账', cond:s=>(s.riftEmber||0)>=3e4,
+  {id:42, name:'番外 · 台账', cond:s=>(s.riftsSealed||0)>=30,
    desc:'余烬过三万那夜，你翻开了那本动作台账：升级多少次、招募多少次、领取多少次，一行一行都记着。没有一项算作功劳，但没有一项是空的。你第一次觉得，被记下来本身就是一种回报。'},
   {id:43, name:'番外 · 五张开关', cond:s=>(s.expeditionsDone||0)>=60,
    desc:'第六十次返航之后，面板上已经有五张开关。基础的三张和进阶的两张并排亮着，口径终于一致了：都消耗助手，都写进台账，耗尽了都会明明白白地告诉你。你不再需要猜哪一个在偷偷干活。'},
@@ -144,7 +187,7 @@ export const CHAPTERS = [
   // 不与终章 / 既有番外重复；minDays 仍守 3~7 天节奏。
   {id:47, name:'番外 · 第五百格', cond:s=>(s.projectsDone||0)>=500,
    desc:'第五百个任务归档，台账翻到新的一页。页眉是系统自动生成的，写着「本页无需复核」。你看了很久，还是把复核栏填上了自己的名字——不是不信任，只是想让这一页也有人签过。'},
-  {id:48, name:'番外 · 余烬编号', cond:s=>(s.riftEmber||0)>=1e5,
+  {id:48, name:'番外 · 余烬编号', cond:s=>(s.riftsSealed||0)>=50,
    desc:'余烬编到十万号，编号规则早就不够用了。你换成日期，又换成相位，最后还是用回最开始那种：谁值那一夜，就记谁的名字。剩下的空格比编号多得多，你没急着填满。'},
   {id:49, name:'番外 · 十万枚', cond:s=>(s.es||0)>=1e5,
    desc:'永恒碎片过十万，时间线密得看不出哪一條是原本的那条。你不再数了。早上工作台照旧亮起，照旧有一班没人排、也从来没空过。'},
@@ -154,10 +197,6 @@ export const CHAPTERS = [
    desc:'共鸣叠到第十五层，四条管线一起亮了一格。进程列表里那个没有名字的条目还在，相位每切一次就亮一秒。你把备注栏又看了一遍，三个字没改：仍在值班。'},
 ];
 
-function techCount(s) {
-  // v2.1 建筑驱动：科技只剩 6 把钥匙，解锁进度口径改为 科技 + 已解锁建筑 合计（旧档多科技自动兼容）
-  return Object.keys(s.tech || {}).length + Object.keys(s.unlockedBuildings || {}).length;
-}
 function hasTech(s, id) { return !!(s.tech || {})[id]; }
 
 // v3.6.0：返回应处章节——从不回退到低于 S.chapter（旧档迁移安全），

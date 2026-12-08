@@ -25,6 +25,15 @@ import { petEatingUpkeepPerSec, petStarving } from '../modules/pets.js';
 
 const { EP_PRODUCE, EP_AUX, PRODUCERS, CONVERTERS } = P;
 
+// 5.3 章节门：EP/RP 的 5 游戏天滑动平均（EMA）。1 游戏天 = 600 秒（core/time.js）。
+const RATE_WINDOW_SEC = 5 * 600;
+function updateRateEma(S, key, target, dt) {
+  if (!(dt > 0)) return;
+  const alpha = 1 - Math.exp(-dt / RATE_WINDOW_SEC);
+  const prev = Number(S[key]) || 0;
+  S[key] = prev + alpha * ((Number(target) || 0) - prev);
+}
+
 // ========== v4.6.25 反馈③：帧内资源流水账 ==========
 // 目标：一帧内对同一资源的多次增 / 扣不再各自立即结算，而是先记入流水，
 // 帧尾（SETTLE 阶段）一次性按净值结算：余额一次增/减、统计一次记账。
@@ -79,6 +88,8 @@ registerFlow({
     //   「净增量 / 净消耗」结算余额与统计。这样玩家看到的是「这一帧净赚多少」，
     //   而不是「加一点 → 扣一点 → 加一点」的锯齿；消费类任务（spend EP）也只按净消耗记账。
     const cps = computeCps();
+    updateRateEma(S, '_epRate5d', cps, dt);
+    updateRateEma(S, '_rpRate5d', rpProdPerSec(S), dt);
     const gain = cps * dt;
     ledgerAdd('ep', gain);
     return { resource: 'ep', produced: gain, gross: gain, deferred: true };

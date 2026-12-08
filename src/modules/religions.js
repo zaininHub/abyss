@@ -14,7 +14,7 @@ import { bulkGeomCost } from '../core/pricing.js'; // v3.12.18 反馈②：与�
 import { policyMult } from '../data/policies.js';
 import { dirty } from '../core/runtime.js'; // v3.5.0：FP 越界钳回后需要立刻重渲染面板
 import { ledgerTake, ledgerPeek } from '../core/flowEngine.js'; // 帧末统一结算连续 EP 消耗，避免与同帧产出错序
-import { gateOpen, CHAPTER_GATES, chapterNumOf } from '../core/chapterGates.js'; // v4.2.0：宗教绑章节门禁（v4.3.36 起第 3 章）；v3.15.0：战线拍章节门
+import { gateOpen, chapterAtLeast, SUB_CHAPTERS, chapterNumOf } from '../core/chapterGates.js'; // v4.2.0：宗教绑章节门禁（v4.3.36 起第 3 章）；v3.15.0：战线拍章节门
 import { accessCheck, accessReason } from '../core/access.js'; // v2.3.0：宗教唤醒权限走访问层（章节 + 粮仓 + RP）
 import { FP_BALANCE } from '../data/balance.js'; // v3.12.18：初誓赠礼数值真源
 import {
@@ -58,7 +58,7 @@ function ensureChronNotify() {
 // v2.8.7：解锁前置条件保留（存储≥3 + RP 觉醒），但「唤醒信仰」需消耗 EP（当前上限的 20%），而非达标自动解锁
 // v4.2.0：超验/隐密圣学绑第 6 章「神格」（赞颂→虔诚→超验→成神；消耗 FP/虔诚不抢 EP 出口）。
 //   老玩家 S.chapter 已过 6 章恒放行；宗教本体（唤醒/圣所/分支）不受此限，第 3 章起完整可用。
-export function transcendUnlocked() { return gateOpen('transcend', S); }
+export function transcendUnlocked() { return chapterAtLeast(SUB_CHAPTERS.transcend, S); }
 
 export function canUnlockReligion() {
   // v4.2.0 章节门禁：宗教绑「矩阵」章（v4.3.36 起第 3 章——星图/信仰/政策同章接入）。
@@ -227,7 +227,7 @@ export function toggleTemple() {
 // 赞颂：信仰 ≥ 容量 80% → 消耗全部信仰 → 虔诚 += ⌊信仰 × 转化率⌋（永久跨周期）
 export function praiseSun() {
   if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
-  if (!transcendUnlocked()) return { ok: false, reason: `赞颂与超验需推进至第 ${CHAPTER_GATES.transcend} 章解锁` }; // v2.3.0：章号取门禁表，不再写死
+  if (!transcendUnlocked()) return { ok: false, reason: `赞颂与超验需推进至第 ${SUB_CHAPTERS.transcend} 章解锁` }; // v2.3.0：章号取门禁表，不再写死
   const f = S.faith || 0;
   if (f < faithCap() * PRAISE.thresholdRatio) return { ok: false, reason: `FP 未满 ${Math.round(PRAISE.thresholdRatio * 100)}%（当前 ${f.toFixed(2)} / 需 ${Math.round(faithCap() * PRAISE.thresholdRatio)}）` };
   const gain = Math.floor(f * praiseRate() * policyMult('devotion')); // v2.8.6 B2a：牺牲——虔诚获取 ×1.5
@@ -240,7 +240,7 @@ export function praiseSun() {
 // 超验：消耗虔诚提升层级（成本 100×2.2^层级；提升赞颂转化率 + 解锁隐密圣学）
 export function transcendNow() {
   if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
-  if (!transcendUnlocked()) return { ok: false, reason: `超验需推进至第 ${CHAPTER_GATES.transcend} 章解锁` };
+  if (!transcendUnlocked()) return { ok: false, reason: `超验需推进至第 ${SUB_CHAPTERS.transcend} 章解锁` };
   const cost = transcendCost();
   if ((S.devotion || 0) < cost) return { ok: false, reason: `虔诚不足（需 ${cost}，当前 ${S.devotion || 0}）` };
   S.devotion -= cost;
@@ -252,7 +252,7 @@ export function transcendNow() {
 // 隐密圣学：FP + 虔诚门槛（跨周期保留；5.3：不再消耗深渊余烬）
 export function buySecretSanctum(id) {
   if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
-  if (!transcendUnlocked()) return { ok: false, reason: `隐密圣学需推进至第 ${CHAPTER_GATES.transcend} 章解锁` };
+  if (!transcendUnlocked()) return { ok: false, reason: `隐密圣学需推进至第 ${SUB_CHAPTERS.transcend} 章解锁` };
   const d = SECRET_SANCTUMS.find(x => x.id === id);
   if (!d) return { ok: false, reason: '未知圣学' };
   if (transcendLevel() < d.needTranscend) return { ok: false, reason: `需超验 Lv.${d.needTranscend}` };

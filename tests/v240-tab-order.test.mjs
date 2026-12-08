@@ -17,11 +17,11 @@ const TAB_CHAPTER = {
   'btn-tech': 0,          // 开局
   'btn-rp': 1,            // 矩阵存储库（第 1 章溢出后）
   'btn-rift-tab': 1,      // 首次裂隙（第 1 章）
-  'btn-relics': CHAPTER_GATES.relics,
+  'btn-relics': CHAPTER_GATES.abyss,
   'btn-pets': CHAPTER_GATES.pets,
   'btn-religion': CHAPTER_GATES.religion,
-  'btn-policy': CHAPTER_GATES.policy,
-  'btn-expedition': CHAPTER_GATES.starchart,
+  'btn-policy': CHAPTER_GATES.religion,
+  'btn-expedition': CHAPTER_GATES.star,
   'btn-mirror': CHAPTER_GATES.mirror, // v2.5.0：镜像协议（第 7 章）
   'btn-delve': CHAPTER_GATES.delve,
 };

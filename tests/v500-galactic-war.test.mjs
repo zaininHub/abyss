@@ -121,18 +121,24 @@ test('W7 死星：24 次探索 + 第 8 章揭示，满进度触发惩罚，第 9
   assert.equal(galacticState().deathStar.won, true);
 });
 
-test('W8 章节 OR 备用路径：控制星区 / 击退反攻 / 参与攻坚', () => {
-  base({ prestige: 0 });
+test('W8 5.3：第 7/8/9 章由世界指标门裁决，战争动作不再是章门槛', () => {
+  base({ chapter: '6', prestige: 0 });
   const ch7 = CHAPTERS.find(c => c.id === 7);
   const ch8 = CHAPTERS.find(c => c.id === 8);
   const ch9 = CHAPTERS.find(c => c.id === 9);
   assert.equal(ch7.cond(S), false);
-  W.sectorState('mars').controlled = true; // 母港 + 火星 = 2
-  assert.equal(ch7.cond(S), true, '控制 1 个星区（+母港）可推进第 7 章');
-  galacticState().raidsRepelled = 1;
-  assert.equal(ch8.cond(S), true, '击退 1 次反攻可推进第 8 章');
-  galacticState().deathStar.assaulted = true;
-  assert.equal(ch9.cond(S), true, '参与 1 次攻坚可推进第 9 章');
+  W.sectorState('mars').controlled = true;
+  assert.equal(ch7.cond(S), false, '战争动作不再直接放行章节');
+  Object.assign(S, {
+    chapter: '6', _epRate5d: 1e9, _rpRate5d: 1e8, upgrades: { warmup_node: 200 },
+    cultists: [{ id: 't' }], projectsDone: 1, _riftSeen: true,
+    resDiscovered: { rp: true, pt: true, faith: true, dm: true },
+    tech: { deep_space: true }, religion: { unlocked: true }, delve: { unlocked: true },
+    mirror: { techs: { recycle: 1 } }, resonance: { enabled: true }, prestige: 7,
+  });
+  assert.equal(ch7.cond(S), true, '世界指标达标可推进第 7 章');
+  assert.equal(ch8.cond(S), true, '世界指标达标可推进第 8 章');
+  assert.equal(ch9.cond(S), true, '世界指标达标可推进第 9 章');
 });
 
 test('W9 战争线只使用星际货币：不直接改动大世界资源', () => {

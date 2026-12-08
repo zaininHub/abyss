@@ -25,8 +25,8 @@ import { policyOpenGroups } from '../src/data/policies.js';
 const src = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
 // ---------- A 表完整性 ----------
-test('A1 章节门禁表：13 项、GateIds 与表键一一对应（v5.3 删除集市）', () => {
-  assert.equal(GATE_IDS.length, 13);
+test('A1 章节门禁表：6 个玩法、GateIds 与表键一一对应（5.3 收敛）', () => {
+  assert.equal(GATE_IDS.length, 6);
   assert.deepEqual([...GATE_IDS].sort(), Object.keys(CHAPTER_GATES).sort());
   for (const id of GATE_IDS) {
     const n = gateChapter(id);
@@ -51,7 +51,7 @@ test('A2 访问策略表：chapter 引用不悬空、规则原子形状正确、
 });
 
 test('A3 规则原子：章节规则引用表、资源规则读 resDiscovered、is 规则读字段', () => {
-  const ch = rules.chapter('relics');
+  const ch = rules.chapter('abyss');
   assert.equal(ch.test({ chapter: '1' }), true);
   assert.equal(ch.test({ chapter: '18' }), true);
   const res = rules.resource('dm');
@@ -72,7 +72,7 @@ test('B1 未注册的动作 fail-closed（旧实现是静默放行）', () => {
 
 test('B2 未注册的章节门禁 fail-closed，且不影响已注册项', () => {
   assert.equal(gateOpen('unknown_gate', { chapter: '18' }), false);
-  assert.equal(gateOpen('relics', { chapter: '1' }), true);
+  assert.equal(gateOpen('abyss', { chapter: '1' }), true);
 });
 
 test('B3 ctx 覆盖：可临时抬高章节 / 追加规则，不污染全局表', () => {

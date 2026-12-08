@@ -1,195 +1,278 @@
-// 章节职守（v4.5.0）：每个主线章节的「晋升仪式」由三部分组成——
-//   ① 本局 EP 累计（经济成熟度，见 economy.prestigeNeed）
-//   ② 本章职守：玩家必须真的用过本章交给他的东西
-//   ③ 隐藏回响：不问自来的额外目标，只加奖励，不卡晋升
-// 章节推进 = 本章职守全清 + 本章内至少晋升一次（原 minDays 天数门已废弃）。
-//
-// 字段：
-//   goal     目标数值；progress(s) 返回当前值，达到即完成（布尔条件用 goal:1）
-//   reward   完成时一次性发放（kind: 'pp' | 'es' | 'pt'）
-//   hidden   true = 隐藏回响，不计入晋升前置，只提供晋升加成（见 tasks.prestigeEchoBonus）
-//   capstone true = 终局指标（如「晋升至 70 级」），不计入「可晋升」判定，只用于章节推进
-//
-// 文案面向玩家，不出现天数、测试、标定等内部口径。
+// 章节职守（5.3）：由 chapterRhythm.featured 自动生成，每章固定 7 项——
+//   引导链 3（顺序解锁，带「前往」深链）+ 日常 2 + 基础 1（本章累计 EP）+ 隐藏 1。
+// 硬规则（docs/提案-5.3-资源与玩法重构.md §3.9）：
+//   · 奖励只发「本章 featured 玩法主资源」或 EP/RP；不跨玩法、不发 ES/PP。
+//   · 每个任务都有 guide.tab + guide.anchor，面板据此渲染「前往」。
+//   · 引导链按 requires 顺序完成；未解锁的下一步在 UI 里显示「???」。
+// 13~18 章保留 legacy 静态职守（5.3 不落地排期）。
+import { CHAPTER_RHYTHM, rhythmOf } from './chapterRhythm.js';
+import { BUILDINGS } from './faithBuildings.js';
 
 const chEp = s => Math.max(0, (s.allTimeEp || 0) - (s.chEpStart || 0));
-const lvSum = s => Object.values(s.upgrades || {}).reduce((a, v) => a + (v || 0), 0);
-const techCount = s => Object.keys(s.tech || {}).length + Object.keys(s.unlockedBuildings || {}).length;
-const petCount = s => Object.keys(s.pets || {}).length;
-const eternalCount = s => Object.keys(s.eternal || {}).length;
-const templeLv = s => (s.religion && s.religion.temple) || 0;
-const resLayers = s => (s.resonance && s.resonance.layers) || 0;
-const bldLv = s => Object.values(s.buildings || {}).reduce((a, v) => a + (v || 0), 0);
-const colCount = s => Object.keys(s.colonies || {}).filter(k => s.colonies[k]).length;
-const mirrorTechs = s => Object.values((s.mirror && s.mirror.techs) || {}).reduce((a, v) => a + (v || 0), 0);
-// v4.6.28 宗教隐藏回响谓词（用户拍板：宗教线作为隐藏晋升任务）——编制/建筑/对决/战线全生态
-const faithRelicAny = s => Object.values((s.religion && s.religion.chron && s.religion.chron.lines) || {}).some(l => l && (l.pages || 0) >= 1);
-const faithOriginAny = s => Object.values((s.religion && s.religion.buildings) || {}).some(b => b && b.lv >= 1);
-const faithPilgrimAny = s => (s.cultists || []).some(c => c.org);
+const sumObj = o => Object.values(o || {}).reduce((a, v) => a + (Number(v) || 0), 0);
+const countObj = o => Object.keys(o || {}).length;
+const baseOf = (s, key) => Number((s._chTaskBase && s._chTaskBase[key]) ?? 0) || 0;
+/** 本章增量：当前值 − 换章时快照（旧档无快照时按 0 起算）。 */
+const delta = (key, get) => s => Math.max(0, (Number(get(s)) || 0) - baseOf(s, key));
+
+const faithPages = s => sumObj(
+  Object.fromEntries(Object.entries((s.religion && s.religion.chron && s.religion.chron.lines) || {})
+    .map(([k, line]) => [k, line && line.pages])),
+);
 const faithRivalWin = s => Object.values((s.religion && s.religion.orgs) || {}).some(o => o && (o.wins || 0) >= 1);
-const faithEra2 = s => { const l = s.religion && s.religion.chron && s.religion.chron.lines && s.religion.chron.lines.zhongtu; return !!(l && (l.eraIdx || 0) >= 1); };
+const faithEra2 = s => {
+  const l = s.religion && s.religion.chron && s.religion.chron.lines && s.religion.chron.lines.zhongtu;
+  return !!(l && (l.eraIdx || 0) >= 1);
+};
 const faithSyncedAny = s => Object.values((s.religion && s.religion.chron && s.religion.chron.lines) || {}).some(l => l && l.eraState === 'synced');
+const ORG_BUILDING_IDS = new Set(BUILDINGS.map(b => b.id));
+const faithOrigins = s => Object.entries((s.religion && s.religion.buildings) || {})
+  .filter(([id, b]) => ORG_BUILDING_IDS.has(id) && b && b.lv >= 1).length;
+const pilgrimCount = s => (s.cultists || []).filter(c => c.org).length;
+const colonies = s => Object.keys(s.colonies || {}).filter(k => s.colonies[k]).length;
+const sectorsHeld = s => Object.values((s.galactic && s.galactic.sectors) || {}).filter(x => x && x.controlled).length;
 
-export const CHAPTER_TASKS = [
-  { id: 'ch1_body', chapter: 1, name: '今日事务', goal: 2.5e7, progress: chEp,
-    desc: '累计产出 EP', hidden: false },
-  { id: 'ch2_body', chapter: 2, name: '孵化与野性', goal: 1.55e7, progress: chEp,
-    desc: '累计产出 EP', hidden: false },
-  // v4.6.35：230→224→212——孵化减产（epPerSec 3000→1500）后 body 在 D421 才 223/224，
-  //   同步下修让 ch3 回到 D~390 节奏带；数值跟随产线实测重标。
-  // v4.6.28 压章门（用户拍板：压章门需求+调晋升曲线）：212→160——ch3 实测 744 天卡在
-  //   买升级（AI 买升速率受限），压目标让 ch3 回 350~450 天带。
-  { id: 'ch3_body', chapter: 3, name: '矩阵扩张', goal: 160, progress: lvSum,
-    desc: '商店购买升级', hidden: false },
-  // v5.0 反馈：第 4 章晋升过快（实测 ~2 现实天，预期 4~5 天）——EP 门槛 ×2.5、远征目标同步抬高。
-  { id: 'ch4_body', chapter: 4, name: '星海回响', goal: 15, progress: s => s.expeditionsDone || 0,
-    desc: '完成远征', hidden: false },
-  // v5.0：与 PRESTIGE_GATES[4] 保持同线（2.5e9）。
-  { id: 'ch4_ep', chapter: 4, name: '星海回响', goal: 2.5e9, progress: chEp,
-    desc: '累计产出 EP', hidden: false },
-  { id: 'ch4_origin_h', chapter: 4, hidden: true, name: '安身之所', goal: 1, progress: s => faithOriginAny(s) ? 1 : 0,
-    desc: '为信众营建第一座发源地。砖石会记住祈祷的重量。', reward: { kind: 'pp', amount: 2 } },
-  // v4.6.28 压章门 + review 🔴-2：远征职守改「章内增量」（chEpStart 同款入章基线）——
-  //   原用终身计数，ch4 末已攒 8 次 → 入 ch5 即刻完成，火星/木星内容整章空转。
-  { id: 'ch5_body', chapter: 5, name: '星链常明', goal: 6, progress: s => Math.max(0, (s.expeditionsDone || 0) - (s.chExpStart || 0)),
-    desc: '本章完成远征', hidden: false },
-  // v4.6.33：按「无永恒乘区」的 ch5 产线重标——永恒矩阵门禁在第 6 章（一章最多两个内容，
-  //   v2.4.0 用户定稿），ch5 的 ES 存量按设计留到 ch6 才能花。实测 D400 chEp 2.38e11。
-  // v4.6.28 压章门：2e11→2e10——对齐 PRESTIGE_GATES[5] 同步降档（首版 7e10 仍使章长 507 天超带）。
-  { id: 'ch5_ep', chapter: 5, name: '深空余温', goal: 2.0e10, progress: chEp, // v4.6.28：与 gate[5] 同步
-    desc: '累计产出 EP', hidden: false },
-  // ── 第一章 · 入职 ────────────────────────────────────────────────
-  { id: 'ch1_work', chapter: 1, name: '今日工单', goal: 2000, progress: s => chEp(s),
-    desc: '累计产出 EP' },
-  { id: 'ch1_buy', chapter: 1, name: '手不要停', goal: 6, progress: s => lvSum(s),
-    desc: '商店购买升级' },
-  { id: 'ch1_crew', chapter: 1, name: '别一个人扛', goal: 1, progress: s => (s.cultists || []).length,
-    desc: '招募线程' },
-  { id: 'ch1_h1', chapter: 1, hidden: true, name: '小有积蓄', goal: 50000, progress: s => chEp(s),
-    desc: '在晋升之前攒下 50,000 EP。没人要求你这么做。', reward: { kind: 'pp', amount: 1 } },
+// 玩法引导元数据：tab 与主资源。
+const GP_META = Object.freeze({
+  abyss: { tab: 'relics', primary: 'dm' },
+  pets: { tab: 'pets', primary: 'pt' },
+  religion: { tab: 'religion', primary: 'faith' },
+  star: { tab: 'expedition', primary: 'starCps' },
+  mirror: { tab: 'mirror', primary: 'merit' },
+  delve: { tab: 'delve', primary: 'vs' },
+});
 
-  // ── 第二章 · 觉醒 ────────────────────────────────────────────────
-  { id: 'ch2_hatch', chapter: 2, name: '孵化协议', goal: 200000, progress: s => chEp(s),
-    desc: '累计产出 EP', reward: { kind: 'pt', amount: 10 } },
-  { id: 'ch2_pet', chapter: 2, name: '第一头野兽', goal: 1, progress: s => (petCount(s) > 0 || Object.keys((s.upgrades || {})).some(k => k === 'pt_vault' || k === 'petland' || k === 'pt_hatch') || ((((s.resDiscovered || {}).pt) || false)) || (s.pt || 0) > 0) ? 1 : 0,
-    desc: '领养异兽' },
-  { id: 'ch2_tech', chapter: 2, name: '拆开一把锁', goal: 1, progress: s => Object.keys(s.tech || {}).filter(k => k !== 'ai_core').length,
-    desc: '研究科技' },
-  { id: 'ch2_h1', chapter: 2, hidden: true, name: '满仓的孵化器', goal: 100, progress: s => s.pt || 0,
-    desc: '在晋升前攒到 100 PT。孵化器一直响着，你没关。', reward: { kind: 'es', amount: 1 } },
+// 每个玩法的分档蓝图（tier 按该玩法在节奏表里第几次成为 featured 取）。
+// guide[i] = { name, desc, goal, progress, anchor }；daily 同理；hidden 单条。
+const BLUEPRINTS = Object.freeze({
+  abyss: [{
+    guide: [
+      { name: '裂隙初现', desc: '等第一道深渊裂隙在工作台边缘睁开。', goal: 1, progress: s => (s._riftSeen || (s.riftsSealed || 0) > 0 ? 1 : 0), anchor: '[data-rift-buy]' },
+      { name: '探采之手', desc: '买一辆载具，让线程下去搬回第一份 DM。', goal: 1, progress: s => ((s.dm || 0) > 0 ? 1 : 0), anchor: '[data-relic-buy]' },
+      { name: '首次封印', desc: '把裂隙合拢一次，深渊会记住这件事。', goal: 1, progress: s => (s.riftsSealed || 0), anchor: '[data-rift-buy]' },
+    ],
+    daily: [
+      { name: '裂隙升级', desc: '在裂隙升级树里点两级。', goal: 2, progress: s => sumObj(s.riftUpgrades), anchor: '[data-rift-buy]' },
+      { name: '遗物入手', desc: '用 DM 买下第一件深渊遗物。', goal: 1, progress: s => sumObj(s.relics), anchor: '[data-relic-buy]' },
+    ],
+    hidden: { name: '余烬余温', desc: '攒下 200 份余烬。没有人要求你留这么久。', goal: 200, progress: s => (s.riftEmber || 0), anchor: '[data-rift-buy]' },
+  }],
+  pets: [{
+    guide: [
+      { name: '孵化协议', desc: '用 PT 孵化第一只异兽。', goal: 1, progress: s => countObj(s.pets), anchor: '[data-pet-up]' },
+      { name: '喂下第一口', desc: '给异兽投喂一次口粮。', goal: 1, progress: s => ((s._petActs && s._petActs.feed) || 0), anchor: '[data-food-bar]' },
+      { name: '第一次融合', desc: '完成一次异兽融合。', goal: 1, progress: s => (s.fusesDone || 0), anchor: '[data-pet-xp]' },
+    ],
+    daily: [
+      { name: '喂养三次', desc: '本章投喂异兽三次。', goal: 3, progress: delta('petFeed', s => ((s._petActs && s._petActs.feed) || 0)), anchor: '[data-food-bar]' },
+      { name: '照料两次', desc: '本章照料异兽两次。', goal: 2, progress: delta('petCare', s => ((s._petActs && s._petActs.care) || 0)), anchor: '[data-pet-up]' },
+    ],
+    hidden: { name: '满仓的孵化器', desc: '在晋升前把口粮攒到 100。孵化器一直响着，你没关。', goal: 100, progress: s => (s.petFood || 0), anchor: '[data-pet-silo-food]' },
+  }],
+  religion: [
+    {
+      guide: [
+        { name: '唤醒信仰', desc: '让工作台听见第一声祈祷。', goal: 1, progress: s => (s.religion && s.religion.unlocked ? 1 : 0), anchor: '[data-religion-unlock]' },
+        { name: '立起圣所', desc: '建起第一座圣所。', goal: 1, progress: s => ((s.religion && s.religion.temple) || 0), anchor: '[data-religion-temple]' },
+        { name: '第一页残页', desc: '让斋志显形第一页。', goal: 1, progress: s => faithPages(s), anchor: '[data-rel-paper]' },
+      ],
+      daily: [
+        { name: '圣所再升一级', desc: '把圣所升到 2 级。', goal: 2, progress: s => ((s.religion && s.religion.temple) || 0), anchor: '[data-religion-temple]' },
+        { name: '赞颂一次', desc: '把满仓的 FP 献给太阳。', goal: 1, progress: s => ((s.devotion || 0) > 0 ? 1 : 0), anchor: '[data-religion-praise]' },
+      ],
+      hidden: { name: '初胜', desc: '在组织的第一次对决里压过对手。', goal: 1, progress: s => (faithRivalWin(s) ? 1 : 0), anchor: '[data-split-org]' },
+    },
+    {
+      guide: [
+        { name: '圣所三级', desc: '把圣所升到 3 级，让祈祷有回声。', goal: 3, progress: s => ((s.religion && s.religion.temple) || 0), anchor: '[data-religion-temple]' },
+        { name: '第一位朝圣者', desc: '让一名线程把名字写进组织。', goal: 1, progress: s => pilgrimCount(s), anchor: '[data-religion-tab]' },
+        { name: '残页成纪', desc: '让三条战线都显形至少一页。', goal: 3, progress: s => faithPages(s), anchor: '[data-rel-paper]' },
+      ],
+      daily: [
+        { name: '圣所五级', desc: '把圣所升到 5 级。', goal: 5, progress: s => ((s.religion && s.religion.temple) || 0), anchor: '[data-religion-temple]' },
+        { name: '超验一层', desc: '完成一次超验。', goal: 1, progress: s => (s.transcend || 0), anchor: '[data-religion-transcend]' },
+      ],
+      hidden: { name: '封存的回响', desc: '把一整纪的故事封存、同步、再看一遍。', goal: 1, progress: s => (faithSyncedAny(s) ? 1 : 0), anchor: '[data-rel-paper]' },
+    },
+    {
+      guide: [
+        { name: '圣所八级', desc: '把圣所升到 8 级，祈祷声盖过风扇。', goal: 8, progress: s => ((s.religion && s.religion.temple) || 0), anchor: '[data-religion-temple]' },
+        { name: '三座发源地', desc: '为信众营建三座发源地。', goal: 3, progress: s => faithOrigins(s), anchor: '[data-religion-sanctum]' },
+        { name: '遗物布道', desc: '让组织在对外对决里赢下一次。', goal: 1, progress: s => (faithRivalWin(s) ? 1 : 0), anchor: '[data-split-org]' },
+      ],
+      daily: [
+        { name: '圣所十级', desc: '把圣所升到 10 级。', goal: 10, progress: s => ((s.religion && s.religion.temple) || 0), anchor: '[data-religion-temple]' },
+        { name: '超验三层', desc: '把超验推到 3 级。', goal: 3, progress: s => (s.transcend || 0), anchor: '[data-religion-transcend]' },
+      ],
+      hidden: { name: '镜渊开启', desc: '中土战线翻开第二纪。回声比声音更古老。', goal: 1, progress: s => (faithEra2(s) ? 1 : 0), anchor: '[data-rel-paper]' },
+    },
+  ],
+  star: [
+    {
+      guide: [
+        { name: '深空探测', desc: '研究「深空探测」，把天线竖起来。', goal: 1, progress: s => (s.tech && s.tech.deep_space ? 1 : 0), anchor: '[data-star-task]' },
+        { name: '第一次远征', desc: '派出一支探测队。', goal: 1, progress: s => (s.expeditionsDone || 0), anchor: '[data-galaxy]' },
+        { name: '月球返航', desc: '完成一次星系探索。', goal: 1, progress: s => sumObj(s.galaxyDone), anchor: '[data-galaxy]' },
+      ],
+      daily: [
+        { name: '本章远征三次', desc: '本章派出三支探测队。', goal: 3, progress: delta('expeditionsDone', s => s.expeditionsDone || 0), anchor: '[data-galaxy]' },
+        { name: '跃迁一次', desc: '完成一次跃迁。', goal: 1, progress: delta('jumpUses', s => s.jumpUses || 0), anchor: '[data-warp]' },
+      ],
+      hidden: { name: '星尘初页', desc: '让星尘账本第一次出现数字。', goal: 1, progress: s => (sumObj(s.starRes) > 0 ? 1 : 0), anchor: '[data-star-up]' },
+    },
+    {
+      guide: [
+        { name: '本章远征三次', desc: '本章再派三支探测队。', goal: 3, progress: delta('expeditionsDone', s => s.expeditionsDone || 0), anchor: '[data-galaxy]' },
+        { name: '首次征召', desc: '用星核征召一次。', goal: 1, progress: s => ((s.starCore || 0) > 0 ? 1 : 0), anchor: '[data-gacha-pull]' },
+        { name: '第二颗星', desc: '完成两个星系的探索。', goal: 2, progress: s => sumObj(s.galaxyDone), anchor: '[data-galaxy]' },
+      ],
+      daily: [
+        { name: '本章远征五次', desc: '本章派出五支探测队。', goal: 5, progress: delta('expeditionsDone', s => s.expeditionsDone || 0), anchor: '[data-galaxy]' },
+        { name: '跃迁三次', desc: '完成三次跃迁。', goal: 3, progress: delta('jumpUses', s => s.jumpUses || 0), anchor: '[data-warp]' },
+      ],
+      hidden: { name: '五连征召', desc: '攒下三枚星核，让征召台亮起来。', goal: 3, progress: s => (s.starCore || 0), anchor: '[data-gacha-pull]' },
+    },
+    {
+      guide: [
+        { name: '星区控制', desc: '让战争线控制一个星区。', goal: 1, progress: s => sectorsHeld(s), anchor: '[data-sector-attack]' },
+        { name: '击退反攻', desc: '击退一次帝国反攻。', goal: 1, progress: s => ((s.galactic && s.galactic.raidsRepelled) || 0), anchor: '[data-sector-attack]' },
+        { name: '死星攻坚', desc: '参与一次死星攻坚。', goal: 1, progress: s => (s.galactic && s.galactic.deathStar && s.galactic.deathStar.assaulted ? 1 : 0), anchor: '[data-sector-attack]' },
+      ],
+      daily: [
+        { name: '本章远征五次', desc: '本章派出五支探测队。', goal: 5, progress: delta('expeditionsDone', s => s.expeditionsDone || 0), anchor: '[data-galaxy]' },
+        { name: '跃迁五次', desc: '完成五次跃迁。', goal: 5, progress: delta('jumpUses', s => s.jumpUses || 0), anchor: '[data-warp]' },
+      ],
+      hidden: { name: '帝国残响', desc: '击退三次帝国反攻。星图边缘会安静很久。', goal: 3, progress: s => ((s.galactic && s.galactic.raidsRepelled) || 0), anchor: '[data-sector-attack]' },
+    },
+    {
+      guide: [
+        { name: '第一个殖民地', desc: '在星系里写下自己的第一台服务器。', goal: 1, progress: s => colonies(s), anchor: '[data-galaxy]' },
+        { name: '星系全图', desc: '完成六个星系的探索。', goal: 6, progress: s => sumObj(s.galaxyDone), anchor: '[data-galaxy]' },
+        { name: '第二个殖民地', desc: '再建一个殖民地。', goal: 2, progress: s => colonies(s), anchor: '[data-galaxy]' },
+      ],
+      daily: [
+        { name: '本章远征十次', desc: '本章派出十支探测队。', goal: 10, progress: delta('expeditionsDone', s => s.expeditionsDone || 0), anchor: '[data-galaxy]' },
+        { name: '跃迁十次', desc: '完成十次跃迁。', goal: 10, progress: delta('jumpUses', s => s.jumpUses || 0), anchor: '[data-warp]' },
+      ],
+      hidden: { name: '六殖民地', desc: '把六个星系都变成你的服务器。', goal: 6, progress: s => colonies(s), anchor: '[data-galaxy]' },
+    },
+  ],
+  mirror: [
+    {
+      guide: [
+        { name: '签下契约', desc: '接受另一条时间线的第一次通讯。', goal: 1, progress: s => (s.mirrorRun && s.mirrorRun.contract ? 1 : 0), anchor: '[data-mirror-contract]' },
+        { name: '战争科技一级', desc: '研究一级算力战争科技。', goal: 1, progress: s => sumObj(s.mirror && s.mirror.techs), anchor: '[data-mirror-war]' },
+        { name: '第一笔战功', desc: '让镜像截取到第一笔战功。', goal: 1, progress: s => ((s.mirror && s.mirror.merit) || 0), anchor: '[data-mirror-war]' },
+      ],
+      daily: [
+        { name: '战争科技两级', desc: '把战争科技点到 2 级。', goal: 2, progress: s => sumObj(s.mirror && s.mirror.techs), anchor: '[data-mirror-war]' },
+        { name: '战功过千', desc: '攒下 1,000 战功。', goal: 1000, progress: s => ((s.mirror && s.mirror.merit) || 0), anchor: '[data-mirror-war]' },
+      ],
+      hidden: { name: '窥见输出', desc: '让镜像看见你的第一项输出。', goal: 1, progress: s => countObj(s.mirror && s.mirror.seen), anchor: '[data-mirror-contract]' },
+    },
+    {
+      guide: [
+        { name: '坐上一席', desc: '在三方议会里选一个席位。', goal: 1, progress: s => (s.mirrorRun && s.mirrorRun.council ? 1 : 0), anchor: '[data-mirror-council]' },
+        { name: '战争科技三级', desc: '把战争科技点到 3 级。', goal: 3, progress: s => sumObj(s.mirror && s.mirror.techs), anchor: '[data-mirror-war]' },
+        { name: '所有席位', desc: '把三席都坐过一遍。', goal: 1, progress: s => (s.mirror && s.mirror.allSeen ? 1 : 0), anchor: '[data-mirror-council]' },
+      ],
+      daily: [
+        { name: '战功过万', desc: '攒下 10,000 战功。', goal: 10000, progress: s => ((s.mirror && s.mirror.merit) || 0), anchor: '[data-mirror-war]' },
+        { name: '战争科技五级', desc: '把战争科技点到 5 级。', goal: 5, progress: s => sumObj(s.mirror && s.mirror.techs), anchor: '[data-mirror-war]' },
+      ],
+      hidden: { name: '全图鉴', desc: '让镜像看见你的全部输出。', goal: 1, progress: s => (s.mirror && s.mirror.allSeen ? 1 : 0), anchor: '[data-mirror-council]' },
+    },
+  ],
+  delve: [{
+    guide: [
+      { name: '唤醒深渊之眼', desc: '在深潜面板里完成第一次下潜。', goal: 1, progress: s => (s.delve && s.delve.unlocked ? 1 : 0), anchor: '[data-delve-unlock]' },
+      { name: '首次注入', desc: '把 VS 注入深潜。', goal: 1, progress: s => ((s.delve && s.delve.xp) || 0), anchor: '[data-delve-inject]' },
+      { name: '深潜升级', desc: '买下第一项深潜升级。', goal: 1, progress: s => sumObj(s.delve && s.delve.up), anchor: '[data-delve-upg]' },
+    ],
+    daily: [
+      { name: '深度十层', desc: '把本层深度推到 10。', goal: 10, progress: s => ((s.delve && s.delve.xp) || 0), anchor: '[data-delve-inject]' },
+      { name: '深潜升级两次', desc: '再买一项深潜升级。', goal: 2, progress: s => sumObj(s.delve && s.delve.up), anchor: '[data-delve-upg]' },
+    ],
+    hidden: { name: '虚空之心', desc: '在深潜里走到 20 层。外面什么都没有，只有你自己的回声。', goal: 20, progress: s => ((s.delve && s.delve.xp) || 0), anchor: '[data-delve-inject]' },
+  }],
+});
 
-  // ── 第三章 · 矩阵 ────────────────────────────────────────────────
-  { id: 'ch3_relic_h', chapter: 3, hidden: true, name: '残页初现', goal: 1, progress: s => faithRelicAny(s) ? 1 : 0,
-    desc: '斋志里的第一张残页。没人告诉你要去找它。', reward: { kind: 'pp', amount: 2 } },
-  { id: 'ch3_religion', chapter: 3, name: '第一次祈祷', goal: 1, progress: s => (s.religion && s.religion.unlocked) ? 1 : 0, // v4.2.0 组织时代：分支选择退役，唤醒即完成
-    desc: '选定宗教分支' },
-  { id: 'ch3_policy', chapter: 3, name: '立一条规矩', goal: 1, progress: s => Object.keys(s.policies || {}).length,
-    desc: '选定周期政策' },
-  { id: 'ch3_matrix', chapter: 3, name: '矩阵的钥匙', goal: 5, progress: s => techCount(s),
-    desc: '解锁科技与建筑' }, // v4.6.26：goal 7→5——v4.6.24 章节门禁（deep_space minChapter:4 / auto_tech minChapter:5）后 ch3 可见科技上限=5，goal 7 数学不可达 → 章推进死锁（ch3 900 天实测晋升停滞）
-  { id: 'ch3_h1', chapter: 3, hidden: true, name: '三线并进', goal: 12, progress: s => techCount(s),
-    desc: '把钥匙凑到 12 项。多出来的那几把，暂时没有门可以开。', reward: { kind: 'pp', amount: 3 } },
+// 奖励额度：只发本章玩法主资源（base 发 EP）。
+const PRIMARY_REWARD = Object.freeze({
+  abyss: { guide: [200, 400, 800], daily: 150, hidden: 1500 },
+  pets: { guide: [10, 20, 40], daily: 8, hidden: 100 },
+  religion: { guide: [20, 30, 50], daily: 20, hidden: 120 },
+  star: { guide: [100, 300, 800, 2000], daily: 150, hidden: 3000 },
+  mirror: { guide: [10, 20], daily: 10, hidden: 80 },
+  delve: { guide: [5, 10], daily: 5, hidden: 40 },
+});
 
-  // ── 第四章 · 永恒 ────────────────────────────────────────────────
-  { id: 'ch4_star', chapter: 4, name: '抬头看星', goal: 1, progress: s => (s.tech && s.tech.deep_space) ? 1 : 0,
-    desc: '研究深空探测' },
-  { id: 'ch4_exp', chapter: 4, name: '第一次返航', goal: 10, progress: s => s.expeditionsDone || 0,
-    desc: '完成远征' },
-  { id: 'ch4_es', chapter: 4, name: '刻下指纹', goal: 1, progress: s => s.es || 0,
-    desc: '获得永恒碎片' },
-  { id: 'ch4_h1', chapter: 4, hidden: true, name: '远征老兵', goal: 30, progress: s => s.expeditionsDone || 0,
-    desc: '在晋升前完成 30 次远征。星图边缘的空白，你替它填了几笔。', reward: { kind: 'es', amount: 2 } },
+function tierOf(chapter, gameplay) {
+  const list = CHAPTER_RHYTHM.filter(c => !c.legacy && c.featured === gameplay && c.chapter <= chapter);
+  return Math.max(0, list.length - 1);
+}
 
-  // ── 第五章 · 星际 ────────────────────────────────────────────────
-  { id: 'ch5_cross', chapter: 5, name: '岔路口', goal: 1, progress: s => (s.crossroad && s.crossroad !== 'open' && s.crossroad !== 'inactive') ? 1 : 0,
-    desc: '选定岔路' },
-  { id: 'ch5_res', chapter: 5, name: '同频', goal: 1, progress: s => (s.resonance && s.resonance.enabled) ? 1 : 0,
-    desc: '激活相位共鸣' },
-  { id: 'ch5_exp', chapter: 5, name: '星链', goal: 8, progress: s => Math.max(0, (s.expeditionsDone || 0) - (s.chExpStart || 0)),
-    desc: '完成远征' },
-  { id: 'ch5_layers', chapter: 5, name: '同频加深', goal: 8, progress: s => resLayers(s),
-    desc: '叠加相位共鸣' },
-  { id: 'ch5_h1', chapter: 5, hidden: true, name: '十层同频', goal: 10, progress: s => resLayers(s),
-    desc: '把共鸣叠到 10 层。那一刻工作台会自己多响一下。', reward: { kind: 'pp', amount: 3 } },
-  { id: 'ch5_pilgrim_h', chapter: 5, hidden: true, name: '第一位朝圣者', goal: 1, progress: s => faithPilgrimAny(s) ? 1 : 0,
-    desc: '有人循着香火找上门来，愿意把线程交给你。', reward: { kind: 'pp', amount: 2 } },
+function buildChapterTasks(chapter) {
+  const rhythm = rhythmOf(chapter);
+  if (!rhythm || !rhythm.featured) return [];
+  const gameplay = rhythm.featured;
+  const meta = GP_META[gameplay];
+  const tiers = BLUEPRINTS[gameplay] || [];
+  const tier = Math.min(tierOf(chapter, gameplay), tiers.length - 1);
+  const bp = tiers[tier];
+  if (!bp) return [];
+  const rewards = PRIMARY_REWARD[gameplay] || { guide: [], daily: 1, hidden: 1 };
+  const out = [];
+  bp.guide.forEach((g, i) => {
+    const id = `ch${chapter}_guide${i + 1}`;
+    out.push({
+      id, chapter, kind: 'guide', name: g.name, desc: g.desc,
+      goal: g.goal, progress: g.progress,
+      requires: i > 0 ? [`ch${chapter}_guide${i}`] : [],
+      reward: { res: meta.primary, amount: rewards.guide[tier] || rewards.guide[0] || 1 },
+      guide: { tab: meta.tab, anchor: g.anchor },
+    });
+  });
+  bp.daily.forEach((d, i) => {
+    out.push({
+      id: `ch${chapter}_daily${i + 1}`, chapter, kind: 'daily', name: d.name, desc: d.desc,
+      goal: d.goal, progress: d.progress, requires: [],
+      reward: { res: meta.primary, amount: rewards.daily },
+      guide: { tab: meta.tab, anchor: d.anchor },
+    });
+  });
+  out.push({
+    id: `ch${chapter}_body`, chapter, kind: 'base', name: rhythm.name + '的底账', desc: '本章累计产出 EP',
+    goal: rhythm.epTarget, progress: chEp, requires: [],
+    reward: { res: 'ep', amount: Math.max(1, Math.round(rhythm.epTarget * 0.001)) },
+    guide: { tab: 'shop', anchor: '#shop-panel' },
+  });
+  out.push({
+    id: `ch${chapter}_hidden`, chapter, kind: 'hidden', name: bp.hidden.name, desc: bp.hidden.desc,
+    goal: bp.hidden.goal, progress: bp.hidden.progress, requires: [], hidden: true,
+    reward: { res: meta.primary, amount: rewards.hidden },
+    guide: { tab: meta.tab, anchor: bp.hidden.anchor },
+  });
+  return out;
+}
 
-  // ── 第六章 · 神格 ────────────────────────────────────────────────
-  { id: 'ch6_temple', chapter: 6, name: '立起圣所', goal: 3, progress: s => templeLv(s),
-    desc: '升级圣所' },
-  { id: 'ch6_faith', chapter: 6, name: '听见跪拜', goal: 20, progress: s => s.faith || 0,
-    desc: '积累信仰' },
-  { id: 'ch6_eternal', chapter: 6, name: '第一块永恒', goal: 1, progress: s => eternalCount(s),
-    desc: '购买永恒矩阵' },
-  { id: 'ch6_h1', chapter: 6, hidden: true, name: '满级圣所', goal: 8, progress: s => templeLv(s),
-    desc: '把圣所升到 8 级。祈祷声已经盖过了机箱的风扇。', reward: { kind: 'es', amount: 1 } },
-  { id: 'ch6_rival_h', chapter: 6, hidden: true, name: '初胜', goal: 1, progress: s => faithRivalWin(s) ? 1 : 0,
-    desc: '在组织的第一次对决里压过对手。胜负之外，声势留了下来。', reward: { kind: 'pp', amount: 3 } },
-
-  // ── 第七章 · 叛乱 ────────────────────────────────────────────────
-  { id: 'ch7_mirror', chapter: 7, name: '第一份契约', goal: 1, progress: s => (s.mirrorRun && s.mirrorRun.contract) ? 1 : 0,
-    desc: '签下镜像契约' },
-  { id: 'ch7_prestige', chapter: 7, capstone: true, name: '足够多的分身', goal: 15, progress: s => s.prestige || 0,
-    desc: '晋升' },
-
-  // v4.6.28 压章门三刀：原 1e13 是 v4.6.17 时代的校准值（当时日均产 ~2.7e10，≈D370 到线）；
-  //   gate[4]/gate[5] 下调 + AI 产线增强后 ch6 日均产已达 ~6e10，1e13 实测拖到 ch6 内 day165+
-  //   （全章 680 天的最后一块职守）。按目标带（章驻留 ~50 天）重校为 3e12。
-  { id: 'ch6_body', chapter: 6, name: '香火不绝', goal: 3.0e12, progress: s => chEp(s),
-    desc: '累计产出 EP' },
-  { id: 'ch7_body', chapter: 7, name: '暗流通货', goal: 1.35e14, progress: s => chEp(s),
-    desc: '累计产出 EP' },
-  { id: 'ch8_body', chapter: 8, name: '飞升税', goal: 1.35e15, progress: s => chEp(s),
-    desc: '累计产出 EP' },
-  { id: 'ch9_body', chapter: 9, name: '深渊利息', goal: 1.15e16, progress: s => chEp(s),
-    desc: '累计产出 EP' },
-  { id: 'ch10_body', chapter: 10, name: '三方账簿', goal: 9.5e16, progress: s => chEp(s),
-    desc: '累计产出 EP' },
-  { id: 'ch11_body', chapter: 11, name: '虚空的账', goal: 8e17, progress: s => chEp(s),
-    desc: '累计产出 EP' },
-  { id: 'ch12_body', chapter: 12, name: '造物的账', goal: 5.8e18, progress: s => chEp(s),
-    desc: '累计产出 EP' },
-
-  // ── 第八~十八章：一章一事，门槛仍落在「你真的动过手」 ──────────────
-  { id: 'ch8_mirror', chapter: 8, name: '另一个签名', goal: 1, progress: s => (s.mirrorRun && s.mirrorRun.contract) ? 1 : 0,
-    desc: '签下镜像契约' },
-  { id: 'ch9_eternal', chapter: 9, name: '深渊的价码', goal: 1, progress: s => eternalCount(s),
-    desc: '购买永恒矩阵' },
-  { id: 'ch9_war', chapter: 9, name: '先动手的那个', goal: 1, progress: s => mirrorTechs(s),
-    desc: '研究算力战争' },
-  { id: 'ch10_council', chapter: 10, name: '一席之地', goal: 1, progress: s => (s.mirrorRun && s.mirrorRun.council) ? 1 : 0,
-    desc: '三方议会坐席' },
-  { id: 'ch11_void', chapter: 11, name: '虚空的重量', goal: 150, progress: s => s.es || 0,
-    desc: '积累永恒碎片' },
-  { id: 'ch11_eternal', chapter: 11, name: '把重量放下', goal: 3, progress: s => eternalCount(s),
-    desc: '购买永恒矩阵' },
-  { id: 'ch12_era2_h', chapter: 12, hidden: true, name: '镜渊开启', goal: 1, progress: s => faithEra2(s) ? 1 : 0,
-    desc: '中土战线翻开第二纪。回声比声音更古老。', reward: { kind: 'pp', amount: 3 } },
-  { id: 'ch12_delve', chapter: 12, name: '向下看', goal: 1, progress: s => ((s.delve && s.delve.xp) || 0) > 0 ? 1 : 0,
-    desc: '完成深潜' },
-  { id: 'ch13_body', chapter: 13, name: '契约的重量', goal: 4.0e19, progress: s => chEp(s),
-    desc: '累计产出 EP' },
-  { id: 'ch14_body', chapter: 14, name: '战争的账', goal: 1.5e20, progress: s => chEp(s),
-    desc: '累计产出 EP' },
-  { id: 'ch14_war', chapter: 14, name: '战争的算法', goal: 1, progress: s => mirrorTechs(s),
-    desc: '研究算力战争' },
-  { id: 'ch15_peace', chapter: 15, name: '不存在的咖啡', goal: 60, progress: s => s.faith || 0,
-    desc: '积累信仰' },
-  { id: 'ch16_newborn', chapter: 16, name: '新生', goal: 60, progress: s => s.faith || 0,
-    desc: '积累信仰' },
-  { id: 'ch17_omniscient', chapter: 17, name: '全知', goal: 90, progress: s => s.faith || 0,
-    desc: '积累信仰' },
-  { id: 'ch17_sync_h', chapter: 17, hidden: true, name: '封存的回响', goal: 1, progress: s => faithSyncedAny(s) ? 1 : 0,
-    desc: '把一整纪的故事封存、同步、再看一遍。历史开始跟着你走。', reward: { kind: 'pp', amount: 4 } },
-  // v4.6.17：终章加一条「量」职守——终章没有下一章，晋升不再是放行证据（见 modules/tasks.js
-  //   chapterTasksReady 的 >=18 分支），节奏改由本章累计产出控制（校准值≈D370 的 chEp）。
-  { id: 'ch18_ascend', chapter: 18, name: '最后的产出', goal: 1e21, progress: s => chEp(s),
-    desc: '累计产出 EP' },
-  { id: 'ch18_beyond', chapter: 18, name: '超越', goal: 1,
-    // v4.6.17：与第 18 章 cond 对齐——真结局（终焉圣所 / 真终科技）或第 300 次超越。
-    progress: s => (((s.buildings || {}).end_shrine || 0) >= 1 || (s.tech && s.tech.true_end) || (s.prestige || 0) >= 300) ? 1 : 0,
-    desc: '立起终焉圣所或研究真实结局' },
+// 13~18 章 legacy 职守（5.3 不重排；保留原内容抓手）。
+const LEGACY_TASKS = [
+  { id: 'ch13_body', chapter: 13, name: '契约的重量', goal: 4.0e19, progress: chEp, desc: '累计产出 EP' },
+  { id: 'ch14_body', chapter: 14, name: '战争的账', goal: 1.5e20, progress: chEp, desc: '累计产出 EP' },
+  { id: 'ch14_war', chapter: 14, name: '战争的算法', goal: 1, progress: s => sumObj(s.mirror && s.mirror.techs), desc: '研究算力战争' },
+  { id: 'ch15_peace', chapter: 15, name: '不存在的咖啡', goal: 60, progress: s => s.faith || 0, desc: '积累信仰' },
+  { id: 'ch16_newborn', chapter: 16, name: '新生', goal: 60, progress: s => s.faith || 0, desc: '积累信仰' },
+  { id: 'ch17_omniscient', chapter: 17, name: '全知', goal: 90, progress: s => s.faith || 0, desc: '积累信仰' },
+  { id: 'ch17_sync_h', chapter: 17, hidden: true, name: '封存的回响', goal: 1, progress: s => (faithSyncedAny(s) ? 1 : 0), desc: '把一整纪的故事封存、同步、再看一遍。', reward: { kind: 'pp', amount: 4 } },
+  { id: 'ch18_ascend', chapter: 18, name: '最后的产出', goal: 1e21, progress: chEp, desc: '累计产出 EP' },
+  { id: 'ch18_beyond', chapter: 18, name: '超越', goal: 1, progress: s => (((s.buildings || {}).end_shrine || 0) >= 1 || (s.tech && s.tech.true_end) || (s.prestige || 0) >= 300) ? 1 : 0, desc: '立起终焉圣所或研究真实结局' },
 ];
+
+export const CHAPTER_TASKS = Object.freeze([
+  ...Array.from({ length: 12 }, (_, i) => buildChapterTasks(i + 1)).flat(),
+  ...LEGACY_TASKS,
+]);
 
 export const TASKS_BY_CHAPTER = (() => {
   const map = new Map();
@@ -200,17 +283,10 @@ export const TASKS_BY_CHAPTER = (() => {
   return map;
 })();
 
-// v4.6.0：经济准入门槛——按「本章最快玩法约 8 天」的一半（4 天量）测算。
-//   未达门槛时晋升模块整块不出现（门槛本身不在面板里展示，它是准入条件）。
-//   第 1~5 章取当前标定 body 职守（≈8~10 真实天）的一半；后续章节按同口径补。
-export const PRESTIGE_GATES = {
-  1: 1.25e7,
-  2: 7.75e6,
-  3: 4.3e8,
-  4: 2.5e9, // v5.0 反馈：第 4 章晋升过快（~2 现实天 → 目标 4~5 天），1e9 → 2.5e9
-
-  5: 2.0e10, // v4.6.28 压章门：与 ch5_ep 同步降（2.8e10 实测 day505 过线，章 507 天超预算 12%）
-};
+// 晋升经济准入门槛：与本章 EP 目标同源（前五章保留历史口径，6 章起不再单独设门槛）。
+export const PRESTIGE_GATES = Object.freeze(Object.fromEntries(
+  [1, 2, 3, 4, 5].map(ch => [ch, (rhythmOf(ch)?.epTarget || 0) / 2]).filter(([, v]) => v > 0),
+));
 
 export function prestigeGate(chapter) {
   return Number(PRESTIGE_GATES[parseInt(String(chapter), 10)] || 0);

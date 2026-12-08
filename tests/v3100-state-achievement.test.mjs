@@ -53,7 +53,8 @@ test('A1 清单内无孤儿键，defaultState 字段全集稳定', () => {
   // v4.8.9：口粮/零食分档解锁计数 `_petBuys`（跨晋升保留）→161
   // v4.8.12：本局游戏天基准 `runStartedAt`（晋升归零）→162；政策组间冷却 `policyPickDay` →163；5.3 建造队列 `_purchaseQueues` →164
   // 5.3：晋升层新增 ppProtocol / memoryShards / memoryPick / depthNodes → 168；删除 moduleUnlocks → 167
-  assert.equal(keys.length, 167, 'v5.3：晋升层 4 键，删除模块买断 1 键');
+  // 5.3 章节世界指标：_epRate5d / _rpRate5d / _chTaskBase → 170
+  assert.equal(keys.length, 170, 'v5.3：世界指标与任务基线 3 键');
   assert.equal(d.moduleUnlocks, undefined, 'v5.3：模块买断下线');
 });
 

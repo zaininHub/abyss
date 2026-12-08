@@ -102,8 +102,9 @@ t('终章条件：end_shrine>=1 或 hasTech(true_end) 双通道', () => {
   assert.ok(/end_shrine.*\|\|.*true_end/.test(chapSrc.replace(/\s+/g, ' ')) || /end_shrine/.test(chapSrc));
   assert.ok(/true_end/.test(chapSrc));
 });
-t('techCount 计入 unlockedBuildings（旧档章节进度兼容）', () => {
-  assert.ok(/unlockedBuildings/.test(chapSrc));
+t('5.3：主线章节门改用世界指标（旧 techCount 条件退役）', () => {
+  assert.ok(/chapterGateOf/.test(chapSrc), '章节条件应接 chapterRhythm');
+  assert.ok(/worldModulesOf/.test(chapSrc), '应统计大世界模块数');
 });
 t('溢出统计挂点：v2.8.8 后探采页头不再显示溢出转换文案（溢出仅记账，RP 走蒸馏/建筑/任务）', () => {
   assert.ok(!mainSrc.includes('v21-overflow-stat'));

@@ -8,7 +8,7 @@ import { templeFaithPerSec } from '../data/religions.js'; // 信仰圣所 FP/s�
 import { dmCap } from './economy.js'; // v4.6.25 反馈②：DM spend 目标按上限估
 import { anchorDone } from './disclosure.js'; // v3.12.13：资源未解锁不刷出对应任务（与顶栏同口径）
 import { relicsUnlocked } from '../data/relics.js'; // v4.3.7 反馈⑤：DM spend/buy 任务要求遗物升级可用
-import { gateOpen } from '../core/chapterGates.js'; // v4.6.25：ES spend 任务要求永恒矩阵章节门
+import { gateOpen, chapterAtLeast, SUB_CHAPTERS } from '../core/chapterGates.js'; // v4.6.25：ES spend 任务要求永恒矩阵章节门
 import { accessCheck } from '../core/access.js';    // v4.6.25：eternal.buy 的完整权限口径
 import { fxValue } from '../core/effectEngine.js'; // v2.1 建筑驱动：项目平行台
 import { BALANCE } from '../data/balance.js';
@@ -68,11 +68,11 @@ export function availableResKinds() { // v2.8.0：导出供反馈测试断言「
     // gain（深渊采掘）不受影响：scooter 本身即产 DM。其余资源无 kind 级附加条件（kindGate 为空）。
     // v4.6.25：kind 级门控扩展——
     //   dm 的 消耗/购入 依赖遗物系统可用（v4.3.7 反馈⑤）；
-    //   es 的 消耗 依赖永恒矩阵开放（CHAPTER_GATES.eternals=6），否则任务无处可花。
+    //   es 的 消耗 依赖永恒矩阵开放（第 6 章），否则任务无处可花。
     const kindGate = kind => {
       if (key === 'dm' && kind.metric !== 'gain') return relicsUnlocked();
       if (kind.gate === 'eternalBuy') {
-        if (!gateOpen('eternals', S)) return false;
+        if (!chapterAtLeast(SUB_CHAPTERS.eternals, S)) return false;
         return accessCheck('eternal.buy', S).ok;
       }
       // v4.6.32 反馈④：异兽任务只对「已拥有异兽」的玩家出现

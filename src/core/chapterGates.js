@@ -19,36 +19,22 @@ export function chapterAtLeast(n, state) {
 }
 
 // 门禁 id → 所需章节。所有模块门禁统一读这里，避免散落硬编码。
-// v4.3.36 反馈①重排：按「一章给一类实质」重新对齐全段节奏（用户定稿）——
-//   第 1 章 遗物 + 裂隙、第 2 章 异兽、第 3 章 宗教 + 政策；集市移出第 2 章，改第 7 章开张。
-//   · relics 1：裂隙在第 1 章（8 线程 + 10 分钟）就会出现，遗物与裂隙同章解锁；
-//     relicsUnlocked() 仍要求「裂隙已触发 ∧ DM 已发现」双资产条件，不会开局白送遗物。
-//   · religion/policy 3：第 3 章是「信仰 + 立法」的合流章。
-//   · transcend 6 / eternals 8 / delve 11 / expedition 12 保持 v4.2 节奏
-//     （深潜涉及 ES≥3 + 宗教长链 + 30 天推演重校准，本批不动）。
-//
-// v2.4.0 反馈②重排（用户定稿「一章最多两个内容」+「探采要大幅提前」+「相位共鸣提前」）：
-//   · starchart 3 → 4：星图整体后移一档，让第 3 章只留宗教 + 政策两项；探采的高级内容
-//     （深渊商店 4 项 + 后三档载具）随星图一起在第 4 章放开。
-//   · resonance 10 → 5：相位共鸣前置到岔路口同章——它的前置只是「项目 ≥12 或晋升 ≥2」，
-//     第 5 章自然满足，压到 10 章纯属排期浪费。
+// 5.3：门禁从 14 个子功能 id 收敛为 6 个玩法 id（玩法内部的子功能章号见 SUB_CHAPTERS）。
+//   老档零回退仍由 chapterAtLeast（S.chapter 已过即放行）保证。
 export const CHAPTER_GATES = Object.freeze({
-  religion: 3,
-  transcend: 6,
-  policy: 3,
-  eternals: 6, // v2.5.0：8 → 6——ES 从第 4 章开始沉淀，到第 6 章已有可花的第一桶；与超验同章。
-               //   v4.6.33 保持 6：「一章最多两个内容」是 v2.4.0 用户定稿（第 5 章已有岔路口+共鸣），
-               //   ch5 的 ES 存量按设计留作 ch6 第一桶；ch5 体量职守按无永恒乘区的产线标定。
-  relics: 1,  // v4.3.36：原 3——遗物与裂隙同属第 1 章（资产门控仍在）
-  resonance: 5, // v2.4.0：原 10——前置（项目 ≥12 或晋升 ≥2）第 5 章就满足，提前到岔路口同章
-  delve: 11,
-  expedition: 12,
-  starchart: 4, // v2.3.0 收进本章号真源；v2.4.0：3 → 4（星图后移，第 3 章留给宗教 + 政策）
-  pets: 2,      // v2.3.0：从 shop.js 的 `parseInt(S.chapter) >= 2` 硬编码收进来（饵料仓库入口章）
-  // v2.5.0 镜像协议（设计稿 P2 三件套，由 13/14/15 章提前到 7/8/9 章）：一个 tab、三块内容各占一章
-  mirror: 7,        // 镜像契约——每局一份悬赏
-  mirrorwar: 8,     // 算力战争——战功换永久军备
-  mirrorcouncil: 9, // 三方议会——每局一席
+  abyss: 1,     // 常驻玩法：裂隙 / 探采 / 遗物
+  pets: 2,      // 异兽
+  religion: 3,  // 宗教（含政策 / 超验等子功能）
+  star: 4,      // 星际（含星图 / 远征 / 殖民 / 战争线）
+  mirror: 7,    // 镜像三件套
+  delve: 11,    // 深潜
+});
+
+// 子功能章号：不再作为独立门禁，只供玩法内部判定与文案取数（5.3 §4.2）。
+export const SUB_CHAPTERS = Object.freeze({
+  relics: 1, policy: 3, transcend: 6, eternals: 6,
+  resonance: 5, starchart: 4, expedition: 12,
+  mirrorwar: 8, mirrorcouncil: 9,
 });
 
 // v2.3.0：门禁 id 白名单——供 access 策略表与测试校验「章节引用必须存在」。

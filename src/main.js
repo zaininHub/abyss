@@ -38,7 +38,7 @@ import { rollProfession, aiSuggestedProfession, tickThreads, autoAssignThreads, 
 // v3.0.0 测试性解耦：侧效工具（日志/toast/脏检查/确认框）下沉到 DOM 无关的 core 模块，
 // 使 shop/expedition/echoShop/rift/tech 可在纯 Node 下单测，浏览器行为不变。
 import { dirty, log, toast, askConfirm, registerConfirmHooks, bindConfirmButtons, paintLogs } from './core/runtime.js';
-import { gateOpen, chapterAtLeast, CHAPTER_GATES } from './core/chapterGates.js'; // v4.2.0：章节门禁（一章一新模块） // v2.3.0：提示文案章号取表
+import { gateOpen, chapterAtLeast, CHAPTER_GATES, SUB_CHAPTERS } from './core/chapterGates.js'; // v4.2.0：章节门禁（一章一新模块） // v2.3.0：提示文案章号取表
 import { renderTech, refreshTechState, renderEternal, buyTech, buyEternal } from './modules/tech.js';
 import { ETERNALS } from './data/eternals.js'; // v4.2.6：分章节推演自动玩家购买永恒矩阵（QA 钩子；esCost 走 economy 包装版）
 import { getTechs } from './core/provider.js'; // v3.11.0：30 天推演经产品真实入口购买「自动研究」
@@ -452,7 +452,7 @@ function registerAllPanels() {
     if (eternalEl) {
       // v4.2.0：永恒矩阵绑第 8 章「飞升」（超脱本局）——原 esDiscovered 条件保留，AND 章节门禁。
       //   去掉旧 _esLocked 单次缓存：章节推进到 8 时若 ES 已发现但当时未渲染，必须能重新出现。
-      if (esDiscovered() && gateOpen('eternals', S)) { renderEternal(eternalEl); if (eternalTitle) eternalTitle.style.display = ''; }
+      if (esDiscovered() && chapterAtLeast(SUB_CHAPTERS.eternals, S)) { renderEternal(eternalEl); if (eternalTitle) eternalTitle.style.display = ''; }
       else { eternalEl.innerHTML = ''; if (eternalTitle) eternalTitle.style.display = 'none'; }
     }
     const riftTechEl = document.getElementById('rift-tech-list');
@@ -2110,7 +2110,7 @@ function bindEvents() {
   function hintFor(key) {
     const m = { rp:'EP 溢出一次后，把存储上限抬到矩阵存储库售价即可购入解锁', es:'完成首次晋升', faith:'信奉宗教分支', pt:`第 ${CHAPTER_GATES.pets} 章后商店开放「饵料仓库」，购入即解锁 PT`,
       dm:'触发首次深渊裂隙', rift:'触发首次深渊裂隙', delve:'ES≥3 + DM 已发现 + 宗教已信奉',
-      prestige:'完成首次晋升', policy:`第 ${CHAPTER_GATES.policy} 章后，按章节 + 跨周期资产开放政策组（第 3 章先给路线 / 信仰）` };
+      prestige:'完成首次晋升', policy:`第 ${CHAPTER_GATES.religion} 章后，按章节 + 跨周期资产开放政策组（第 3 章先给路线 / 信仰）` };
     return m[key] || '推进主线解锁';
   }
   function renderStorylineAppendix() {

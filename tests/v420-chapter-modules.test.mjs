@@ -22,34 +22,24 @@ test('A1 chapterNumOf 读 S.chapter 数字部分；变体章取数字', () => {
   assert.equal(chapterNumOf({ chapter: '6A' }), 6);
   assert.equal(chapterNumOf({}), 1);
 });
-test('A2 十三处章节门禁映射（v5.3 删除集市）', () => {
+test('A2 六玩法章节门禁映射（5.3 收敛）', () => {
   assert.deepEqual({ ...CHAPTER_GATES }, {
-    religion: 3, transcend: 6, policy: 3, eternals: 6, relics: 1,
-    resonance: 5, delve: 11, expedition: 12,
-    starchart: 4, pets: 2,
-    mirror: 7, mirrorwar: 8, mirrorcouncil: 9,
+    abyss: 1, pets: 2, religion: 3, star: 4, mirror: 7, delve: 11,
   });
 });
 test('A3 老玩家零回退：chapter 已过线恒放行；未知 id 恒拒绝（v2.3.0 fail-closed）', () => {
   assert.equal(gateOpen('religion', { chapter: '3' }), true);
   assert.equal(gateOpen('religion', { chapter: '18' }), true);
-  assert.equal(gateOpen('relics', { chapter: '1' }), true, '遗物第 1 章起放行');
-  // v2.4.0：星图 3→4、相位共鸣 10→5
-  assert.equal(gateOpen('starchart', { chapter: '3' }), false, '星图不再在第 3 章开');
-  assert.equal(gateOpen('starchart', { chapter: '4' }), true);
-  assert.equal(gateOpen('resonance', { chapter: '4' }), false, '相位共鸣第 4 章仍锁');
-  assert.equal(gateOpen('resonance', { chapter: '5' }), true);
-  // v2.5.0：永恒矩阵 8→6、镜像三件套 7/8/9
-  assert.equal(gateOpen('eternals', { chapter: '5' }), false, '永恒矩阵不再等到第 8 章');
-  assert.equal(gateOpen('eternals', { chapter: '6' }), true);
+  assert.equal(gateOpen('abyss', { chapter: '1' }), true, '深渊第 1 章起放行');
+  assert.equal(gateOpen('star', { chapter: '3' }), false, '星际不再在第 3 章开');
+  assert.equal(gateOpen('star', { chapter: '4' }), true);
   assert.equal(gateOpen('mirror', { chapter: '6' }), false);
   assert.equal(gateOpen('mirror', { chapter: '7' }), true);
-  assert.equal(gateOpen('mirrorwar', { chapter: '7' }), false);
-  assert.equal(gateOpen('mirrorwar', { chapter: '8' }), true);
-  assert.equal(gateOpen('mirrorcouncil', { chapter: '8' }), false);
-  assert.equal(gateOpen('mirrorcouncil', { chapter: '9' }), true);
+  assert.equal(gateOpen('delve', { chapter: '10' }), false);
+  assert.equal(gateOpen('delve', { chapter: '11' }), true);
   // v2.3.0：未知 gate id 由「恒放行」改为 fail-closed——拼错/已删 id 不再静默放行。
   assert.equal(gateOpen('unknown', { chapter: '18' }), false);
+  assert.equal(gateOpen('starchart', { chapter: '18' }), false, '子功能 id 已收敛，不再作为门禁');
 });
 test('A4 console 推章：v5.3 起无需为章节模块预留 PP（集市已删除）', () => {
   assert.deepEqual({ ...MODULE_PP_BY_CHAPTER }, {});

@@ -10,7 +10,7 @@ import { prestigeGain, esGain, prestigeNeed, fmt, elv, discoverEs, addRp, clampR
 import { ppQuota, esQuota, ppQuotaLeft, esQuotaLeft } from '../data/rewardCaps.js'; // v4.6.0：晋升奖励限幅与章节配额
 import { spawnProject } from './projects.js';
 import { crewPush } from './crew.js'; // v3.1.0 反馈③：班组流水
-import { chapterId, tasksFor, taskProgress, taskDone, tasksNeeded, prestigeEchoBonus, syncTasks, prestigeTasksReady, prestigeGateOpen } from './tasks.js'; // v5.0：本章任务合并计数
+import { chapterId, tasksFor, taskProgress, taskDone, taskUnlocked, tasksNeeded, prestigeEchoBonus, syncTasks, prestigeTasksReady, prestigeGateOpen } from './tasks.js'; // v5.0：本章任务合并计数
 import { isStageUnlocked } from '../core/progressive.js'; // v4.8.12：晋升面板/晋升期内容的统一显示门控
 // 5.3 晋升层：Rank / PP 开局协议 / ES 深度节点 / 记忆碎片与拾取记忆
 import { rankOf, rankTitle, rankBonus, PP_PROTOCOLS, DEPTH_NODES, hasDepthNode, buyDepthNode, chooseProtocol } from '../core/meta.js';
@@ -248,7 +248,7 @@ function renderPrestigeTaskLists(container, pool) {
   const wrap = container.querySelector('#prg-tasks-done-wrap');
   if (!pendingEl || !doneEl || !wrap) return;
   const doneTasks = pool.filter(t => taskDone(t));
-  const sig = pool.map(t => taskDone(t) ? 1 : 0).join('');
+  const sig = pool.map(t => (taskDone(t) ? '1' : '0') + (taskUnlocked(t) ? '1' : '0')).join('');
   if (container._prgDoneSig === sig) return;
   container._prgDoneSig = sig;
   pendingEl.innerHTML = pool.filter(t => !taskDone(t)).map(t => taskRowHtml(t, t.hidden)).join('');
@@ -263,9 +263,11 @@ function taskRowHtml(t, hidden) {
   const name = hidden && !done ? '？？？' : t.name;
   const desc = hidden && !done ? '尚未共鸣。它不会主动来找你。' : t.desc;
   const tag = t.capstone ? '<span class="prg-task-tag">里程碑</span>' : '';
-  return `<div class="prg-task${done ? ' done' : ''}${hidden ? ' hidden' : ''}" id="prg-task-${t.id}">
-    <div class="prg-task-top"><span class="prg-task-name">${done ? '✓ ' : ''}${name}</span>${tag}<span class="prg-task-num" id="prg-task-${t.id}-num"></span></div>
-    <div class="prg-task-desc">${desc}</div>
+  const locked = !taskUnlocked(t);
+  const go = (t.guide && !done && !locked) ? `<button class="btn prg-task-go" data-task-guide="${t.id}" title="前往：${t.guide.tab}">前往</button>` : '';
+  return `<div class="prg-task${done ? ' done' : ''}${hidden ? ' hidden' : ''}${locked ? ' locked' : ''}" id="prg-task-${t.id}">
+    <div class="prg-task-top"><span class="prg-task-name">${done ? '✓ ' : ''}${locked ? '？？？' : name}</span>${tag}${go}<span class="prg-task-num" id="prg-task-${t.id}-num"></span></div>
+    <div class="prg-task-desc">${locked ? '完成上一步后才会显形。' : desc}</div>
     <div class="prg-task-bar"><div class="prg-task-fill" id="prg-task-${t.id}-bar"></div></div>
   </div>`;
 }
@@ -310,6 +312,25 @@ function bindMetaActions(container) {
       const sel = container.querySelector('[data-prg-mgame]');
       return sel ? sel.value : null;
     };
+    // 5.3：职守「前往」——切到玩法 tab 并高亮目标控件。
+    const goBtn = target.closest('[data-task-guide]');
+    if (goBtn) {
+      const task = tasksFor(chapterId()).find(t => t.id === goBtn.dataset.taskGuide);
+      const guide = task && task.guide;
+      if (guide) {
+        const tabBtn = document.getElementById('btn-' + guide.tab);
+        if (tabBtn) tabBtn.click();
+        setTimeout(() => {
+          const el = document.querySelector(guide.anchor);
+          if (!el) return;
+          el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          const old = el.style.outline;
+          el.style.outline = '2px solid var(--purple)';
+          setTimeout(() => { el.style.outline = old; }, 1800);
+        }, 80);
+      }
+      return;
+    }
     const pBtn = target.closest('[data-prg-protocol]');
     if (pBtn) {
       const id = pBtn.dataset.prgProtocol;

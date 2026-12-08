@@ -35,7 +35,7 @@ test('A1 章节门禁没走到 → hidden（不是 ???）', () => {
 });
 
 test('A2 章节到了但前置未达 → gated（??? 灰显）', () => {
-  reset({ chapter: String(CHAPTER_GATES.starchart), tech: {}, upgrades: {}, resDiscovered: {}, pt: 0 });
+  reset({ chapter: String(CHAPTER_GATES.star), tech: {}, upgrades: {}, resDiscovered: {}, pt: 0 });
   assert.equal(accessStage('dm.shop', S), 'gated', '第 4 章能解锁，但星图还没开');
   assert.equal(accessStage('vehicle.advanced', S), 'gated');
   reset({ chapter: String(CHAPTER_GATES.pets), upgrades: {}, pt: 0 });
@@ -44,7 +44,7 @@ test('A2 章节到了但前置未达 → gated（??? 灰显）', () => {
 
 test('A3 条件满足 → open', () => {
   reset({
-    chapter: String(CHAPTER_GATES.starchart), tech: { deep_space: true }, _riftSeen: true,
+    chapter: String(CHAPTER_GATES.star), tech: { deep_space: true }, _riftSeen: true,
     upgrades: { rp_vault: 1, pt_vault: 1 }, resDiscovered: { rp: true, pt: true, dm: true }, pt: 3,
   });
   assert.equal(accessStage('dm.shop', S), 'open');
@@ -66,7 +66,7 @@ test('A4 无章节门禁的动作永远只有 open / gated（不会因为章数�
 test('A7 章节到了、前置也过了，但计价资源还没到手 → 仍 gated（不是 open）', () => {
   // 星图开了、裂隙触发过，但 DM 一次没见过 → 深渊商店里没有任何东西买得起，不该装成 open
   reset({
-    chapter: String(CHAPTER_GATES.starchart), tech: { deep_space: true }, _riftSeen: true,
+    chapter: String(CHAPTER_GATES.star), tech: { deep_space: true }, _riftSeen: true,
     upgrades: { rp_vault: 1, pt_vault: 1 }, resDiscovered: { rp: true, pt: true }, pt: 3, dm: 0,
   });
   assert.equal(accessStage('dm.shop', S), 'gated', 'DM 未发现 → 深渊商店只能灰显');

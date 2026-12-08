@@ -75,20 +75,24 @@ function chS(chapter) {
     chapter: String(chapter),
     tech: Object.fromEntries(Array.from({ length: 30 }, (_, i) => ['t' + i, true])),
     unlockedBuildings: {}, es: 100, expeditionsDone: 100, faith: 100, prestige: 100,
-    religion: {}, riftsSealed: 10, dm: 1000, upgrades: {}, buildings: {},
+    religion: { unlocked: true }, riftsSealed: 10, dm: 1000, buildings: {},
+    // 5.3：世界指标门
+    _epRate5d: 1e9, _rpRate5d: 1e8, upgrades: { warmup_node: 200 }, cultists: [{ id: 't' }],
+    projectsDone: 1, _riftSeen: true, resDiscovered: { rp: true, pt: true, faith: true, dm: true },
+    delve: { unlocked: true, xp: 1 }, mirror: { techs: { recycle: 1 } }, resonance: { enabled: true },
   };
 }
 test('v4.5.0 ③ 章节数据不再有 minDays（禁止天数门），条件满足即逐章推进', () => {
   assert.ok(CHAPTERS.every(c => !Object.hasOwn(c, 'minDays')), '章节表不得再声明 minDays');
   // 条件满足：一次只推进一章
   assert.equal(currentChapter(chS(1)).id, 2, '第 1 章条件满足 → 第 2 章（一次一章）');
-  // 条件不满足就停：第 3 章 cond = techCount>=8
-  const poor = chS(2); poor.tech = {}; poor.unlockedBuildings = {};
+  // 条件不满足就停：第 3 章世界指标未达
+  const poor = chS(2); poor._epRate5d = 0; poor._rpRate5d = 0;
   assert.equal(currentChapter(poor).id, 2, '第 3 章条件不满足 → 停在本章');
   // 不回退：已抵达章节保持权威下限
   assert.equal(currentChapter(chS(5)).id, 6, '已抵达章节不回退（条件满足则前进一章）');
-  const stuck = chS(5); stuck.faith = 0; stuck.religion = {};
-  assert.equal(currentChapter(stuck).id, 5, '第 6 章条件（faith/religion）不满足时保持 5，不回退');
+  const stuck = chS(5); stuck._epRate5d = 0; stuck._rpRate5d = 0;
+  assert.equal(currentChapter(stuck).id, 5, '第 6 章世界指标不满足时保持 5，不回退');
 });
 test('v4.5.0 ③ 每章推进都绑定本章职守（节奏由内容量决定）', async () => {
   const { gateTasks } = await import('../src/modules/tasks.js');

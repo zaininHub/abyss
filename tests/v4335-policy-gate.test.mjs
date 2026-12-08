@@ -53,18 +53,18 @@ function collectResearchIds(node, out = []) {
 }
 
 test('P1 律令演绎挂「周期政策」章节门禁（与 policies.js 同源 gateOpen）', () => {
-  const gate = SHOP_SRC.match(/rp_policy:\s*\(s\)\s*=>\s*gateOpen\('policy',\s*s\)/);
-  assert.ok(gate, 'RESEARCH_MODULE_GATES.rp_policy 必须读 gateOpen(\'policy\', s)');
+  const gate = SHOP_SRC.match(/rp_policy:\s*\(s\)\s*=>\s*gateOpen\('religion',\s*s\)/);
+  assert.ok(gate, 'RESEARCH_MODULE_GATES.rp_policy 必须读 gateOpen(\'religion\', s)（5.3 子功能并入宗教玩法门）');
   assert.match(SHOP_SRC, /import \{ gateOpen \} from '\.\.\/core\/chapterGates\.js'/, 'shop.js 需引入章节门禁');
 });
 
 test('P2 第 2 章不放行、第 3 章放行（政策本体解锁）', () => {
   fresh(2);
-  assert.equal(gateOpen('policy', S), false);
+  assert.equal(gateOpen('religion', S), false);
   assert.equal(shop.researchResourceUnlocked(u('rp_policy')), false, '第 2 章不得摆出律令演绎');
 
   fresh(3);
-  assert.equal(gateOpen('policy', S), true);
+  assert.equal(gateOpen('religion', S), true);
   assert.equal(shop.researchResourceUnlocked(u('rp_policy')), true, '第 3 章应放行');
 });
 

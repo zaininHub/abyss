@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { S } from '../src/state.js';
-import { CHAPTER_GATES } from '../src/core/chapterGates.js';
+import { CHAPTER_GATES, SUB_CHAPTERS } from '../src/core/chapterGates.js';
 import { accessCheck } from '../src/core/access.js';
 import {
   mirrorVisible, warUnlocked, councilUnlocked,
@@ -52,8 +52,8 @@ test('A1 tab 可见性与三块门禁：7 / 8 / 9 章各开一块', () => {
   S.chapter = '9';
   assert.equal(councilUnlocked(), true);
   assert.equal(CHAPTER_GATES.mirror, 7);
-  assert.equal(CHAPTER_GATES.mirrorwar, 8);
-  assert.equal(CHAPTER_GATES.mirrorcouncil, 9);
+  assert.equal(SUB_CHAPTERS.mirrorwar, 8);
+  assert.equal(SUB_CHAPTERS.mirrorcouncil, 9);
   Object.assign(S, keep);
 });
 

@@ -26,6 +26,10 @@ export function defaultState() {
     // v3.10.2 ④：本局运行时快照（EP 上限时间基座 / 孵化消耗 EMA）。
     // 显式声明默认值，转生/轮回由 RUN_RUNTIME_KEYS 统一归零，避免跨局残留过高仓容。
     _rpOverflowSeen: false, _epCapBasisCps: 0, _epCapBasisSig: '',
+    // 5.3 章节门世界指标：EP/RP 的 5 游戏天滑动平均（本局运行时快照，晋升清零）
+    _epRate5d: 0, _rpRate5d: 0,
+    // 5.3 任务引导链：本章起点计数器快照（换章重算，晋升不清）
+    _chTaskBase: {},
     _hatchEma: 0, // v4.6.27：涓流计时器 _atriumTrickle/_ptTrickle 随满仓即停语义删除
     // v5.1 5.3：建造队列（按游戏天推进；晋升清空）
     _purchaseQueues: {},

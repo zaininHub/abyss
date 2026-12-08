@@ -15,7 +15,7 @@
 //
 // 价格不在本表：价格真源在 data/*.js（upgrades/religions/eternals/relics/balance 等）与 core/pricing.js，
 //   本表只回答「能不能买」和「为什么不能买」，避免同一数字写三份。
-import { gateOpen, gateChapter, gateChapterText, chapterAtLeast } from './chapterGates.js';
+import { gateOpen, gateChapter, gateChapterText, chapterAtLeast, SUB_CHAPTERS } from './chapterGates.js';
 import { hasAnchor, riftSeen, starChartOpen } from './unlocks.js';
 
 const up = (s, id) => ((s && s.upgrades && s.upgrades[id]) || 0);
@@ -52,6 +52,10 @@ export const rules = {
   /** 字段等于某值，如 crossroad === 'open'。 */
   is(path, value, why) {
     return { id: `is:${path}`, test: (s) => read(s, path) === value, why: () => why || '前置未满足' };
+  },
+  /** 裸章号下限（玩法内部子功能用；5.3 起不再为子功能单独注册门禁 id）。 */
+  atLeast(n, why) {
+    return { id: `chapter-at:${n}`, test: (s) => chapterAtLeast(n, s), why: () => why || `需推进到第 ${n} 章` };
   },
   prestige(n, why) {
     return { id: `prestige:${n}`, test: (s) => ((s && s.prestige) || 0) >= n, why: () => why || `需晋升 ≥ ${n} 次` };
@@ -98,27 +102,27 @@ export const ACCESS = Object.freeze({
   'vehicle.advanced': {
     label: '载具（高级）',
     chapter: null,
-    stageChapter: 'starchart', // v2.6.0：本章不可能解锁时整项不显示（灰显/隐藏三态见 accessStage）
+    stageChapter: 'star', // 5.3：星际玩法门禁
     requires: [rules.rift('需先触发裂隙'), rules.starChart('高级载具需先开启星际')],
   },
   'dm.shop': {
     label: '深渊商店',
     chapter: null,
-    stageChapter: 'starchart',
+    stageChapter: 'star',
     // v2.6.1：再叠一层「这个资源到手了没有」——星图开了但 DM 一次没见过时，商店里没有任何
     //   东西买得起（深渊升级全用 DM 计价），三态应停在 gated 而不是 open。
     requires: [rules.rift('需先触发裂隙'), rules.starChart('深渊商店需先开启星际'), rules.resource('dm', '需先获得深渊物质（DM）')],
   },
   // 遗物 tab 自身的可见性：章节 + 裂隙，**不要 DM**（v2.4.0 拆掉「先有 DM 才看得到探采平台」的死锁）。
-  'relic.tab': { label: '遗物 / 探采入口', chapter: 'relics', requires: [rules.rift('需先触发裂隙')] },
+  'relic.tab': { label: '遗物 / 探采入口', chapter: 'abyss', requires: [rules.rift('需先触发裂隙')] },
 
   // —— 科技 / 遗物 / 裂隙 / 永恒矩阵 ——
   'tech.buy': { label: '科技', chapter: null, requires: [], note: '逐项 minChapter + req 由调用方经 ctx.chapter / ctx.requires 传入' },
-  'eternal.buy': { label: '永恒矩阵', chapter: 'eternals', requires: [rules.anchor('es', '需完成首次晋升（ES 未发现）')] },
+  'eternal.buy': { label: '永恒矩阵', chapter: null, stageChapter: 'religion', requires: [rules.atLeast(SUB_CHAPTERS.eternals, '永恒矩阵需推进至第 6 章'), rules.anchor('es', '需完成首次晋升（ES 未发现）')] },
   // 注意用 resource('dm') 而非 anchor('dm')：遗物口径是「DM 已发现」（跨晋升持久的 resDiscovered 标记），
   //   不是「本局买了首辆载具」——两者在转生后不同步，混用会让老玩家丢遗物入口。
-  'relic.buy': { label: '深渊遗物', chapter: 'relics', requires: [rules.resource('dm', '需先发现深渊之力（DM）'), rules.rift('需先触发裂隙')] },
-  'purifier.buy': { label: '净化节点', chapter: 'relics', requires: [rules.resource('dm', '需先发现深渊之力（DM）'), rules.rift('需先触发裂隙')] },
+  'relic.buy': { label: '深渊遗物', chapter: 'abyss', requires: [rules.resource('dm', '需先发现深渊之力（DM）'), rules.rift('需先触发裂隙')] },
+  'purifier.buy': { label: '净化节点', chapter: 'abyss', requires: [rules.resource('dm', '需先发现深渊之力（DM）'), rules.rift('需先触发裂隙')] },
   'rift.tech': { label: '裂隙科技', chapter: null, requires: [rules.rift('需先触发裂隙')] },
   'rift.upgrade': { label: '裂隙升级', chapter: null, requires: [rules.rift('需先触发裂隙')] },
 
@@ -134,18 +138,17 @@ export const ACCESS = Object.freeze({
   'delve.unlock': {
     label: '深潜',
     chapter: 'delve',
-    chapterWhy: '深潜需推进至第 11 章「虚空」',
-    requires: [rules.es(3, '需转生 ES ≥ 3'), rules.any(rules.resource('dm'), rules.upgradeAtLeast('dm_vault', 1)), rules.flag('religion.unlocked', '需先信奉一个宗教分支')],
+    chapterWhy: '深潜需推进至第 11 章「虚空」',    requires: [rules.es(3, '需转生 ES ≥ 3'), rules.any(rules.resource('dm'), rules.upgradeAtLeast('dm_vault', 1)), rules.flag('religion.unlocked', '需先信奉一个宗教分支')],
   },
   'delve.upgrade': { label: '深潜升级', chapter: null, requires: [rules.flag('delve.unlocked', '深潜尚未解锁')] },
 
   // —— 远征 / 殖民 ——
-  'expedition.launch': { label: '远征出发', chapter: null, stageChapter: 'starchart', requires: [rules.starChart('星际尚未开启')] },
+  'expedition.launch': { label: '远征出发', chapter: null, stageChapter: 'star', requires: [rules.starChart('星际尚未开启')] },
   'colony.claim': {
     label: '深空殖民',
-    chapter: 'expedition',
-    chapterWhy: '深空殖民需推进至第 12 章「造物」',
-    requires: [rules.starChart('星际尚未开启'), rules.tech('deep_space', '需科技「深空探测」')],
+    chapter: null,
+    stageChapter: 'star',
+    requires: [rules.atLeast(SUB_CHAPTERS.expedition, '深空殖民需推进至第 12 章「造物」'), rules.starChart('星际尚未开启'), rules.tech('deep_space', '需科技「深空探测」')],
   },
 
   // —— 异兽 / AI / 回响 ——
@@ -155,15 +158,16 @@ export const ACCESS = Object.freeze({
 
   // —— 镜像协议（v2.5.0：一个 tab、三块内容按 7/8/9 章逐块解锁）——
   'mirror.open': { label: '镜像契约', chapter: 'mirror', requires: [rules.prestige(1, '需先完成 1 次晋升')] },
-  'mirror.tech': { label: '算力战争科技', chapter: 'mirrorwar', requires: [] },
-  'mirror.council': { label: '三方议会', chapter: 'mirrorcouncil', requires: [] },
+  'mirror.tech': { label: '算力战争科技', chapter: null, stageChapter: 'mirror', requires: [rules.atLeast(SUB_CHAPTERS.mirrorwar, '算力战争需推进至第 8 章')] },
+  'mirror.council': { label: '三方议会', chapter: null, stageChapter: 'mirror', requires: [rules.atLeast(SUB_CHAPTERS.mirrorcouncil, '三方议会需推进至第 9 章')] },
 
   // —— 政策 / 相位共鸣 ——
-  'policy.open': { label: '周期政策', chapter: 'policy', requires: [] },
+  'policy.open': { label: '周期政策', chapter: 'religion', requires: [] },
   'resonance.open': {
     label: '相位共鸣',
-    chapter: 'resonance',
-    requires: [rules.any(rules.projects(12, '需完成 12 个研究项目'), rules.prestige(2, '需晋升 ≥ 2 次'))],
+    chapter: null,
+    stageChapter: 'star',
+    requires: [rules.atLeast(SUB_CHAPTERS.resonance, '相位共鸣需推进至第 5 章'), rules.any(rules.projects(12, '需完成 12 个研究项目'), rules.prestige(2, '需晋升 ≥ 2 次'))],
   },
 });
 
