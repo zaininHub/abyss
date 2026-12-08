@@ -467,6 +467,11 @@ function renderExpeditionContent(container, extraHtml = '') {
       resChips.push(`<span style="font-size:12.5px;color:var(--text-2)">${starResLabel(k)}：<b class="mono" style="color:var(--cyan)">${fmt(starResAmount(k))}</b></span>`);
     }
   }
+  // v5.0：燃料模式滑块直接跟在「星际燃料（CPS）」这一排，掌握后出现，默认关闭。
+  if (st.fuelUnlocked) {
+    const fuelOn = !!S.fuelMode;
+    resChips.push(`<span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-2)">🔥 燃料模式 ${switchHtml({ on: fuelOn, attrs: 'data-fuel-toggle="1"', label: fuelOn ? '开启中' : '已关闭', title: '燃料模式开关（默认关闭）', aria: '燃料模式' })}</span>`);
+  }
   let html = `<div style="border:1px solid var(--border);border-radius:6px;padding:8px 10px;margin-bottom:10px;background:var(--bg-2,#141821)">
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
       ${resChips.join('')}
@@ -638,7 +643,6 @@ function starSubTabs() {
 // v5.0 反馈④：每个模块包一层统一间距容器，区块之间不再贴在一起。
 function overviewExtrasHtml() {
   let html = '';
-  html += fuelToggleHtml(); // v5.0：燃料模式改为研究解锁——总揽仅在掌握后显示开关
   if (starTasksUnlocked()) html += `<div class="star-overview-mod">${tasksSectionHtml()}</div>`; // 首次征召 → 星际任务
   if (ownedStarThreads().length > 0) html += `<div class="star-overview-mod">${linesSectionHtml()}</div>`; // 抽到线程 → 星际线路
   // v5.0：相对论等研究解锁类内容移入「研究」页签（征召右侧）。
@@ -653,22 +657,10 @@ function fuelResearchHtml() {
     <div class="off-upg${unlocked || afford ? '' : ' cant'}" style="align-items:flex-start">
       <span><b>🔥 燃料模式</b><br><span style="color:var(--text-3)">全局产出 ${fmtMultDelta(FUEL_GLOBAL_MULT)} · 开启后每秒消耗 ${FUEL_BURN_PER_SEC} CPS</span>
         ${unlocked
-          ? '<br><span style="color:var(--good,#3fb950)">已掌握 · 可在总揽星际燃料处开启</span>'
+          ? '<br><span style="color:var(--good,#3fb950)">已掌握</span>'
           : `<br><span style="color:var(--text-2)">学习消耗：${fmt(FUEL_UNLOCK_COST)} CPS</span>`}</span>
       ${unlocked ? '' : `<button class="btn${afford ? '' : ' disabled'}" data-fuel-unlock ${afford ? '' : 'disabled'}>学习</button>`}
     </div>`;
-}
-
-function fuelToggleHtml() {
-  if (!starState().fuelUnlocked) return '';
-  const on = !!S.fuelMode;
-  return `<div class="star-overview-mod">
-    ${starSectionHead('⚡ 星际燃料')}
-    <div class="off-upg" style="align-items:center">
-      <span><b>🔥 燃料模式</b><br><span style="color:var(--text-3)">全局产出 ${fmtMultDelta(FUEL_GLOBAL_MULT)} · 开启后每秒消耗 ${FUEL_BURN_PER_SEC} CPS</span></span>
-      ${switchHtml({ on, attrs: 'data-fuel-toggle="1"', label: on ? '开启中' : '已关闭', title: '燃料模式开关（默认关闭）', aria: '燃料模式' })}
-    </div>
-  </div>`;
 }
 
 // 统一区块标题（沿用宗教面板的 sec-head 样式，保持全局面板一致）
