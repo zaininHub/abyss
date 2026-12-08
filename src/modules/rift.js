@@ -284,27 +284,20 @@ export function abortRiftExpedition() {
 function finishRiftExpedition(ex) {
   const lv = ex.level;
   const rewardMul = riftRewardMult(lv);
-  // 终局：腐化满额（100%）→ 大额损失且无奖励；否则结算奖励
-  const fail = (S.corruption || 0) >= corruptionCap();
-  if (fail) {
-    const loss = Math.ceil(ex.sealCost * BALANCE.rift.delveFailLoss);
-    S.ep = Math.max(0, S.ep - loss);
-    log(`[裂隙] 深入终局：腐化满额（${S.corruption.toFixed(0)}%）吞噬了探索——损失 ${fmt(loss)} EP`, 'bad');
-    if (toast) toast('🌊 腐化满额：深入探索失败，损失 EP');
-  } else {
-    const dmTotal = ex.gainedDm + BALANCE.rift.delveBonusDm * rewardMul;
-    addDm(dmTotal); // v2.8.27 ②：DM 上限
-    if (dmTotal > 0) discoverDm();
-    if (ex.gainedVs > 0) S.vs = (S.vs || 0) + ex.gainedVs;
-    const emberGain = Math.round(BALANCE.rift.emberDelve * rewardMul * emberMul()); // v3.3.8 反馈②：整数化
-    S.riftEmber = Math.round((S.riftEmber || 0) + emberGain);
-    log(`[裂隙] 深入完成（${riftLevelName(lv)}）：+${dmTotal.toFixed(1)} DM${ex.gainedVs > 0 ? `、${ex.gainedVs.toFixed(1)} VS` : ''}、+${emberGain} 余烬`, 'good');
-    if (toast) toast('🌌 深入完成：裂隙深处之物已带回');
-  }
+  // v5.0：深入本身不再做腐化失败结算——腐化满额已由深渊吞噬倒计时/命运抉择接管，
+  //   这里再扣一次 EP 属于重复惩罚。深入到时一律正常结算奖励。
+  const dmTotal = ex.gainedDm + BALANCE.rift.delveBonusDm * rewardMul;
+  addDm(dmTotal); // v2.8.27 ②：DM 上限
+  if (dmTotal > 0) discoverDm();
+  if (ex.gainedVs > 0) S.vs = (S.vs || 0) + ex.gainedVs;
+  const emberGain = Math.round(BALANCE.rift.emberDelve * rewardMul * emberMul()); // v3.3.8 反馈②：整数化
+  S.riftEmber = Math.round((S.riftEmber || 0) + emberGain);
+  log(`[裂隙] 深入完成（${riftLevelName(lv)}）：+${dmTotal.toFixed(1)} DM${ex.gainedVs > 0 ? `、${ex.gainedVs.toFixed(1)} VS` : ''}、+${emberGain} 余烬`, 'good');
+  if (toast) toast('🌌 深入完成：裂隙深处之物已带回');
   clearRiftExpedition();
 }
 
-// 深入探索逐帧结算：产出 + 腐化；到时终局（腐化超阈值损失）
+// 深入探索逐帧结算：产出 + 腐化；到时终局（正常结算）
 function settleRiftExpedition(dt) {
   const ex = S.riftExpedition;
   if (!ex) return;
@@ -587,7 +580,7 @@ export function renderRift(container) {
       奖励 <b style="color:var(--purple)">+<span id="rift-dm">${dmReward.toFixed(1)}</span> DM</b><br>
       封印：<b>${fmt(r.sealCost)} EP</b><br>
       拥抱：<b>-20% EP</b> → <span id="rift-dur">${Math.round(embraceDurMs() / 1000)}</span> 秒 ×5 爆发<br>
-      深入：<b style="color:var(--red,#f85149)">-${delveEp.toFixed(1)} EP/s</b> · <b style="color:var(--purple)">+${delveDm.toFixed(2)} DM/s</b> · <b style="color:var(--red,#f85149)">+${delveCorrupt.toFixed(1)}% 腐化/s</b>（60 秒 · 腐化满 ${corruptionCap()}% 结算损失）</div>
+      深入：<b style="color:var(--red,#f85149)">-${delveEp.toFixed(1)} EP/s</b> · <b style="color:var(--purple)">+${delveDm.toFixed(2)} DM/s</b> · <b style="color:var(--red,#f85149)">+${delveCorrupt.toFixed(1)}% 腐化/s</b>（60 秒）</div>
       <div style="display:flex;gap:6px">
         <button class="btn" id="seal-rift" style="flex:1;font-size:12px">封印</button>
         <button class="btn" id="embrace-rift" style="flex:1;font-size:12px;background:rgba(163,113,247,.15);border-color:var(--purple)">拥抱</button>
@@ -625,8 +618,8 @@ export function renderRiftPanel(container) {
       ${progressBar(pct, 'linear-gradient(90deg,var(--cyan,#22d3ee),var(--accent,#a855f7))')}</div>
       <div class="off-stat"><span>已获 DM</span><b style="color:var(--green)">+${ex.gainedDm.toFixed(1)}</b></div>
       <div class="off-stat"><span>已获 VS（深潜联动）</span><b style="color:var(--cyan)">+${ex.gainedVs.toFixed(2)}</b></div>
-      <div class="off-stat"><span>当前腐化</span><b style="color:${S.corruption >= corruptionCap() ? 'var(--red,#f85149)' : 'var(--text-2)'}">${S.corruption.toFixed(1)}% ${S.corruption >= corruptionCap() ? '⚠ 满额结算损失' : '安全'}</b></div>
-      <div style="font-size:11px;color:var(--text-3);margin:6px 0">腐化满 ${corruptionCap()}% 结算时将损失 ${Math.round(BALANCE.rift.delveFailLoss * 100)}% 封印成本 EP；紧急脱出会放弃所有未结算产出。</div>`;
+      <div class="off-stat"><span>当前腐化</span><b style="color:${S.corruption >= corruptionCap() ? 'var(--red,#f85149)' : 'var(--text-2)'}">${S.corruption.toFixed(1)}%</b></div>
+      <div style="font-size:11px;color:var(--text-3);margin:6px 0">紧急脱出会放弃所有未结算产出。</div>`;
     return;
   }
   // v3.4.0 反馈①：裂隙已在场时不展示「下次裂隙 X 后出现」——此时 riftEtaSec() 恒为 0，
