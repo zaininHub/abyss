@@ -480,14 +480,14 @@ export function petEffectText(id, p) {
   const parts = [];
   for (const [k, label] of PET_EFFECT_KEYS) {
     const shareBase = p.mixed ? (p.mixed[k] || 1) : petBaseMult(id, k);
-    // v3.13.0 单轨：常驻型显「常驻 X +a%」，出战型显「出战 X +a%」——该宠没有此键则不显示
+    // v3.13.0 单轨：常驻型显「常驻 X +a%」；出战型不再标「出战」——出战态由卡面滑块表达
     if (shareBase <= 1.0001) continue;
     const levelMult = 1 + p.level * 0.02;
     const mileMult = petLevelMilestoneMult(p.level); // v3.7.0：与真实产出共用 data 层常量
     const genMult = 1 + (p.gen - 1) * 0.5 * (1 + elv('fuse') * 0.1);
     const petElv = 1 + elv('pet') * 0.08;
     const total = shareBase * levelMult * genMult * mileMult * petElv;
-    parts.push(`${isRes ? '常驻' : '出战'} ${label} +${Math.round((total - 1) * 100)}%`);
+    parts.push(`${isRes ? '常驻 ' : ''}${label} +${Math.round((total - 1) * 100)}%`);
   }
   if (!parts.length) {
     const def = petTable().find(x => x.id === id);
@@ -508,9 +508,14 @@ function petCardHtml(id, p, actives, starving) {
   const def = petTable().find(x => x.id === id);
   const genTag = p.gen > 1 ? `<div class="gen">G${p.gen}</div>` : '';
   // v5.0 反馈：卡面高度固定——状态行/果腹条/按钮区常驻占位，避免出现进度条或按钮时卡片高度跳动。
-  const upkText = isRes ? (starving ? '断粮' : '') : isActive ? (starving ? '已回家' : '') : '未出战';
-  const upkColor = starving && (isRes || isActive) ? 'var(--red,#f85149)' : 'var(--text-3)';
-  const upkLine = `<div class="lv" style="min-height:12px;line-height:12px;font-size:10px;color:${upkColor}">${upkText}</div>`;
+  // v5.0 反馈：出战滑块并入等级行右侧（不再单占一行，压缩卡面高度）——整卡点击不再切换出战，
+  //   避免与投喂/升级误触；等级行与效果行也不标注「出战」字样。常驻型不可出战，右侧只留断粮提示。
+  const lvText = `Lv.${p.level}${isActive && starving ? ' · <span style="color:var(--warn)">💤 休战中</span>' : ''}`;
+  const lvRight = isRes
+    ? (starving ? '<span style="font-size:10px;color:var(--red,#f85149)">断粮</span>' : '')
+    : switchHtml({ on: isActive, attrs: `data-pet-active-toggle="${id}"`, title: isActive ? '出战：开' : '出战：关', aria: '出战开关' });
+  // 卡面整体 text-align:center——等级行显式改成整宽左对齐，避免等级文字被继承的居中带偏
+  const lvRow = `<div class="lv" style="display:flex;width:100%;align-items:center;justify-content:flex-start;gap:6px;min-height:16px;line-height:16px;text-align:left"><span style="margin-right:auto">${lvText}</span>${lvRight}</div>`;
   // v4.6.30 反馈②：卡面双进度条——经验条（粉）+ 粮食条（绿，全局粮仓水位），百分比写进条内；
   //   不再显示「果腹度」文字行（饥饿状态由粮食条颜色表达：<30% 黄=饿肚子风险，0% 红=濒死）
   // v4.6.32 反馈①：卡面粮食条改显示「果腹度」（这只异兽自己的饥饿值），不再显示全仓水位——
@@ -559,9 +564,8 @@ function petCardHtml(id, p, actives, starving) {
   return `<div class="pet-card${isActive ? ' on' : ''}${starving && (isActive || isRes) ? ' starving' : ''}" data-pet-card="${id}">${genTag}
       <div class="icon">${def ? def.icon : p.icon}</div>
       <div class="n">${p.name}</div>
-      <div class="lv">Lv.${p.level}${isActive ? (starving ? ' · <span style="color:var(--warn)">💤 休战中</span>' : ' · 出战') : ''}</div>
+      ${lvRow}
       <div class="pet-fx" title="当前实际加成（含等级/世代/里程碑乘区）">${petEffectText(id, p)}</div>
-      ${upkLine}
       ${foodBar}
       ${xpBar}
       <div style="display:flex;gap:6px;height:24px;margin-top:4px">${upBtn}${feedBtn}</div></div>`;
@@ -882,6 +886,17 @@ export function renderPetGrid(container) {
         renderPetGrid(container);
         return;
       }
+      // v5.0：出战只认卡上的独立滑块——整卡点击不再切换，避免投喂/升级误触
+      const actToggle = ev.target.closest ? ev.target.closest('[data-pet-active-toggle]') : null;
+      if (actToggle) {
+        ev.stopPropagation();
+        togglePetActive(actToggle.dataset.petActiveToggle);
+        _gridSig = '';
+        renderPetGrid(container);
+        const fel = document.getElementById('pet-float');
+        if (fel) renderPetFloat(fel);
+        return;
+      }
       const card = ev.target.closest ? ev.target.closest('[data-pet-card]') : null;
       if (card) {
         const id = card.dataset.petCard;
@@ -889,11 +904,6 @@ export function renderPetGrid(container) {
           S._catClicks = (S._catClicks || 0) + 1;
           checkEasterEggs('pet_click', S);
         }
-        togglePetActive(id);
-        _gridSig = '';
-        renderPetGrid(container);
-        const fel = document.getElementById('pet-float');
-        if (fel) renderPetFloat(fel);
       }
     });
   }

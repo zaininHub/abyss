@@ -4,6 +4,7 @@
 // v3.7.2 反馈③：卡面不再展示共事时长（信息噪音，且与岗位调度无关）。
 // 流水 st.crewFeed 持久化（cap 40，随存档落盘），跨刷新保留——流失的线程不会被遗忘。
 import { S } from '../state.js';
+import { STAR_TASKS } from '../data/galacticWar.js';
 import { fmtMultDelta } from '../core/format.js';
 import { dutyPool, orgActive, orgLineOf, loyaltyPerSecOf } from './faithChronicle.js'; // v4.6.28：宗教编制子页 // v4.6.64：宗室只读展示（操作集中在宗教面板） // v4.6.66b：班组侧宗室不再显示编制/堂口/忠诚行 // v4.8.7：分宗后只显示本线可经营组织
 import { religionUnlocked } from '../data/religions.js'; // v4.6.28：宗教子 tab 显隐
@@ -155,13 +156,17 @@ function renderStarSub(container, st = S) {
       .join('');
     // v5.0：外框颜色与大模块征召卡一致——按线程星级（5★金 / 4★紫 / 3★青）着色。
     const lvColor = def.rarity === 5 ? 'var(--gold,#e3b341)' : def.rarity === 4 ? 'var(--purple,#bc8cff)' : 'var(--cyan,#4a9eff)';
+    const taskEntry = Object.entries((st.galactic && st.galactic.tasks) || {}).find(([, tk]) => tk && (tk.threadIds || []).includes(def.id));
+    const taskName = taskEntry ? ((STAR_TASKS[taskEntry[0]] && STAR_TASKS[taskEntry[0]].name) || '任务') : '';
     return `<div class="crew-card" style="border-color:${lvColor};border-left:3px solid ${lvColor};box-shadow:inset 0 0 0 1px ${lvColor}">
       <div class="crew-line crew-line-id">
         <span class="crew-avatar" title="${escAttr(def.name)} · Lv.${t.lv}">${def.icon}</span>
         <span class="crew-name">${escAttr(def.name)}</span> <span class="crew-lv" style="color:${lvColor}">Lv.${t.lv}</span>
       </div>
       <div class="crew-line crew-line-num">
-        ${rest > 0
+        ${isBound
+          ? `<span class="crew-num" style="color:var(--cyan)">任务中：${escAttr(taskName)}</span>`
+          : rest > 0
           ? `<span class="crew-num" style="color:var(--warn,#d29922)">休息中 ${Math.ceil(rest)} 天</span>`
           : working
             ? `<span class="crew-num">进度 +<b class="c-out">${out.toFixed(2)}</b>/s</span>
@@ -169,7 +174,7 @@ function renderStarSub(container, st = S) {
             : '<span class="crew-num" style="color:var(--text-3)">空闲</span>'}
       </div>
       <div class="crew-line crew-line-act" style="display:flex;gap:6px;align-items:center">
-        <select data-star-line="${def.id}" title="${isBound ? '执行星际任务中，无法调整航线' : rest > 0 ? `休息 ${Math.ceil(rest)} 天` : '分配航线'}">${opts}</select>
+        <select data-star-line="${def.id}"${isBound ? ' disabled' : ''} title="${isBound ? '执行星际任务中，无法调整航线' : rest > 0 ? `休息 ${Math.ceil(rest)} 天` : '分配航线'}">${opts}</select>
       </div>
     </div>`;
   }).join('');

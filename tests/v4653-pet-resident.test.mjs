@@ -100,7 +100,7 @@ test('R6 卡面：常驻型单行「常驻 X +a%」，不显示出战轨', () =>
   // 出战型单轨（v3.13.0）：单行、无「· 常驻」第二轨（庭鼠 Lv1：1.03×1.02→+5%）
   S.pets.hamster = { icon: '🐀', name: '庭鼠', level: 1, exp: 0, gen: 1, tier: 1, hunger: 100 };
   const ham = P.petEffectText('hamster', S.pets.hamster);
-  assert.match(ham, /^出战 全局 \+\d+%$/, `出战型单轨：${ham}`);
+  assert.match(ham, /^全局 \+\d+%$/, `出战型单轨（不标「出战」字样）：${ham}`);
   assert.ok(!/·/.test(ham), '出战型不再有第二轨');
 });
 
@@ -119,6 +119,21 @@ test('R7 卡面：常驻标 + 果腹条常驻显示（无需出战）', () => {
   assert.ok(body.includes('断粮'), '常驻型仍保留断粮提示');
   assert.ok(!/'常驻'|"常驻"|'待食'/.test(body), '常驻/待食状态词已全部撤除（v3.13.1）');
   assert.ok(!/'常驻 · 在册即生效'|'已回家 · 停扣'|'进食中…（一口吃饱）'|'待食 · 饿了才进食，一口吃饱'|'未出战 · 不消耗'/.test(body), '出战/常驻/待食解释文案已全部撤除');
+});
+
+test('R9 出战滑块并入等级行：整卡不切换、等级/效果行不标「出战」且不额外占行', () => {
+  const src = readFileSync(new URL('../src/modules/pets.js', import.meta.url), 'utf8');
+  const body = src.slice(src.indexOf('function petCardHtml'), src.indexOf('function refreshPetGridLive'));
+  assert.match(body, /data-pet-active-toggle="\$\{id\}"/, '卡面出战滑块');
+  const toggleAt = body.indexOf('data-pet-active-toggle');
+  const foodAt = body.indexOf('data-food-bar');
+  assert.ok(toggleAt > 0 && toggleAt < foodAt, '滑块随等级行位于果腹条上方');
+  assert.match(body, /const lvRight = isRes[\s\S]*?switchHtml\(\{ on: isActive, attrs: `data-pet-active-toggle/, '滑块放在等级行右侧');
+  assert.match(body, /const lvRow = `<div class="lv" style="display:flex/, '等级文字与滑块同排');
+  assert.ok(!body.includes('pet-active-row') && !body.includes('upkLine'), '不再为滑块/状态单占一行');
+  assert.ok(!/· 出战/.test(body), '等级行不再拼接「出战」');
+  assert.ok(!/'出战 ' \+/.test(body), '效果行不再拼「出战」前缀');
+  assert.ok(!/togglePetActive\(id\)/.test(src.slice(src.indexOf("container.addEventListener('click'"))), '整卡点击不再切换出战');
 });
 
 test('R8 旧档迁移：出战位里的常驻型自动摘下（幂等，不 bump 版本）', () => {
