@@ -1151,6 +1151,19 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
   line-height: 1.5;
 }
 .star-task-card .btn { align-self: flex-start; }
+/* v5.0 反馈：派遣按钮与卡面背景拉开对比；灰显保持可辨认的虚线边框 */
+.star-task-card .btn.star-task-btn:not(:disabled) {
+  background: linear-gradient(180deg, #2f81f7, #1f6feb);
+  border-color: #2f81f7;
+  color: #fff;
+  font-weight: 600;
+}
+.star-task-card .btn.star-task-btn:disabled {
+  background: #20252e !important;
+  border: 1px dashed #4a5262 !important;
+  color: #8b949e !important;
+  opacity: 1 !important;
+}
 
 /* v5.0 总揽模块间距：任务 / 线路 / 相对论 各自成块，统一上下留白 */
 .star-overview-mod { margin-top: 28px; }
@@ -1316,11 +1329,13 @@ body.log-resizing, body.log-resizing * { cursor: ns-resize !important; user-sele
 }
 
 /* ===== v5.0 征召图册 & 结果弹窗 ===== */
-.gacha-album-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.gacha-album-group { margin-top: 10px; }
+.gacha-album-group-title { font-size: 11px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; }
+.gacha-album-grid { display: flex; flex-wrap: wrap; gap: 6px; }
 .gacha-album-card {
-  flex: 1 1 120px; min-width: 110px;
+  flex: 1 1 96px; min-width: 88px; max-width: 160px;
   border: 1px solid var(--album-color, var(--border));
-  border-radius: 6px; padding: 8px 10px;
+  border-radius: 6px; padding: 6px 8px;
   background: var(--bg-2, #141821);
 }
 .gacha-album-card.locked { border-style: dashed; opacity: .6; }

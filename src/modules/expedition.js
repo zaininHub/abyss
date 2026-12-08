@@ -32,7 +32,7 @@ import {
   taskState, startStarTask, deathStarStatus, assaultDeathStar, freeStarThreads,
 } from './galacticWar.js';
 import { STAR_LINES, STAR_LINE_BY_ID, MAX_LINE_LEVEL, lineUpgradeCost } from '../data/starLines.js';
-import { STAR_THREAD_BY_ID, STAR_RESOURCE_CARD_BY_ID, STAR_THREAD_MAX_LV, starThreadUpgradeCost } from '../data/starThreads.js';
+import { STAR_THREAD_BY_ID, STAR_RESOURCE_CARD_BY_ID, STAR_THREADS, STAR_RESOURCE_CARDS, STAR_THREAD_MAX_LV, starThreadUpgradeCost } from '../data/starThreads.js';
 import { normalizeAlbum } from '../data/gachaAlbum.js';
 import { FACTIONS, FACTION_SWITCH_COST, SECTORS, SHIPS, SHIP_IDS, HEROES, HERO_IDS, WAR, STAR_TASKS, STAR_TASK_IDS } from '../data/galacticWar.js';
 export { fmtLongDuration }; // 保留原有导出路径，外部模块无需改动
@@ -97,7 +97,7 @@ export function buyRelativityPaper(id) {
   }
   const cost = relativityPaperCost(p);
   if ((S.starCps || 0) < cost) return { ok: false, reason: `星际燃料 CPS 不足（需 ${fmt(cost)}）` };
-  if ((S.expeditionsDone || 0) < p.flights) return { ok: false, reason: `累计远征不足（需 ${p.flights} 次，当前 ${S.expeditionsDone || 0} 次）` };
+  // v5.0：相对论只校验 CPS，不再要求累计远征次数。
   S.starCps -= cost;
   S.starchart.papers[p.id] = 1;
   save(S);
@@ -368,10 +368,13 @@ export function refreshExpeditionAffordability() {
     el.classList.toggle('cant', !afford);
     el.disabled = !afford;
   }
-  // v4.8.15：相对论论文卡的可购态快刷（CPS + 累计远征次数双门槛）
+  // v5.0：相对论只按 CPS 快刷可购态——CPS 够了必须能点（旧逻辑漏了 disabled 回写）。
   for (const el of panel.querySelectorAll('[data-rel-paper]')) {
     const p = RELATIVITY_PAPERS.find(x => x.id === el.dataset.relPaper);
-    if (p) el.classList.toggle('cant', (S.starCps || 0) < relativityPaperCost(p) || (S.expeditionsDone || 0) < p.flights);
+    if (!p) continue;
+    const afford = (S.starCps || 0) >= relativityPaperCost(p);
+    el.classList.toggle('cant', !afford);
+    el.disabled = !afford;
   }
 }
 function renderColoniesHtml() {
@@ -414,15 +417,13 @@ function relativityBlockHtml() {
     }
     if (next && p.id === next.id) {
       const cost = relativityPaperCost(p);
-      const enoughCps = (S.starCps || 0) >= cost;
-      const enoughFlights = (S.expeditionsDone || 0) >= p.flights;
-      const afford = enoughCps && enoughFlights;
+      const afford = (S.starCps || 0) >= cost;
       rows += `<div class="off-upg${afford ? '' : ' cant'}" style="margin-top:6px;align-items:flex-start">
         <span><b style="color:var(--cyan)">《${p.title}》</b> <span class="mono" style="font-size:10.5px;color:var(--text-3)">${p.year}</span>
           <br><span style="color:var(--text-3)">获得：${p.desc}</span>
           <br><span style="color:var(--text-2)">消耗：${fmt(cost)} CPS</span>
         </span>
-        <button class="btn${afford ? '' : ' disabled'}" data-rel-paper="${p.id}" ${afford ? '' : 'disabled'} title="${enoughFlights ? '' : `需累计远征 ${p.flights} 次（当前 ${S.expeditionsDone || 0} 次）`}">研读</button>
+        <button class="btn${afford ? '' : ' disabled'}" data-rel-paper="${p.id}" ${afford ? '' : 'disabled'}>研读</button>
       </div>`;
       break;
     }
@@ -678,28 +679,8 @@ function rarityColor(r) {
   return r === 5 ? 'var(--gold,#e3b341)' : r === 4 ? 'var(--purple,#bc8cff)' : 'var(--cyan,#4a9eff)';
 }
 
-// v5.0 图册：每类只保留已获得的最高级物品；未获得/虚空占位一律显示 ?。
-function albumCardHtml(cat, album) {
-  let title = cat === 'resource' ? '资源' : cat === 'thread' ? '星际线程' : '虚空';
-  let main = '?';
-  let sub = '未解锁';
-  let color = 'var(--text-3)';
-  if (cat === 'resource' && album.resource) {
-    const c = STAR_RESOURCE_CARD_BY_ID[album.resource];
-    if (c) { main = `${c.icon} ${c.name}`; sub = `★★★ · ${c.desc || '资源卡'}`; color = 'var(--cyan,#4a9eff)'; }
-  } else if (cat === 'thread' && album.thread) {
-    const t = STAR_THREAD_BY_ID[album.thread];
-    if (t) {
-      main = `${t.icon} ${t.name}`;
-      sub = `${'★'.repeat(t.rarity)} · ${STAR_LINE_BY_ID[t.line] ? STAR_LINE_BY_ID[t.line].name + '线' : ''}`;
-      color = rarityColor(t.rarity);
-    }
-  } else if (cat === 'void' && album.void > 0) {
-    main = `虚空 ${album.void}`;
-    sub = `等级 ${album.void}`;
-    color = 'var(--purple,#bc8cff)';
-  }
-  const locked = main === '?';
+// v5.0 图册：每个物品一项；资源按物品聚合只展示已获得的最高档，未获得显示 ?。
+function albumEntryHtml(title, main, sub, color, locked) {
   return `<div class="gacha-album-card${locked ? ' locked' : ''}" style="--album-color:${color}">
     <div class="gacha-album-cat">${title}</div>
     <div class="gacha-album-main">${main}</div>
@@ -709,13 +690,36 @@ function albumCardHtml(cat, album) {
 
 function albumSectionHtml() {
   const album = normalizeAlbum(starState().gacha.album);
-  return `${starSectionHead('📖 征召图册', '每类收录最高级')}
-    <div class="gacha-album-grid">
-      ${albumCardHtml('resource', album)}
-      ${albumCardHtml('thread', album)}
-      ${albumCardHtml('void', album)}
-    </div>
-    <div class="gacha-album-hint">只展示每类已获得的最高级物品；未获得的显示 ?。虚空等级为后续玩法预留，当前暂无来源。</div>`;
+  // 资源：按物品聚合（星核/燃料各分小份与大份），每项只展示最高档。
+  const seen = new Set();
+  let res = '';
+  for (const c of STAR_RESOURCE_CARDS) {
+    const key = c.item || c.id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const got = STAR_RESOURCE_CARD_BY_ID[album.resources[key]];
+    res += albumEntryHtml(c.itemName || c.name,
+      got ? `${got.icon} ${got.name}` : '?',
+      got ? `T${got.tier} · ${got.desc || '资源卡'}` : '未解锁',
+      got ? 'var(--cyan,#4a9eff)' : 'var(--text-3)', !got);
+  }
+  // 线程：每只线程独立一项。
+  let th = '';
+  for (const t of STAR_THREADS) {
+    const got = !!album.threads[t.id];
+    th += albumEntryHtml(`${t.rarity}★`,
+      got ? `${t.icon} ${t.name}` : '?',
+      got ? (STAR_LINE_BY_ID[t.line] ? `${STAR_LINE_BY_ID[t.line].name}线` : '星际线程') : '未解锁',
+      got ? rarityColor(t.rarity) : 'var(--text-3)', !got);
+  }
+  const hasVoid = album.void > 0;
+  const voidCard = albumEntryHtml('虚空', hasVoid ? `虚空 ${album.void}` : '?', hasVoid ? `等级 ${album.void}` : '未解锁',
+    hasVoid ? 'var(--purple,#bc8cff)' : 'var(--text-3)', !hasVoid);
+  return `${starSectionHead('📖 征召图册', '每个物品收录最高级')}
+    <div class="gacha-album-group"><div class="gacha-album-group-title">资源</div><div class="gacha-album-grid">${res}</div></div>
+    <div class="gacha-album-group"><div class="gacha-album-group-title">星际线程</div><div class="gacha-album-grid">${th}</div></div>
+    <div class="gacha-album-group"><div class="gacha-album-group-title">虚空</div><div class="gacha-album-grid">${voidCard}</div></div>
+    <div class="gacha-album-hint">资源按物品收录最高档（星核/燃料分小份与大份）；未获得的显示 ?。虚空等级为后续玩法预留，当前暂无来源。</div>`;
 }
 
 function gachaResultCardHtml(r) {
@@ -792,7 +796,7 @@ function tasksSectionHtml() {
       <div class="star-task-reward">需 ${need} 线程 · -${fmt(def.cps)} CPS · +${fmt(def.reward.starCore)} 星核${resTxt} · 休 ${def.restDays} 天</div>
       ${task
         ? `<button class="btn disabled" disabled>${left <= 0 ? '即将完成' : `${Math.ceil(left)} 天`}</button>`
-        : `<button class="btn${blocked ? ' cant' : ''}" data-star-task="${id}"${blocked ? ' disabled' : ''}>派遣</button>`}
+        : `<button class="btn star-task-btn${blocked ? ' cant' : ''}" data-star-task="${id}"${blocked ? ' disabled' : ''}>派遣</button>`}
     </div>`;
   }
   html += `</div>`;
@@ -830,7 +834,7 @@ function linesSectionHtml() {
       <div style="font-size:10.5px;color:var(--text-3);margin-top:2px">上阵 ${active.length}/${slots} · ${active.length ? active.map(x => x.def.name).join('、') : '暂无线程'} · ${starLinePerSec(def.id).toFixed(1)} 进度/s</div>
       ${threads.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${threads.map(({ def: td, t }) => `<span style="font-size:10px;color:var(--text-3)">${td.icon}${td.name} Lv.${t.lv}${t.lv < STAR_THREAD_MAX_LV ? ` <button class="btn" data-star-up="${td.id}" style="font-size:10px;padding:0 6px">升级 · ${fmt(starThreadUpgradeCost(t.lv))}</button>` : ''}</span>`).join('')}</div>` : ''}
       ${line.lv < MAX_LINE_LEVEL
-        ? `<button class="btn${canUp ? '' : ' cant'}" data-line-up="${def.id}" style="margin-top:6px;font-size:11px;padding:2px 10px">升级 · ${fmt(cost)} 进度点</button>`
+        ? `<button class="btn${canUp ? '' : ' cant'}" data-line-up="${def.id}"${canUp ? '' : ' disabled'} style="margin-top:6px;font-size:11px;padding:2px 10px">升级 · ${fmt(cost)} 进度点</button>`
         : ''}
     </div>`;
   }

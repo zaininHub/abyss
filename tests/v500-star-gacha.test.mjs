@@ -13,7 +13,7 @@ const {
   GACHA, drawGacha, defaultGachaState, fiveRateAt, gachaCost,
 } = await import('../src/data/gacha.js');
 const {
-  FIVE_STAR_THREADS, FOUR_STAR_THREADS, STAR_RESOURCE_CARDS, STAR_THREADS,
+  FIVE_STAR_THREADS, FOUR_STAR_THREADS, STAR_RESOURCE_CARDS, STAR_THREADS, STAR_RESOURCE_CARD_BY_ID,
   starThreadOutput, starThreadDrain,
 } = await import('../src/data/starThreads.js');
 const { STAR_LINES, STAR_LINE_IDS, lineBonus, lineUpgradeCost, lineSlots } = await import('../src/data/starLines.js');
@@ -204,18 +204,36 @@ test('D12 图册纯函数：线程取最高星、资源取最高档、同级不�
   let a = emptyAlbum();
   a = recordAlbum(a, { type: 'thread', id: 'st_wedge', rarity: 4 });
   a = recordAlbum(a, { type: 'thread', id: 'st_luke', rarity: 5 });
-  a = recordAlbum(a, { type: 'thread', id: 'st_leia', rarity: 5 }); // 同级不覆盖
-  assert.equal(a.thread, 'st_luke');
+  a = recordAlbum(a, { type: 'thread', id: 'st_leia', rarity: 5 });
+  assert.equal(!!a.threads.st_wedge, true, '每只线程各自收录');
+  assert.equal(!!a.threads.st_luke, true);
+  assert.equal(!!a.threads.st_leia, true);
   a = recordAlbum(a, { type: 'resource', id: 'sr_core_s', tier: 1 });
-  assert.equal(a.resource, 'sr_core_s');
+  assert.equal(a.resources.core, 'sr_core_s');
   a = recordAlbum(a, { type: 'resource', id: 'sr_core_m', tier: 2 });
-  assert.equal(a.resource, 'sr_core_m');
-  a = recordAlbum(a, { type: 'resource', id: 'sr_cps_s', tier: 1 }); // 低级不覆盖
-  assert.equal(a.resource, 'sr_core_m');
+  assert.equal(a.resources.core, 'sr_core_m', '同物品取最高档');
+  a = recordAlbum(a, { type: 'resource', id: 'sr_cps_s', tier: 1 });
+  assert.equal(a.resources.cps, 'sr_cps_s', '不同物品分别收录');
+  assert.equal(a.resources.core, 'sr_core_m', '低级不覆盖同物品');
   a = recordAlbum(a, { type: 'void', tier: 2 });
   a = recordAlbum(a, { type: 'void', tier: 1 });
   assert.equal(a.void, 2, '虚空取最高等级');
+  const legacy = normalizeAlbum({ resource: 'sr_core_m', thread: 'st_luke', void: 2 });
+  assert.equal(legacy.resources.core, 'sr_core_m', '旧档单条资源迁移到物品表');
+  assert.equal(!!legacy.threads.st_luke, true, '旧档单条线程迁移到线程表');
   assert.deepEqual(normalizeAlbum(null), emptyAlbum());
+});
+
+test('D12b 保底：十连至少一个线程，90 抽内必出最高级线程', () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const g = defaultGachaState(seed);
+    const r = drawGacha(g, 10, seed);
+    assert.ok(r.some(x => x.type === 'thread'), `seed ${seed} 十连应至少 1 个线程`);
+  }
+  const g = defaultGachaState(99);
+  g.pity5 = 89;
+  const r = drawGacha(g, 1, 7);
+  assert.equal(r[0].rarity, 5, '90 抽内必出最高级线程');
 });
 
 test('D13 抽卡写入图册：结果中最高星线程 / 最高档资源入册，虚空无来源保持 0', () => {
@@ -227,12 +245,15 @@ test('D13 抽卡写入图册：结果中最高星线程 / 最高档资源入册�
   assert.equal(album.void, 0, '当前没有虚空来源');
   const threads = r.results.filter(x => x.type === 'thread');
   assert.ok(threads.length >= 1, '十连至少 1 个线程');
-  const bestThread = [...threads].sort((a, b) => b.rarity - a.rarity)[0];
-  assert.equal(album.thread, bestThread.id, '线程图册应记录最高星线程');
+  for (const t of threads) assert.equal(!!album.threads[t.id], true, `线程图册应收录 ${t.id}`);
   const res = r.results.filter(x => x.type === 'resource');
-  if (res.length) {
-    const bestRes = [...res].sort((a, b) => (b.tier || 0) - (a.tier || 0))[0];
-    assert.equal(album.resource, bestRes.id, '资源图册应记录最高档资源卡');
+  const bestByItem = {};
+  for (const c of res) {
+    const item = STAR_RESOURCE_CARD_BY_ID[c.id].item;
+    if (!bestByItem[item] || (c.tier || 0) > (STAR_RESOURCE_CARD_BY_ID[bestByItem[item]].tier || 0)) bestByItem[item] = c.id;
+  }
+  for (const [item, id] of Object.entries(bestByItem)) {
+    assert.equal(album.resources[item], id, `资源物品 ${item} 应记录最高档`);
   }
 });
 
@@ -240,8 +261,9 @@ test('D14 图册持久化：旧档缺 album 自动补默认，线程可从 owned
   reset();
   S.starchart = { gacha: { total: 3, owned: { st_wedge: 1, st_luke: 2 } } };
   const a = starState().gacha.album;
-  assert.equal(a.thread, 'st_luke', '线程图册从 owned 回填最高星');
-  assert.equal(a.resource, '');
+  assert.equal(!!a.threads.st_luke, true, '线程图册从 owned 逐只回填');
+  assert.equal(!!a.threads.st_wedge, true);
+  assert.deepEqual(a.resources, {});
   assert.equal(a.void, 0);
 });
 
@@ -250,8 +272,9 @@ test('D15 征召 UI：结果走弹窗、图册替换内联结果、含三类与�
   const html = src('index.html');
   assert.ok(/id="gacha-modal"/.test(html), 'index.html 应有征召结果弹窗');
   assert.ok(/showGachaResults\(r\.results\)/.test(exp), '抽卡成功后应弹出结果');
-  assert.ok(/gacha-album-grid/.test(exp), '图册应渲染三类网格');
-  assert.ok(/albumCardHtml\('void'/.test(exp), '虚空占位卡存在');
+  assert.ok(/gacha-album-group/.test(exp), '图册按物品分组渲染');
+  assert.ok(/gacha-album-grid/.test(exp), '图册应渲染物品网格');
+  assert.ok(/album\.threads\[/.test(exp) && /album\.resources\[/.test(exp), '图册按线程/物品取最高级');
   assert.ok(!/📜 征召结果/.test(exp), '旧内联结果区应移除');
-  assert.ok(/每类收录最高级/.test(exp), '图册标题应说明收录口径');
+  assert.ok(/每个物品收录最高级/.test(exp), '图册标题应说明收录口径');
 });

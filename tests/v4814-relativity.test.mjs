@@ -50,11 +50,10 @@ test('v4.8.15 论文按顺序学习，消耗 CPS 与累计远征次数', () => {
   assert.equal(R.nextRelativityPaper(S).id, 'rel_brownian');
 });
 
-test('v4.8.15 CPS 或累计远征不足时不能研读论文', () => {
+test('v5.0 相对论只校验 CPS：满足 CPS 即可研读，不再要求累计远征', () => {
   setup({ starCps: 1000, expeditionsDone: 1 });
   let r = E.buyRelativityPaper('rel_light');
-  assert.equal(r.ok, false);
-  assert.match(r.reason, /累计远征不足/);
+  assert.equal(r.ok, true, 'CPS 足够即可研读');
   setup({ starCps: 1, expeditionsDone: 50 });
   r = E.buyRelativityPaper('rel_light');
   assert.equal(r.ok, false);

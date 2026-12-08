@@ -303,9 +303,29 @@ export function buySnack() {
 }
 
 // v4.6.38 反馈（m09922）：零食消费唯一入口——异兽卡上的「投喂」按钮。
+// v5.0 反馈：5 级以后投喂任务需求 >5 时，默认一次投喂 5 份（不够 5 份则按钮灰显）。
+export function petFeedBatch(p) {
+  if (!p || p.level < 5) return 1;
+  const q = ensurePetQuest(p);
+  return petQuestActive(p) && q.need > 5 ? 5 : 1;
+}
+
 // 先吃该异兽的专用零食（+240，效果好），没有再用通用零食（+60，效果平平）；都没有则失败。
 // 每次成功投喂 _petActs.feed +1（加餐时光任务口径）。
-export function feedPet(id) {
+export function feedPet(id, count = 1) {
+  const n = Math.max(1, Math.floor(Number(count) || 1));
+  let last = false;
+  let fed = 0;
+  for (let i = 0; i < n; i++) {
+    last = feedPetOnce(id);
+    if (!last) break;
+    fed++;
+  }
+  if (!fed) return false;
+  return { ...last, count: fed };
+}
+
+function feedPetOnce(id) {
   const p = S.pets[id];
   if (!p || p.level >= 100) return false;
   // v4.8.12 反馈②：本级经验已满时不可投喂——先点「升级」再喂，避免零食白费；
@@ -511,17 +531,19 @@ function petCardHtml(id, p, actives, starving) {
   const specN = (S.petSnackSpecial && S.petSnackSpecial[id]) || 0;
   const genN = S.petSnack || 0;
   const feedStock = specN + genN;
+  const batch = petFeedBatch(p);
   // v4.8.12 反馈②：本级经验已满（未升级）时不可投喂——按钮灰显并说明原因
   const expFull = !questOn && p.level < 100 && p.exp >= xpNeed;
-  const feedBlocked = expFull || feedStock <= 0;
+  const feedBlocked = expFull || feedStock < batch;
   // 隐藏任务期间不承诺经验收益（投喂只推进任务），避免悬浮说明与结算不符
   const feedTitle = expFull
     ? '经验已满——先点「升级」再投喂'
-    : feedStock > 0
-    ? (questOn ? '投喂该异兽：消耗 1 份零食' : `投喂该异兽：消耗 1 份零食——先吃它的心头好（专用 +${PET_SNACK_SPECIAL_EXP} 经验），再吃通用零食（+${PET_SNACK.exp * petGenericSnackExpMult(S)} 经验）`)
-    : '投喂该异兽：消耗 1 份零食。库存已空，先去乐园购买';
+    : feedStock >= batch
+    ? (questOn ? `投喂该异兽：一次消耗 ${batch} 份零食` : `投喂该异兽：一次消耗 ${batch} 份零食——先吃它的心头好（专用 +${PET_SNACK_SPECIAL_EXP} 经验），再吃通用零食（+${PET_SNACK.exp * petGenericSnackExpMult(S)} 经验）`)
+    : `投喂该异兽：一次消耗 ${batch} 份零食。库存不足（${feedStock}/${batch}），先去乐园购买`;
   // v5.0 反馈：可升级时经验已满、投喂本就不可用——隐藏投喂按钮，让「升级」独占整行，避免两按钮挤压导致文字溢出卡边。
-  const feedBtn = p.level >= 100 || xpReady ? '' : `<button class="btn pet-feed-btn${feedBlocked ? ' disabled' : ''}" data-pet-feed="${id}"${feedBlocked ? ' disabled' : ''} style="flex:1;padding:3px 6px;font-size:11px" title="${feedTitle}">🍽️ 投喂</button>`;
+  const feedLabel = batch > 1 ? `🍽️ 投喂×${batch}` : '🍽️ 投喂';
+  const feedBtn = p.level >= 100 || xpReady ? '' : `<button class="btn pet-feed-btn${feedBlocked ? ' disabled' : ''}" data-pet-feed="${id}" data-pet-feed-count="${batch}"${feedBlocked ? ' disabled' : ''} style="flex:1;padding:3px 6px;font-size:11px" title="${feedTitle}">${feedLabel}</button>`;
   const xpPct = Math.min(100, Math.floor(p.exp / xpNeed * 100));
   const xpBar = questOn
     ? `<div class="pet-xp quest" data-pet-xp="${id}" data-tip="${petQuestHint(id, p.name)}"><span>？？？</span></div>`
@@ -613,12 +635,18 @@ function refreshPetGridLive(container) {
       const specN = (S.petSnackSpecial && S.petSnackSpecial[id]) || 0;
       const genN = S.petSnack || 0;
       const stock = specN + genN;
+      const batch = petFeedBatch(p);
       // v4.8.12 反馈②：经验已满（未升级）同样灰显，避免原地刷新把按钮重新点亮
       const expFull = !questOn && p.exp >= xpNeed;
-      const blocked = stock <= 0 || expFull;
+      const blocked = stock < batch || expFull;
+      if (fBtn.dataset.petFeedCount !== String(batch)) {
+        fBtn.dataset.petFeedCount = String(batch);
+        fBtn.textContent = batch > 1 ? `🍽️ 投喂×${batch}` : '🍽️ 投喂';
+      }
       fBtn.classList.toggle('disabled', blocked);
       fBtn.disabled = blocked;
       if (expFull) fBtn.title = '经验已满——先点「升级」再投喂';
+      else if (stock < batch) fBtn.title = `一次需 ${batch} 份零食，当前库存不足（${stock}/${batch}）`;
     }
   }
 }
@@ -828,7 +856,7 @@ export function renderPetGrid(container) {
       const feedPetBtn = ev.target.closest ? ev.target.closest('[data-pet-feed]') : null;
       if (feedPetBtn) {
         if (feedPetBtn.classList.contains('disabled')) return;
-        feedPet(feedPetBtn.dataset.petFeed);
+        feedPet(feedPetBtn.dataset.petFeed, Number(feedPetBtn.dataset.petFeedCount) || 1);
         _gridSig = '';
         renderPetGrid(container);
         return;

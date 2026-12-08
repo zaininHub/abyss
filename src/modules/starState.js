@@ -2,7 +2,7 @@
 // 所有字段按需补齐；旧档无需迁移。
 // 跨晋升保留：S.starchart / S.galactic 不在 RUN_RESET_KEYS 中，晋升时原样保留。
 import { S } from '../state.js';
-import { emptyAlbum, normalizeAlbum, bestThreadFromOwned } from '../data/gachaAlbum.js';
+import { emptyAlbum, normalizeAlbum } from '../data/gachaAlbum.js';
 import { STAR_THREAD_BY_ID } from '../data/starThreads.js';
 
 export const STAR_UNLOCK = Object.freeze({
@@ -40,10 +40,9 @@ export function starState() {
   if (!g.owned || typeof g.owned !== 'object') g.owned = {};
   if (!g.album || typeof g.album !== 'object') g.album = emptyAlbum();
   else g.album = normalizeAlbum(g.album);
-  // 旧档回填：线程图册可从已拥有线程还原；资源/虚空没有历史可还原，留空等待新抽卡。
-  if (!g.album.thread) {
-    const best = bestThreadFromOwned(g.owned);
-    if (best) g.album.thread = best;
+  // 旧档回填：线程图册可从已拥有线程逐只还原；资源/虚空没有历史可还原，留空等待新抽卡。
+  if (!Object.keys(g.album.threads).length) {
+    for (const id of Object.keys(g.owned || {})) if (STAR_THREAD_BY_ID[id]) g.album.threads[id] = true;
   }
   if (!st.threads || typeof st.threads !== 'object') st.threads = {};
   // v5.0：线程新增「航线」字段——空字符串 = 空闲；旧档已上阵线程回填原线路。

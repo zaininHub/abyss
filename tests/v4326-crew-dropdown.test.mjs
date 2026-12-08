@@ -13,8 +13,8 @@ test('职位下拉获得焦点期间冻结 crew panel DOM 重绘', () => {
   const src = strip(crew);
   assert.match(src, /if \(container\._crewSelectOpen\) \{ refreshCrewDyn\(container, start, pageCultists\); return; \}/,
     'renderCrewPanel 应在 _crewSelectOpen 时只更新动态数字，不能重建 DOM');
-  assert.match(src, /const isBindSelect = \(target\) => target && target\.closest && target\.closest\('select\[data-bind\]'\)/,
-    '应只对职位 select 启用冻结锁');
+  assert.match(src, /const isBindSelect = \(target\) => target && target\.closest && \(target\.closest\('select\[data-bind\]'\) \|\| target\.closest\('select\[data-star-line\]'\)\)/,
+    '职位/星际航线下拉均启用冻结锁');
   assert.match(src, /container\.addEventListener\('focusin'[\s\S]*?_crewSelectOpen = true/,
     'focusin 应开启下拉冻结锁（键盘/触屏同样覆盖）');
   assert.match(src, /container\.addEventListener\('focusout'[\s\S]*?releaseBindSelectLock\(\)/,

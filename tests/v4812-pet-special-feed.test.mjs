@@ -91,7 +91,7 @@ test('S5 隐藏任务激活时投喂只推进任务，不受「经验已满」�
 test('S6 卡面：专用货架按解锁链渲染，投喂按钮在经验满时灰显', () => {
   assert.match(src, /if \(!petSpecialUnlocked\(S, id\)\) continue;/, '专用货架只渲染已解锁的');
   assert.match(src, /const expFull = !questOn && p\.level < 100 && p\.exp >= xpNeed;/, '经验满判定');
-  assert.match(src, /const feedBlocked = expFull \|\| feedStock <= 0;/, '经验满与库存空都灰显');
+  assert.match(src, /const feedBlocked = expFull \|\| feedStock < batch;/, '经验满与库存不足（不足一次批量）都灰显');
   assert.match(src, /经验已满——先点「升级」再投喂/, '灰显原因进悬浮说明');
   assert.match(src, /S\._petBuys\['sp_' \+ id\]/, '专用零食购买计入逐只解锁计数');
 });

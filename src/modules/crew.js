@@ -153,11 +153,12 @@ function renderStarSub(container, st = S) {
     const opts = [`<option value=""${lineId ? '' : ' selected'}>空闲</option>`]
       .concat(unlockedLines.map(l => `<option value="${l.id}"${lineId === l.id ? ' selected' : ''}>${l.icon} ${l.name}线</option>`))
       .join('');
-    return `<div class="crew-card">
+    // v5.0：用等级边框色替代星级——4/7/10 级逐档变色。
+    const lvColor = t.lv >= 10 ? 'var(--gold,#e3b341)' : t.lv >= 7 ? 'var(--purple,#bc8cff)' : t.lv >= 4 ? 'var(--cyan,#4a9eff)' : '';
+    return `<div class="crew-card"${lvColor ? ` style="border-color:${lvColor};box-shadow:inset 0 0 0 1px ${lvColor}"` : ''}>
       <div class="crew-line crew-line-id">
-        <span class="crew-avatar" title="${escAttr(def.name)} · ${'★'.repeat(def.rarity)} · Lv.${t.lv}">${def.icon}</span>
-        <span class="crew-name">${escAttr(def.name)}</span> <span class="crew-lv">Lv.${t.lv}</span>
-        <span style="color:var(--gold,#e3b341);font-size:10.5px;margin-left:auto">${'★'.repeat(def.rarity)}</span>
+        <span class="crew-avatar" title="${escAttr(def.name)} · Lv.${t.lv}">${def.icon}</span>
+        <span class="crew-name">${escAttr(def.name)}</span> <span class="crew-lv"${lvColor ? ` style="color:${lvColor}"` : ''}>Lv.${t.lv}</span>
       </div>
       <div class="crew-line crew-line-num">
         ${rest > 0
@@ -203,7 +204,9 @@ function renderStarSub(container, st = S) {
       if (!sel) return;
       const r = assignStarThreadLine(sel.dataset.starLine, sel.value);
       if (!r.ok) crewPush(r.reason, 'bad');
-      renderCrewPanel(container, st);
+      // 原生下拉仍持有焦点时延迟重绘，避免选择器刚提交就被面板重建收起。
+      if (container._crewSelectOpen) container._crewSelectNeedsRender = true;
+      else renderCrewPanel(container, st);
     });
     container.addEventListener('scroll', () => {
       if (crewSubTab !== 'star') return;
@@ -518,7 +521,8 @@ export function renderCrewPanel(container, st = S) {
     // 职位 select 是原生弹层：pointerdown 的 stopPropagation 只能挡事件，却挡不住
     // frameSystems 每秒调用 renderCrewPanel() 的 innerHTML 重建；一重建浏览器就强制收起。
     // 捕获焦点期作为 DOM 冻结窗口：focusin 打开锁，change/focusout 解锁并只在真正变更后重绘。
-    const isBindSelect = (target) => target && target.closest && target.closest('select[data-bind]');
+    // v5.0：星际航线下拉与班组岗位下拉同款——原生弹层期间冻结面板重建，否则每秒帧刷会强制收起（闪退）。
+    const isBindSelect = (target) => target && target.closest && (target.closest('select[data-bind]') || target.closest('select[data-star-line]'));
     const releaseBindSelectLock = () => {
       if (!container._crewSelectOpen) return;
       container._crewSelectOpen = false;
