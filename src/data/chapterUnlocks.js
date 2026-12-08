@@ -28,8 +28,6 @@ export const CHAPTER_UNLOCKS = Object.freeze([
   // v2.5.0：永恒矩阵提前到第 6 章与超验同章——「飞升」不再是一个空章，ES 有了当期的去处
   //   （v4.6.33 维持 6：「一章最多两个内容」为 v2.4.0 用户定稿）
   { chapter: 6,  id: 'eternals',  name: '永恒矩阵',            announce: '永恒矩阵浮现，ES 可换成永久强化' },
-  // 第 7 章：集市从「首发晋升」挪到中局——职级点已攒够，5 PP 买断不再卡死
-  { chapter: 7,  id: 'bazaar',    name: '深渊集市',            announce: '深渊集市开张——富余资源可以换稀缺资源' },
   // v2.5.0：镜像协议三件套（原设计稿 13/14/15 章）提前到 7/8/9 章，一个 tab 逐章放开
   { chapter: 7,  id: 'mirror',        name: '镜像协议 / 镜像契约', announce: '另一条时间线的你发来通讯——可以签下第一份契约' },
   { chapter: 8,  id: 'mirrorwar',     name: '算力战争',           announce: '镜像开始截取你的算力——战功可换永久军备' },

@@ -2,7 +2,7 @@
 //   五卷 = 导览 / 资源 / 章节 / 系统 / 查阅。
 //   导览只回答「怎么玩」：不写版本说明、设计心路、内部开发进度与尚未实装的内容。
 //   资源卷一个资源一页（来源 / 用途 / 上限 / 取舍）；章节卷覆盖 1~51 章（推进条件 + 晋升职守 + 本章新开）。
-//   数值仍读 BALANCE / DELVE / BAZAAR / PRAISE 等真源，改数值后文案自动跟随。
+//   数值仍读 BALANCE / DELVE / PRAISE 等真源，改数值后文案自动跟随。
 import { S } from '../state.js';
 import { BALANCE, FP_BALANCE } from './balance.js';
 import { MOOD_MULT } from './threads.js';
@@ -10,7 +10,6 @@ import { PRAISE, SECRET_SANCTUMS, faithCap } from './religions.js';
 import { FAITH_ORGS } from './faithCampaigns.js'; // v4.2.0 组织时代：组织名录真源
 import { POLICY_GROUPS, policyGroupAvailable } from './policies.js'; // v2.9.0：组章节下限参与可见性判定
 import { chapterTasks, PRESTIGE_GATES } from './tasks.js'; // v4.5.0：章节职守（晋升前置）
-import { BAZAAR, QUALITY, RES_LABEL } from './bazaar.js';
 import { DELVE } from './delve.js';
 import { fmt, corruptionCap } from '../modules/economy.js';
 import { delveDepth } from '../modules/delve.js';
@@ -43,7 +42,6 @@ function unlocked(key) {
     case 'delve': return !!(S.delve && S.delve.unlocked);
     case 'prestige': return (S.prestige || 0) >= 1;
     case 'policy': return POLICY_GROUPS.some(g => policyGroupAvailable(g, S));
-    case 'bazaar': return !!(S.bazaar && S.bazaar.unlocked);
     default: return true;
   }
 }
@@ -57,7 +55,7 @@ const chUnlockNames = (id) => CHAPTER_UNLOCKS.filter(x => x.chapter === Number(i
 const CH_HINT = {
   1: '开局即入', 2: '晋升满 2 次，或拿到第 1 个职级点', 3: '科技 + 已解锁建筑合计 ≥8',
   4: '晋升满 6 次', 5: '完成 8 次远征', 6: '信仰 ≥5，或已信奉宗教', 7: '晋升满 15 次',
-  8: '签下镜像契约，或集市成交 ≥5 笔', 9: '买过永恒矩阵项，或镜像科技 ≥1 级', 10: '坐过三方议会', 11: 'ES ≥150',
+  8: '签下镜像契约，或击退帝国反攻', 9: '买过永恒矩阵项，或镜像科技 ≥1 级', 10: '坐过三方议会', 11: 'ES ≥150',
   12: '跑过一次深潜', 13: '晋升满 70 次', 14: '晋升满 130 次', 15: '晋升满 260 次',
   16: '信仰 ≥60', 17: '信仰 ≥90', 18: '建成终焉圣殿，或研究「真实终局」',
   19: '封印满 8 道裂隙', 20: 'DM ≥100', 21: '购得「载具协议」', 22: 'ES ≥300 且封印满 5 道裂隙',
@@ -91,7 +89,7 @@ export const WIKI_GROUPS = [
   { key: 'guide', name: '导览', hint: '三分钟知道这游戏怎么玩', ids: ['intro'], related: ['res', 'ch1_5'] },
   { key: 'res', name: '资源', hint: '每种资源从哪来、花到哪、上限怎么算', ids: ['res', 'res_ep', 'res_rp', 'res_pt', 'res_dm', 'res_es', 'res_fp', 'res_cps', 'res_vs'], related: ['prestige', 'thread'] },
   { key: 'ch', name: '章节', hint: '按进度查这一章该做什么', ids: ['ch1_5', 'ch6_10', 'ch11_15', 'ch16_18', 'ch_extra'], related: ['unlock', 'prestige'] },
-  { key: 'sys', name: '系统', hint: '机制细节与取舍', ids: ['thread', 'orchestration', 'tide', 'rift', 'religion', 'policy', 'delve', 'bazaar', 'expedition', 'eternals', 'prestige', 'research', 'auto'], related: ['res', 'appendix'] },
+  { key: 'sys', name: '系统', hint: '机制细节与取舍', ids: ['thread', 'orchestration', 'tide', 'rift', 'religion', 'policy', 'delve', 'expedition', 'eternals', 'prestige', 'research', 'auto'], related: ['res', 'appendix'] },
   { key: 'ref', name: '查阅', hint: '解锁条件、公式、成就与彩蛋', ids: ['unlock', 'appendix', 'ach', 'misc'], related: ['ch1_5', 'res'] },
 ];
 
@@ -116,7 +114,7 @@ export const WIKI_SECTIONS = [
       <tr><td>商店</td><td>升级、建筑、设施；卡面写的是「购买后本级变化量」</td></tr>
       <tr><td>线程 / 班组</td><td>招人、排岗位、指定领导者——人头这一层在这里调</td></tr>
       <tr><td>任务版</td><td>限时任务与快捷开关（蒸馏 / 探采 / 孵化）</td></tr>
-      <tr><td>左栏系统按钮</td><td>科技树、异兽、政策、宗教、遗物、星际、深潜、集市、晋升等；各系统解锁后出现，按章节逐个接入</td></tr>
+      <tr><td>左栏系统按钮</td><td>科技树、异兽、政策、宗教、遗物、星际、深潜、晋升等；各系统解锁后出现，按章节逐个接入</td></tr>
     </table>
     <h4>按问题找答案</h4>
     <table class="wiki-tbl wiki-qa"><tr><th>卡在哪</th><th>先看</th></tr>
@@ -147,7 +145,7 @@ export const WIKI_SECTIONS = [
       <li><b>编排分两种挂法。</b>守着固定相位叠「相位共鸣」（每 12 秒 +1 层、上限 20、换相位减半）适合长时间挂机；「随潮汐排班」适合人在场时逐相调整。</li>
       <li><b>深潜的 VS 在等级与升级树之间二选一。</b>等级抬产出，也抬 EP 消耗与腐化；撑不住会自动上浮，等级和经验都保留，可以放心试探。</li>
       <li><b>裂隙等级按需升。</b>深入消耗 ×1.75/级；只想要封印奖励时，Lv1 反复封印最划算。</li>
-      <li><b>集市先把等级刷起来。</b>等级按累计成交笔数升级且跨轮保留，抬高汇率波动下限与高品质概率；回响刷新不花 EP，比 EP 刷新更适合捡漏。</li>
+      <li><b>把玩法当成资源出口。</b>EP/RP 只用于六个玩法的再入场与建设，不再存在一个万能兑换所；富余资源要投进对应玩法换进度。</li>
       <li><b>星空靠殖民地滚雪球。</b>殖民地按秒产 RP，建立时一次性消耗 CPS；远征带满出战异兽（每只 +10% CPS）。燃料模式需先在「研究」页学习解锁，之后 2 CPS/s 换全局 ×1.5，只在爆发窗口开。</li>
       <li><b>挂机前确认离线配置。</b>科技「远程协作」加离线升级，效率最高 110%、上限 10 小时，超时部分不计。</li>
       <li><b>AI 助手是常驻编制。</b>买了不会被动作消耗，占编就是开关；扩编走研究「助手扩编协议」，编制不足时进阶动作会临时挂起。</li>
@@ -174,11 +172,11 @@ export const WIKI_SECTIONS = [
       <tr><td>💎 ES 永恒碎片</td><td>首次晋升</td><td>晋升结算、银河边缘与仙女座远征</td><td>永恒矩阵永久强化、深潜解锁</td><td>无上限（累计保留）</td></tr>
       <tr><td>🙏 FP 信仰</td><td>宗教「唤醒信仰」</td><td>圣所产出</td><td>赞颂转为虔诚、宗教升级</td><td>faithCap()</td></tr>
       <tr><td>🛰 CPS 星际燃料</td><td>星际开启</td><td>远征结算</td><td>建立殖民地、星际征召、燃料模式</td><td>无上限</td></tr>
-      <tr><td>🌑 VS 虚空碎片</td><td>开启后</td><td>周期结算、裂隙封/拥/深入、集市</td><td>等级与升级树</td><td>无上限</td></tr>
+      <tr><td>🌑 VS 虚空碎片</td><td>开启后</td><td>周期结算、裂隙封/拥/深入</td><td>等级与升级树</td><td>无上限</td></tr>
     </table>
     <h4>三种口径</h4>
     <ul>
-      <li><b>本局制</b>：EP、RP、PT、CPS 与所有升级/建筑，晋升时清零。<b>跨轮保留</b>：ES、回响、职级点、余烬、虔诚、遗物、深潜等级与经验、集市等级、成就。</li>
+      <li><b>本局制</b>：EP、RP、PT、CPS 与所有升级/建筑，晋升时清零。<b>跨轮保留</b>：ES、回响、职级点、余烬、虔诚、遗物、深潜等级与经验、成就。</li>
       <li><b>有上限的资源（EP / RP / PT / DM / FP）</b>满了就不再增加；转化类动作在余额不足时自动暂停，回升后自动恢复，不需要手动开关。</li>
       <li><b>顶栏按锚点逐一点亮</b>：解锁过的资源不会因为归零而重新隐藏，但本局制的资源要在新一轮重新点亮。</li>
     </ul>
@@ -192,7 +190,7 @@ export const WIKI_SECTIONS = [
       <li>任务奖励、随机事件、里程碑、离线结算。</li>
     </ul>
     <h4>花到哪</h4>
-    <p>升级、建筑、设施、科技与研究的 EP 部分；线程薪资；蒸馏、孵化、探采三种转化的原料；裂隙封印与深入；主动净化；集市刷新与兑换。</p>
+    <p>升级、建筑、设施、科技与研究的 EP 部分；线程薪资；蒸馏、孵化、探采三种转化的原料；裂隙封印与深入；主动净化。</p>
     <h4>上限怎么算</h4>
     <p>EP 存储上限 = 2,000 + 备用粮仓（+4,000/级、×1.18、20 级封顶）+ 存储节点（+12,000/级、×1.15、无限级）+ 深井仓储等效能建筑 + 里程碑（每个 +${D.storageMileBonus*100}%）。</p>
     <p>首次溢出后会叠加「结构性投入快照产能 × ${D.capHoursFloor} 小时」的时间基座（下限为结构性上限 ×${1 + D.capOverflowMult}）。基座只在你购买升级/建筑时刷新、不会回落——线程招募、心情、薪资状态都不会让上限抖动，存满一次大约 1~3 小时。</p>
@@ -281,7 +279,7 @@ export const WIKI_SECTIONS = [
   ` },
   { id: 'res_vs', name: '🌑 VS 虚空碎片', unlock: 'delve', body: () => `
     <h4>从哪来</h4>
-    <p>深潜的周期结算（主来源）；裂隙封印/拥抱/深入；集市兑换；部分事件与彩蛋。余烬科技「虚空之心」每级 +30%，全局乘区与政策另算。</p>
+    <p>深潜的周期结算（主来源）；裂隙封印/拥抱/深入；部分事件与彩蛋。余烬科技「虚空之心」每级 +30%，全局乘区与政策另算。</p>
     <h4>花到哪</h4>
     <p>深潜等级（往经验条注入 VS，首级 ${DELVE.levelBase}、每级 ×${DELVE.levelGrowth}）与深潜升级树（${Object.keys(DELVE.upgrades).length} 项：深潜器、耐压舱、净化核心等）。</p>
     <h4>特性</h4>
@@ -299,7 +297,7 @@ export const WIKI_SECTIONS = [
       <li><b>第 1 章</b>：招线程、买备用粮仓、让 EP 溢出一次，拿下矩阵存储库与研究点。深渊裂隙（8 线程 + 10 分钟）也会在本章睁开：探采平台随裂隙可用（先买外勤摩托队就能挣 DM），遗物页同时开放，深渊商店要等第 ${CHAPTER_GATES.starchart} 章星际接入。</li>
       <li><b>第 2 章</b>：晋升满 2 次或拿到第 1 个职级点即可推进；本章解锁饵料仓库，PT/异兽线打开。</li>
       <li><b>第 3 章</b>：科技 + 建筑合计 8 项；宗教与周期政策在这一章接入（星际已后移到第 4 章）。政策每轮重选，升幅与立誓绑定。</li>
-      <li><b>第 4 章</b>：拿到第 1 枚 ES 即推进；星际在这一章接入——远征队可以出发，探采的高级内容（深渊商店 + 后三档载具）同时放开。晋升开始沉淀跨局货币，等第 ${CHAPTER_GATES.eternals} 章永恒矩阵开门。<b>深渊集市不在本章</b>，第 7 章才开张。</li>
+      <li><b>第 4 章</b>：拿到第 1 枚 ES 即推进；星际在这一章接入——远征队可以出发，探采的高级内容（深渊商店 + 后三档载具）同时放开。晋升开始沉淀跨局货币，等第 ${CHAPTER_GATES.eternals} 章永恒矩阵开门。</li>
       <li><b>第 5 章</b>：完成 8 次远征；岔路口出现——秩序 / 深渊 / 信仰三线立誓，单局锁定；相位共鸣也在本章接进编排卡。</li>
     </ul>
     <p class="wiki-hint">章节只进不退；一次只推进一章，条件是「完成本章任务门槛（约 5/7） + 本章至少晋升一次」。别把资源全押在「提前解锁下一章」上。</p>
@@ -307,12 +305,12 @@ export const WIKI_SECTIONS = [
   ` },
   { id: 'ch6_10', name: '第 6~10 章 · 中局', unlock: null, body: () => `
     <h4>这一阶段的目标：把长线系统接上</h4>
-    <p>宗教与政策已在第 3 章接入，星际与相位共鸣在第 4~5 章落地；这一阶段把长线资产接上：永恒矩阵（第 ${CHAPTER_GATES.eternals} 章，与超验同章）、深渊集市与镜像协议（第 ${CHAPTER_GATES.mirror} 章）、算力战争（第 ${CHAPTER_GATES.mirrorwar} 章）、三方议会（第 ${CHAPTER_GATES.mirrorcouncil} 章）。主线从这一阶段开始要求「晋升次数」而不是单纯堆资源。</p>
+    <p>宗教与政策已在第 3 章接入，星际与相位共鸣在第 4~5 章落地；这一阶段把长线资产接上：永恒矩阵（第 ${CHAPTER_GATES.eternals} 章，与超验同章）、镜像协议（第 ${CHAPTER_GATES.mirror} 章）、算力战争（第 ${CHAPTER_GATES.mirrorwar} 章）、三方议会（第 ${CHAPTER_GATES.mirrorcouncil} 章）。主线从这一阶段开始要求「晋升次数」而不是单纯堆资源。</p>
     <table class="wiki-tbl">${CH_TABLE_HEAD}${[6,7,8,9,10].map(chRow).join('')}</table>
     <h4>该做什么</h4>
     <ul>
       <li><b>第 6 章</b>：信仰 ≥5 或已信奉宗教；赞颂与超验在这一章开，隐密圣学随后；<b>永恒矩阵</b>也在这一章接入——ES 从第 4 章开始沉淀，这里第一次有稳定去处。</li>
-      <li><b>第 7 章</b>：晋升满 15 次；深渊集市开张——职级点已攒够，用 5 PP 买断后即可把富余 EP 换成 RP/DM/PT。<b>镜像协议</b>同时在「镜像」页开第一块：可以签一份契约，条件达成后本局全局产出 +20%~30%。</li>
+      <li><b>第 7 章</b>：晋升满 15 次；<b>镜像协议</b>在「镜像」页开第一块：可以签一份契约，条件达成后本局全局产出 +20%~30%。</li>
       <li><b>第 8 章</b>：晋升满 40 次；镜像页第二块「算力战争」打开——本局产出会按 1e-10 折算成战功，用来买跨转生保留的永久军备（算力回收 / 数据虹吸 / 冷存储，各 3 级）。</li>
       <li><b>第 9 章</b>：完成 20 次远征；镜像页第三块「三方议会」打开——每局选一席生效，三席（产出 / 军功 / 静谧）各坐过一次后，永久 +5% 全局产出。</li>
       <li><b>第 10 章</b>：科技 + 建筑合计 38 项；本章是镜像已成之后的纯积累章，不新增模块（相位共鸣已在第 5 章接入，镜像三块已在前三章放完）。</li>
@@ -466,22 +464,6 @@ export const WIKI_SECTIONS = [
     <p>${Object.values(DELVE.upgrades).map(u => `${u.name}（${u.desc}）`).join(' / ')}。</p>
     <p class="wiki-hint">经验条与升级树抢同一份 VS：想快些下潜就堆等级，想提高单位周期收益就先补深潜器/耐压舱。</p>
   ` },
-  { id: 'bazaar', name: '深渊集市', unlock: 'bazaar', body: () => `
-    <h4>单向兑换</h4>
-    <p>解锁：第 ${CHAPTER_GATES.bazaar} 章起、完成首次晋升后，在职级点商店用 5 PP 买断。矩阵夹层里把富余资源换成稀缺资源；每次上架 ${BAZAAR.minDealers}~${BAZAAR.maxDealers} 个摊位，每 ${Math.round(BAZAAR.marketRefreshSec / 60)} 分钟整批换新。</p>
-    <table class="wiki-tbl"><tr><th>商人</th><th>兑换</th><th>等级门槛</th></tr>
-      ${BAZAAR.dealers.map(d => `<tr><td>${d.icon} ${d.name}</td><td>${RES_LABEL[d.from]} → ${RES_LABEL[d.to]}</td><td>${d.tier > 0 ? 'Lv.' + d.tier : '—'}</td></tr>`).join('')}
-    </table>
-    <h4>商品品质（6 档）</h4>
-    <p>${QUALITY.map(q => `${q.name}（库存 ${q.stock}）`).join(' / ')}。品质越高库存越少、单价越贵，但单位产出越高；集市等级抬高高品质权重。</p>
-    <h4>汇率波动</h4>
-    <p>每个摊位有独立汇率倍率，区间 [${(1 - BAZAAR.volatility).toFixed(2)} + 0.05×等级, ${(1 + BAZAAR.volatility).toFixed(2)}]，作用在每批所得上（×1.20 = 多得 20%）。集市等级只抬高波动下限，永不消除波动。</p>
-    <h4>刷新</h4>
-    <p>手动刷新换一批摊位并重掷汇率/品质、补满库存：EP 成本 = 存储上限 × ${(BAZAAR.refreshEpRatio * 100).toFixed(0)}% × ${BAZAAR.refreshGrowth}^本轮刷新次数。买「回响账簿」后多一个回响刷新按钮（${BAZAAR.echoRefresh} 回响，不花 EP）。随机事件：🔥特惠 ×1.2 / 📈涨价 ×0.8；「二次确认」是独立开关。</p>
-    <h4>集市等级（跨周期保留）</h4>
-    <p>按累计成交笔数升级：${BAZAAR.tiers.map((n, i) => `Lv.${i}（${n} 笔）`).join(' / ')}。等级抬高汇率波动下限、提高高品质概率、解锁高阶商人。成交笔数与等级跨轮保留，摊位/库存/汇率/刷新次数每轮重置。</p>
-    <p>商品交付的资源若尚未解锁（例如没开深潜却撞到虚空商行），该摊位灰显并标「未解锁」，不可购买。</p>
-  ` },
   { id: 'expedition', name: '星际与远征', unlock: 'policy', body: () => {
     const g1 = GALAXIES[0], gN = GALAXIES[GALAXIES.length - 1];
     return `
@@ -517,7 +499,7 @@ export const WIKI_SECTIONS = [
     <h4>晋升（唯一循环）</h4>
     <p>本局累计 EP ≥ ${fmt(3e9*Math.pow((S.prestige||0)+1,1.5))} → 晋升：清空本局，获职级点（前 30 点每点全局 +10%，之后减速）+ ES + 深渊回响，三选一天赋，并按本局最强维度传承 1 座「深渊遗存」。</p>
     <table class="wiki-tbl"><tr><th>升</th><th>留</th></tr>
-      <tr><td>EP、RP、PT、CPS、线程、升级、建筑、任务、政策、编排、裂隙等级</td><td>职级点、RP 累计、ES、回响、余烬、虔诚、宗教、遗物、深潜等级与经验、集市等级、成就、故事线进度</td></tr>
+      <tr><td>EP、RP、PT、CPS、线程、升级、建筑、任务、政策、编排、裂隙等级</td><td>职级点、RP 累计、ES、回响、余烬、虔诚、宗教、遗物、深潜等级与经验、成就、故事线进度</td></tr>
     </table>
     <h4>晋升奖励</h4>
     <p>职级点与晋升 RP 按本局产出固定结算，不再有提升晋升奖励的升级/研究项。</p>
@@ -567,7 +549,6 @@ export const WIKI_SECTIONS = [
       <tr><td>星际（远征）</td><td>第 ${CHAPTER_GATES.starchart} 章 ∧ 异兽与 RP 锚点 ∧ 科技「深空探测」</td></tr>
       <tr><td>晋升</td><td>本局累计 EP 达 ${fmt(PRESTIGE_GATES[1])} 后出现页签（之后每章门槛更高）</td></tr>
       <tr><td>深潜</td><td>第 ${CHAPTER_GATES.delve} 章 ∧ ES ≥3 ∧ DM 已发现 ∧ 宗教已信奉</td></tr>
-      <tr><td>深渊集市</td><td>第 ${CHAPTER_GATES.bazaar} 章 ∧ 职级 ≥1（5 PP 买断）</td></tr>
     </table>
     <h4>全部系统与功能</h4>
     ${wikiFold('展开 25 项完整解锁表', `<table class="wiki-tbl"><tr><th>内容</th><th>解锁条件</th><th>说明</th></tr>
@@ -585,7 +566,6 @@ export const WIKI_SECTIONS = [
       <tr><td>政策</td><td>第 ${CHAPTER_GATES.policy} 章 ∧ 开放任一政策组</td><td>每轮重选，有可选项时页签挂感叹号</td></tr>
       <tr><td>相位共鸣</td><td>第 ${CHAPTER_GATES.resonance} 章 ∧ 完成 12 个任务或职级 ≥2</td><td>效能编排卡内</td></tr>
       <tr><td>深潜</td><td>第 ${CHAPTER_GATES.delve} 章 ∧ ES ≥3 ∧ DM 已发现 ∧ 宗教已信奉</td><td>终局层，跨轮保留</td></tr>
-      <tr><td>深渊集市</td><td>第 ${CHAPTER_GATES.bazaar} 章 ∧ 职级 ≥1（5 PP 买断）</td><td>集市页，富余资源换稀缺资源</td></tr>
       <tr><td>晋升</td><td>本局累计 EP 达 ${fmt(PRESTIGE_GATES[1])} 后出现页签</td><td>完成本章任务门槛（约 5/7）后可晋升</td></tr>
       <tr><td>星际（远征）</td><td>第 ${CHAPTER_UNLOCKS.find(x => x.id === 'starchart').chapter} 章 ∧ 异兽/PT 锚点完成 ∧ RP 锚点完成 ∧（科技「深空探测」或已有远征记录）</td><td>消耗 EP/RP/PT 换 CPS/星核；EP 成本 ×5；PT 本局制，转生后需重新点亮</td></tr>
       <tr><td>星际征召</td><td>获得首个星核（首次远征返回）</td><td>星核抽卡；3★ 只出资源卡，4★/5★ 才出线程</td></tr>
@@ -626,14 +606,13 @@ export const WIKI_SECTIONS = [
       <tr><td>潮汐相位</td><td>${D.tide.phaseDuration}s</td><td>产出/薪资/科技价倍率、相位共鸣</td></tr>
       <tr><td>AI 决策</td><td>${BALANCE.ai.interval}s 起</td><td>自动升级/招募/领取/研究/购建</td></tr>
       <tr><td>深潜周期</td><td>${DELVE.cycleSec/60} 分钟</td><td>VS 结算、EP 扣除、腐化累积</td></tr>
-      <tr><td>集市刷新</td><td>${Math.round(BAZAAR.marketRefreshSec/60)} 分钟</td><td>整批换摊位</td></tr>
       <tr><td>离线</td><td>上限 10 小时</td><td>按离线效率结算</td></tr>
     </table>
   ` },
   { id: 'ach', name: '成就', unlock: null, body: () => `
     <h4>成就（跨转生保留，达成即点亮）</h4>
     <p>覆盖产出、晋升、宗教、政策、裂隙、深潜、AI、剧情与彩蛋等维度；未达成不显示，达成即点亮并跨转生保留，判定只读当前存档状态。</p>
-    <p class="wiki-hint">面板顶部可按 13 个分类筛选（基础成长 / 晋升永恒 / 科技研究 / 异兽 / 深渊 / 宗教 / 星际 / 集市契约 / 制度 / AI 自动化 / 剧情 / 台账 / 彩蛋互动），每类带「已解锁/总数」进度。</p>
+    <p class="wiki-hint">面板顶部可按 12 个分类筛选（基础成长 / 晋升永恒 / 科技研究 / 异兽 / 深渊 / 宗教 / 星际 / 制度 / AI 自动化 / 剧情 / 台账 / 彩蛋互动），每类带「已解锁/总数」进度。</p>
     <p class="wiki-hint">常见节点：见多识广（100 次事件）/ 七政齐备（7 项政策）/ 归档之人（第 22 章进度）/ 理论满架（研究 35 级）/ 立誓者 / 裂隙守夜（8 道）/ 半身入渊（腐化 50%）/ 任务熟练（50 个任务）。</p>
     <h4>吞噬专属</h4>
     <p>🤝 <b>恶魔的朋友</b>：倒计时终结选贿赂深渊<br>🌑 <b>凝视深渊</b>：倒计时终结选同归于尽<br>🌑 <b>被深渊吞噬</b>：本局被深渊吞没</p>

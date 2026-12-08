@@ -30,7 +30,6 @@ import { dutyFpDrainPerSec } from './modules/faithChronicle.js'; // v4.6.64：FP
 import { renderPolicyPanel, bindPolicyPanel, setPolicyLogFn, setPolicyToastFn } from './modules/policies.js';
 import { policyOpenGroups, hasPendingPolicy, policyMult, POLICY_GROUPS, POLICY_KEY_LABEL } from './data/policies.js';
 import { tickDelve, renderDelvePanel, bindDelvePanel, canUnlockDelve, delveUnlocked, setDelveLogFn, setDelveToastFn } from './modules/delve.js';
-import { tickBazaar, renderBazaarPanel, bindBazaarPanel, canUnlockBazaar, bazaarUnlocked, setBazaarLogFn, setBazaarToastFn, bazaarTrades } from './modules/bazaar.js'; // v4.6.1：集市进度 QA 钩子 // v3.0.0：深渊集市（大模块）
 import { religionUnlocked, faithCap, templeFaithPerSec, praiseRate, secretSanctumLv } from './data/religions.js'; // v3.4.9 反馈⑧：FP 上限进顶栏 // v4.6.51 反馈②：FP/虔诚气泡乘区读侧（星辰回廊/赞颂转化率）
 import { renderShop, renderThreadShop, renderVehicles, renderDmShop, renderBuildings, renderV21Buildings, renderCrossroadBuildings, renderFamilyUpgrades, renderOfflineUpgrades, refreshShopAffordability, refreshShopItem, refreshV21Item, refreshShopChain, renderRpFamily, renderResearchUpgrades, renderAtriumDistill, renderAtriumSwitch, renderHatchUpgrade, setToastFn, researchUpgCost, RP_GROUPS, buyUpgrade, researchResourceUnlocked, RESEARCH_RES_ANCHORS, bindFoldToggle } from './modules/shop.js'; // v3.7.0 QA：研究分组 + 自动玩家走真实购买入口 // v2.3.1 ⑥：setBulk/getBulk 移除；v2.8.2 ④：renderRpFamily（RP 加成组） // v4.2.5 ①：bindFoldToggle 导出（研究点/科技树/遗物纯类目 h3 统一折叠）
 import { EXPAND_KEY, anchorShown, anchorDone, riftShown, petsModuleUnlocked, starChartUnlocked } from './modules/disclosure.js'; // v2.3.1 缺陷④清档回收 + ①锚点判定（rev18 9.1/9.2）；v3.7.2 ①：异兽模块唯一解锁判定源
@@ -62,7 +61,6 @@ import { renderPetGrid, renderPetFloat, gainPetExp, activePetIds, refreshPetsAff
 import { renderPrestige, renderTalentModal, doPrestige, canPrestige, prestigeEchoGain, prestigePanelVisible } from './modules/prestige.js';
 import { gateTasks, taskDone, taskProgress, prestigeTasksReady, chapterTasksReady, prestigeGateOpen, tasksFor as chapterTasks } from './modules/tasks.js'; // v4.5.0：晋升/章节职守门
 import { renderEchoShop } from './modules/echoShop.js'; // v4.2.X：轮回移除，回响商店并入晋升面板
-import { moduleVisible, buyModuleUnlock } from './modules/moduleUnlocks.js'; // v3.12.0 反馈⑬：职级点买断大模块
 import { isStageUnlocked } from './core/progressive.js';
 import { checkGate, getAllGates } from './core/gates.js';
 import { chapterRank, chapterProgress, chapterCode, chapterSeq, getStorylineEvents, getStorylinePets, validateEvent } from './core/storylineContent.js'; // v3.7.0：章节 ID 统一口径
@@ -503,10 +501,6 @@ function registerAllPanels() {
     const dvEl = document.getElementById('delve-panel');
     if (dvEl) renderDelvePanel(dvEl);
   } });
-  registerPanel({ key: 'bazaar', render: () => {
-    const bzEl = document.getElementById('bazaar-panel');
-    if (bzEl) renderBazaarPanel(bzEl);
-  } });
   registerPanel({ key: 'mirror', render: () => { const el = document.getElementById('mirror-panel'); if (el) renderMirror(el); } });
   registerPanel({ key: 'rift', render: () => {
     const riftEl = document.getElementById('rift-panel');
@@ -606,12 +600,6 @@ function renderTop() {
     devStat.style.display = 'none';
     hDev.textContent = S.devotion || 0;
   }
-  const hEmber = document.getElementById('h-ember');
-  const emberStat = document.getElementById('ember-stat');
-  if (hEmber && emberStat) { // v5.1 5.3：余烬降级为深渊子货币，只在深渊面板显示
-    emberStat.style.display = 'none';
-    hEmber.textContent = Math.floor(S.riftEmber || 0);
-  }
   const hVs = document.getElementById('h-vs');
   const vsStat = document.getElementById('vs-stat');
   if (hVs && vsStat) { // v3.0.3 第六批⑤：虚空碎片顶部展示（深潜解锁后常显）
@@ -619,22 +607,7 @@ function renderTop() {
     hVs.textContent = fmt(S.vs || 0);
   }
   const hBuff = document.getElementById('h-buff');
-  // v4.2.X：轮回已移除，轮回次数 stat 不再渲染；回响数值保留顶栏独立显示（由晋升结算获得）。
-  const hEcho = document.getElementById('h-echo');
-  const echoStat = document.getElementById('echo-stat');
-  if (hEcho && echoStat) {
-    const echo = S.abyssEcho || 0;
-    echoStat.style.display = 'none'; // v5.1 5.3：回响是元层资源，只在晋升面板显示
-    hEcho.textContent = fmt(echo);
-    echoStat.title = `深渊回响 ${echo} · 全局产出 +${(echo * (BALANCE.reincarn?.echoPerPoint ?? 0.05) * 100).toFixed(0)}%（晋升时结算，跨晋升保留）`;
-  }
-  // v2.8.4 ②：湮灭残片（崩溃转生 +1，>0 才显示）
-  const hSpl = document.getElementById('h-splinter');
-  const splStat = document.getElementById('splinter-stat');
-  if (hSpl && splStat) {
-    splStat.style.display = (S.abyssSplinter || 0) > 0 ? '' : 'none';
-    hSpl.textContent = S.abyssSplinter || 0;
-  }
+  // v5.3：回响、湮灭残片、余烬均为元层/子货币，不再上顶栏（统一收进晋升/深渊面板）。
   if (hEp) hEp.textContent = `${fmt(S.ep)} / ${fmt(epStorageCap())}`; // v2.1 P1：EP 常显「当前/上限」
   if (hCps) hCps.textContent = fmt(cps) + '/s';
   // v4.1.2：来源悬浮改真实 DOM 气泡（#flow-tip-pop），按来源/加成分组换行；
@@ -1647,13 +1620,13 @@ const switchTab = createTabRouter({
   renderRpPanel, renderResearchUpgrades, renderRpFamily, renderFamilyUpgrades,
   renderVehicles, renderDmShop, renderAchievementPanel, renderOfflinePanel,
   renderOfflineUpgrades, renderStorylinePanel, renderReligionPanel,
-  renderPolicyPanel, renderDelvePanel, renderRiftPanel, renderBazaarPanel, renderMirror,
+  renderPolicyPanel, renderDelvePanel, renderRiftPanel, renderMirror,
   shapesUnlocked, // v4.1.0：异形例外——组织玩家放行 pets tab（见 tabRouter）
 });
 
 // v3.3.3 反馈⑨：未开放大模块不再隐藏——以「??？」锁定态常驻展示（可发现性）
 // v3.12.3 反馈③：锁定态不再挂任何解锁条件文案（title / toast 全部移除，只表达「不可用」）
-const TAB_LABELS = { 'btn-expedition': '星际', 'btn-relics': '遗物', 'btn-religion': '宗教', 'btn-policy': '政策', 'btn-delve': '深潜', 'btn-rift-tab': '裂隙', 'btn-bazaar': '集市', 'btn-mirror': '镜像' };
+const TAB_LABELS = { 'btn-expedition': '星际', 'btn-relics': '遗物', 'btn-religion': '宗教', 'btn-policy': '政策', 'btn-delve': '深潜', 'btn-rift-tab': '裂隙', 'btn-mirror': '镜像' };
 function setTabLocked(btn, locked) {
   if (!btn) return;
   const base = TAB_LABELS[btn.id] || btn.textContent;
@@ -1723,9 +1696,6 @@ function refreshTabVisibility() {
     const pending = !policyBtn.dataset.locked && hasPendingPolicy();
     if (pending) policyBtn.setAttribute('data-pending', '1'); else policyBtn.removeAttribute('data-pending');
   }
-  // v3.12.0 反馈⑬：未买断也可点进去看「职级点开启」卡。
-  // v4.3.36 反馈①：集市入口改由章节门禁决定（第 7 章）——第 2 章不再出现一个买不起的集市 tab。
-  setTabStage(document.getElementById('btn-bazaar'), tabStage(moduleVisible('bazaar'), 'bazaar.unlock'));
   // v2.5.0：镜像协议第 7 章接入（契约随 tab 开放，算力战争/三方议会各自在第 8/9 章内解锁）
   setTabStage(document.getElementById('btn-mirror'), tabStage(mirrorVisible(), 'mirror.open'));
 }
@@ -2050,19 +2020,6 @@ function bindEvents() {
   renderPolicyPanel(document.getElementById('policy-panel'));
   setPolicyLogFn(log); setPolicyToastFn(toast); // v2.8.6：政策模块日志/toast 接入
   bindDelvePanel(document.getElementById('delve-panel')); // v2.6.0：深潜面板事件委托
-  // v3.0.0：深渊集市
-  bindBazaarPanel(document.getElementById('bazaar-panel'));
-  // v3.12.0 反馈⑬：模块购买卡（轮回页 / 集市页共用同一 data 属性与同一购买入口）
-  document.addEventListener('click', (e) => {
-    const el = e.target && e.target.closest && e.target.closest('[data-module-unlock]');
-    if (!el) return;
-    const r = buyModuleUnlock(el.dataset.moduleUnlock);
-    if (r.ok) {
-      toast(`已开启「${r.name}」：消耗 ${r.cost} PP`);
-      dirty.bazaar = true; dirty.top = true; dirty.prestige = true;
-      refreshTabVisibility();
-    } else if (r.reason !== '已开启' && toast) toast(r.reason);
-  });
   // v2.1.0：Wiki 重做为「导览 / 资源 / 章节 / 系统 / 查阅」五卷（参照 KG wiki 的资源 + 章节组织）。
   //   全部章节无条件展示：wiki 是玩家手册，未解锁内容直接写清条件，不做锁定灰显。
   const wikiBtn = document.getElementById('btn-wiki');
@@ -2153,8 +2110,7 @@ function bindEvents() {
   function hintFor(key) {
     const m = { rp:'EP 溢出一次后，把存储上限抬到矩阵存储库售价即可购入解锁', es:'完成首次晋升', faith:'信奉宗教分支', pt:`第 ${CHAPTER_GATES.pets} 章后商店开放「饵料仓库」，购入即解锁 PT`,
       dm:'触发首次深渊裂隙', rift:'触发首次深渊裂隙', delve:'ES≥3 + DM 已发现 + 宗教已信奉',
-      prestige:'完成首次晋升', policy:`第 ${CHAPTER_GATES.policy} 章后，按章节 + 跨周期资产开放政策组（第 3 章先给路线 / 信仰）`,
-      bazaar:`第 ${CHAPTER_GATES.bazaar} 章后，职级 ≥1 时用 5 PP 买断` }; // v3.0.0 // v3.1.1 反馈⑦：pt 提示同步仓库解锁链 // v4.3.36：集市提示同步章节门禁
+      prestige:'完成首次晋升', policy:`第 ${CHAPTER_GATES.policy} 章后，按章节 + 跨周期资产开放政策组（第 3 章先给路线 / 信仰）` };
     return m[key] || '推进主线解锁';
   }
   function renderStorylineAppendix() {

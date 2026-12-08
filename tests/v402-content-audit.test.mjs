@@ -110,9 +110,9 @@ test('W2 wiki 解锁表中所有「第 N 章」引用均为真实章节号（1..
   assert.equal(bad.length, 0, `wiki 引用了不存在的章节号：${bad.join(', ')}`);
 });
 
-test('W3 wiki「六组研究 / 13 组政策」声明与真实分组数一致', () => {
+test('W3 wiki「六组研究 / 12 组政策」声明与真实分组数一致', () => {
   assert.equal(RP_GROUPS.length, 6, 'wiki 声称研究分六组，实际 RP_GROUPS 数量不符');
-  assert.equal(POLICY_GROUPS.length, 13, 'wiki 提及政策组数，实际 POLICY_GROUPS 数量不符');
+  assert.equal(POLICY_GROUPS.length, 12, 'wiki 提及政策组数，实际 POLICY_GROUPS 数量不符');
   assert.ok(WIKI_SRC.includes('分六组') || WIKI_SRC.includes('六组'), 'wiki 研究分组描述未体现「六组」');
 });
 
@@ -168,7 +168,7 @@ test('K1 研究项恰好归属一个 RP 分组，无幽灵 id，覆盖全部', (
   assert.equal(grouped.length, defined.length, '分组数与研究项数不一致');
 });
 
-test('K2 政策项 13 组 / 39 项，id 唯一、无幽灵、effect 键有消费点', () => {
+test('K2 政策项 12 组 / 36 项，id 唯一、无幽灵、effect 键有消费点', () => {
   let allSrc = '';
   const w = d => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) w(p); else if (e.name.endsWith('.js')) allSrc += readFileSync(p, 'utf8') + '\n'; } };
   w(SRC_ROOT);
@@ -183,8 +183,8 @@ test('K2 政策项 13 组 / 39 项，id 唯一、无幽灵、effect 键有消费
     }
   }
   assert.equal(new Set(ids).size, ids.length, '政策 id 重复');
-  assert.equal(POLICY_GROUPS.length, 13);
-  assert.equal(ids.length, 39);
+  assert.equal(POLICY_GROUPS.length, 12);
+  assert.equal(ids.length, 36);
 });
 
 test('K3 百科分组（WIKI_GROUPS.ids）全部可解析到真实章节，且每个章节至多归属一组', () => {

@@ -27,11 +27,9 @@ test('A1 章节门禁没走到 → hidden（不是 ???）', () => {
   assert.equal(accessStage('dm.shop', S), 'hidden', '第 1 章不可能解锁深渊商店');
   assert.equal(accessStage('vehicle.advanced', S), 'hidden');
   assert.equal(accessStage('pets.buy', S), 'hidden', '第 1 章没有异兽');
-  assert.equal(accessStage('bazaar.unlock', S), 'hidden');
   assert.equal(accessStage('mirror.open', S), 'hidden');
   assert.equal(accessStage('delve.unlock', S), 'hidden');
   reset({ chapter: '6', prestige: 5, prestigePoints: 5 });
-  assert.equal(accessStage('bazaar.unlock', S), 'hidden', '第 6 章仍看不到集市（第 7 章才到）');
   assert.equal(accessStage('mirror.open', S), 'hidden');
   assert.equal(accessStage('dm.shop', S), 'gated', '第 6 章星图已过章节门禁，缺的是星图本身');
 });
@@ -42,8 +40,6 @@ test('A2 章节到了但前置未达 → gated（??? 灰显）', () => {
   assert.equal(accessStage('vehicle.advanced', S), 'gated');
   reset({ chapter: String(CHAPTER_GATES.pets), upgrades: {}, pt: 0 });
   assert.equal(accessStage('pets.buy', S), 'gated', '第 2 章能解锁，但还没买饵料仓库');
-  reset({ chapter: String(CHAPTER_GATES.bazaar), prestige: 0 });
-  assert.equal(accessStage('bazaar.unlock', S), 'gated', '第 7 章能解锁，但还没晋升过');
 });
 
 test('A3 条件满足 → open', () => {
@@ -55,8 +51,6 @@ test('A3 条件满足 → open', () => {
   assert.equal(accessStage('vehicle.advanced', S), 'open');
   reset({ chapter: String(CHAPTER_GATES.pets), pt: 5 });
   assert.equal(accessStage('pets.buy', S), 'open');
-  reset({ chapter: String(CHAPTER_GATES.bazaar), prestige: 15, prestigePoints: 8 });
-  assert.equal(accessStage('bazaar.unlock', S), 'open');
 });
 
 test('A4 无章节门禁的动作永远只有 open / gated（不会因为章数不够而消失）', () => {
@@ -97,7 +91,6 @@ test('A6 接线：顶栏 tab 三态 + 深渊商店/探采高级按三态收放',
     ['btn-pets', 'pets.buy'],
     ['btn-religion', 'religion.unlock'],
     ['btn-policy', 'policy.open'],
-    ['btn-bazaar', 'bazaar.unlock'],
     ['btn-delve', 'delve.unlock'],
     ['btn-mirror', 'mirror.open'],
   ];

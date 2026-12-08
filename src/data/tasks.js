@@ -21,7 +21,6 @@ const templeLv = s => (s.religion && s.religion.temple) || 0;
 const resLayers = s => (s.resonance && s.resonance.layers) || 0;
 const bldLv = s => Object.values(s.buildings || {}).reduce((a, v) => a + (v || 0), 0);
 const colCount = s => Object.keys(s.colonies || {}).filter(k => s.colonies[k]).length;
-const tradeCount = s => (s.bazaar && s.bazaar.trades) || 0;
 const mirrorTechs = s => Object.values((s.mirror && s.mirror.techs) || {}).reduce((a, v) => a + (v || 0), 0);
 // v4.6.28 宗教隐藏回响谓词（用户拍板：宗教线作为隐藏晋升任务）——编制/建筑/对决/战线全生态
 const faithRelicAny = s => Object.values((s.religion && s.religion.chron && s.religion.chron.lines) || {}).some(l => l && (l.pages || 0) >= 1);
@@ -128,14 +127,10 @@ export const CHAPTER_TASKS = [
     desc: '在组织的第一次对决里压过对手。胜负之外，声势留了下来。', reward: { kind: 'pp', amount: 3 } },
 
   // ── 第七章 · 叛乱 ────────────────────────────────────────────────
-  { id: 'ch7_bazaar', chapter: 7, name: '集市开张', goal: 5, progress: s => (s.bazaar && s.bazaar.trades) || 0,
-    desc: '集市成交' },
   { id: 'ch7_mirror', chapter: 7, name: '第一份契约', goal: 1, progress: s => (s.mirrorRun && s.mirrorRun.contract) ? 1 : 0,
     desc: '签下镜像契约' },
   { id: 'ch7_prestige', chapter: 7, capstone: true, name: '足够多的分身', goal: 15, progress: s => s.prestige || 0,
     desc: '晋升' },
-  { id: 'ch7_h1', chapter: 7, hidden: true, name: '集市中心', goal: 20, progress: s => (s.bazaar && s.bazaar.trades) || 0,
-    desc: '在晋升前完成 20 笔集市交易。摊主开始给你留货。', reward: { kind: 'es', amount: 2 } },
 
   // v4.6.28 压章门三刀：原 1e13 是 v4.6.17 时代的校准值（当时日均产 ~2.7e10，≈D370 到线）；
   //   gate[4]/gate[5] 下调 + AI 产线增强后 ch6 日均产已达 ~6e10，1e13 实测拖到 ch6 内 day165+
@@ -156,8 +151,6 @@ export const CHAPTER_TASKS = [
     desc: '累计产出 EP' },
 
   // ── 第八~十八章：一章一事，门槛仍落在「你真的动过手」 ──────────────
-  { id: 'ch8_market', chapter: 8, name: '飞升的门票', goal: 5, progress: s => (s.bazaar && s.bazaar.trades) || 0,
-    desc: '集市成交' },
   { id: 'ch8_mirror', chapter: 8, name: '另一个签名', goal: 1, progress: s => (s.mirrorRun && s.mirrorRun.contract) ? 1 : 0,
     desc: '签下镜像契约' },
   { id: 'ch9_eternal', chapter: 9, name: '深渊的价码', goal: 1, progress: s => eternalCount(s),
@@ -166,8 +159,6 @@ export const CHAPTER_TASKS = [
     desc: '研究算力战争' },
   { id: 'ch10_council', chapter: 10, name: '一席之地', goal: 1, progress: s => (s.mirrorRun && s.mirrorRun.council) ? 1 : 0,
     desc: '三方议会坐席' },
-  { id: 'ch10_market', chapter: 10, name: '常客', goal: 10, progress: s => (s.bazaar && s.bazaar.trades) || 0,
-    desc: '集市成交' },
   { id: 'ch11_void', chapter: 11, name: '虚空的重量', goal: 150, progress: s => s.es || 0,
     desc: '积累永恒碎片' },
   { id: 'ch11_eternal', chapter: 11, name: '把重量放下', goal: 3, progress: s => eternalCount(s),
@@ -176,14 +167,10 @@ export const CHAPTER_TASKS = [
     desc: '中土战线翻开第二纪。回声比声音更古老。', reward: { kind: 'pp', amount: 3 } },
   { id: 'ch12_delve', chapter: 12, name: '向下看', goal: 1, progress: s => ((s.delve && s.delve.xp) || 0) > 0 ? 1 : 0,
     desc: '完成深潜' },
-  { id: 'ch12_bazaar', chapter: 12, name: '黑市的熟人', goal: 15, progress: s => (s.bazaar && s.bazaar.trades) || 0,
-    desc: '集市成交' },
   { id: 'ch13_body', chapter: 13, name: '契约的重量', goal: 4.0e19, progress: s => chEp(s),
     desc: '累计产出 EP' },
   { id: 'ch14_body', chapter: 14, name: '战争的账', goal: 1.5e20, progress: s => chEp(s),
     desc: '累计产出 EP' },
-  { id: 'ch13_pact', chapter: 13, name: '共享算力', goal: 10, progress: s => (s.bazaar && s.bazaar.trades) || 0,
-    desc: '集市成交' },
   { id: 'ch14_war', chapter: 14, name: '战争的算法', goal: 1, progress: s => mirrorTechs(s),
     desc: '研究算力战争' },
   { id: 'ch15_peace', chapter: 15, name: '不存在的咖啡', goal: 60, progress: s => s.faith || 0,

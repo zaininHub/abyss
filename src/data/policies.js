@@ -22,7 +22,7 @@ import { daysSince } from '../core/time.js'; // v4.8.12：政策选择间隔按�
 //   第 4 章 deepen / rift_law（路线定完看深化；裂隙封印是第 1 章就有的动作）
 //   第 5 章 star / orchestration / resonance_law（星图后移一档后，深空科技 + 相位共鸣同时到位）
 //   第 6 章 watch（任务量进入两位数阶段）
-//   第 7 章 market / assistant_duty（集市开张章 + AI 助手已成型）
+//   第 7 章 assistant_duty + mirror_law（镜像签约章 + AI 助手已成型）
 //   第 8 章 longnight（长线任务量阶段）
 //   第 10 章 supply_law（补给随主线后期）
 //   第 11 章 observe（唯一直用深潜产出的组，跟着深潜同章）
@@ -108,16 +108,6 @@ export const POLICY_GROUPS = [
       { id: 'watch_balance', name: '轮值均衡', effect: { global: 0.06, recruit: 0.12 }, desc: '全局产出 +6%，线程招募 +12%' },
     ],
   },
-  // v3.0.0 扩展：第 4 组「集市」——与深渊集市模块联动（集市第 7 章开张，政策组随其后）
-  {
-    id: 'market', name: '集市', chapter: 7,
-    unlock: (S) => !!(S.bazaar && S.bazaar.unlocked), hint: '第 7 章起 · 需深渊集市已开张',
-    policies: [
-      { id: 'tariff',   name: '关税同盟', effect: { bazaarRate: 0.15, ep: -0.10 },      desc: '集市汇率 +15%，EP 产出 -10%' },
-      { id: 'freetrade',name: '自由贸易', effect: { bazaarStock: 2, bazaarRefresh: 0.50 }, desc: '集市库存 +2/位，刷新成本 +50%' },
-      { id: 'monopoly', name: '垄断协议', effect: { bazaarRefresh: -0.40, bazaarGain: -0.20 }, desc: '刷新成本 -40%，成交所得 -20%' },
-    ],
-  },
   // v3.11.0 政策扩充（11→13 组、33→39 项）
   {
     id: 'assistant_duty', name: '助手勤务', chapter: 7,
@@ -163,7 +153,6 @@ export const POLICY_GROUPS = [
 export const POLICY_KEY_LABEL = Object.freeze({
   ep: 'EP', global: '全局产出', thread: '线程产出', recruit: '线程招募', collab: '协作加成',
   faith: 'FP', devotion: '虔诚', ember: '余烬', delve: '深潜',
-  bazaarRate: '集市汇率', bazaarStock: '集市库存', bazaarRefresh: '集市刷新', bazaarGain: '集市成交',
 });
 
 export function groupByName(gid) { return POLICY_GROUPS.find(x => x.id === gid); }
@@ -205,8 +194,6 @@ export function policyEffectLive(key, state = S) {
       // v4.2.X：旧实现读 state.ember——该字段从不在 defaultState 声明（真实字段是 riftEmber），
       //   OR 分支恒 false。改为读真源 riftEmber，与 economy/rift 模块同口径。
       return !!state._riftSeen || (state.riftsSealed || 0) > 0 || (state.riftEmber || 0) > 0;
-    case 'bazaarRate': case 'bazaarStock': case 'bazaarRefresh': case 'bazaarGain':
-      return !!(state.bazaar && state.bazaar.unlocked);
     default:
       return true; // ep/global/thread/recruit/collab/corruption/aiCap 等基础或机制键恒生效
   }

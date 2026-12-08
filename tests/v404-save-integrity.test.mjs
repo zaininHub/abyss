@@ -166,9 +166,9 @@ test('E2 负值 / 非数字职级点被钳到 0', () => {
   assert.equal(load().prestigePoints, 0);
 });
 
-test('E3 结算与买断读写的都是整数（源码级：写入口都过 round）', () => {
+test('E3 结算与协议扣费读写的都是整数（源码级：写入口都过 round）', () => {
   const eco = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'modules', 'prestige.js'), 'utf8');
   assert.ok(/S\.prestigePoints = Math\.max\(0, Math\.round/.test(eco), '晋升结算必须取整');
-  const mu = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'modules', 'moduleUnlocks.js'), 'utf8');
-  assert.ok(/S\.prestigePoints = Math\.max\(0, Math\.round\(S\.prestigePoints\) - st\.cost\)/.test(mu), 'PP 买断扣费必须保持整数');
+  const meta = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'core', 'meta.js'), 'utf8');
+  assert.ok(/st\.prestigePoints = pp - cost/.test(meta), 'PP 协议扣费基于已取整的 pp');
 });

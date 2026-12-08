@@ -51,7 +51,6 @@ test('E1 各内容表扩充幅度落在 10%~30% 区间', () => {
     // v3.12.9：before 基线上移到上一版（46 章 / 74 事件），否则累计幅度会误判越界
     ['主线章节', CHAPTERS.length, 46],
     ['主事件', EVENTS.length, 74],
-    ['政策项', POLICY_GROUPS.reduce((n, g) => n + g.policies.length, 0), 33],
     ['里程碑', BALANCE.miles.length, 13],
   ];
   for (const [name, now, before] of rows) {
@@ -62,8 +61,9 @@ test('E1 各内容表扩充幅度落在 10%~30% 区间', () => {
   assert.equal(CHAPTERS.length, 51);
   assert.equal(EVENTS.length, 82);
   assert.equal(BALANCE.researchUpgs.length, 14); // 5.3：删除 6 项作用于玩法资源的研究 → 20→14
-  assert.equal(POLICY_GROUPS.length, 13);
-  assert.equal(WIKI_SECTIONS.length, 32); // v2.1.0：按 KG wiki 的「资源 + 章节」重做 → 导览 1 / 资源 9 / 章节 5 / 系统 13 / 查阅 4
+  assert.equal(POLICY_GROUPS.length, 12);
+  assert.equal(POLICY_GROUPS.reduce((n, g) => n + g.policies.length, 0), 36); // v5.3：删除集市组 39→36
+  assert.equal(WIKI_SECTIONS.length, 31); // v5.3：集市移除 32→31
   assert.equal(BALANCE.miles.length, 16);
 });
 
@@ -121,7 +121,7 @@ test('F1 68 项研究全部归属 RP_GROUPS，分组无幽灵 id，fx.key 有消
   }
 });
 
-test('F2 39 项政策 effect key 全部有 policyMult 消费点，新组 unlock 可安全求值', () => {
+test('F2 36 项政策 effect key 全部有 policyMult 消费点，新组 unlock 可安全求值', () => {
   const consumed = new Set([...ALL_SRC.matchAll(/policyMult\(\s*['"]([A-Za-z0-9_]+)['"]\s*\)/g)].map(m => m[1]));
   const ids = [];
   for (const g of POLICY_GROUPS) {
@@ -135,7 +135,7 @@ test('F2 39 项政策 effect key 全部有 policyMult 消费点，新组 unlock 
     }
   }
   assert.equal(new Set(ids).size, ids.length, '政策 id 重复');
-  assert.equal(ids.length, 39);
+  assert.equal(ids.length, 36);
   const g = POLICY_GROUPS.find(x => x.id === 'orchestration');
   assert.ok(g, '缺「编排律令」组');
   assert.equal(g.policies.length, 4);

@@ -52,9 +52,9 @@ test('A1 清单内无孤儿键，defaultState 字段全集稳定', () => {
   // v4.6.38：专用零食入仓 `petSnackSpecial`（异兽卡投喂才消耗）→160
   // v4.8.9：口粮/零食分档解锁计数 `_petBuys`（跨晋升保留）→161
   // v4.8.12：本局游戏天基准 `runStartedAt`（晋升归零）→162；政策组间冷却 `policyPickDay` →163；5.3 建造队列 `_purchaseQueues` →164
-  assert.equal(keys.length, 164, 'v5.1：建造队列 _purchaseQueues（→164）');
-  // v4.2.X：轮回移除，大模块买断只剩集市一项。
-  assert.deepEqual(d.moduleUnlocks, { bazaar: false }, '新档集市未开启（轮回已移除）');
+  // 5.3：晋升层新增 ppProtocol / memoryShards / memoryPick / depthNodes → 168；删除 moduleUnlocks → 167
+  assert.equal(keys.length, 167, 'v5.3：晋升层 4 键，删除模块买断 1 键');
+  assert.equal(d.moduleUnlocks, undefined, 'v5.3：模块买断下线');
 });
 
 test('A2 资源发现键 / 顶栏锚点 / 默认值三者同源', () => {
@@ -90,7 +90,7 @@ test('A4 load()：跨局保留 / 缺失补齐 / 嵌套兜底三动作', () => {
   assert.equal(merged.ep, state.defaultState().ep, '未列入跨局的字段保持默认');
   schema.fillMissingFields(migrated, state.defaultState());
   assert.deepEqual(migrated.resonance, state.defaultState().resonance, '旧档无 resonance 自动补齐');
-  assert.ok(migrated.tidePhase !== undefined && migrated.bazaar !== undefined);
+  assert.ok(migrated.tidePhase !== undefined && migrated.memoryShards !== undefined);
   schema.applyNestedDefaults(migrated, state.defaultState());
   assert.equal(migrated.ai.autoUpgrade, true, '深兜底不得覆盖已有值');
   assert.equal(migrated.ai.autoClaim, false, '深兜底应补齐缺失键');
@@ -179,11 +179,11 @@ test('B1 143 条成就、id 唯一、无语义重复', () => {
   // v3.12.8：删除 orch_vigil（守夜人）/ cascade（潮汐级联）——对应策略已按反馈移除
   // v4.3.11：新增 farewell_gift「临别赠礼」（首购离职礼盒，138 → 139）
   // v3.15.0：新增宗教编年史 4 条（chron_relic1/chron_chain/chron_s1/chron_sync，139 → 143）
-  assert.equal(ACHIEVEMENTS.length, 143);
-  assert.equal(reg.ACHIEVEMENT_IDS.length, 143);
-  assert.equal(new Set(reg.ACHIEVEMENT_IDS).size, 143);
+  assert.equal(ACHIEVEMENTS.length, 139); // 5.3：删除 4 条集市成就
+  assert.equal(reg.ACHIEVEMENT_IDS.length, 139);
+  assert.equal(new Set(reg.ACHIEVEMENT_IDS).size, 139);
   assert.deepEqual(reg.duplicateAchievementTests(), [], 'es1000/es1k 类重复不得回归');
-  assert.equal(ACHIEVEMENTS.filter(a => typeof a.test === 'function').length, 139); // 143 - 4 条手动点亮
+  assert.equal(ACHIEVEMENTS.filter(a => typeof a.test === 'function').length, 135); // 139 - 4 条手动点亮
   assert.ok(!reg.ACHIEVEMENT_IDS.includes('es1k') && !reg.ACHIEVEMENT_IDS.includes('vow'), '两条语义重复项已移除');
 });
 
@@ -224,10 +224,10 @@ test('B5 main.js 只保留薄适配，成就表与判定都在新层', () => {
 console.log('[C] 面板键 / deps 清单双向锁死');
 
 // v4.2.X：轮回面板移除（26 个面板、23 个受脏标记控制）。
-test('C1 PANEL_KEYS 27 个、always 3 个、受脏标记控制 24 个', () => {
-  assert.equal(pk.PANEL_KEYS.length, 27);
+test('C1 PANEL_KEYS 26 个、always 3 个、受脏标记控制 23 个', () => {
+  assert.equal(pk.PANEL_KEYS.length, 26);
   assert.equal(pk.ALWAYS_PANEL_KEYS.length, 3);
-  assert.equal(pk.dirtyDrivenPanels().length, 24);
+  assert.equal(pk.dirtyDrivenPanels().length, 23);
   const main = read('main.js');
   const registered = [...main.matchAll(/registerPanel\(\{ key: '([^']+)'/g)].map(m => m[1]);
   assert.deepEqual(registered, [...pk.PANEL_KEYS], '注册顺序必须与清单逐字一致');
@@ -427,9 +427,9 @@ test('E4 内容扩充数量与 UI 分组一一对应（无死数据）', () => {
   assert.equal(EVENTS.length, 82);    // v3.12.9：74→82 事件
   assert.equal(BALANCE.researchUpgs.length, 14); // 5.3：删除 6 项作用于玩法资源的星尘/星际/集市研究 → 20→14
   assert.equal(BALANCE.miles.length, 16);
-  assert.equal(WIKI_SECTIONS.length, 32); // v2.1.0：按 KG wiki 的「资源 + 章节」重做 → 32 节五卷
-  assert.equal(POLICY_GROUPS.length, 13);
-  assert.equal(POLICY_GROUPS.reduce((n, g) => n + g.policies.length, 0), 39);
+  assert.equal(WIKI_SECTIONS.length, 31); // v5.3：集市移除 32→31
+  assert.equal(POLICY_GROUPS.length, 12);
+  assert.equal(POLICY_GROUPS.reduce((n, g) => n + g.policies.length, 0), 36);
   assert.equal(orch.ORCHESTRATION_MODES.length, 4); // v3.12.8：值守/级联已移除
   const grouped = RP_GROUPS.flatMap(g => g.ids).sort();
   assert.deepEqual(grouped, BALANCE.researchUpgs.map(u => u.id).sort(),

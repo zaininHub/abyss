@@ -143,8 +143,7 @@ export function renderShop(container) {
   const RP_FAMILY_IDS = ['rp_distill'];
   const items = UPGRADES.filter(u => !VEHICLE_IDS.includes(u.id) && !DM_SKIP.includes(u.id) && !THREAD_IDS.includes(u.id) && !RP_FAMILY_IDS.includes(u.id)
     && u.id !== 'faith_vault' // v4.2.0 组织时代：誓约圣龛收拢进宗教面板（FP 经济区），商店不再渲染
-    && u.cat !== 'purifier' && u.id !== 'atrium' // v2.8.30 ⑤：灵感工坊移入研究点（自动蒸馏）（v2.8.22 移遗物后 filter 仍保留有熵减协议时渲染 → 兜底组「存储与资源建筑」重复出现）
-    && (u.cat !== 'bazaar' || !!(S.bazaar && S.bazaar.unlocked))); // v3.12.3 反馈②：回响账簿只在集市开张后出现在升级商店
+    && u.cat !== 'purifier' && u.id !== 'atrium'); // v2.8.30 ⑤：灵感工坊移入研究点（自动蒸馏）（v2.8.22 移遗物后 filter 仍保留有熵减协议时渲染 → 兜底组「存储与资源建筑」重复出现）
   // v2.3.1 缺陷⑦修复：链序改定义序（与 eternal v2.3 修复同口径）。
   // 原 v1.3 E「已解锁按成本升序」在 v2.3 渐进披露链下失效：已购项成本上浮后
   // 与未购项按成本交错，chainSplit 的已购前缀 p 判定失真 → 链提示挂错对象
@@ -171,7 +170,6 @@ export function renderShop(container) {
     split,
     groups: [
       { title: '工位', test: u => u.cps > 0 && !u.produces && !u.cat }, // v4.3.1 反馈③：原「基础产出」→ 工位（贴合工作台核心设定）
-      { title: '集市', test: u => u.cat === 'bazaar' }, // v3.12.3 反馈②
       { title: '仓储区', test: u => u.cat !== 'purifier' }, // v4.3.1 反馈③：原「存储与资源建筑」→ 仓储区
     ], // v2.8.22 ⑥
   };
@@ -188,7 +186,6 @@ export function renderShop(container) {
   const hoarderCertified = hoarderDone && hoarderNow.kinds >= 4 && hoarderNow.sum >= 30;
   renderChainedGroups(container, split, [
     { title: '工位', test: u => u.cps > 0 && !u.produces && !u.cat, badge: museumCertified ? '馆藏认证' : '', badgeTip: `当前工位 ${museumNow.kinds} 种 / 等级和 ${museumNow.sum}，需同时拥有 3 种工位且等级之和 ≥50（达成期间佩戴）` },
-    { title: '集市', test: u => u.cat === 'bazaar' }, // v3.12.3 反馈②：回响账簿单独成组
     { title: '仓储区', test: () => true, // 兜底组：存储节点/资源建筑/净化节点族
       badge: hoarderCertified ? '囤囤鼠认证' : '',
       badgeIcon: BADGE_ICON_HOARD,
@@ -210,7 +207,6 @@ export function renderShop(container) {
       for (const [sid, sel] of shopItemEls) { const su = UPGRADES.find(x => x.id === sid); if (su && sel) updateShopItem(su); }
       // v2.8.22 ①：购买后全相关面板置脏——线程/科技/遗物/腐化即时重算灰显（资源变化跨面板同步）
       dirty.tech = true; dirty.relics = true; dirty.corruption = true; dirty.hero = true;
-      dirty.bazaar = true; // v3.12.3 反馈②：购买「回响账簿」后集市要立刻出现回响刷新按钮
       if (!wasOwned) refreshShopChain(); // v2.6.7：p 推进 → 增量揭示后续链卡（原整面板重入 → hover 闪烁根因）
       save(S); // v2.7.1：购买即持久化，消除 5s 节流保存窗口（点击后立即刷新不再丢购买）
     } else {

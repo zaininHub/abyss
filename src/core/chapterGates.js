@@ -24,8 +24,6 @@ export function chapterAtLeast(n, state) {
 //   · relics 1：裂隙在第 1 章（8 线程 + 10 分钟）就会出现，遗物与裂隙同章解锁；
 //     relicsUnlocked() 仍要求「裂隙已触发 ∧ DM 已发现」双资产条件，不会开局白送遗物。
 //   · religion/policy 3：第 3 章是「信仰 + 立法」的合流章。
-//   · bazaar 7：集市是「富余资源换稀缺资源」的中局模块，第 7 章（晋升 ≥15）职级点已充足，
-//     5 PP 买断不再像第 2 章那样「卡片永远灰」（旧口径只看 prestige≥1，被误读成第 2 章内容）。
 //   · transcend 6 / eternals 8 / delve 11 / expedition 12 保持 v4.2 节奏
 //     （深潜涉及 ES≥3 + 宗教长链 + 30 天推演重校准，本批不动）。
 //
@@ -45,7 +43,6 @@ export const CHAPTER_GATES = Object.freeze({
   resonance: 5, // v2.4.0：原 10——前置（项目 ≥12 或晋升 ≥2）第 5 章就满足，提前到岔路口同章
   delve: 11,
   expedition: 12,
-  bazaar: 7,  // v4.3.36：新增——集市不再挂在第 2 章的「首次晋升」上
   starchart: 4, // v2.3.0 收进本章号真源；v2.4.0：3 → 4（星图后移，第 3 章留给宗教 + 政策）
   pets: 2,      // v2.3.0：从 shop.js 的 `parseInt(S.chapter) >= 2` 硬编码收进来（饵料仓库入口章）
   // v2.5.0 镜像协议（设计稿 P2 三件套，由 13/14/15 章提前到 7/8/9 章）：一个 tab、三块内容各占一章

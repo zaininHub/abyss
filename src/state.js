@@ -46,6 +46,8 @@ export function defaultState() {
     petXpMult: 1, petXpUntil: 0, fuseLuckUntil: 0,
     // 晋升/永恒
     prestige: 0, prestigePoints: 0, runTalent: null,
+    // 5.3 晋升层：PP 开局协议（本局）、记忆碎片（跨局）、拾取记忆窗口、ES 玩法深度节点
+    ppProtocol: null, memoryShards: 0, memoryPick: null, depthNodes: {},
     eternal: {},
     // v2.8.4：湮灭残片（崩溃转生 +1，暂无消费用途，仅保留）+ 深渊遗存（轮回携带）+ RP 研究升级
     abyssSplinter: 0, relicLegacy: {}, rpTheories: {},
@@ -67,8 +69,8 @@ export function defaultState() {
     devotion: 0, transcend: 0, secretSanctums: {}, // v2.8.6 B1a：虔诚/超验/隐密圣学（跨周期）
     policies: {}, policyRerolls: {}, vowPolicyBoost: false, policyRuns: [], policyPickDay: -1, // v2.8.6 B2a：周期政策（每轮重选）+ 政策走向历史；v4.8.12：上次选择的本局游戏天（-1=本局未选，组间冷却）
     // v3.12.3 反馈②：摊位（lineup）/ 品质（quality）/ 30 分钟整体刷新计时器；旧档 shuffleTimer/regenTimer 已废弃
-    bazaar: { unlocked: false, trades: 0, refreshCount: 0, marketTimer: 0, rates: {}, stock: {}, quality: {}, lineup: [] }, // v3.0.0：深渊集市（成交笔数跨周期，摊位/库存/汇率每轮重置）
-    moduleUnlocks: { bazaar: false }, // v3.12.0 反馈⑬：首次晋升后用职级点买断的大模块（跨局保留）；v4.2.X 轮回项已移除
+    // v5.3：集市已删除，字段仅作旧档兼容读取，不再初始化/写入。
+    bazaar: undefined,
     religion: {}, faith: 0,
     // v2.5.0：镜像协议——跨转生层（战功 / 战争科技 / 已坐议席），本局层见 mirrorRun
     mirror: { merit: 0, techs: {}, seen: {}, allSeen: false },

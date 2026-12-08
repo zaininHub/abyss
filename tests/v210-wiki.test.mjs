@@ -29,7 +29,7 @@ test('A1 五卷 = 导览 / 资源 / 章节 / 系统 / 查阅，且章节全部�
   const owned = WIKI_GROUPS.flatMap(g => g.ids);
   assert.equal(new Set(owned).size, owned.length, '章节不得重复归属');
   assert.deepEqual([...owned].sort(), WIKI_SECTIONS.map(s => s.id).sort(), '每节都必须且只能属于一卷');
-  assert.equal(WIKI_SECTIONS.length, 32);
+  assert.equal(WIKI_SECTIONS.length, 31); // v5.3：集市移除后 32→31
 });
 
 test('A2 资源卷一个资源一页，且每页都写清来源与去向', () => {

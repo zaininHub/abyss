@@ -64,8 +64,8 @@ async function readChapterState(page) {
     const KEYS = ['es','prestigePoints','eternal','achievements','religion','faith','offHistory',
       'allTimeEp','storylinesCompleted','storyline','crossroad','crossroadLockedBy',
       'familyUpgrades','resDiscovered','delve','vs','riftEmber','riftUpgrades',
-      'riftLevelTech','_religionHintSeen','relics','bazaar','abyssGazeUnlocked',
-      'moduleUnlocks','_purifierSeen','mirror','_petBuys',
+      'riftLevelTech','_religionHintSeen','relics','abyssGazeUnlocked',
+      '_purifierSeen','mirror','_petBuys','memoryShards','depthNodes',
       'prestige','chapter','chapterEnteredAt','expeditions','expeditionsDone',
       'milesDone','projectsDone','totalBuys','totalClicks',
       'upgrades','tech','policies','cultists','wageState','ep']; // v4.4.0 诊断扩展：职守/经济窒息取证

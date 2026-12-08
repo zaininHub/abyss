@@ -11,27 +11,26 @@ import { prestigeBoost } from '../src/modules/economy.js';
 import { BALANCE } from '../src/data/balance.js';
 import { doPrestige } from '../src/modules/prestige.js';
 import { echoUpgradeCost, buyEchoUpgrade } from '../src/modules/echoShop.js';
-import { MODULE_UNLOCKS } from '../src/modules/moduleUnlocks.js';
 import { ACHIEVEMENTS } from '../src/data/achievements.js';
 import { PANEL_KEYS } from '../src/core/panelKeys.js';
 import { policyOpenGroups } from '../src/data/policies.js';
 
 const src = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
-test('F1 职级点加速软递减：前 30 点 +10%/点不变，超出按 sqrt 减速', () => {
+test('F1 职级被动软递减：PP 不再买永久乘区，改由职级推导', () => {
   const c = BALANCE.prestigeBoost;
   assert.equal(c.softCap, 30);
-  S.prestigePoints = 0; assert.equal(prestigeBoost(), 1);
-  S.prestigePoints = 10; assert.ok(Math.abs(prestigeBoost() - 2) < 1e-9, '10 点 = ×2（原口径）');
-  S.prestigePoints = 30; assert.ok(Math.abs(prestigeBoost() - 4) < 1e-9, '30 点 = ×4（原口径）');
-  S.prestigePoints = 3007;
-  const reduced = prestigeBoost();
-  assert.ok(reduced > 4 && reduced < 30, `3007 点软递减后应在 4~30 之间（实得 ${reduced.toFixed(2)}）`);
-  assert.ok(reduced < 1 + 3007 * 0.1, '必须低于旧线性公式的 301×');
+  Object.assign(S, { chapter: '1', prestige: 0 });
+  assert.equal(prestigeBoost(), 1);
+  // 一章一级：第 12 章 ≈ 22 职级被动点 → ×3.2（早期手感保留）
+  Object.assign(S, { chapter: '12', prestige: 0 });
+  assert.ok(Math.abs(prestigeBoost() - 3.2) < 1e-9, '12 章 → 22 点 = ×3.2');
+  Object.assign(S, { chapter: '18', prestige: 0 });
+  const top = prestigeBoost();
+  assert.ok(top > 3.2 && top < 10, `18 章软递减后应在 3.2~10 之间（实得 ${top.toFixed(2)}）`);
 });
 
-test('F2 轮回完全移除：模块/面板/成就/源码符号均清空', () => {
-  assert.deepEqual(MODULE_UNLOCKS.map(m => m.key), ['bazaar'], '模块买断只剩集市');
+test('F2 轮回完全移除：面板/成就/源码符号均清空（v5.3 集市与模块买断一并删除）', () => {
   assert.ok(!PANEL_KEYS.includes('reincarn'), '面板键无轮回');
   assert.ok(!ACHIEVEMENTS.some(a => a.desc && a.desc.includes('轮回')), '成就文案无轮回');
   const html = src('index.html').replace(/\/\/.*$/gm, '').replace(/<!--[\s\S]*?-->/g, '');

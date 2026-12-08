@@ -14,7 +14,6 @@ import { readFileSync } from 'node:fs';
 import { ACCESS, rules, accessCheck, accessReason, accessOk, accessChapter } from '../src/core/access.js';
 import { CHAPTER_GATES, GATE_IDS, gateOpen, gateChapter, gateChapterText } from '../src/core/chapterGates.js';
 import { S } from '../src/state.js';
-import { moduleVisible, moduleBuyState, moduleUnlockDef } from '../src/modules/moduleUnlocks.js';
 import { relicsUnlocked } from '../src/data/relics.js';
 import { relicsTabOpen } from '../src/core/unlocks.js';
 import { delvePrereqOk, delvePrereqReason } from '../src/modules/delve.js';
@@ -26,8 +25,8 @@ import { policyOpenGroups } from '../src/data/policies.js';
 const src = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
 // ---------- A 表完整性 ----------
-test('A1 章节门禁表：14 项、GateIds 与表键一一对应（v2.5.0 增镜像三件套、永恒矩阵 8→6）', () => {
-  assert.equal(GATE_IDS.length, 14);
+test('A1 章节门禁表：13 项、GateIds 与表键一一对应（v5.3 删除集市）', () => {
+  assert.equal(GATE_IDS.length, 13);
   assert.deepEqual([...GATE_IDS].sort(), Object.keys(CHAPTER_GATES).sort());
   for (const id of GATE_IDS) {
     const n = gateChapter(id);
@@ -49,9 +48,6 @@ test('A2 访问策略表：chapter 引用不悬空、规则原子形状正确、
       assert.equal(typeof r.why, 'function', `${id} 的规则 ${r.id} 缺 why`);
     }
   }
-  // 用户反馈的那条必须登记（章节 + 晋升），否则集市又会退回「只看职级」。
-  assert.ok(ACCESS['bazaar.unlock']);
-  assert.equal(ACCESS['bazaar.unlock'].chapter, 'bazaar');
 });
 
 test('A3 规则原子：章节规则引用表、资源规则读 resDiscovered、is 规则读字段', () => {
@@ -77,7 +73,6 @@ test('B1 未注册的动作 fail-closed（旧实现是静默放行）', () => {
 test('B2 未注册的章节门禁 fail-closed，且不影响已注册项', () => {
   assert.equal(gateOpen('unknown_gate', { chapter: '18' }), false);
   assert.equal(gateOpen('relics', { chapter: '1' }), true);
-  assert.equal(gateOpen('bazaar', { chapter: '6' }), false);
 });
 
 test('B3 ctx 覆盖：可临时抬高章节 / 追加规则，不污染全局表', () => {
@@ -89,7 +84,6 @@ test('B3 ctx 覆盖：可临时抬高章节 / 追加规则，不污染全局表'
   assert.equal(accessCheck('shop.upgrade', { chapter: '8' }, { chapter: 9 }).ok, false);
   assert.equal(accessCheck('shop.upgrade', { chapter: '9' }, { chapter: 9 }).ok, true);
   assert.equal(accessChapter('relic.buy'), 1);
-  assert.equal(accessChapter('bazaar.unlock'), 7);
   assert.equal(Object.keys(ACCESS).length, before, 'ACCESS 不应被 ctx 改动');
 });
 
@@ -101,9 +95,6 @@ test('C1 购买函数首行调用 accessCheck：门禁动作已接线', () => {
     'src/modules/tech.js': ['tech.buy', 'eternal.buy'],
     'src/modules/delve.js': ['delve.unlock', 'delve.upgrade'],
     'src/modules/expedition.js': ['expedition.launch', 'colony.claim'],
-    'src/modules/bazaar.js': ['bazaar.trade'],
-    // moduleUnlocks 用动态 id（`${key}.unlock`）覆盖未来模块，故单独断言
-    'src/modules/moduleUnlocks.js': [],
     'src/modules/pets.js': ['pets.buy'],
     'src/modules/ai.js': ['assistant.buy'],
     'src/modules/echoShop.js': ['echo.buy'],
@@ -114,8 +105,6 @@ test('C1 购买函数首行调用 accessCheck：门禁动作已接线', () => {
     'src/data/policies.js': ['policy.open'],
     'src/core/resonance.js': ['resonance.open'],
   };
-  const mu = src('src/modules/moduleUnlocks.js');
-  assert.ok(mu.includes('accessCheck(id, S)') && mu.includes('`${key}.unlock`'), 'moduleUnlocks 应经 accessCheck 动态查策略');
   for (const [file, ids] of Object.entries(wired)) {
     const body = src(file);
     for (const id of ids) {
@@ -178,23 +167,6 @@ test('D2 深潜 / 殖民 / 宗教 / 共鸣 / 政策与访问层同判', () => {
 test('D3 深潜原因文案：章号来自门禁表（第 11 章），不是手写', () => {
   assert.match(delvePrereqReason({ chapter: '1' }), new RegExp(`第 ${CHAPTER_GATES.delve} 章`));
   assert.equal(delvePrereqReason({ chapter: '11', es: 0 }), `需转生 ES ≥ 3`);
-});
-
-test('D4 集市：第 2 章不可见、第 7 章可见；买断后任意章节可见', () => {
-  const keep = { chapter: S.chapter, prestige: S.prestige, prestigePoints: S.prestigePoints, bazaar: S.bazaar };
-  try {
-    Object.assign(S, { chapter: '2', prestige: 3, prestigePoints: 2, bazaar: { unlocked: false } });
-    assert.equal(moduleVisible('bazaar'), false);
-    assert.match(moduleBuyState('bazaar').reason, new RegExp(`第 ${CHAPTER_GATES.bazaar} 章`));
-    Object.assign(S, { chapter: '7', prestige: 15, prestigePoints: 7 });
-    assert.equal(moduleVisible('bazaar'), true);
-    assert.equal(moduleBuyState('bazaar').ok, true);
-    Object.assign(S, { chapter: '2', bazaar: { unlocked: true } });
-    assert.equal(moduleVisible('bazaar'), true, '已买断不回退');
-  } finally {
-    Object.assign(S, keep);
-  }
-  assert.equal(moduleUnlockDef('bazaar').cost, 5);
 });
 
 // ---------- E 远征入口可复用 ----------

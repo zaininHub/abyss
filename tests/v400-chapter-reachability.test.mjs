@@ -66,11 +66,11 @@ test('C. 终章在「默认容量 + 已建终焉圣殿」下真实可达（线�
 test('E. 第 8~12 章是「上一章动作」门槛，纯晋升/纯远征不再放行', () => {
   const byId = id => CHAPTERS.find(c => c.id === id);
   const strong = { prestige: 1e6, prestigePoints: 1e6, expeditionsDone: 1e6, es: 1e9, tech: {} };
-  for (const [id, hint] of [[8, '集市成交 / 镜像契约'], [9, '算力战争 / 永恒矩阵'], [10, '三方议会'], [12, '深潜轮次']]) {
+  for (const [id, hint] of [[8, '镜像契约 / 击退反攻'], [9, '算力战争 / 永恒矩阵'], [10, '三方议会'], [12, '深潜轮次']]) {
     assert.equal(byId(id).cond(strong), false, `第 ${id} 章不该被纯资源放行（应看${hint}）`);
   }
   assert.equal(byId(8).cond({ ...strong, mirrorRun: { contract: 'scholar' } }), true, '签约后第 8 章放行');
-  assert.equal(byId(8).cond({ ...strong, bazaar: { trades: 5 } }), true, '集市成交 5 笔也可放行第 8 章');
+  assert.equal(byId(8).cond({ ...strong, galactic: { raidsRepelled: 1 } }), true, '击退 1 次帝国反攻也可放行第 8 章');
   assert.equal(byId(9).cond({ ...strong, mirror: { techs: { recycle: 1 } } }), true, '算力战争 Lv1 放行第 9 章');
   assert.equal(byId(10).cond({ ...strong, mirrorRun: { council: 'merit' } }), true, '坐过议席放行第 10 章');
   assert.equal(byId(12).cond({ ...strong, delve: { xp: 1 } }), true, '深潜过一轮放行第 12 章');

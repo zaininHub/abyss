@@ -21,6 +21,7 @@ import { V21_BUILDINGS, buildingCostV21 } from '../data/buildings.js';
 import { esCapForChapter, ppQuotaLeft, esQuotaLeft } from '../data/rewardCaps.js';
 import { prestigeNeedFor, compressCps, cpsCapFor } from '../data/curve.js';
 import { prestigeGainOf, esGainOf } from '../core/prestigeMath.js';
+import { rankOf, rankPassivePoints, protocolEffects } from '../core/meta.js'; // 5.3：职级被动 / PP 开局协议
 import { relicMult } from '../data/relics.js';
 import { mirrorGlobalMult, mirrorOfflineMult } from './mirror.js';
 import {
@@ -281,12 +282,12 @@ export function purgeDmFor(cutPct, st = S) { // DM 析出 = cut² × 0.02（50% 
   return Math.round(cutPct * cutPct * (BALANCE.corruption.purge?.dmPerPctSq || 0.02) * 100) / 100;
 }
 
-// v3.12.0 反馈⑫：职级点加速资源发展的唯一真源。
-// v4.2.X 软递减：前 softCap 点维持 +perPoint%/点（早期手感不变），超出部分按 sqrt 减速，
-//   压制「PP 指数滚雪球 → 晋升后产出爆炸」；参数统一读 BALANCE.prestigeBoost。
+// v3.12.0 反馈⑫：职级加速资源发展的唯一真源。
+// v4.2.X 软递减：前 softCap 点维持 +perPoint%/点（早期手感不变），超出部分按 sqrt 减速。
+// 5.3：PP 不再买永久乘区——原软上限保留为「职级被动」，入参由职级推导，PP 只做开局协议预算。
 export function prestigeBoost(st = S) {
   const c = BALANCE.prestigeBoost;
-  const pp = Math.max(0, Number(st.prestigePoints) || 0);
+  const pp = rankPassivePoints(rankOf(st));
   if (pp <= c.softCap) return 1 + pp * c.perPoint;
   const over = pp - c.softCap;
   return 1 + c.softCap * c.perPoint + c.perPoint * c.tailScale * Math.sqrt(over);
@@ -359,7 +360,8 @@ export function rpProdPerSec(st = S) {
   // v3.4.6 反馈⑤：班组加成对蒸馏产出的放大封顶 ×2——绑定线程的等级/职业乘区曾无上限叠乘
   // （十几条绑定线程 ×14 时实际汇率被压到 1/14，RP 获取过快且卡面显示 +0 RP/s），现钳制后口径自洽
   // v3.12.0 反馈⑫：职级点同样加速 RP 这类独立资源产出（不只 EP）
-  return (BALANCE.atrium.rate || 0.15) * n * Math.min(converterThreadBoost('atrium'), 2) * prestigeBoost(st);
+  // 5.3：PP 开局协议「研究优先」改写 RP 产出乘区
+  return (BALANCE.atrium.rate || 0.15) * n * Math.min(converterThreadBoost('atrium'), 2) * prestigeBoost(st) * protocolEffects(st).rpMult;
 }
 export function rpDistillRate(st = S) {
   const lv = st.upgrades['rp_distill'] || 0;

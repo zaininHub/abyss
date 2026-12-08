@@ -21,7 +21,6 @@ import { tickThreads } from '../modules/threadBinding.js';
 import { tickReligion, refreshReligionAffordability } from '../modules/religions.js';
 import { moodMultFor } from '../data/threads.js';
 import { tickDelve, delveUnlocked } from '../modules/delve.js';
-import { tickBazaar, bazaarUnlocked } from '../modules/bazaar.js';
 import { tickRift, riftEtaSec, fmtEta, riftUpgradeLevel,
   riftPurgeCostMult, refreshRiftAffordability } from '../modules/rift.js'; // v4.3.14 反馈③：renderRiftLevelTech 移除（裂隙等级迁入裂隙模块）
 import { tickVehicleCollect } from '../modules/vehicles.js';
@@ -115,10 +114,6 @@ export function registerFrameSystems(deps = {}) {
     run: (ctx) => { tickDelve(ctx.dt); },
   });
   registerSystem({
-    id: 'bazaar', phase: AFTER_PRODUCERS, order: 40,
-    run: (ctx) => { tickBazaar(ctx.dt); },
-  });
-  registerSystem({
     id: 'mirror', phase: AFTER_PRODUCERS, order: 50,
     run: () => { syncMirrorMerit(); },
   });
@@ -150,13 +145,11 @@ export function registerFrameSystems(deps = {}) {
     },
   });
 
-  // 深潜 / 集市面板为 innerHTML 重建，保持 5s 低频（1s 会吞点击 / 闪烁）
+  // 深潜面板为 innerHTML 重建，保持 5s 低频（1s 会吞点击 / 闪烁）
   registerSystem({
     id: 'panel-check', phase: FRAME, order: 20, intervalSec: 5,
     run: (ctx) => {
       if (delveUnlocked()) ctx.dirty.delve = true;
-      // v3.12.0 反馈⑬：未买断时购买卡也要随 PP 变化刷新（低频，不吞点击）
-      ctx.dirty.bazaar = true;
     },
   });
 
@@ -659,7 +652,7 @@ export function buildTideSchedulingHtml(ctx) {
 export const FRAME_SYSTEM_IDS = Object.freeze([
   'purchase-queue',
   'wages', 'threads', 'crew-earned',
-  'religion', 'policy-refresh', 'delve', 'bazaar', 'mirror',
+  'religion', 'policy-refresh', 'delve', 'mirror',
   'tab-visibility', 'panel-check', 'rift', 'auto-purify', 'vehicle', 'projects',
   'project-progress', 'expeditions', 'expedition-progress', 'interstellar', 'chapter', 'gates', 'tide', 'corruption',
   'code-rain', 'tide-schedule', 'crossroad', 'events', 'prophecy', 'pet-exp', 'pet-ui',

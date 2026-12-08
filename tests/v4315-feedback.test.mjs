@@ -66,12 +66,12 @@ test('R3 有领导时其他线程不渲染晋升按钮（卸任后恢复）', ()
 
 // ============ 反馈④ 裂隙 tab 移到研究点右侧 ============
 
-test('R4 裂隙按钮 DOM 顺序在研究点之后、集市之前', () => {
+test('R4 裂隙按钮 DOM 顺序在研究点之后、镜像之前', () => {
   const html = read('index.html').replace(/<!--[\s\S]*?-->/g, '');
   const rp = html.indexOf('id="btn-rp"');
   const rift = html.indexOf('id="btn-rift-tab"');
-  const bazaar = html.indexOf('id="btn-bazaar"');
-  assert.ok(rp >= 0 && rift > rp && rift < bazaar, `裂隙应在研究点后、集市前（rp=${rp} rift=${rift} bazaar=${bazaar}）`);
+  const mirror = html.indexOf('id="btn-mirror"');
+  assert.ok(rp >= 0 && rift > rp && rift < mirror, `裂隙应在研究点后、镜像前（rp=${rp} rift=${rift} mirror=${mirror}）`);
 });
 
 // ============ 反馈⑤ 顶栏隐藏本局累计 EP ============

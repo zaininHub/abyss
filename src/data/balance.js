@@ -240,7 +240,9 @@ export const BALANCE = {
     //   故单次增益从 8×√score 降为 2×√score、上限 100→60，避免与 PP 软递减的克制目标冲突。
     echoBase: 2, echoCap: 60,
     echoPerPoint: 0.05, // v4.2.X：每点回响全局 +5% 的单一真源（原 economy.js 内联 0.05，文案/测试各写一份）
-    scoreWeights: { prestige: 2, delve: 0.5, ember: 0.1, faith: 0.05 },
+    // 5.3：回响评分改用「进度」而非货币余额——封印数/深渊等级、深潜深度、宗教残页/圣所，
+    //   避免玩家囤余烬/信仰换元层收益。
+    scoreWeights: { prestige: 2, delve: 0.5, rift: 0.1, religion: 0.05 },
     needEp: 1e9, // v4.2.X：轮回已移除，此项保留供历史存档兼容（不再作为任何门槛判定）
     // v2.8.4：深渊遗存——每次轮回按本局最强维度自动携带 1 座（跨轮回保留，cap 3，克制）
     // 参考 KG：跨周期资源通过「建筑」承载而非直接继承数值

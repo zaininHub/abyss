@@ -26,7 +26,6 @@ import { faithCap } from '../data/religions.js';
 import { chapterTasks } from '../data/tasks.js';
 import { UPGRADES } from '../data/upgrades.js';
 import { AI_CREW_REQUIRED_IDS, actionAvailable, actionCounts, activateAutoBuild, activateAutoFeed, autoFeedActivable, allOffActions, assistantBuyState, assistantCost, assistantCount, autoBuildActivable, buyAssistant, crewBoundTotal, crewIdle, crewOf, crewSizeOf, groupRankOf, maxCycleCrewDemand, recordAction, setAiSwitch, setCrew, stalledActions, totalActionCount } from '../modules/ai.js';
-import { bazaarTrades } from '../modules/bazaar.js';
 import { crewStateMeta } from '../modules/crew.js';
 import { anchorDone, petsModuleUnlocked, starChartUnlocked } from '../modules/disclosure.js';
 import { addEp, bulkCostCalc, esCost, clampRunResourceBalances, clickMult, computeCps, corruptionCap, cpsBreakdown, dmCap, epStorageCap, esGain, prestigeGain, prestigeNeed, probeFlowPerSec, ptCap, rpCap, rpProdPerSec, staffOutputPerSec, staffSalaryPerSec, totalDrainPerSec, unitCost, vehicleEpPerDm, vehicleRateMult } from '../modules/economy.js';
@@ -93,7 +92,7 @@ export function buildQaSurface(local) {
     assistantCount, assistantCost, assistantBuyState, actionCounts, totalActionCount,
     stalledActions, actionAvailable, autoBuildActivable, getTechs, buyTech,
     ETERNALS, esCost, buyEternal, esGain, // v4.2.6：分章节推演自动玩家消费 ES 的产品真实入口（esCost 为 economy 单参包装，读 S.eternal 同产品读侧）；v4.2.8：esGain 供推演按晋升时点累计 ES 奖励（原来 QA 未导出，prestigeEsGain 恒 0，预算校验 esDelta 失真）
-    GALAXIES, galaxyUnlocked, ptHatchUpgCost, bazaarTrades, // v4.6.1：中期系统（星图/异兽/集市）只读 QA 钩子
+    GALAXIES, galaxyUnlocked, ptHatchUpgCost, // v4.6.1：中期系统（星图/异兽）只读 QA 钩子
     CHAPTERS, // v4.2.6：分章节推演读「下一章 cond 已满足」判定憋晋升恢复点（产品真源，不复制条件）
     RESONANCE_FOCI, RESONANCE_TUNING, RESONANCE_UNLOCK, DEFAULT_RESONANCE,
     resonanceUnlocked, resonanceState, resonanceSummary, resonanceMult,

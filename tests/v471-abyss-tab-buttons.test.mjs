@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { TAB_BUTTONS, bindTabButtons } from '../src/ui/tabButtons.js';
 
-test('v4.6.7 tab 映射表覆盖全部 16 个面板且无重复', () => {
-  assert.equal(TAB_BUTTONS.length, 16);
-  assert.equal(new Set(TAB_BUTTONS).size, 16);
+test('v4.6.7 tab 映射表覆盖全部 15 个面板且无重复', () => {
+  assert.equal(TAB_BUTTONS.length, 15);
+  assert.equal(new Set(TAB_BUTTONS).size, 15);
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   for (const id of TAB_BUTTONS) assert.ok(html.includes(`id="btn-${id}"`), `index.html 缺按钮 ${id}`);
   for (const id of TAB_BUTTONS) assert.ok(html.includes(`id="tab-${id}"`), `index.html 缺面板 ${id}`);

@@ -38,10 +38,10 @@ function logCount() {
   return JSON.parse(store.get(LOG_KEY) || '[]').length;
 }
 
-test('v5.0 净化节点晋升不保留，深渊科技仍保留', () => {
+test('v5.3 净化节点按大玩法跨晋升保留，深渊科技同样保留', () => {
   const keep = crossRunUpgradeSubset({ purifier1: 3, purifier3: 1, dmsight: 2, dmprotocol: 1, storage: 9 });
-  assert.equal(keep.purifier1, undefined, '净化节点 I 应在本局重置');
-  assert.equal(keep.purifier3, undefined, '净化节点 III 应在本局重置');
+  assert.equal(keep.purifier1, 3, '净化节点 I 跨晋升保留');
+  assert.equal(keep.purifier3, 1, '净化节点 III 跨晋升保留');
   assert.equal(keep.dmsight, 2, 'DM 科技跨晋升保留');
   assert.equal(keep.dmprotocol, 1, 'DM 科技跨晋升保留');
   assert.equal(keep.storage, undefined, '普通 EP 升级不保留');
@@ -61,7 +61,7 @@ test('L2 晋升后清空当前日志', () => {
   clearLogs();
   assert.equal(logCount(), 0, 'clearLogs 清空缓存');
   // doPrestige 末尾调用 clearLogs：晋升过程中的日志一起清掉，等待新章节日志
-  assert.match(prestigeSrc, /clearLogs\(\);\s*\n\s*return \{ gain, esg, echo, legacy \}/);
+  assert.match(prestigeSrc, /clearLogs\(\);\s*\n\s*return \{ gain, esg, echo, legacy, shards \}/);
 });
 
 test('L3 FP / PT / DM 归入本局重置（不携带到下一章节）', () => {

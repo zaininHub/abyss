@@ -45,7 +45,7 @@ export const rules = {
   resource(key, why) {
     return { id: `res:${key}`, test: (s) => !!(s && s.resDiscovered && s.resDiscovered[key]), why: () => why || `需先发现资源 ${key.toUpperCase()}` };
   },
-  /** 读任意已持久化字段路径，如 'bazaar.unlocked' / 'religion.unlocked' / 'crossroad'。 */
+  /** 读任意已持久化字段路径，如 'religion.unlocked' / 'crossroad'。 */
   flag(path, why) {
     return { id: `flag:${path}`, test: (s) => !!read(s, path), why: () => why || '前置未满足' };
   },
@@ -148,9 +148,7 @@ export const ACCESS = Object.freeze({
     requires: [rules.starChart('星际尚未开启'), rules.tech('deep_space', '需科技「深空探测」')],
   },
 
-  // —— 集市 / 异兽 / AI / 回响 ——
-  'bazaar.unlock': { label: '深渊集市买断', chapter: 'bazaar', requires: [rules.prestige(1, '需先完成 1 次晋升')] },
-  'bazaar.trade': { label: '集市交易', chapter: null, requires: [rules.flag('bazaar.unlocked', '集市尚未开张')] },
+  // —— 异兽 / AI / 回响 ——
   'pets.buy': { label: '异兽', chapter: null, stageChapter: 'pets', requires: [rules.anchor('pt', '需先获得 PT（饵料仓库）')] },
   'assistant.buy': { label: 'AI 助手', chapter: null, requires: [rules.tech('ai_core', '需先研究「AI 管理核心」')] },
   'echo.buy': { label: '回响升级', chapter: null, requires: [rules.prestige(1, '需完成首次晋升')] },

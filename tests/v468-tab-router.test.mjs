@@ -62,15 +62,14 @@ test('v4.1.0 异形例外：PT 锚点未过但组织已归槽（shapesUnlocked�
 });
 
 test('v4.6.4 切换 tab：非脏键 tab（如 religion）按需立即渲染', () => {
-  fakeDom(['religion', 'bazaar', 'mirror']);
+  fakeDom(['religion', 'mirror']);
   const hits = [];
   const sw = mk({
     renderReligionPanel: () => hits.push('religion'),
-    renderBazaarPanel: () => hits.push('bazaar'),
     renderMirror: () => hits.push('mirror'),
   });
-  sw('religion'); sw('bazaar'); sw('mirror');
-  assert.deepEqual(hits, ['religion', 'bazaar', 'mirror']);
+  sw('religion'); sw('mirror');
+  assert.deepEqual(hits, ['religion', 'mirror']);
 });
 
 test('v4.6.4 结构守卫：switchTab 只在 ui/tabRouter.js 实现，main.js 只装配', () => {

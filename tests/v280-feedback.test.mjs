@@ -127,7 +127,7 @@ test('⑦补充 AI 效用购买：腐化偏高且有 DM 时买净化节点', () 
 
 test('⑧第 8~12 章门槛不再依赖升降次数（源码级）', () => {
   const src = read('src/data/chapters.js');
-  assert.ok(/id:8[\s\S]{0,120}mirrorContractSigned\(s\) \|\| bazaarTraded\(s, 5\)/.test(src), '第 8 章 = 签约或集市成交');
+  assert.ok(/id:8[\s\S]{0,150}mirrorContractSigned\(s\) \|\| galacticRaidRepelled\(s\)/.test(src), '第 8 章 = 签约或击退帝国反攻');
   assert.ok(/id:9[\s\S]{0,120}eternalBought\(s\) \|\| mirrorTechLevels\(s\) >= 1/.test(src), '第 9 章 = 永恒矩阵或算力战争');
   assert.ok(/id:10[\s\S]{0,120}councilSeated\(s\)/.test(src), '第 10 章 = 坐过议席');
   assert.ok(/id:12[\s\S]{0,120}delveRan\(s\)/.test(src), '第 12 章 = 跑过深潜');

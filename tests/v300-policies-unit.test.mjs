@@ -10,7 +10,7 @@ const pol = await import('../src/data/policies.js');
 
 function setup(extra = {}) {
   Object.assign(S, {
-    prestige: 0, delve: { depth: 0 }, religion: { unlocked: false }, bazaar: { unlocked: false },
+    prestige: 0, delve: { depth: 0 }, religion: { unlocked: false },
     policies: {}, policyRerolls: {}, vowPolicyBoost: false, abyssEcho: 0, devotion: 0,
     // v2.9.0：政策第 3 章开门，但本文件主要验「各组资产门槛」，章节放到已过线（第 7 章）。
     chapter: '7',
@@ -32,16 +32,14 @@ test('policyOpenGroups：深潜 ≥1 不解锁政策组（无深潜组）', () =
   assert.deepEqual(pol.policyOpenGroups().map(g => g.id), []);
 });
 
-test('policyOpenGroups：宗教解锁「信仰」、集市解锁「集市」', () => {
+test('policyOpenGroups：宗教解锁「信仰」', () => {
   setup({ religion: { unlocked: true } });
   assert.deepEqual(pol.policyOpenGroups().map(g => g.id), ['faith']);
-  setup({ bazaar: { unlocked: true } });
-  assert.deepEqual(pol.policyOpenGroups().map(g => g.id), ['market']);
 });
 
-test('policyOpenGroups：多条件叠加（职级+宗教+集市）→ 路线/信仰/集市全开', () => {
-  setup({ prestige: 2, religion: { unlocked: true }, bazaar: { unlocked: true } });
-  assert.deepEqual(pol.policyOpenGroups().map(g => g.id).sort(), ['faith', 'market', 'route']);
+test('policyOpenGroups：多条件叠加（职级+宗教）→ 路线/信仰全开', () => {
+  setup({ prestige: 2, religion: { unlocked: true } });
+  assert.deepEqual(pol.policyOpenGroups().map(g => g.id).sort(), ['faith', 'route']);
 });
 
 test('policyMult：未选政策 → 1', () => {
@@ -110,22 +108,22 @@ test('v2.9.0 章节轴：第 3 章只开「路线 / 信仰」两组', () => {
     '资产全满时，第 3 章仍只放前两组——其余组被章节下限挡住');
 });
 
-test('v2.9.0 章节轴：逐章累加，第 11 章 13 组全开', () => {
+test('v2.9.0 章节轴：逐章累加，第 11 章 12 组全开（v5.3 删除集市组）', () => {
   const at = (ch) => { setup(richState(ch)); return pol.policyOpenGroups().length; };
   assert.equal(at(2), 0, '第 2 章政策门禁未过');
   assert.equal(at(3), 2);
   assert.equal(at(4), 4, '第 4 章 + 路线深化 / 裂隙律令');
   assert.equal(at(5), 7, '第 5 章 + 星际律令 / 编排律令 / 共鸣纪律');
   assert.equal(at(6), 8, '第 6 章 + 值守纪律');
-  assert.equal(at(7), 10, '第 7 章 + 集市 / 助手勤务');
-  assert.equal(at(8), 11, '第 8 章 + 长夜纪律');
-  assert.equal(at(10), 12, '第 10 章 + 补给纪律');
-  assert.equal(at(11), 13, '第 11 章 + 观测纪律（跟深潜同章）');
-  assert.equal(at(18), 13, '章节再多也不会超过 13 组');
+  assert.equal(at(7), 9, '第 7 章 + 助手勤务');
+  assert.equal(at(8), 10, '第 8 章 + 长夜纪律');
+  assert.equal(at(10), 11, '第 10 章 + 补给纪律');
+  assert.equal(at(11), 12, '第 11 章 + 观测纪律（跟深潜同章）');
+  assert.equal(at(18), 12, '章节再多也不会超过 12 组');
 });
 
 test('v2.9.0 资产轴：章节到位但资产不足时仍锁（且不靠 prestige 放行）', () => {
-  setup({ ...richState(8), prestige: 0, projectsDone: 0, bazaar: { unlocked: false },
+  setup({ ...richState(8), prestige: 0, projectsDone: 0,
     delve: { unlocked: false }, ai: { assistants: 0 }, resonance: { enabled: false },
     tech: {}, riftsSealed: 0 });
   assert.deepEqual(pol.policyOpenGroups().map(g => g.id), ['faith'],

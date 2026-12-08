@@ -87,8 +87,8 @@ test('D3 所有政策 effect key 都有 policyMult 消费点（无死政策）',
     }
   }
   assert.equal(new Set(ids).size, ids.length, '政策 id 不重复');
-  assert.equal(POLICY_GROUPS.length, 13);
-  assert.equal(ids.length, 39);
+  assert.equal(POLICY_GROUPS.length, 12);
+  assert.equal(ids.length, 36);
 });
 
 test('D4 policyMult 与 researchMult(policy) 同口径（去掉内联第二实现）', () => {

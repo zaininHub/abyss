@@ -21,11 +21,12 @@ export const CROSS_RUN_KEYS = Object.freeze([
   'es', 'prestigePoints', 'eternal', 'achievements', 'religion', 'faith', 'offHistory',
   'allTimeEp', 'storylinesCompleted', 'storyline', 'crossroad', 'crossroadLockedBy',
   'familyUpgrades', 'resDiscovered', 'delve', 'vs', 'riftEmber', 'riftUpgrades',
-  'riftLevelTech', '_religionHintSeen', 'relics', 'bazaar', 'abyssGazeUnlocked',
-  'moduleUnlocks', // v3.12.0 反馈⑬：职级点买断的大模块，跨局保留
+  'riftLevelTech', '_religionHintSeen', 'relics', 'abyssGazeUnlocked',
   'mirror', // v2.5.0：镜像协议跨转生层（战功 / 战争科技 / 已坐议席）
   '_purifierSeen', // v3.12.6 ⑤：净化节点族「见过就永久可见」——熵减协议是本局科技，晋升后重置
   '_petBuys', // v4.8.9：口粮/零食分档解锁计数（跨晋升保留，一次解锁长期有效）
+  // 5.3 晋升层：记忆碎片与 ES 深度节点是元资源/永久解锁，跨晋升保留
+  'memoryShards', 'depthNodes',
 ]);
 
 // ② 旧档补齐：字段缺失时用默认值填上（与 ① 语义不同，允许重叠：保留 vs 补齐）
@@ -35,7 +36,7 @@ export const COMPAT_KEYS = Object.freeze([
   'delve', 'vs', 'storyline', 'storylinesCompleted', '_specialTasksDone',
   '_easterEggsFound', '_pauseCycles', 'crossroad', 'crossroadLockedBy', 'familyUpgrades',
   '_farewellBought', 'orderRewrites', 'orderCompileProgress', 'orderLogicGates',
-  'abyssGazeCount', 'chaosIntuitionEnabled', 'chaosLogEnabled', 'bazaar', 'cosmos', 'moduleUnlocks',
+  'abyssGazeCount', 'chaosIntuitionEnabled', 'chaosLogEnabled', 'cosmos',
   'faithTemples', 'miraclesTriggered', 'prophecyNext', '_prestigeSkips', '_idleSec',
   '_museumInvited', '_museumHintAt', // v4.3.31 反馈②：馆藏认证剧情日志节奏（邀请一次 / 每 2 小时关注）
   '_hoarderInvited', '_hoarderHintAt', // v2.0.0：囤囤鼠认证剧情日志节奏（与馆藏认证同构）
@@ -53,10 +54,12 @@ export const COMPAT_KEYS = Object.freeze([
   'galaxyDone', // v3.12.7 ⑦：按星系的探索回数（与 colonies 同寿命，跨本局保留）
   'mirrorRun', // v2.5.0：镜像本局层（契约 / 议席 / 战功基准），旧档兜底补齐
   '_purchaseQueues', // v5.1 5.3：建造队列（旧档缺省由 NESTED 兜底为空对象）
+  // 5.3 晋升层：协议/拾取窗口为旧档补齐（缺省 null/0）
+  'ppProtocol', 'memoryPick', 'memoryShards', 'depthNodes',
 ]);
 
 // ③ 深兜底：嵌套对象字段部分缺失时逐键补齐（不覆盖已有值）
-export const NESTED_DEFAULT_KEYS = Object.freeze(['wageState', 'ai', 'resDiscovered', 'resonance', 'moduleUnlocks', 'mirror', 'mirrorRun', '_projOnce', '_purchaseQueues']);
+export const NESTED_DEFAULT_KEYS = Object.freeze(['wageState', 'ai', 'resDiscovered', 'resonance', 'mirror', 'mirrorRun', '_projOnce', '_purchaseQueues']);
 
 // ④ 绝对时间戳：弹框暂停恢复时整体顺延，否则 Date.now() 型计时会在弹框期间暗中流逝。
 //    支持 'a.b' 路径；只对有限正数生效（与原 `if (S.x > 0)` 口径一致，且更安全）。
@@ -97,6 +100,8 @@ export const RUN_RESET_KEYS = Object.freeze([
   'mirrorRun',
   // v5.1 5.3：建造队列随本局重置
   '_purchaseQueues',
+  // 5.3 晋升层：开局协议与拾取窗口是本局决策，随本局重置（记忆碎片/深度节点跨局保留）
+  'ppProtocol', 'memoryPick',
 ]);
 
 // ⑤-b 本局运行时快照：EP 上限「时间基座」与孵化消耗 EMA。

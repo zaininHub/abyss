@@ -18,7 +18,6 @@ export const ACH_CATS = Object.freeze([
   { key: 'abyss',    name: '深渊',     icon: '🌑' },
   { key: 'religion', name: '宗教',     icon: '🙏' },
   { key: 'star',     name: '星际',     icon: '🛰️' },
-  { key: 'bazaar',   name: '集市契约', icon: '🏪' },
   { key: 'policy',   name: '制度',     icon: '⚖️' },
   { key: 'ai',       name: 'AI 自动化', icon: '🤖' },
   { key: 'story',    name: '剧情',     icon: '📖' },
@@ -73,10 +72,6 @@ export const ACHIEVEMENTS = [
   // v4.3.11 反馈③：首购离职礼盒成就——由 checkSpecialTasks 完成 sp3_farewell 时点亮
   //   （S.achievements.farewell_gift 直写，checkAch 注册表轮询读到即播报）
   { id: 'farewell_gift', name: '临别赠礼', icon: '🎁', desc: '首次购得「离职礼盒」（1 EP）送给流失预警中的线程', test: (s, ctx) => !!(s.achievements && s.achievements.farewell_gift) || !!(s._specialTasksDone && s._specialTasksDone.sp3_farewell), cat: 'egg' },
-  { id: 'bazaar1',    name: '初次交易', icon: '🏪', desc: '在深渊集市完成首笔交易', test: (s, ctx) => (s.bazaar && s.bazaar.trades) >= 1, cat: 'bazaar' },
-  { id: 'bazaar_t3',  name: '集市巨贾', icon: '💼', desc: '集市等级达到 Lv.3（累计 60 笔成交）', test: (s, ctx) => (s.bazaar && s.bazaar.trades) >= 60, cat: 'bazaar' },
-  { id: 'bazaar100', name: '百笔成交', icon: '📈', desc: '在深渊集市累计完成 100 笔交易', test: (s, ctx) => (s.bazaar && s.bazaar.trades) >= 100, cat: 'bazaar' },
-  { id: 'bazaar_t5', name: '星际巨贾', icon: '🛰️', desc: '在深渊集市累计完成 500 笔交易', test: (s, ctx) => (s.bazaar && s.bazaar.trades) >= 500, cat: 'bazaar' },
   { id: 'demon_friend', name: '恶魔的朋友', icon: '🤝', desc: '深渊吞噬倒计时终结时选择贿赂深渊——上缴 90% EP，成为深渊的朋友', cat: 'egg' },
   { id: 'gaze_abyss', name: '同归于尽', icon: '🌑', desc: '深渊吞噬倒计时终结时选择同归于尽——崩溃吞没了你，也杀死了深渊', cat: 'egg' },
   { id: 'tentacle_combo', name: '深渊连击', icon: '🐙', desc: '深渊之中 5 秒内连点触手 5 次——深渊收走了 1% EP', cat: 'egg' },
@@ -121,7 +116,7 @@ export const ACHIEVEMENTS = [
   { id: 'chapter18', name: '终末序曲',   icon: '📖', desc: '剧情推进至第 18 章', test: (s, ctx) => ctx.chapterProgress(s.chapter || '1') >= 18, cat: 'story' },
   { id: 'es10k',     name: '永恒长城',   icon: '💎', desc: '持有 10K ES', test: (s, ctx) => (s.es || 0) >= 1e4, cat: 'loop' },
   { id: 'reincarn20', name: '二十重劫', icon: '♻️', desc: '完成 20 次晋升', test: (s, ctx) => (s.prestige || 0) >= 20, cat: 'loop' },
-  { id: 'pt1m',      name: '契约帝国',   icon: '🍪', desc: '持有 1M PT', test: (s, ctx) => (s.pt || 0) >= 1e6, cat: 'bazaar' },
+  { id: 'pt1m',      name: '契约帝国',   icon: '🍪', desc: '持有 1M PT', test: (s, ctx) => (s.pt || 0) >= 1e6, cat: 'pet' },
   { id: 'dm10m',     name: '深渊富矿',   icon: '🜏', desc: '持有 10M DM', test: (s, ctx) => (s.dm || 0) >= 1e7, cat: 'abyss' },
   // v3.7.0 成就扩充（78→86，+10%）：全部只读已持久化字段，判定 O(1)
   { id: 'event100',   name: '见多识广',   icon: '🎲', desc: '累计触发 100 次随机事件', test: (s, ctx) => (s.eventsSeen || 0) >= 100, cat: 'ledger' },

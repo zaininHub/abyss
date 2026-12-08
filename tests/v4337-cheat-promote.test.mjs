@@ -10,7 +10,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CHAPTERS, currentChapter } from '../src/data/chapters.js';
-import { fillChapterPromotion, MODULE_PP_BY_CHAPTER } from '../src/core/devCheat.js';
+import { fillChapterPromotion } from '../src/core/devCheat.js';
 
 if (!globalThis.localStorage) {
   globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
@@ -72,14 +72,14 @@ test('非晋升门槛章（第 2 → 第 3 章）：条件直接成立，不需�
   assert.equal(storyChapter(S).id, 3, '真实调用链：职守已清 → 第 3 章');
 });
 
-test('晋升次数门槛章（第 6 → 第 7 章）：补到 14 次并买得起集市，点一次晋升即 15', () => {
+test('晋升次数门槛章（第 6 → 第 7 章）：补到 14 次，点一次晋升即 15', () => {
   const S = defaultState();
   const r = fillChapterPromotion(S, 6);
 
   assert.equal(r.target, 7);
   assert.equal(r.manualPrestige, true);
   assert.equal(S.prestige, 14, '晋升门槛 15 次 → 补到 14 次');
-  assert.ok(S.prestigePoints >= 5, `职级点要够集市买断价 ${MODULE_PP_BY_CHAPTER[7]}（实际 ${S.prestigePoints}）`);
+  assert.ok(S.prestigePoints >= 0, '职级点合法');
   assert.equal(CHAPTERS[6].cond(S), false, '差最后一次晋升');
   assert.equal(S.chapter, '1', 'S.chapter 不得被改写');
 

@@ -103,8 +103,6 @@ export const UPGRADES = [
     id: p.id, name: p.name, base: p.base, cps: 0, cat: 'purifier', maxLevel: 3, dmCost: p.dmCost || false, desc: p.desc, // v2.8.21 ⑥：净化节点限购 3 级、DM 消耗（不耗 EP）
   })),
   // v3.12.3 反馈②：集市「回响刷新」按钮的解锁件——一次性 EP 购买，只在集市开张后出现在升级商店
-  { id: 'bazaar_echo', name: '回响账簿', base: 1200000000.0, growth: 1.0, cps: 0, cat: 'bazaar', maxLevel: 1,
-    desc: '解锁深渊集市的「回响刷新」（消耗 1 点深渊回响重掷摊位与汇率，不消耗 EP）' },
 ];
 
 export function upgradeCost(u, count, costMultFn) {
@@ -112,11 +110,10 @@ export function upgradeCost(u, count, costMultFn) {
   return Math.ceil(u.base * Math.pow(1.15, count) * mult);
 }
 
-// v4.2.X：bulkCost / isUpgradeUnlocked 死导出已删除（全仓零调用）。
-// v5.0：净化节点改为本局投资——晋升不保留；只保留 DM 计价的深渊科技。
-//   深渊科技（cat:'dm'）是跨转生科技树，DM 本身也是跨转生资产，故继续保留。
+// 5.3：净化节点按「大玩法」处理——节点等级/进度跨晋升保留，购买用的 DM 货币清零，
+//   再入场统一走 gameplay entry（记忆锚点可抵扣）。深渊科技（cat:'dm'）同样保留。
 export function crossRunUpgradeSubset(owned = {}) {
-  const keep = new Set(UPGRADES.filter(u => u.cat === 'dm').map(u => u.id));
+  const keep = new Set(UPGRADES.filter(u => u.cat === 'dm' || u.cat === 'purifier').map(u => u.id));
   const out = {};
   for (const [id, n] of Object.entries(owned || {})) if (keep.has(id) && n > 0) out[id] = n;
   return out;

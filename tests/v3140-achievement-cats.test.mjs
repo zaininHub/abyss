@@ -19,11 +19,11 @@ const { ACH_CAT_KEYS, unlockedSorted, achievementCatStats } = reg;
 
 console.log('[ach-cats] 分类表与数据层');
 
-test('C1 分类表形态：13 类、key 稳定唯一、name/icon 非空、表冻结', () => {
-  assert.equal(ACH_CATS.length, 13, 'v3.14.0 定稿 13 类；增删类需同步改本断言与面板口径');
+test('C1 分类表形态：12 类、key 稳定唯一、name/icon 非空、表冻结', () => {
+  assert.equal(ACH_CATS.length, 12, 'v5.3 删除集市类：13→12');
   assert.deepEqual(ACH_CAT_KEYS, ACH_CATS.map(c => c.key), 'ACH_CAT_KEYS 与 ACH_CATS 同序对齐');
   const keys = new Set(ACH_CAT_KEYS);
-  assert.equal(keys.size, 13, '分类 key 不得重复');
+  assert.equal(keys.size, 12, '分类 key 不得重复');
   for (const c of ACH_CATS) {
     assert.equal(typeof c.key, 'string', `分类 key 非空：${JSON.stringify(c)}`);
     assert.ok(c.name && c.name.length >= 2, `分类 ${c.key} 需有玩家可读 name`);
@@ -40,7 +40,7 @@ test('C2 每条成就必须带合法 cat（无缺、无未知），id 仍唯一'
     assert.ok(!ids.has(a.id), `成就 id 重复：${a.id}`);
     ids.add(a.id);
   }
-  assert.equal(ACHIEVEMENTS.length, 143, 'v3.14.0 定稿 139 条 + v3.15.0 编年史 4 条；扩充成就请同步更新本数与 v3100 计数');
+  assert.equal(ACHIEVEMENTS.length, 139, 'v5.3：删除 4 条集市成就 143→139');
 });
 
 test('C3 每类非空，各类条数守恒（求和 == 总数）', () => {
@@ -79,7 +79,7 @@ test('C4 unlockedSorted：时间倒序 + 旧档无时间戳回落注册表倒序
   assert.deepEqual(unlockedSorted({}), []);
 });
 
-test('C5 achievementCatStats：13 类齐全、分类统计与手工口径一致、总数守恒', () => {
+test('C5 achievementCatStats：12 类齐全、分类统计与手工口径一致、总数守恒', () => {
   const got = {};
   // 解锁每类第一条（按 ACHIEVEMENTS 顺序找到各类的第一个成就）
   const firstByCat = {};
@@ -87,7 +87,7 @@ test('C5 achievementCatStats：13 类齐全、分类统计与手工口径一致�
   for (const id of Object.values(firstByCat)) got[id] = true;
   const S = { achievements: got, achievementTimes: {} };
   const stats = achievementCatStats(S);
-  assert.equal(stats.length, 13);
+  assert.equal(stats.length, 12);
   const totalSum = stats.reduce((x, c) => x + c.total, 0);
   assert.equal(totalSum, ACHIEVEMENTS.length, '各类 total 求和 == 成就总数');
   for (const c of stats) {
@@ -118,7 +118,7 @@ test('C6 main.js 面板：chips 渲染 + 容器级委托 + 会话筛选态 + 全
 
 test('C7 wiki / 静态页 / qaSurface 同步', () => {
   const wiki = read('data/wiki.js');
-  assert.ok(wiki.includes('13 个分类'), 'wiki 成就页需说明分类筛选');
+  assert.ok(wiki.includes('12 个分类'), 'wiki 成就页需说明分类筛选');
   const html = readFileSync(join(SRC, '..', 'index.html'), 'utf8');
   assert.ok(html.includes('成就 <span class="sl-ind"'), 'index.html 静态 h3 为「成就 ▾」形态（v3.14.3 起不带计数，计数由 chips「全部 N/139」承担）');
   assert.ok(!html.includes('成就 <b'), '静态 h3 不得回填计数');

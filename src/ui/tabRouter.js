@@ -6,7 +6,7 @@ export function createTabRouter(deps) {
     renderRpPanel, renderResearchUpgrades, renderRpFamily, renderFamilyUpgrades,
     renderVehicles, renderDmShop, renderAchievementPanel, renderOfflinePanel,
     renderOfflineUpgrades, renderStorylinePanel, renderReligionPanel,
-    renderPolicyPanel, renderDelvePanel, renderRiftPanel, renderBazaarPanel, renderMirror,
+    renderPolicyPanel, renderDelvePanel, renderRiftPanel, renderMirror,
     shapesUnlocked, // v4.1.0：异形例外——组织玩家未过 PT 锚点也放行 pets tab（只开异形分区）
   } = deps;
   return function switchTab(id) {
@@ -71,10 +71,6 @@ export function createTabRouter(deps) {
   if (id === 'rift-tab') {
     const rtPanel = document.getElementById('rift-tab-panel');
     if (rtPanel) renderRiftPanel(rtPanel);
-  }
-  if (id === 'bazaar') { // v3.0.0：深渊集市
-    const bzPanel = document.getElementById('bazaar-panel');
-    if (bzPanel) renderBazaarPanel(bzPanel);
   }
   if (id === 'mirror') { // v2.5.0：镜像协议
     const mPanel = document.getElementById('mirror-panel');

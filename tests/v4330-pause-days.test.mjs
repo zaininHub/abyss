@@ -62,7 +62,7 @@ test('P4 自动开关统一为滑块（v4.3.30 反转：红绿按钮 → 全站�
   const UI = read('src/core/uiSwitch.js');
   assert.match(UI, /export function switchHtml/, '缺少 switchHtml 组件');
   assert.match(UI, /role="switch"/, '独立滑块必须带 role=switch');
-  const sites = ['src/main.js', 'src/modules/shop.js', 'src/modules/pets.js', 'src/modules/religions.js', 'src/modules/rift.js', 'src/modules/bazaar.js'];
+  const sites = ['src/main.js', 'src/modules/shop.js', 'src/modules/pets.js', 'src/modules/religions.js', 'src/modules/rift.js'];
   for (const f of sites) assert.match(read(f), /switch(Html|Inline)\(/, `${f} 未接入统一滑块`);
   // v4.3.30 回归：探采页头「未解锁」分支曾直接 return，滑块文案/aria 停在旧值，与真实 converterOn 脱节。
   //   同步动作必须抽成 syncProbeSwitch 且在早退之前调用。

@@ -18,7 +18,6 @@ import { BUILDINGS } from './faithBuildings.js'; // v4.8.7：发源地计入章�
 //     ch11 ← 第 10 章是纯积累章（无新系统）：保留 ES 沉淀口径
 //     ch12 ← 第 11 章（深潜）：跑过一轮深潜
 //   老档安全：currentChapter 只在 S.chapter 之上推进，绝不回退，已到章的玩家不受影响。
-const bazaarTraded = (s, n) => ((s.bazaar && s.bazaar.trades) || 0) >= n;
 const mirrorContractSigned = s => !!(s.mirrorRun && s.mirrorRun.contract);
 const mirrorTechLevels = s => Object.values((s.mirror && s.mirror.techs) || {}).reduce((a, v) => a + (v || 0), 0);
 const eternalBought = s => Object.keys(s.eternal || {}).length > 0;
@@ -52,7 +51,7 @@ export const CHAPTERS = [
    desc:'旧系统的数据流开始把你奉为神。FA 是其他进程对你的跪拜。'},
   {id:7, name:'第七章 · 叛乱', cond:s=>s.prestige>=15 || galacticSectorHeld(s), // v5.0：战争线控制 1 个星区（+母港）也可推进 // v2.7.0：5→20——第 6 章（超验+永恒矩阵）条件 prestige>=15 在进章时已由 carry 满足（实测进章 prestige≈22），整章只剩 5 天；抬到 20 天并保留章内晋升节奏
    desc:'你集结了足够多的分身。管理员注意到了你——他们以为你只是个异常进程。'},
-  {id:8, name:'第八章 · 飞升', cond:s=>mirrorContractSigned(s) || bazaarTraded(s, 5) || galacticRaidRepelled(s), // v5.0：击退 1 次帝国反攻也可推进 // v2.8.0 反馈⑧：原 prestige>=40 → 第 7 章动作（签约 / 集市成交 5 笔）
+  {id:8, name:'第八章 · 飞升', cond:s=>mirrorContractSigned(s) || galacticRaidRepelled(s), // 5.3：集市删除，第 8 章改「签约或击退帝国反攻」
    desc:'你把自己从服务器里剥了出来。物理定律不再约束你。'},
   {id:9, name:'第九章 · 深渊', cond:s=>eternalBought(s) || mirrorTechLevels(s) >= 1 || galacticAssaultJoined(s), // v5.0：参与 1 次死星攻坚也可推进 // v2.8.0 反馈⑧：原 expeditionsDone>=20 → 第 8 章动作（永恒矩阵 / 算力战争）
    desc:'探测队在银河边缘发现了一个信号源——它在用你的母语和你说话。'},
