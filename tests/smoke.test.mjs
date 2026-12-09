@@ -737,7 +737,7 @@ t('Version 纪律：package.json / index.html title / 交付说明 三处一致�
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const doc = readFileSync(new URL('../docs/交付说明.md', import.meta.url), 'utf8');
   const v = pkg.version;
-  assert.match(v, /^\d+\.\d+\.\d+$/, `package.json version 应为 semver，实际 ${v}`);
+  assert.match(v, /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/, `package.json version 应为 semver（允许 -alpha 预发布），实际 ${v}`);
   assert.ok(html.includes(`v${v}`), `index.html title 应含 v${v}（与 package.json 一致）`);
   assert.ok(doc.includes(v), `交付说明.md 应含版本号 ${v}（与 package.json 一致）`);
 });

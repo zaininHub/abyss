@@ -2,7 +2,7 @@
 // 只负责弹框开合与两条结算分支；存档/置脏/时钟暂停都由调用方注入。
 export function createCollapseChoice(deps) {
   const { S, save, dirty, toast, askConfirm,
-    unlockAchievement, doPrestige, checkAch, pause, resume } = deps;
+    unlockAchievement, openTalentModal, checkAch, pause, resume } = deps;
 
   function show() {
     const m = document.getElementById('collapse-modal');
@@ -33,8 +33,10 @@ export function createCollapseChoice(deps) {
       S.abyssSplinter = (S.abyssSplinter || 0) + 1;
       S.collapsed = true;
       toast('🌑 成就解锁：凝视深渊');
-      S.collapsed = false; // 崩溃已结算（强制转生是唯一收尾，非「转生逃离吞噬」）
-      doPrestige(null);
+      S.collapsed = false; // 崩溃已结算（转生由玩家在天赋弹窗中确认，不直接执行）
+      toast('🌑 深渊已被重创——选择一项天赋完成转生');
+      // 5.x-alpha 反馈①：晋升必须由玩家点击天赋确认，不在这里直接 doPrestige
+      openTalentModal();
       dirty.shop = true; dirty.tech = true; dirty.pets = true;
     }
     save(S);

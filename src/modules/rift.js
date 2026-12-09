@@ -609,12 +609,18 @@ export function renderRift(container) {
 // ---- 渲染：裂隙栏目（余烬 + 升级树 + 历史 + 深入探索状态） ----
 export function renderRiftPanel(container) {
   if (!container) return;
+  // 5.x-alpha 反馈②：子资源余额常显（此前只在购买按钮价格里出现，玩家看不到自己有多少余烬）
+  const subResRow = `<div class="sub-res-row">
+    <span>🌀 DM <b>${fmt(S.dm || 0)}</b></span>
+    <span>🔥 余烬 <b>${fmt(S.riftEmber || 0)}</b></span>
+    ${(S.vs || 0) > 0 ? `<span>🌑 VS <b>${fmt(S.vs || 0)}</b></span>` : ''}
+  </div>`;
   if (S.riftExpedition) {
     const ex = S.riftExpedition;
     const total = BALANCE.rift.delveDurSec;
     const left = Math.max(0, Math.ceil((ex.until - gameNow(S)) / 1000));
     const pct = Math.max(0, Math.min(100, (1 - (ex.until - gameNow(S)) / (total * 1000)) * 100));
-    container.innerHTML = `
+    container.innerHTML = `${subResRow}
       <div style="margin:6px 0"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-2);margin-bottom:2px"><span>探索进度</span><span>剩余 ${left}s</span></div>
       ${progressBar(pct, 'linear-gradient(90deg,var(--cyan,#22d3ee),var(--accent,#a855f7))')}</div>
       <div class="off-stat"><span>已获 DM</span><b style="color:var(--green)">+${ex.gainedDm.toFixed(1)}</b></div>
@@ -634,7 +640,7 @@ export function renderRiftPanel(container) {
   const etaText = S.activeRift
     ? `进行中 · 剩余 ${fmtEta(Math.max(0, Math.ceil((S.activeRift.expiresAt - gameNow(S)) / 1000)))}`
     : fmtEta(riftEtaSec());
-  let html = `<div class="off-stat"><span>封印次数</span><b>${S.riftsSealed || 0}</b></div>
+  let html = `${subResRow}<div class="off-stat"><span>封印次数</span><b>${S.riftsSealed || 0}</b></div>
     <div class="off-stat"><span>裂隙间隔</span><b>${fmtSpawnMin(riftSpawnSec())}</b></div>
     ${abyssLocked ? '' : `<div class="off-stat"><span id="rift-eta-label">${etaLabel}</span><b id="rift-eta-tab" style="color:var(--purple)">${etaText}</b></div>`}`;
   // v4.3.13 反馈②：裂隙科技树在首次获取余烬前整块不渲染——没见过余烬的玩家看到

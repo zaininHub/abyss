@@ -305,7 +305,7 @@ function storylineBodyHtml() {
     html += `<div style="margin-top:12px;color:var(--text-2);font-size:11px">已完成：${completed.map(id => getStorylinePackage(id)?.name || id).join('、')}</div>`;
   }
   // v3.12.12 反馈⑨：先渲染主干（主线章节，与故事线解耦），再挂选定故事线的变体分支。
-  const mainChs = CHAPTERS.filter(ch => typeof ch.id === 'number' && ch.id <= mainIndex);
+  const mainChs = CHAPTERS.filter(ch => typeof ch.id === 'number' && ch.id <= mainIndex).reverse(); // 5.x-alpha 反馈④：故事线倒叙（最新章节在上）
   const ALL_LINES = ['line_abyss', 'line_order', 'line_faith'];
   const branchLines = ALL_LINES.filter(id => id === current || completed.includes(id));
   if (mainChs.length > 0 || branchLines.length > 0) {
@@ -341,6 +341,7 @@ function storylineBodyHtml() {
       if (!nodes.length) continue;
       html += `<div class="sl-line"><div class="sl-line-name">${pkg.name}${id === current ? '<span class="sl-cur">当前</span>' : ''}</div>`;
       html += `<div class="sl-tree">`;
+      nodes.reverse(); // 5.x-alpha 反馈④：分支也倒叙（最新在上）
       nodes.forEach((ch, i) => {
         const last = i === nodes.length - 1;
         html += `<div class="sl-node${last ? ' last' : ''}"><div class="sl-ch-name">${ch.name}</div>`;
@@ -2550,7 +2551,7 @@ registerConfirmHooks({ pause: pauseGameClock, resume: resumeGameClock });
 // v4.6.12：深渊抉择外置
 const collapseChoice = createCollapseChoice({
   S, save, dirty, log, toast, fmt, askConfirm,
-  unlockAchievement, doPrestige, checkAch,
+  unlockAchievement, openTalentModal, checkAch,
   pause: () => gameLoop.pause(), resume: () => gameLoop.resume(),
 });
 const showCollapseChoice = () => collapseChoice.show();
