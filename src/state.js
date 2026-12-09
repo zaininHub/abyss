@@ -360,6 +360,15 @@ function migrateSave(raw) {
     data.activePets = data.activePets.filter(id => !PET_RESIDENT_IDS.has(id));
   }
 
+  // v4.0.1 反馈①：裂隙深入倒计时从 Date.now()（真实时间）改 dt 累计在线秒（游戏时钟）。
+  //   旧档在途探索的 until（绝对毫秒）折算成 remainSec，避免读档瞬间「凭空到期」或被暂停顺延两次。
+  //   until 已含此前所有暂停顺延，减去当前时刻即为真实剩余在线秒；幂等清洗不 bump SAVE_VERSION。
+  if (data.riftExpedition && typeof data.riftExpedition === 'object'
+      && typeof data.riftExpedition.remainSec !== 'number' && typeof data.riftExpedition.until === 'number') {
+    data.riftExpedition.remainSec = Math.max(0, (data.riftExpedition.until - Date.now()) / 1000);
+    delete data.riftExpedition.until;
+  }
+
   data._version = SAVE_VERSION;
   return data;
 }

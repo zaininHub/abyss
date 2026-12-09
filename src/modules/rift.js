@@ -253,7 +253,10 @@ export function delveRift() {
   S.ep -= epCost;
   spendRes('ep', epCost);
   S.riftExpedition = {
-    until: Date.now() + BALANCE.rift.delveDurSec * 1000,
+    // v4.0.1 反馈①：深入倒计时改「游戏时钟」——remainSec 由逐帧 dt 扣减，
+    // 暂停/弹框/后台挂起期间 tick 不跑，剩余时长自然冻结，不再被真实时间偷走。
+    // 时长不变：delveDurSec=60 在线秒（=0.1 游戏天），EP/腐化费率零改动。
+    remainSec: BALANCE.rift.delveDurSec,
     level: r.level,
     sealCost: r.sealCost,
     gainedDm: 0, gainedVs: 0,
@@ -263,6 +266,17 @@ export function delveRift() {
   save(S);
   // 主动开始探索只用界面状态/提示反馈，不写入日志。
   return { ok: true };
+}
+
+// v4.0.1 反馈①：深入剩余在线秒（游戏时钟）。旧档未迁移的 until 在此兜底折算，
+// 保证即使存档绕过了 migrateSave（如 QA 直接注入），渲染与结算也只读同一口径。
+export function riftExpeditionRemainSec(ex) {
+  if (!ex) return 0;
+  if (typeof ex.remainSec !== 'number' && typeof ex.until === 'number') {
+    ex.remainSec = Math.max(0, (ex.until - Date.now()) / 1000);
+    delete ex.until;
+  }
+  return typeof ex.remainSec === 'number' ? Math.max(0, ex.remainSec) : 0;
 }
 
 // 深入状态会同时出现在主卡和裂隙页；所有退出路径必须使两处都重渲染，不能只依赖下一帧。
@@ -301,8 +315,10 @@ function finishRiftExpedition(ex) {
 function settleRiftExpedition(dt) {
   const ex = S.riftExpedition;
   if (!ex) return;
-  // 终局取绝对截止时间为准：面板即使已显示 0s，也不能再因没有资源流帧而永久卡在深入态。
-  if (Date.now() >= Number(ex.until)) { finishRiftExpedition(ex); return; }
+  // v4.0.1 反馈①：倒计时改游戏时钟——remainSec 只随 dt 递减；暂停 / 弹框 / 后台挂起时 tick 不跑，
+  // 剩余时长不再被真实时间偷走。先判到期：面板即使已显示 0s，也不能卡在深入态不再结算。
+  const remain = riftExpeditionRemainSec(ex);
+  if (remain <= 0) { finishRiftExpedition(ex); return; }
   const lv = ex.level;
   // v2.8.12：深入期间消耗 EP 换取 DM——EP 耗尽则探索立即失败（无奖励）
   // v3.4.8 反馈①：深入消耗随裂隙等级指数陡增（原线性 ×lv）
@@ -323,7 +339,9 @@ function settleRiftExpedition(dt) {
   if (S.delve && S.delve.unlocked) ex.gainedVs += BALANCE.rift.delveVsPerLevel * rewardMul * dt;
   // v3.5.0 反馈①：腐化按「单次深入 = 33%~50%」摊到每秒，等级越高单次腐化越多（净化成本同步抬升）
   S.corruption = Math.min(corruptionCap(), (S.corruption || 0) + riftDelveCorruptPerSec(lv) * dt);
-  if (Date.now() >= ex.until) finishRiftExpedition(ex);
+  // v4.0.1 反馈①：本帧按 dt 推进游戏时钟（与上方 EP / 产出 / 腐化同一时间基准），到点终局。
+  ex.remainSec = Math.max(0, remain - dt);
+  if (ex.remainSec <= 0) finishRiftExpedition(ex);
   dirty.hero = true; // v2.6.4 ②：探索中顶部状态实时刷新
 }
 
@@ -611,8 +629,8 @@ export function renderRiftPanel(container) {
   if (S.riftExpedition) {
     const ex = S.riftExpedition;
     const total = BALANCE.rift.delveDurSec;
-    const left = Math.max(0, Math.ceil((ex.until - Date.now()) / 1000));
-    const pct = Math.max(0, Math.min(100, (1 - (ex.until - Date.now()) / (total * 1000)) * 100));
+    const left = Math.max(0, Math.ceil(riftExpeditionRemainSec(ex)));
+    const pct = Math.max(0, Math.min(100, (1 - riftExpeditionRemainSec(ex) / total) * 100));
     container.innerHTML = `
       <div style="margin:6px 0"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-2);margin-bottom:2px"><span>探索进度</span><span>剩余 ${left}s</span></div>
       ${progressBar(pct, 'linear-gradient(90deg,var(--cyan,#22d3ee),var(--accent,#a855f7))')}</div>

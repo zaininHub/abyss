@@ -64,7 +64,8 @@ export const ABSOLUTE_CLOCK_PATHS = Object.freeze([
   //   暂停/弹框暂停期间必须与其它绝对时钟一起顺延，否则顶部天数与存档天数照走真实时间。
   'startedAt',
   'runStartedAt', // v4.8.12：本局天数基准（晋升归零）同样随暂停顺延
-  'riftExpedition.until', 'activeRift.expiresAt',
+  // v4.0.1 反馈①：riftExpedition 改 dt 累计 remainSec（随暂停自然冻结），不再是绝对时间戳，故从本清单移除。
+  'activeRift.expiresAt',
   'buffUntil', 'clickBuffUntil', '_collapseAt', 'nextEventAt', 'petXpUntil',
   'fuseLuckUntil', 'restBonusUntil', 'lazySince', 'pausedAt',
 ]);

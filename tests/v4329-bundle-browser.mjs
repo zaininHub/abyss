@@ -81,7 +81,7 @@ try {
   await page.evaluate(() => {
     const S = window.S;
     S.ep = 1e12;
-    S.riftExpedition = { until: Date.now() + 600000, level: 1, sealCost: 100, gainedDm: 0, gainedVs: 0 };
+    S.riftExpedition = { remainSec: 600, level: 1, sealCost: 100, gainedDm: 0, gainedVs: 0 };
     window.__renderAll ? window.__renderAll() : null;
     document.getElementById('corruption-bar').style.display = '';
     const abort = document.getElementById('abort-rift-ex');
@@ -105,7 +105,7 @@ try {
   console.log('\n[④ 深入到期结算]');
   const d3 = await page.evaluate(() => {
     const S = window.S;
-    S.riftExpedition = { until: Date.now() - 500, level: 1, sealCost: 100, gainedDm: 0, gainedVs: 0 };
+    S.riftExpedition = { remainSec: 0, level: 1, sealCost: 100, gainedDm: 0, gainedVs: 0 };
     window.__advance(1);
     const log = document.getElementById('log-content').textContent;
     return { exp: !!S.riftExpedition, settled: log.includes('深入完成') };

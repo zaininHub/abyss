@@ -72,7 +72,7 @@ import { lineRule, lineFlag, allLineRuleKeys, LINE_RULE_LABELS } from './core/li
 import { maybeTriggerEvent, peekNextEvent, eventPool } from './modules/events.js';
 import { applyOffline, renderOfflinePanel } from './modules/offline.js';
 import { renderStoryBar, currentChapter } from './modules/story.js';
-import { tickRift, renderRift, renderRiftPanel, refreshRiftAffordability, buyRiftUpgrade, abortRiftExpedition, discoverDm, riftEtaSec, riftNextSec, fmtEta, riftUpgradeLevel, riftPurgeCostMult, riftThreadsReady, riftLevelOf, riftLevelTech, buyRiftLevelTech } from './modules/rift.js'; // v3.6.4 ①：裂隙等级 QA 钩子 // v3.3.9 反馈⑤：裂隙等级科技（v4.3.14 反馈③迁入裂隙模块）// v3.4.9：自动净化/净化成本倍率 // v3.6.2 反馈②：线程解锁门槛 // v4.3.24 反馈①：升级需求悬浮气泡
+import { tickRift, renderRift, renderRiftPanel, refreshRiftAffordability, buyRiftUpgrade, abortRiftExpedition, discoverDm, riftEtaSec, riftNextSec, fmtEta, riftUpgradeLevel, riftPurgeCostMult, riftThreadsReady, riftLevelOf, riftLevelTech, buyRiftLevelTech, riftExpeditionRemainSec } from './modules/rift.js'; // v3.6.4 ①：裂隙等级 QA 钩子 // v3.3.9 反馈⑤：裂隙等级科技（v4.3.14 反馈③迁入裂隙模块）// v3.4.9：自动净化/净化成本倍率 // v3.6.2 反馈②：线程解锁门槛 // v4.3.24 反馈①：升级需求悬浮气泡 // v4.0.1 反馈①：深入倒计时读游戏时钟
 import { ensureAbyssGaze, setGazeInteract } from './modules/abyssGaze.js'; // v3.4.2：凝视深渊彩蛋——重载后常驻裂开
 import { ensureWishWell, initWishWell, ensureFarewellGift, initFarewellGift, tickFarewellRecall } from './modules/wishDock.js';
 import { tickExpeditions, tickColonies, renderExpeditions, refreshExpeditionAffordability, GALAXIES, galaxyUnlocked } from './modules/expedition.js'; // v4.6.1：星图分章门禁 QA 钩子 // v3.0.5 反馈②：星图/宇宙可购态快刷
@@ -1351,7 +1351,7 @@ function renderHero() {
     const riftCard = document.getElementById('rift-card'); // v3.3.8 反馈③：HUD 已移入裂隙卡，深入时确保卡片可见
     if (ex && riftCard) riftCard.style.display = '';
     if (ex) {
-      const left = Math.max(0, Math.ceil((ex.until - Date.now()) / 1000));
+      const left = Math.max(0, Math.ceil(riftExpeditionRemainSec(ex)));
       expStatus.style.display = '';
       expStatus.className = 'rift-exp-hero';
       if (S.paused) {
@@ -1655,7 +1655,8 @@ const switchTab = createTabRouter({
 
 // v3.3.3 反馈⑨：未开放大模块不再隐藏——以「??？」锁定态常驻展示（可发现性）
 // v3.12.3 反馈③：锁定态不再挂任何解锁条件文案（title / toast 全部移除，只表达「不可用」）
-const TAB_LABELS = { 'btn-expedition': '星际', 'btn-relics': '遗物', 'btn-religion': '宗教', 'btn-policy': '政策', 'btn-delve': '深潜', 'btn-rift-tab': '裂隙', 'btn-bazaar': '集市', 'btn-mirror': '镜像' };
+// v4.0.1 反馈②：裂隙 tab 改名「深渊」（合并遗物分区），btn-relics 保留别名文案；v5.0：星图→星际沿用 dev/5.0 文案
+const TAB_LABELS = { 'btn-expedition': '星际', 'btn-relics': '遗物', 'btn-religion': '宗教', 'btn-policy': '政策', 'btn-delve': '深潜', 'btn-rift-tab': '深渊', 'btn-bazaar': '集市', 'btn-mirror': '镜像' };
 function setTabLocked(btn, locked) {
   if (!btn) return;
   const base = TAB_LABELS[btn.id] || btn.textContent;
@@ -2714,20 +2715,12 @@ function togglePause() {
   if (!S.paused) {
     S.paused = true;
     S.pausedAt = Date.now();
-    // v2.8.14：暂停时深入裂隙计时冻结（恢复时顺延剩余时长）
-    if (S.riftExpedition) {
-      const left = Math.max(0, (S.riftExpedition.until - Date.now()) / 1000);
-      S.riftExpedition.until = Date.now() + left * 1000;
-    }
+    // v4.0.1 反馈①：深入倒计时改 dt 游戏时钟——主循环暂停时 tick 直接返回，remainSec 自然冻结，
+    // 无需再手工改写绝对截止时间（旧式 until 改写已随口径迁移下线）。
     document.getElementById('pauseBtn').textContent = '继续';
     document.body.classList.add('paused');
     showPauseModal(); // v2.5 ⑥：暂停弹框展示预计离线时间与收入
   } else {
-    // v2.8.14：恢复时深入裂隙按冻结剩余继续计时
-    if (S.riftExpedition) {
-      const left = Math.max(0, (S.riftExpedition.until - Date.now()) / 1000);
-      S.riftExpedition.until = Date.now() + left * 1000;
-    }
     settlePause();
   }
   dirty.top = true; dirty.prestige = true; dirty.hero = true; // v2.8.14：暂停/恢复时同步刷新英雄区（深入裂隙「已暂停」状态显示）

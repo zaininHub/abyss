@@ -480,6 +480,10 @@ html.theme-light .wage-tip-pop .w-bad, html.theme-mint .wage-tip-pop .w-bad, htm
 
 .tab-pane { display: none; }
 .tab-pane.on { display: block; }
+/* v4.0.1 反馈②：裂隙 / 遗物 UI 合并为「深渊」单页签。
+   #btn-relics / #tab-relics 保留为 DOM 别名（兼容旧脚本 / 测试按 id 寻址），但不显示。
+   用 !important 覆盖 setTabStage 每帧写入的内联 display:''。 */
+#btn-relics { display: none !important; }
 
 /* v2.0：渐进开放锁定标签
    v4.3.19 反馈⑤：两派锁定链背景深浅统一——锁定 tab 有两条渲染路径：

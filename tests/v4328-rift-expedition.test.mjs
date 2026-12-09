@@ -11,8 +11,13 @@ const read = (path) => readFileSync(join(ROOT, path), 'utf8');
 test('rift expedition settles an already-expired run before charging another frame', () => {
   const rift = read('src/modules/rift.js');
   const settle = rift.match(/function settleRiftExpedition\(dt\)[\s\S]*?\n\}/)?.[0] || '';
-  assert.match(settle, /if \(Date\.now\(\) >= Number\(ex\.until\)\) \{ finishRiftExpedition\(ex\); return; \}/,
+  assert.match(settle, /const remain = riftExpeditionRemainSec\(ex\);/,
+    '倒计时必须读游戏时钟（dt 累计在线秒），不得再读 Date.now() 绝对时间');
+  assert.match(settle, /if \(remain <= 0\) \{ finishRiftExpedition\(ex\); return; \}/,
     '过期深入必须在本帧扣 EP/累积产出之前结算，避免 UI 0s 卡住');
+  assert.doesNotMatch(settle, /Date\.now\(\)/, '深入结算路径不得残留任何真实时间判定');
+  assert.match(settle, /ex\.remainSec = Math\.max\(0, remain - dt\);/,
+    '倒计时必须随游戏 dt 递减，暂停/后台不流逝');
   assert.match(rift, /function finishRiftExpedition\(ex\)[\s\S]*?clearRiftExpedition\(\);/,
     '终局应统一清理深入状态');
 });

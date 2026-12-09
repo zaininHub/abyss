@@ -112,7 +112,7 @@ test('A6 shiftAbsoluteClocks：顶层 / 嵌套 / 项目时间戳整体顺延', (
   const S = {
     startedAt: 300, buffUntil: 1000, clickBuffUntil: 0, nextEventAt: 500, _collapseAt: 200,
     petXpUntil: undefined, fuseLuckUntil: 300,
-    riftExpedition: { until: 900 }, activeRift: { expiresAt: 1500 },
+    riftExpedition: { remainSec: 30 }, activeRift: { expiresAt: 1500 },
     projects: [{ deadline: 2000, pendingAt: 0, startsAt: 100 }, { deadline: 0 }],
   };
   const n = schema.shiftAbsoluteClocks(S, 500);
@@ -121,14 +121,15 @@ test('A6 shiftAbsoluteClocks：顶层 / 嵌套 / 项目时间戳整体顺延', (
   assert.equal(S.clickBuffUntil, 0, '零值不参与顺延');
   assert.equal(S.nextEventAt, 1000);
   assert.equal(S._collapseAt, 700);
-  assert.equal(S.riftExpedition.until, 1400, 'a.b 路径');
+  assert.equal(S.riftExpedition.remainSec, 30, 'v4.0.1 反馈①：深入倒计时改 dt 游戏时钟，不随日历顺延');
   assert.equal(S.activeRift.expiresAt, 2000);
   assert.equal(S.projects[0].deadline, 2500);
   assert.equal(S.projects[0].startsAt, 600);
   assert.equal(S.projects[0].pendingAt, 0);
-  // 9 个正数字段：startedAt / buffUntil / nextEventAt / _collapseAt / fuseLuckUntil /
-  // riftExpedition.until / activeRift.expiresAt / projects[0].deadline / projects[0].startsAt
-  assert.equal(n, 9, `实际顺延字段数 ${n}`);
+  // 8 个正数字段：startedAt / buffUntil / nextEventAt / _collapseAt / fuseLuckUntil /
+  // activeRift.expiresAt / projects[0].deadline / projects[0].startsAt
+  // （riftExpedition.until 已下线，remainSec 随暂停自然冻结，不参与日历顺延）
+  assert.equal(n, 8, `实际顺延字段数 ${n}`);
   assert.equal(schema.shiftAbsoluteClocks(S, 0), 0, '非正位移不动作');
   assert.equal(S.buffUntil, 1500);
 });
