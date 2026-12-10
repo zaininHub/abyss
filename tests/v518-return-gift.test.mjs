@@ -133,3 +133,16 @@ test('时间口径：离线面板与暂停预览按游戏天说话，不再出�
   assert.ok(preview.includes('回归礼包'), '预览里给出礼包档位');
   assert.equal(offlineCap() / SEC_PER_DAY, 48, '基线离线上限 = 48 游戏天');
 });
+
+test('v5.1.10：暂停弹框只留回归礼包（已暂停/预计收入/算法解释三行下线）', () => {
+  const mainSrc = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const preview = mainSrc.slice(mainSrc.indexOf('function updatePausePreview'), mainSrc.indexOf('function settlePause'));
+  for (const gone of ['已暂停', '预计离线收入', '按离线效率', '模拟离线']) {
+    assert.ok(!preview.includes(gone), `暂停预览不得再出现「${gone}」`);
+  }
+  assert.ok(preview.includes('回归礼包'), '预览仍给礼包档位');
+  assert.match(html, /id="pause-modal-title"[^>]*>系统暂停</, '标题只写「系统暂停」');
+  assert.ok(!html.includes('模拟离线'), 'index.html 不再出现「模拟离线」（含注释）');
+  assert.ok(!mainSrc.includes('模拟离线'), '源码不再出现「模拟离线」');
+});

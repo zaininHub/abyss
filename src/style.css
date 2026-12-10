@@ -2716,7 +2716,7 @@ html.theme-autumn body {
   color: var(--accent);
 }
 
-/* v3.14.6：暂停（模拟离线）期间快照管理——#save-pop 搬入 #pause-save-mount 后
+/* v3.14.6：暂停期间快照管理——#save-pop 搬入 #pause-save-mount 后
    由绝对定位 hover 下拉转为静态铺开；搬回侧栏后本规则自然失配，hover 语义原样恢复 */
 #pause-save-mount .save-menu-pop {
   display: flex;

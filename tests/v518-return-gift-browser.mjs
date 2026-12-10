@@ -59,8 +59,13 @@ try {
       open: document.getElementById('pause-modal')?.style.display,
     }));
     p.open === 'flex' ? ok('暂停弹框打开') : bad('暂停弹框未打开');
+    const title = await page.evaluate(() => document.getElementById('pause-modal-title')?.textContent || '');
+    title.trim() === '系统暂停' ? ok('标题不再带「模拟离线」') : bad('标题仍有多余后缀', title);
     /回归礼包/.test(p.info) ? ok('预览给出礼包档位') : bad('预览缺礼包', p.info.slice(0, 80));
-    /游戏天/.test(p.info) ? ok('暂停时长按游戏天') : bad('暂停时长非游戏天', p.info.slice(0, 60));
+    !/已暂停/.test(p.info) ? ok('已暂停时长行已删除') : bad('仍有「已暂停」行', p.info.slice(0, 60));
+    !/预计离线收入/.test(p.info) ? ok('预计收入行已删除') : bad('仍有预计收入行', p.info.slice(0, 60));
+    !/按离线效率/.test(p.info) ? ok('底部算法解释已删除') : bad('仍有底部解释', p.info.slice(0, 60));
+    !/模拟离线/.test(p.info) ? ok('预览无「模拟离线」') : bad('预览仍有模拟离线');
     !/离线升级/.test(p.info) ? ok('预览无离线升级') : bad('预览仍有离线升级');
     !/\d+\s*小时|分钟/.test(p.info) ? ok('预览无小时/分钟') : bad('预览仍有小时/分钟', p.info.slice(0, 80));
     await page.evaluate(() => document.getElementById('pause-resume')?.click());

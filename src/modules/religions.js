@@ -313,7 +313,7 @@ export function tickReligion(dt) {
     S.faith = capNow;
     dirty.top = true; dirty.religion = true; // 面板/顶栏必须跟着刷新，否则会停在旧的越界数值上
   }
-  if (S.paused) return; // v2.6.5 ④：暂停（模拟离线）期间信仰不产出，恢复结算时按同口径离线结算
+  if (S.paused) return; // v2.6.5 ④：暂停期间信仰不产出，恢复结算时按同口径离线结算
   if (!religionUnlocked()) return;
   ensureChronNotify(); // v3.15.0：编年史日志/toast 注入（惰性，规避模块循环 TDZ）
   stepChronicle(dt); // v3.15.0：斋志编年史（在线游戏天节拍钟；paused 已排除、后台 dt 钳 10s 天然排除挂起；

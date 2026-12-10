@@ -2729,14 +2729,14 @@ function togglePause() {
   dirty.top = true; dirty.prestige = true; dirty.hero = true; // v2.8.14：暂停/恢复时同步刷新英雄区（深入裂隙「已暂停」状态显示）
 }
 
-// v2.5 ⑥：暂停弹框——实时展示已暂停时长与预计离线收入；「恢复并结算」结束暂停
+// v2.5 ⑥：暂停弹框——只展示回归礼包（v5.1.10 起时长/预计收入/算法解释下线）；「恢复并结算」结束暂停
 // v3.2.1 反馈⑤：离线管理（离线面板/离线升级）并入暂停界面——暂停打开即渲染
 function showPauseModal() {
   const modal = document.getElementById('pause-modal');
   if (!modal) return;
   modal.style.display = 'flex';
   modal.setAttribute('aria-hidden', 'false');
-  // v3.14.6：暂停（模拟离线）期间可操作快照管理——侧栏存档菜单（#save-pop）整体搬进暂停弹框。
+  // v3.14.6：暂停期间可操作快照管理——侧栏存档菜单（#save-pop）整体搬进暂停弹框。
   // 节点搬家后 addEventListener 绑定仍随节点生效（save-list 点击委托 / 改名输入框均在 pop 内），
   // 侧栏的 :hover/.kbd-open 展开逻辑由 CSS 的 #pause-save-mount 规则接管为静态铺开。
   const mount = document.getElementById('pause-save-mount');
@@ -2775,24 +2775,18 @@ function hidePauseModal() {
   }
 }
 
-// 每秒刷新暂停时长与预计收入（tick 暂停分支调用；未暂停或弹框关闭时静默返回）
+// 每秒刷新暂停弹框（tick 暂停分支调用；未暂停或弹框关闭时静默返回）
+// v5.1.10 反馈：弹框只讲「回归礼包」——「已暂停」时长行、「预计离线收入」行与底部算法解释三处全部下线。
+//   时长与实发收益仍在「恢复并结算」的日志与 toast 里给出，弹框不再做推算式承诺。
 function updatePausePreview() {
   const modal = document.getElementById('pause-modal');
   const info = document.getElementById('pause-info');
   if (!info || !modal || modal.style.display !== 'flex') return;
   const dt = (Date.now() - (S.pausedAt || Date.now())) / 1000;
-  const eff = Math.min(dt, offlineCap());
-  const cps = computeCps();
-  const epPreview = Math.max(0, cps * eff * offlineEffRate()); // v3.2.4 反馈⑤：与离线结算统一口径
-  // v5.1.8：暂停时长一律折算游戏天展示（游戏内不存在更小的时间单位）
-  const days = eff / SEC_PER_DAY;
-  const rpPreview = (S.tech && S.tech.offline1 && days >= 3) ? Math.floor(days / 3) * (S.runTalent === 'fortunate' ? 2 : 1) : 0; // v4.2.4 反馈②：与结算同口径（随「远程协作」解锁）
-  const offLocked = !(S.tech && S.tech.offline1);
   const gift = returnGiftOf(dt);
-  info.innerHTML = `已暂停（模拟离线）：<b class="mono">${days >= 1 ? fmtGameDaySpan(days) : '不足 1 游戏天'}</b><br>
-    预计离线收入：${offLocked ? `<span style="color:var(--text-3)">未解锁（研究「远程协作」后生效）</span>` : `<b style="color:var(--green)">+${fmt(epPreview)} EP</b>${rpPreview > 0 ? ` · <b style="color:var(--cyan)">+${rpPreview} RP</b>` : ''}`}<br>
-    回归礼包：${gift ? `<b style="color:var(--cyan)">产出 ×${gift.mult.toFixed(1)} · 持续 ${fmtGameDaySpan(gift.days)}</b>` : '<span style="color:var(--text-3)">离线满 1 游戏天可领取</span>'}<br>
-    <span style="font-size:11px;color:var(--text-3)">按离线效率 × 暂停时长结算，受离线上限与 EP 存储上限约束</span>`;
+  info.innerHTML = `回归礼包：${gift
+    ? `<b style="color:var(--cyan)">产出 ×${gift.mult.toFixed(1)} · 持续 ${fmtGameDaySpan(gift.days)}</b>`
+    : '<span style="color:var(--text-3)">离线满 1 游戏天可领取</span>'}`;
 }
 
 // v3.10.0 review：暂停结算与离线回程严格同口径——只结算 EP + 小时 RP 加成。

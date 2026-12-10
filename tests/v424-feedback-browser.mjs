@@ -78,7 +78,7 @@ try {
   if (lvC.xp > 0 && lvC.unlocked) ok('④ 达标 10 条后 XP 恢复积累 + 持久标记落位', JSON.stringify(lvC));
   else bad('④ 达标 10 条后 XP 恢复积累 + 持久标记落位', JSON.stringify(lvC));
 
-  // ---- ⑤ 研究远程协作后：暂停预览恢复 +N EP ----
+  // ---- ⑤ 暂停弹框已精简（v5.1.10）：只留回归礼包，不再有已暂停/预计收入/算法解释 ----
   await page.evaluate(() => {
     const S = window.S;
     S.tech = { offline1: true };
@@ -88,8 +88,10 @@ try {
   await page.click('#pauseBtn');
   await sleep(500);
   const pauseTxt2 = await page.evaluate(() => document.getElementById('pause-info')?.textContent || '');
-  if (!pauseTxt2.includes('未解锁') && pauseTxt2.includes('预计离线收入')) ok('⑤ 解锁后暂停预览恢复收益口径', pauseTxt2.replace(/\n/g, ' ').slice(0, 80));
-  else bad('⑤ 解锁后暂停预览恢复收益口径', pauseTxt2.slice(0, 80));
+  const lean = !/已暂停/.test(pauseTxt2) && !/预计离线收入/.test(pauseTxt2)
+    && !/按离线效率/.test(pauseTxt2) && /回归礼包/.test(pauseTxt2);
+  if (lean) ok('⑤ 暂停预览只留回归礼包（已暂停/预计收入/算法解释三行下线）', pauseTxt2.replace(/\n/g, ' ').slice(0, 80));
+  else bad('⑤ 暂停预览未精简', pauseTxt2.slice(0, 80));
   await page.click('#pause-resume').catch(() => {});
   await sleep(300);
 
