@@ -69,8 +69,10 @@ export const ABSOLUTE_CLOCK_PATHS = Object.freeze([
   //   暂停/弹框暂停期间必须与其它绝对时钟一起顺延，否则顶部天数与存档天数照走真实时间。
   'startedAt',
   'runStartedAt', // v4.8.12：本局天数基准（晋升归零）同样随暂停顺延
-  'riftExpedition.until', 'activeRift.expiresAt',
-  'buffUntil', 'clickBuffUntil', '_collapseAt', 'nextEventAt', 'petXpUntil',
+  // 5.3 修复：以下三个字段已改用 gameNow(S)（游戏时钟 S.gameMs）计算，暂停/离线期间随 gameMs 自然冻结，
+  //   绝不能再按真实暂停时长顺延——否则「分母冻结、分子被推后」会让剩余时间凭空膨胀（实报：深入剩 103795s）。
+  //   riftExpedition.until / activeRift.expiresAt / _collapseAt 已从本清单移除。
+  'buffUntil', 'clickBuffUntil', 'nextEventAt', 'petXpUntil',
   'fuseLuckUntil', 'restBonusUntil', 'lazySince', 'pausedAt',
 ]);
 export const PROJECT_CLOCK_FIELDS = Object.freeze(['deadline', 'pendingAt', 'startsAt']);

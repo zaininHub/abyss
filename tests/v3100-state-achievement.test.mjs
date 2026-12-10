@@ -122,15 +122,17 @@ test('A6 shiftAbsoluteClocks：顶层 / 嵌套 / 项目时间戳整体顺延', (
   assert.equal(S.buffUntil, 1500);
   assert.equal(S.clickBuffUntil, 0, '零值不参与顺延');
   assert.equal(S.nextEventAt, 1000);
-  assert.equal(S._collapseAt, 700);
-  assert.equal(S.riftExpedition.until, 1400, 'a.b 路径');
-  assert.equal(S.activeRift.expiresAt, 2000);
+  // 5.3 修复：这三个字段已改用 gameNow(S)（游戏时钟），暂停时随 gameMs 自然冻结，不得再顺延。
+  assert.equal(S._collapseAt, 200, 'gameNow 口径：不得按真实暂停时长顺延');
+  assert.equal(S.riftExpedition.until, 900, 'gameNow 口径：a.b 路径同样不顺延');
+  assert.equal(S.activeRift.expiresAt, 1500, 'gameNow 口径：裂隙在场倒计时不顺延');
   assert.equal(S.projects[0].deadline, 2500);
   assert.equal(S.projects[0].startsAt, 600);
   assert.equal(S.projects[0].pendingAt, 0);
-  // 9 个正数字段：startedAt / buffUntil / nextEventAt / _collapseAt / fuseLuckUntil /
-  // riftExpedition.until / activeRift.expiresAt / projects[0].deadline / projects[0].startsAt
-  assert.equal(n, 9, `实际顺延字段数 ${n}`);
+  // 6 个正数字段：startedAt / buffUntil / nextEventAt / fuseLuckUntil /
+  // projects[0].deadline / projects[0].startsAt
+  // （_collapseAt / riftExpedition.until / activeRift.expiresAt 已改 gameNow 口径，移出本清单）
+  assert.equal(n, 6, `实际顺延字段数 ${n}`);
   assert.equal(schema.shiftAbsoluteClocks(S, 0), 0, '非正位移不动作');
   assert.equal(S.buffUntil, 1500);
 });

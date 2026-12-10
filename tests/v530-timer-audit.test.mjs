@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { gameNow, MS_PER_DAY } from '../src/core/time.js';
 import { BALANCE } from '../src/data/balance.js';
 import { PENDING_EXPIRE } from '../src/data/projects.js';
+import { ABSOLUTE_CLOCK_PATHS, shiftAbsoluteClocks } from '../src/core/stateSchema.js';
 
 const SRC = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
@@ -37,4 +38,32 @@ test('主循环推进游戏时钟（暂停 / 离线冻结）', () => {
   const src = SRC('src/systems/resourceFlows.js');
   assert.match(src, /function tickGameClock\(S, dt\)/);
   assert.match(src, /S\.gameMs \+= dt \* 1000/, 'gameMs 只按运行帧累加');
+});
+
+test('gameNow 口径字段不得进绝对时钟清单（否则暂停时剩余时间凭空膨胀）', () => {
+  // 实报 bug：深入剩余 103795s（约 28.8 小时）——until 用 gameNow 算、暂停时 gameMs 冻结，
+  //   却仍在 ABSOLUTE_CLOCK_PATHS 里被按真实暂停时长顺延，一进一出剩余时间滚雪球。
+  for (const p of ['riftExpedition.until', 'activeRift.expiresAt', '_collapseAt']) {
+    assert.ok(!ABSOLUTE_CLOCK_PATHS.includes(p), `${p} 已改 gameNow 口径，不得在 ABSOLUTE_CLOCK_PATHS`);
+  }
+  // startedAt / runStartedAt 走 Date.now 算天数，必须保留顺延（v4330 约束）
+  assert.ok(ABSOLUTE_CLOCK_PATHS.includes('startedAt'));
+  assert.ok(ABSOLUTE_CLOCK_PATHS.includes('runStartedAt'));
+});
+
+test('暂停恢复不顺延 gameNow 计时——深入剩余时间不被真实暂停时长膨胀', () => {
+  const S = {
+    gameMs: 1_000_000,
+    riftExpedition: { until: 1_000_000 + 60_000 }, // 深入刚开始，剩 60 游戏秒
+    activeRift: { expiresAt: 1_000_000 + 600_000 },
+    _collapseAt: 1_000_000 + 60_000,
+    startedAt: 900_000,
+  };
+  shiftAbsoluteClocks(S, 3_600_000); // 模拟暂停 1 小时
+  // gameMs 冻结：剩余时间应保持原值，不因真实时间顺延而膨胀
+  assert.equal((S.riftExpedition.until - S.gameMs) / 1000, 60, '深入剩余仍为 60 游戏秒');
+  assert.equal((S.activeRift.expiresAt - S.gameMs) / 1000, 600, '裂隙在场剩余不变');
+  assert.equal((S._collapseAt - S.gameMs) / 1000, 60, '吞噬倒计时剩余不变');
+  // 天数基准仍按真实暂停顺延（未回归 v4.3.29）
+  assert.equal(S.startedAt, 900_000 + 3_600_000);
 });
