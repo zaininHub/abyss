@@ -100,7 +100,7 @@ test('C1 购买函数首行调用 accessCheck：门禁动作已接线', () => {
     'src/modules/echoShop.js': ['echo.buy'],
     'src/modules/rift.js': ['rift.tech', 'rift.upgrade'],
     'src/modules/shop.js': ['shop.crossroad'],
-    'src/modules/shopPurchase.js': ['shop.offline', 'vehicle.buy', 'vehicle.advanced', 'dm.shop'], // v4.6.6：购买语义已外置
+    'src/modules/shopPurchase.js': ['vehicle.buy', 'vehicle.advanced', 'dm.shop'], // v4.6.6：购买语义已外置 // v5.1.8：离线升级门禁已下线
     'src/modules/religions.js': ['religion.unlock'],
     'src/data/policies.js': ['policy.open'],
     'src/core/resonance.js': ['resonance.open'],

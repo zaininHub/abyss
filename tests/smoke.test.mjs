@@ -458,7 +458,7 @@ t('E：分区通用件落地（源码断言：折叠 key / 1s 移入 / 原地更
   assert.ok(tj.includes("buildOwnedSection('tech-tree'"), '科技树应分区');
   assert.ok(!tj.includes('ETERVALS_'), 'tech.js 不应有修复残留标识符');
   const mn = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-  assert.ok(mn.includes("renderOfflineUpgrades(document.getElementById('offline-upg-list'))"), '离线升级列表应接入分区渲染');
+  assert.ok(!mn.includes('renderOfflineUpgrades'), 'v5.1.8：离线升级入口已整条移除（改回归礼包）');
 });
 t('D1：轨道飞行器封印 Lv2 裂隙 DM = 2+1 = 3；无载具回归一致（数值）', () => {
   S.upgrades = {};

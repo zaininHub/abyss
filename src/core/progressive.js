@@ -26,7 +26,7 @@ export const PROGRESSIVE_STAGES = [
   { id: 'P6', name: '神格/低语/协议', desc: '建筑模块开放；线专属建筑可购买', unlockCond: (S) => daysPlayed(S) >= 2.5 },
   { id: 'P7', name: '深渊/叛乱/触须', desc: 'AI 助手解锁条件出现', unlockCond: (S) => daysPlayed(S) >= 3.0 },
   { id: 'P8', name: '飞升/凝视/共生', desc: '永恒矩阵入口开放', unlockCond: (S) => daysPlayed(S) >= 3.5 },
-  { id: 'P9', name: '全面', desc: '离线升级扩展区开放；全部系统常驻', unlockCond: (S) => daysPlayed(S) >= 4.5 },
+  { id: 'P9', name: '全面', desc: '离线回归礼包全档开放；全部系统常驻', unlockCond: (S) => daysPlayed(S) >= 4.5 },
 ];
 
 export function isStageUnlocked(stageId, S) {

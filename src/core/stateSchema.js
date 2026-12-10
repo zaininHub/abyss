@@ -57,10 +57,11 @@ export const COMPAT_KEYS = Object.freeze([
   '_purchaseQueues', // v5.1 5.3：建造队列（旧档缺省由 NESTED 兜底为空对象）
   // 5.3 晋升层：协议/拾取窗口为旧档补齐（缺省 null/0）
   'ppProtocol', 'memoryPick', 'memoryShards', 'depthNodes',
+  'returnGift', // v5.1.8：回归礼包（离线回来的一次性限时产出加成）
 ]);
 
 // ③ 深兜底：嵌套对象字段部分缺失时逐键补齐（不覆盖已有值）
-export const NESTED_DEFAULT_KEYS = Object.freeze(['wageState', 'ai', 'resDiscovered', 'resonance', 'mirror', 'mirrorRun', '_projOnce', '_purchaseQueues']);
+export const NESTED_DEFAULT_KEYS = Object.freeze(['wageState', 'ai', 'resDiscovered', 'resonance', 'mirror', 'mirrorRun', '_projOnce', '_purchaseQueues', 'returnGift']);
 
 // ④ 绝对时间戳：弹框暂停恢复时整体顺延，否则 Date.now() 型计时会在弹框期间暗中流逝。
 //    支持 'a.b' 路径；只对有限正数生效（与原 `if (S.x > 0)` 口径一致，且更安全）。
@@ -83,6 +84,7 @@ export const RUN_RESET_KEYS = Object.freeze([
   'ep', 'runEarned', 'earnedFull', 'upgrades', 'tech', 'focusLevel', 'projects', 'cultists',
   'wageState', 'corruption', 'vehCollectTimer', 'pets', 'petFood', 'petSnack', 'petSilo', 'petSnackSpecial', 'activePets',
   'buffMult', 'buffUntil', 'clickBuffMult', 'clickBuffUntil', 'petXpMult', 'petXpUntil',
+  'returnGift', // v5.1.8：礼包是本局限时加成，晋升/轮回一并清空
   'fuseLuckUntil', 'staffUnhappy', '_farewellBought', 'activeRift',
   'crossroad', 'crossroadLockedBy', 'policies', 'policyRerolls', 'vowPolicyBoost', 'policyPickDay',
   'cosmos', 'resDiscovered',

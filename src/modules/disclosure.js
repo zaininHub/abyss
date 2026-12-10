@@ -28,7 +28,7 @@ export const CHAIN_CONF = {
   dm:       {},  // 深渊商店（4）
   v21:      {},  // 效能建筑（51，已购=RP 解锁）
   eternal:  { extraK: (items, flags, p, S) => Math.min(items.length, p + 1 + Math.floor((S.es || 0) / 8)) },  // v3.0.3 反馈③：ES 每 8 点多揭示 1 项（17 ES 时至少可见 3 项可购）
-  offline:  {},  // 离线升级（4，既有 req 链=已购链特例）
+  // v5.1.8：offline 链已删除——离线升级整条下线，改为回归礼包（core/returnGift.js）
 };
 
 // v2.3.2 §5.2：链提示文案随废除移除（零残留）；预览占位文案保留——

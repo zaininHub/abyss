@@ -43,7 +43,7 @@ import { orchestrationUnlocked, orchestrationState, effectiveModeId,
   TIDE_PHASE_NAMES, MODE_BY_ID } from '../core/orchestration.js';
 import { tickResonance } from '../core/resonance.js'; // v3.10.0：相位共鸣推进
 import { syncMirrorMerit } from '../modules/mirror.js'; // v2.5.0：镜像战功结算（本局产出 siphon）
-import { refreshShopAffordability, refreshShopChain, refreshOfflineAffordability } from '../modules/shop.js';
+import { refreshShopAffordability, refreshShopChain } from '../modules/shop.js';
 import { refreshTechState, refreshEternalAffordability } from '../modules/tech.js';
 import { refreshRelicAffordability } from '../modules/relics.js';
 import { crewShown, renderCrewPanel } from '../modules/crew.js';
@@ -493,7 +493,6 @@ export function registerFrameSystems(deps = {}) {
       refreshTechState();
       refreshEternalAffordability(); // v4.8.12 反馈⑤：永恒矩阵 ES 余额变化即时灰显
       refreshShopAffordability();
-      refreshOfflineAffordability(); // v4.8.12 反馈⑤：离线升级 RP/EP 余额变化即时灰显
       refreshRelicAffordability();
       refreshPetsAffordability();
       refreshReligionAffordability();

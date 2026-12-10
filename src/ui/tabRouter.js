@@ -5,7 +5,7 @@ export function createTabRouter(deps) {
     dirty, toast, S, petsModuleUnlocked, starChartUnlocked, bindFoldToggle,
     renderRpPanel, renderResearchUpgrades, renderRpFamily, renderFamilyUpgrades,
     renderVehicles, renderDmShop, renderAchievementPanel, renderOfflinePanel,
-    renderOfflineUpgrades, renderStorylinePanel, renderReligionPanel,
+    renderStorylinePanel, renderReligionPanel,
     renderPolicyPanel, renderDelvePanel, renderRiftPanel, renderMirror,
     shapesUnlocked, // v4.1.0：异形例外——组织玩家未过 PT 锚点也放行 pets tab（只开异形分区）
   } = deps;
@@ -56,8 +56,6 @@ export function createTabRouter(deps) {
   if (id === 'offline') {
     const offPanel = document.getElementById('offline-panel');
     if (offPanel) renderOfflinePanel(offPanel);
-    // v1.3 E：离线升级列表改走分区渲染（可购置前 + 已解锁折叠 + 委托购买）
-    renderOfflineUpgrades(document.getElementById('offline-upg-list'));
   }
   if (id === 'expedition') dirty.expedition = true;
   if (id === 'storyline') renderStorylinePanel();

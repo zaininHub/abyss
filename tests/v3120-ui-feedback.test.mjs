@@ -7,7 +7,6 @@ import { readFileSync } from 'node:fs';
 import { UPGRADES } from '../src/data/upgrades.js';
 import { BALANCE } from '../src/data/balance.js';
 import * as buildings from '../src/data/buildings.js';
-import { OFF_UPGRADES } from '../src/data/offlineUpgrades.js';
 import * as policies from '../src/data/policies.js';
 import * as religions from '../src/data/religions.js';
 import * as delve from '../src/data/delve.js';
@@ -35,7 +34,6 @@ const DESCS = [
   ...collectDescs(BALANCE, [], 'BALANCE'),
   ...collectDescs(UPGRADES, [], 'UPGRADES'),
   ...collectDescs(buildings, [], 'buildings'),
-  ...collectDescs(OFF_UPGRADES, [], 'OFF_UPGRADES'),
   ...collectDescs(policies, [], 'policies'),
   ...collectDescs(religions, [], 'religions'),
   ...collectDescs(delve, [], 'delve'),

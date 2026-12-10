@@ -54,7 +54,8 @@ test('A1 清单内无孤儿键，defaultState 字段全集稳定', () => {
   // v4.8.12：本局游戏天基准 `runStartedAt`（晋升归零）→162；政策组间冷却 `policyPickDay` →163；5.3 建造队列 `_purchaseQueues` →164
   // 5.3：晋升层新增 ppProtocol / memoryShards / memoryPick / depthNodes → 168；删除 moduleUnlocks → 167
   // 5.3 章节世界指标：_epRate5d / _rpRate5d / _chTaskBase → 170；游戏时钟 gameMs → 171
-  assert.equal(keys.length, 171, 'v5.3：世界指标、任务基线与游戏时钟');
+  // v5.1.8：回归礼包 returnGift（离线升级下线，改一次性限时加成）→ 172
+  assert.equal(keys.length, 172, 'v5.1.8：新增回归礼包字段');
   assert.equal(d.moduleUnlocks, undefined, 'v5.3：模块买断下线');
 });
 

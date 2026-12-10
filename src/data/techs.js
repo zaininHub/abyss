@@ -2,7 +2,7 @@
 // 本列表仅保留 6 把钥匙科技；旧档 S.tech 中的已研究科技 ID 保留为只读标记，不参与任何乘数计算
 export const TECHS = [
   // v2.6.3 反馈①：click_up / click10 / mega_click / grand_click / crit_click / cps_crit / crit2 七把点击暴击钥匙随 B 分区一并移除
-  {id:'offline1',col:1,cost:{rp:8,ep:5e4},name:'远程协作',desc:'解锁离线收益与离线升级（自带 40% 离线效率基线）',req:[],autoTech:true}, // v3.4.5：信号塔/延时缓存站并入离线升级
+  {id:'offline1',col:1,cost:{rp:8,ep:5e4},name:'远程协作',desc:'解锁离线收益（自带 40% 离线效率基线）',req:[],autoTech:true}, // v5.1.8：离线升级已下线，只保留收益解锁
   // v2.5.3：req 由 ['click_up'] 改为 []（价格自成门槛，同 chaos_born 先例）——
   // 此前 RP 已解锁（≥8 RP）但未研究「点击强化」时专注优化灰置，玩家「10 RP 不能升级」困惑
   {id:'focus_opt',col:1,cost:{rp:8,ep:8e4},name:'专注优化',desc:'专注升级成本 -25%；解锁「专注心核」（-25% 叠加）',req:[],unlocks:{buildings:['focus_core']}},

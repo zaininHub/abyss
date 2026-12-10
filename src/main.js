@@ -1,7 +1,8 @@
 import { S, save, reset, SAVE_KEY, SAVE_VERSION } from './state.js'; // v2.5 ⑤：SAVE_KEY/SAVE_VERSION 供存档导出/导入
 import { fxBest, fxValue } from './core/effectEngine.js'; // v2.1 建筑驱动：点击暴击掷骰参数 // v4.6.51 反馈②：fxValue 供 DM 气泡建筑加成行
 import { fmtDepletionEta, epDepletionSec, fmtMultDelta, fmtRate } from './core/format.js'; // v3.12.0 反馈⑮：倍率 → 带符号百分比 // v3.10.2 ②：顶栏 EP 耗尽预估（纯函数） // v4.6.48 反馈①：极小数速率口径（DM 气泡 +0/s 修复）
-import { daysSince, MS_PER_DAY, gameNow, fmtGameDaySpan } from './core/time.js';
+import { daysSince, MS_PER_DAY, gameNow, fmtGameDaySpan, SEC_PER_DAY } from './core/time.js';
+import { returnGiftOf, grantReturnGift } from './core/returnGift.js'; // v5.1.8：回归礼包（暂停结算同口径）
 import { fillChapterResources, fillChapterPromotion } from './core/devCheat.js'; // v4.3.31 隐藏测试命令（控制台一键补齐章节资源）// v4.3.37：fillChapterPromotion 只备「晋升出去」的条件，不代写章节
 import { switchHtml } from './core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块（独立可点版）
 import {computeCps, staffSalaryPerSec, staffOutputPerSec, staffNetPerSec, cpsBreakdown, displayedDrainBreakdown, displayedDrainPerSec, totalDrainPerSec,
@@ -31,7 +32,7 @@ import { renderPolicyPanel, bindPolicyPanel, setPolicyLogFn, setPolicyToastFn } 
 import { policyOpenGroups, hasPendingPolicy, policyMult, POLICY_GROUPS, POLICY_KEY_LABEL } from './data/policies.js';
 import { tickDelve, renderDelvePanel, bindDelvePanel, canUnlockDelve, delveUnlocked, setDelveLogFn, setDelveToastFn } from './modules/delve.js';
 import { religionUnlocked, faithCap, templeFaithPerSec, praiseRate, secretSanctumLv } from './data/religions.js'; // v3.4.9 反馈⑧：FP 上限进顶栏 // v4.6.51 反馈②：FP/虔诚气泡乘区读侧（星辰回廊/赞颂转化率）
-import { renderShop, renderThreadShop, renderVehicles, renderDmShop, renderBuildings, renderV21Buildings, renderCrossroadBuildings, renderFamilyUpgrades, renderOfflineUpgrades, refreshShopAffordability, refreshShopItem, refreshV21Item, refreshShopChain, renderRpFamily, renderResearchUpgrades, renderAtriumDistill, renderAtriumSwitch, renderHatchUpgrade, setToastFn, researchUpgCost, RP_GROUPS, buyUpgrade, researchResourceUnlocked, RESEARCH_RES_ANCHORS, bindFoldToggle } from './modules/shop.js'; // v3.7.0 QA：研究分组 + 自动玩家走真实购买入口 // v2.3.1 ⑥：setBulk/getBulk 移除；v2.8.2 ④：renderRpFamily（RP 加成组） // v4.2.5 ①：bindFoldToggle 导出（研究点/科技树/遗物纯类目 h3 统一折叠）
+import { renderShop, renderThreadShop, renderVehicles, renderDmShop, renderBuildings, renderV21Buildings, renderCrossroadBuildings, renderFamilyUpgrades, refreshShopAffordability, refreshShopItem, refreshV21Item, refreshShopChain, renderRpFamily, renderResearchUpgrades, renderAtriumDistill, renderAtriumSwitch, renderHatchUpgrade, setToastFn, researchUpgCost, RP_GROUPS, buyUpgrade, researchResourceUnlocked, RESEARCH_RES_ANCHORS, bindFoldToggle } from './modules/shop.js'; // v3.7.0 QA：研究分组 + 自动玩家走真实购买入口 // v2.3.1 ⑥：setBulk/getBulk 移除；v2.8.2 ④：renderRpFamily（RP 加成组） // v4.2.5 ①：bindFoldToggle 导出（研究点/科技树/遗物纯类目 h3 统一折叠）
 import { EXPAND_KEY, anchorShown, anchorDone, riftShown, petsModuleUnlocked, starChartUnlocked } from './modules/disclosure.js'; // v2.3.1 缺陷④清档回收 + ①锚点判定（rev18 9.1/9.2）；v3.7.2 ①：异兽模块唯一解锁判定源
 import { shapesUnlocked, bindShapeGrid, renderShapeGrid } from './modules/shapes.js'; // v4.1.0：异形——tab 门控放宽谓词 + 分区渲染/点击绑定
 import { rollProfession, aiSuggestedProfession, tickThreads, autoAssignThreads, leaderCount, leaderGlobalMult, leaderLvOf, canBind, bindThread, unbindThread, releaseAllThreads, converterThreadBoost, threadLevelFromXp, converterEnabled, converterUnlocked, unlockedConverterIds, threadBindOutputFactor, threadBindSalaryFactor, setConverterEnabled, converterCapacity, converterLoad } from './modules/threadBinding.js'; // v3.6.5 ①~③：岗位容量 QA 钩子 // v3.3.0 线程绑定系统 // v3.3.1：转化器开关统一口径 // v3.6.3 ③：岗位解锁唯一判定源 // v4.3.23 反馈①：levelUpLeader/leaderSalaryPerSec 下线
@@ -72,7 +73,7 @@ import { lineRule, lineFlag, allLineRuleKeys, LINE_RULE_LABELS } from './core/li
 import { maybeTriggerEvent, peekNextEvent, eventPool } from './modules/events.js';
 import { applyOffline, renderOfflinePanel } from './modules/offline.js';
 import { renderStoryBar, currentChapter } from './modules/story.js';
-import { tickRift, renderRift, renderRiftPanel, refreshRiftAffordability, buyRiftUpgrade, abortRiftExpedition, discoverDm, riftEtaSec, riftNextSec, fmtEta, riftUpgradeLevel, riftPurgeCostMult, riftThreadsReady, riftLevelOf, riftLevelTech, buyRiftLevelTech } from './modules/rift.js'; // v3.6.4 ①：裂隙等级 QA 钩子 // v3.3.9 反馈⑤：裂隙等级科技（v4.3.14 反馈③迁入裂隙模块）// v3.4.9：自动净化/净化成本倍率 // v3.6.2 反馈②：线程解锁门槛 // v4.3.24 反馈①：升级需求悬浮气泡
+import { tickRift, renderRift, renderRiftPanel, refreshRiftAffordability, buyRiftUpgrade, abortRiftExpedition, discoverDm, riftEtaSec, riftNextSec, fmtEta, fmtSecDays, riftUpgradeLevel, riftPurgeCostMult, riftThreadsReady, riftLevelOf, riftLevelTech, buyRiftLevelTech } from './modules/rift.js'; // v3.6.4 ①：裂隙等级 QA 钩子 // v3.3.9 反馈⑤：裂隙等级科技（v4.3.14 反馈③迁入裂隙模块）// v3.4.9：自动净化/净化成本倍率 // v3.6.2 反馈②：线程解锁门槛 // v4.3.24 反馈①：升级需求悬浮气泡
 import { ensureAbyssGaze, setGazeInteract } from './modules/abyssGaze.js'; // v3.4.2：凝视深渊彩蛋——重载后常驻裂开
 import { ensureWishWell, initWishWell, ensureFarewellGift, initFarewellGift, tickFarewellRecall } from './modules/wishDock.js';
 import { tickExpeditions, tickColonies, renderExpeditions, refreshExpeditionAffordability, GALAXIES, galaxyUnlocked } from './modules/expedition.js'; // v4.6.1：星图分章门禁 QA 钩子 // v3.0.5 反馈②：星图/宇宙可购态快刷
@@ -1370,14 +1371,15 @@ function renderHero() {
     const riftCard = document.getElementById('rift-card'); // v3.3.8 反馈③：HUD 已移入裂隙卡，深入时确保卡片可见
     if (ex && riftCard) riftCard.style.display = '';
     if (ex) {
-      const left = Math.max(0, Math.ceil((ex.until - gameNow(S)) / 1000));
+      const left = Math.max(0, (ex.until - gameNow(S)) / 1000);
       expStatus.style.display = '';
       expStatus.className = 'rift-exp-hero';
       if (S.paused) {
         // v2.8.14：暂停时探索计时冻结，不显示实时倒计时
         expStatus.textContent = `🌌 深入裂隙 Lv.${ex.level} · 已暂停（探索计时冻结） · 已获 DM ${ex.gainedDm.toFixed(1)} · 腐化 ${S.corruption.toFixed(1)}%`;
       } else {
-        expStatus.textContent = `🌌 深入裂隙 Lv.${ex.level} · 剩余 ${left}s · 已获 DM ${ex.gainedDm.toFixed(1)} · 腐化 ${S.corruption.toFixed(1)}%`;
+        // v5.1.9 反馈：剩余时长改游戏天口径（游戏内不收秒/分）
+        expStatus.textContent = `🌌 深入裂隙 Lv.${ex.level} · 剩余 ${fmtSecDays(left)} · 已获 DM ${ex.gainedDm.toFixed(1)} · 腐化 ${S.corruption.toFixed(1)}%`;
       }
     } else {
       expStatus.style.display = 'none';
@@ -1667,7 +1669,7 @@ const switchTab = createTabRouter({
   dirty, toast, S, petsModuleUnlocked, starChartUnlocked, bindFoldToggle,
   renderRpPanel, renderResearchUpgrades, renderRpFamily, renderFamilyUpgrades,
   renderVehicles, renderDmShop, renderAchievementPanel, renderOfflinePanel,
-  renderOfflineUpgrades, renderStorylinePanel, renderReligionPanel,
+  renderStorylinePanel, renderReligionPanel,
   renderPolicyPanel, renderDelvePanel, renderRiftPanel, renderMirror,
   shapesUnlocked, // v4.1.0：异形例外——组织玩家放行 pets tab（见 tabRouter）
 });
@@ -2747,7 +2749,6 @@ function showPauseModal() {
   }
   const offPanel = document.getElementById('offline-panel');
   if (offPanel) renderOfflinePanel(offPanel);
-  renderOfflineUpgrades(document.getElementById('offline-upg-list'));
   updatePausePreview();
   const btn = document.getElementById('pause-resume');
   if (btn) {
@@ -2783,12 +2784,15 @@ function updatePausePreview() {
   const eff = Math.min(dt, offlineCap());
   const cps = computeCps();
   const epPreview = Math.max(0, cps * eff * offlineEffRate()); // v3.2.4 反馈⑤：与离线结算统一口径
-  const hours = eff / 3600;
-  const rpPreview = (S.tech && S.tech.offline1 && hours >= 1) ? Math.floor(hours * 2 * (S.runTalent === 'fortunate' ? 2 : 1)) : 0; // v4.2.4 反馈②：与结算同口径（随「远程协作」解锁）
+  // v5.1.8：暂停时长一律折算游戏天展示（游戏内不存在更小的时间单位）
+  const days = eff / SEC_PER_DAY;
+  const rpPreview = (S.tech && S.tech.offline1 && days >= 3) ? Math.floor(days / 3) * (S.runTalent === 'fortunate' ? 2 : 1) : 0; // v4.2.4 反馈②：与结算同口径（随「远程协作」解锁）
   const offLocked = !(S.tech && S.tech.offline1);
-  info.innerHTML = `已暂停（模拟离线）：<b class="mono">${fmtTime(dt)}</b><br>
+  const gift = returnGiftOf(dt);
+  info.innerHTML = `已暂停（模拟离线）：<b class="mono">${days >= 1 ? fmtGameDaySpan(days) : '不足 1 游戏天'}</b><br>
     预计离线收入：${offLocked ? `<span style="color:var(--text-3)">未解锁（研究「远程协作」后生效）</span>` : `<b style="color:var(--green)">+${fmt(epPreview)} EP</b>${rpPreview > 0 ? ` · <b style="color:var(--cyan)">+${rpPreview} RP</b>` : ''}`}<br>
-    <span style="font-size:11px;color:var(--text-3)">按离线效率 × 已暂停时长结算，受离线上限与 EP 存储上限约束</span>`;
+    回归礼包：${gift ? `<b style="color:var(--cyan)">产出 ×${gift.mult.toFixed(1)} · 持续 ${fmtGameDaySpan(gift.days)}</b>` : '<span style="color:var(--text-3)">离线满 1 游戏天可领取</span>'}<br>
+    <span style="font-size:11px;color:var(--text-3)">按离线效率 × 暂停时长结算，受离线上限与 EP 存储上限约束</span>`;
 }
 
 // v3.10.0 review：暂停结算与离线回程严格同口径——只结算 EP + 小时 RP 加成。
@@ -2814,19 +2818,21 @@ function settlePause() {
     const eff = Math.min(dt, offlineCap());
     const cps = computeCps();
     const gain = cps * eff * offlineEffRate(); // v3.2.4 反馈⑤：与离线结算统一口径
+    const days = eff / SEC_PER_DAY;
     if (gain >= 1) {
       const gained = addEp(gain); // v2.1 D1：统一入口，受 EP 上限约束
       if (gained > 0) logPts.push(`+${fmt(gained)} EP`);
     }
-    const hours = eff / 3600;
-    let bonusRp = 0;
-    // v4.2.4 反馈②：与 applyOffline 同口径——离线 RP 小时奖随「远程协作」一并解锁
-    if (S.tech && S.tech.offline1 && hours >= 1) {
-      bonusRp = Math.floor(hours * 2 * (S.runTalent === 'fortunate' ? 2 : 1));
+    // v5.1.8：与 applyOffline 同口径——每 3 游戏天 +1 RP，随「远程协作」一并解锁
+    if (S.tech && S.tech.offline1 && days >= 3) {
+      const bonusRp = Math.floor(days / 3) * (S.runTalent === 'fortunate' ? 2 : 1);
       if (bonusRp > 0) { addRp(bonusRp); logPts.push(`+${bonusRp} RP`); } // v3.0.8：受 RP 上限约束
     }
+    // v5.1.8 回归礼包：暂停恢复与离线回程同一发放口径
+    const gift = returnGiftOf(dt);
+    if (grantReturnGift(S, gift, gameNow(S))) logPts.push(`回归礼包 ×${gift.mult.toFixed(1)} 持续 ${fmtGameDaySpan(gift.days)}`);
     if (logPts.length > 0) {
-      log(`暂停恢复：离线 ${fmtTime(dt)}，${logPts.join('、')}`, 'good');
+      log(`暂停恢复：离线 ${days >= 1 ? fmtGameDaySpan(days) : '不足 1 游戏天'}，${logPts.join('、')}`, 'good');
       toast(`暂停结算：${logPts.join('、')}`);
     }
   }
@@ -3116,8 +3122,11 @@ function startApp() {
   } else {
     const offlineResult = applyOffline();
     if (offlineResult) {
-      const { gain, projDone, bonusRp, dt } = offlineResult;
-      log(`离线 ${fmtTime(dt)}：+${fmt(gain)} EP${projDone > 0 ? `、${projDone} 项目` : ''}${bonusRp > 0 ? `、+${bonusRp} RP` : ''}`, 'good');
+      const { gain, projDone, bonusRp, dt, days, gift } = offlineResult;
+      const dayText = days >= 1 ? fmtGameDaySpan(days) : '不足 1 游戏天';
+      const giftText = gift ? `、回归礼包 ×${gift.mult.toFixed(1)} 持续 ${fmtGameDaySpan(gift.days)}` : '';
+      log(`离线 ${dayText}：+${fmt(gain)} EP${projDone > 0 ? `、${projDone} 项目` : ''}${bonusRp > 0 ? `、+${bonusRp} RP` : ''}${giftText}`, 'good');
+      if (gift) toast(`欢迎回来：产出 ×${gift.mult.toFixed(1)}，持续 ${fmtGameDaySpan(gift.days)}`);
     }
   }
 

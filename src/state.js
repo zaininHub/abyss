@@ -57,7 +57,10 @@ export function defaultState() {
     // v2.8.4：湮灭残片（崩溃转生 +1，暂无消费用途，仅保留）+ 深渊遗存（轮回携带）+ RP 研究升级
     abyssSplinter: 0, relicLegacy: {}, rpTheories: {},
     // 离线
+    // v5.1.8：离线升级全部下线，offUpgrades 仅作旧档字段兼容（不再读取；见 core/returnGift.js）
     offUpgrades: {}, offHistory: [],
+    // v5.1.8 回归礼包：离线回来的一次性限时产出加成（mult 倍率 / until 游戏时钟毫秒）
+    returnGift: { mult: 1, until: 0 },
     gotOffline: false, lastOfflineSec: 0, lastOfflineGain: 0,
     // 任务版
     projects: [], projectsDone: 0,
@@ -298,7 +301,7 @@ function migrateSave(raw) {
       team2:       { team_temple: 2 },
       team3:       { super_team: 2 },
       // v5.0：节能电池 I/II 与晋升奖励建筑（初探实验台等 5 座）已删除——旧科技→建筑迁移一并下线。
-      // 离线效率/上限改由离线升级（off_eff1~3 / off_cap1~2）提供
+      // v5.1.8：离线效率/上限改由「远程协作」基线 + 天赋/遗物/研究/镜像提供（离线升级已下线）
       patience:    { chance_sensor: 1 },
       event_boost: { chance_sensor_2: 1 },
       luck:        { lucky_nebula: 1 },

@@ -81,20 +81,6 @@ export function createShopPurchase(deps) {
     return true;
   }
 
-  function buyOfflineUpgrade(o) {
-    // v2.7.5 ⑥：EP + RP 双消耗；v4.3.5 反馈⑩：加 offline1 科技门禁（渲染与购买双兜底）
-    const gate = accessCheck('shop.offline', S);
-    if (!gate.ok) return false;
-    const epCost = o.epCost || 0;
-    if (S.ep < epCost) return false;
-    if (S.rp < o.cost) return false;
-    if (o.req && !S.offUpgrades[o.req]) return false;
-    S.ep -= epCost; spendRes('ep', epCost);
-    S.rp -= o.cost; spendRes('rp', o.cost); buyRes('rp');
-    S.offUpgrades[o.id] = true;
-    save(S); // v2.7.5 ⑥：购买即落盘
-    return true;
-  }
-
-  return { drainBlocked, threadCost, buyUpgrade, buyThreadUpgrade, buyVehicle, buyDmUpgrade, buyOfflineUpgrade };
+  // v5.1.8：离线升级（buyOfflineUpgrade）随回归礼包改造整条下线，见 core/returnGift.js
+  return { drainBlocked, threadCost, buyUpgrade, buyThreadUpgrade, buyVehicle, buyDmUpgrade };
 }

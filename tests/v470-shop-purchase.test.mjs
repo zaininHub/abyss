@@ -55,12 +55,12 @@ test('v4.6.6 线程升级：maxLevel 守卫（无封顶恒可购）', () => {
   assert.equal(p.buyThreadUpgrade({ id: 'mem', cost: 10, maxLevel: 2 }), false);
 });
 
-test('v4.6.6 载具/深渊/离线：门禁拒绝与置脏', () => {
+test('v4.6.6 载具/深渊：门禁拒绝与置脏', () => {
   const toasts = [];
   const dirty = {};
   const { p, S } = mk({
     dirty, toast: m => toasts.push(m),
-    accessCheck: key => (key === 'vehicle.advanced' || key === 'shop.offline' ? { ok: false, reason: '未解锁' } : { ok: true }),
+    accessCheck: key => (key === 'vehicle.advanced' ? { ok: false, reason: '未解锁' } : { ok: true }),
   });
   assert.equal(p.buyVehicle({ id: 'hauler', cost: 1 }), false, '高级载具被门禁拦');
   assert.match(toasts[0], /未解锁/);
@@ -68,5 +68,4 @@ test('v4.6.6 载具/深渊/离线：门禁拒绝与置脏', () => {
   assert.equal(S.upgrades.scooter, 1);
   assert.equal(p.buyDmUpgrade({ id: 'dm1', dmCost: 25 }), true);
   assert.equal(S.dm, 25); assert.equal(dirty.shop, true, '深渊购买后置脏');
-  assert.equal(p.buyOfflineUpgrade({ id: 'off1', epCost: 10, cost: 5 }), false, '离线升级被门禁拦');
 });

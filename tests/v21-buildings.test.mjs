@@ -12,7 +12,6 @@ const { BALANCE } = await import('../src/data/balance.js');
 const { getAllBuildings, V21_BUILDINGS, buildingCostV21, unlockRpV21, unlockMilestoneV21, buildingUnlockedV21, v21Level, v21Maxed } = await import('../src/data/buildings.js');
 const { fxValue, fxBest, effectiveLevel, FX_KEYS } = await import('../src/core/effectEngine.js');
 const { epStorageCap, v21BuildingCost, globalMult, offlineRate, offlineCap } = await import('../src/modules/economy.js');
-const offMod = await import('../src/data/offlineUpgrades.js');
 
 let pass = 0, fail = 0, red = [];
 function t(name, fn) {
@@ -190,25 +189,18 @@ t('多建筑叠加：加法求和、乘算连乘（v5.0 减半后）', () => {
   assert.ok(Math.abs(fxValue('globalMul') - Math.pow(1.07, 3) * Math.pow(1.09, 3)) < 1e-9);
   S.buildings = {};
 });
-t('离线续航改由离线升级承担（v3.4.5 off_eff1~3 接力；v3.4.6 ⑧ 上限硬封顶 10h，off_cap2 已删）', () => {
-  const { OFF_UPGRADES } = offMod;
-  const ids = OFF_UPGRADES.map(o => o.id);
-  for (const id of ['off_eff1', 'off_eff2', 'off_eff3', 'off_cap1']) assert.ok(ids.includes(id), `离线升级应含 ${id}`);
-  assert.ok(!ids.includes('off_cap2'), 'v3.4.6 ⑧：off_cap2 已删除（上限 10h 封顶后无意义）');
+t('离线续航：v5.1.8 离线升级下线，效率只剩「远程协作」基线、上限固定 8 小时', () => {
   S.buildings = {}; S.upgrades = {}; S.milesDone = {}; S.tech = {}; S.offUpgrades = {}; S.runTalent = null;
   S.storyline = 'default'; S.religion = {}; S.delve = { up: {} }; S.prestigePoints = 0; S.offHistory = [];
   const base = offlineRate();
   assert.equal(base, 0, 'v4.2.4 反馈②：未研究「远程协作」时离线效率为 0');
   S.tech = { offline1: true }; // v4.2.4：40% 基线随科技解锁
   assert.ok(Math.abs(offlineRate() - 0.4) < 1e-9, '「远程协作」自带 40% 基线');
-  S.offUpgrades = { off_eff1: true }; const r1 = offlineRate();
-  S.offUpgrades = { off_eff1: true, off_eff2: true }; const r2 = offlineRate();
-  S.offUpgrades = { off_eff1: true, off_eff2: true, off_eff3: true }; const r3 = offlineRate();
-  assert.ok(r1 > 0.4 && r2 > r1 && r3 > r2, `离线效率应逐级提升：0.4→${r1}→${r2}→${r3}`);
-  S.offUpgrades = { off_cap1: true };
-  assert.equal(offlineCap(), 10 * 3600, 'v3.4.6 ⑧：离线上限硬封顶 10h（基础 8 + I 的 4 = 12 → 钳制 10）');
+  // 旧档残留的 off_eff* 不再产生任何加成（字段保留只为不炸旧存档）
+  S.offUpgrades = { off_eff1: true, off_eff2: true, off_eff3: true };
+  assert.ok(Math.abs(offlineRate() - 0.4) < 1e-9, '旧档 off_eff* 存量不再生效');
   S.offUpgrades = { off_cap1: true, off_cap2: true };
-  assert.equal(offlineCap(), 10 * 3600, '旧档 off_cap2 存量同样被钳到 10h');
+  assert.equal(offlineCap(), 8 * 3600, 'v5.1.8：上限固定 8 小时（=48 游戏天）');
   S.offUpgrades = {};
 });
 t('v2.6.3 反馈①：B「点击与暴击」分区移除——暴击/点击乘数建筑不再存在于数据表', () => {

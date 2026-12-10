@@ -18,6 +18,7 @@ import { LINE_RULE_LABELS } from '../core/lineRules.js';
 import { GALAXIES } from '../modules/expedition.js';
 import { CHAPTER_GATES, SUB_CHAPTERS } from '../core/chapterGates.js';
 import { CHAPTERS } from './chapters.js';
+import { SEC_PER_DAY } from '../core/time.js'; // v5.1.9：wiki 里的裂隙时长一律折算游戏天
 import { CHAPTER_UNLOCKS } from './chapterUnlocks.js';
 import { RP_GROUPS } from '../modules/shop.js';
 
@@ -147,7 +148,7 @@ export const WIKI_SECTIONS = [
       <li><b>裂隙等级按需升。</b>深入消耗 ×1.75/级；只想要封印奖励时，Lv1 反复封印最划算。</li>
       <li><b>把玩法当成资源出口。</b>EP/RP 只用于六个玩法的再入场与建设，不再存在一个万能兑换所；富余资源要投进对应玩法换进度。</li>
       <li><b>星空靠殖民地滚雪球。</b>殖民地按秒产 RP，建立时一次性消耗 CPS；远征带满出战异兽（每只 +10% CPS）。燃料模式需先在「研究」页学习解锁，之后 2 CPS/s 换全局 ×1.5，只在爆发窗口开。</li>
-      <li><b>挂机前确认离线配置。</b>科技「远程协作」加离线升级，效率最高 110%、上限 10 小时，超时部分不计。</li>
+      <li><b>挂机前确认离线配置。</b>科技「远程协作」提供 40% 离线效率基线；离线满 1 游戏天回来可领回归礼包（限时产出加成）。</li>
       <li><b>AI 助手是常驻编制。</b>买了不会被动作消耗，占编就是开关；扩编走研究「助手扩编协议」，编制不足时进阶动作会临时挂起。</li>
     </ul>
     <h4>常见误区</h4>
@@ -206,7 +207,7 @@ export const WIKI_SECTIONS = [
       <li>任务奖励、晋升结算、裂隙封印/深入、里程碑（按本局 EP/s 阈值发放，100/s 起共 16 档）。</li>
     </ul>
     <h4>花到哪</h4>
-    <p>科技树（开新系统）、研究升级（六组共 ${D.researchUpgs.length} 项）、晋升 RP 加成、离线升级、族升级。</p>
+    <p>科技树（开新系统）、研究升级（六组共 ${D.researchUpgs.length} 项）、晋升 RP 加成、族升级。</p>
     <h4>上限</h4>
     <p>RP 上限 = 2,500 + 矩阵存储库逐级扩容 + 产出基座「当前 EP 上限 ×25%」。产出基座要等星际开启后研究「星际同调」才启用；未启用前只靠仓库线性增长；晋升后，本局扩容与产出基座一起归零。</p>
     <p class="wiki-hint">RP 到上限后蒸馏会直接停下（不浪费 EP）。前期优先把矩阵存储库买到「下一档科技不卡上限」的程度即可，别一次买满。</p>
@@ -400,15 +401,15 @@ export const WIKI_SECTIONS = [
     <p class="wiki-warn">⚠️ 倒计时终结的二选一（不可关闭）：<br>💰 <b>贿赂深渊</b>：上缴 90% EP，腐化清零、本局继续 → 成就「恶魔的朋友」<br>💥 <b>同归于尽</b>：本局湮灭 + 强制转生，湮灭残片 +1 → 成就「凝视深渊」</p>
   ` },
   { id: 'rift', name: '裂隙与余烬', unlock: 'rift', body: () => `
-    <h4>深渊裂隙（${D.rift.threadUnlock} 条线程后解锁，首次 ${Math.round((D.rift.firstSpawnSec||D.rift.spawnSec)/60)} 分钟必出，此后基础 ${Math.round(D.rift.spawnSec/60)} 分钟一遇，在场 ${Math.round(D.rift.staySec/60)} 分钟）</h4>
+    <h4>深渊裂隙（${D.rift.threadUnlock} 条线程后解锁，首次 ${D.rift.firstSpawnSec / SEC_PER_DAY} 游戏天必出，此后基础 ${D.rift.spawnSec / SEC_PER_DAY} 游戏天一次，在场 ${D.rift.staySec / SEC_PER_DAY} 游戏天）</h4>
     <p>裂隙初始恒为 <b>Lv.1</b>，不会自行升级：只有购入深渊页「裂隙强化」里的「裂隙等级」（EP + DM，可无限升）才会变强，每级 +1 级、奖励同步提升。名称沿用 ${D.rift.levelNames.join(' / ')}，超过 5 级统称「虚空之隙」。三个选项：</p>
     <ul>
       <li><b>封印</b>：消耗 EP（存储上限的 30%~50%），得 DM + RP + 余烬。</li>
       <li><b>拥抱</b>：损失 20% EP，换 ×5 爆发。</li>
-      <li><b>深入</b>：60s 探索，产出递增 + 腐化累积；腐化满额由深渊吞噬倒计时/命运抉择接管，深入本身照常结算奖励。消耗随裂隙等级 ×1.75/级指数增长。</li>
+      <li><b>深入</b>：${D.rift.delveDurSec / SEC_PER_DAY} 游戏天探索，产出递增 + 腐化累积；腐化满额由深渊吞噬倒计时/命运抉择接管，深入本身照常结算奖励。消耗随裂隙等级 ×1.75/级指数增长。</li>
     </ul>
     <h4>余烬（跨转生保留）</h4>
-    <p>封印 +${D.rift.emberSeal} / 拥抱 +${D.rift.emberEmbrace} / 深入 +${D.rift.emberDelve}×级。余烬科技：哨站（间隔缩短，下限 10 分钟）、透镜（封印/拥抱的 DM·RP +20%/级，深入不含）、护符（封印成本 -10%/级）、余烬共振（VS +50%/级）、余烬井喷（余烬 +12%/级）、虚空之心（VS +30%/级），以及三项互斥单开的自动动作与自动净化仪。</p>
+    <p>封印 +${D.rift.emberSeal} / 拥抱 +${D.rift.emberEmbrace} / 深入 +${D.rift.emberDelve}×级。余烬科技：哨站（间隔缩短，下限 1 游戏天）、透镜（封印/拥抱的 DM·RP +20%/级，深入不含）、护符（封印成本 -10%/级）、余烬共振（VS +50%/级）、余烬井喷（余烬 +12%/级）、虚空之心（VS +30%/级），以及三项互斥单开的自动动作与自动净化仪。</p>
     <p class="wiki-hint">腐化满额或吞噬倒计时期间不会触发新裂隙（走吞噬路径，避免机制叠加）。想刷余烬就反复 Lv1 封印；想要高阶奖励再升裂隙等级。</p>
   ` },
   { id: 'religion', name: '宗教与虔诚', unlock: 'faith', body: () => `
@@ -521,7 +522,7 @@ export const WIKI_SECTIONS = [
     <h4>里程碑与族升级</h4>
     <p>里程碑按本局 EP/s 阈值（100/s 起共 16 档）发放 RP；族升级在里程碑 9 之后开放，RP + 里程碑双门控。</p>
     <h4>离线</h4>
-    <p>「远程协作」提供离线效率基线，离线升级再叠加效率与上限：最高 110% 效率、上限 10 小时，超时部分不计。</p>
+    <p>「远程协作」提供 40% 离线效率基线，余下效率来自研究「离线协议」、天赋、遗物与镜像议席。离线时长与收益一律折算游戏天，上限 48 游戏天（8 小时），超时部分不计；回来另按离线长度发一次回归礼包。</p>
     <p class="wiki-hint">研究项一条轴只留一个锚点升级（例如 EP 产出、线程产出、存储上限各一项），升满再换轴比同时摊开更划算。</p>
   ` },
   { id: 'auto', name: 'AI 助手与自动化', unlock: null, body: () => `
@@ -575,7 +576,7 @@ export const WIKI_SECTIONS = [
       <tr><td>死星攻坚</td><td>累计 24 次探索 ∧ 第 8 章揭示 ∧ 第 9 章开放</td><td>4 星区 + 1500 舰队战力，三阶段</td></tr>
       <tr><td>故事线 / 岔路口</td><td>第 ${SUB_CHAPTERS.resonance - 1} 章前后开放</td><td>三线立誓，单局锁定</td></tr>
       <tr><td>效能建筑</td><td>购入矩阵存储库</td><td>商店「效能建筑」分区</td></tr>
-      <tr><td>离线续航</td><td>科技「远程协作」+ 离线升级</td><td>最高 110% 效率、上限 10 小时</td></tr>
+      <tr><td>离线续航</td><td>科技「远程协作」+ 研究「离线协议」</td><td>基线 40% 效率、上限 48 游戏天</td></tr>
       <tr><td>AI 助手</td><td>科技树「AI 管理核心」（300 RP + 30 万 EP）</td><td>本局科技：晋升后科技树清空，需重新研究才会恢复面板；扩编走研究「助手扩编协议」，自动购建需全资源点解锁后一次性激活</td></tr>
       <tr><td>永恒矩阵</td><td>第 ${SUB_CHAPTERS.eternals} 章 ∧ 首次晋升获得 ES</td><td>科技树页底部</td></tr>
       <tr><td>镜像契约</td><td>第 ${CHAPTER_GATES.mirror} 章 ∧ 职级 ≥1</td><td>镜像页第一块：每局签 1 份，达成后本局产出 +20%~30%</td></tr>
@@ -606,7 +607,7 @@ export const WIKI_SECTIONS = [
       <tr><td>潮汐相位</td><td>${D.tide.phaseDuration}s</td><td>产出/薪资/科技价倍率、相位共鸣</td></tr>
       <tr><td>AI 决策</td><td>${BALANCE.ai.interval}s 起</td><td>自动升级/招募/领取/研究/购建</td></tr>
       <tr><td>深潜周期</td><td>${DELVE.cycleSec/60} 分钟</td><td>VS 结算、EP 扣除、腐化累积</td></tr>
-      <tr><td>离线</td><td>上限 10 小时</td><td>按离线效率结算</td></tr>
+      <tr><td>离线</td><td>上限 48 游戏天</td><td>按离线效率结算 + 回归礼包</td></tr>
     </table>
   ` },
   { id: 'ach', name: '成就', unlock: null, body: () => `

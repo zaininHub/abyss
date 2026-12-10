@@ -1,5 +1,6 @@
 import { S } from '../state.js';
 import { gameNow } from '../core/time.js'; // 5.3：临时增益/休眠补偿走游戏时钟
+import { returnGiftActive } from '../core/returnGift.js'; // v5.1.8：回归礼包乘区
 import { clampCappedResources } from '../core/stateSchema.js';
 import { UPGRADES } from '../data/upgrades.js';
 import { ETERNALS, esCost as _esCost } from '../data/eternals.js';
@@ -410,17 +411,15 @@ export function clickMult(st = S) {
 }
 
 export function offlineRate(st = S) {
-  // v4.2.4 反馈②：离线收益默认 0——研究「远程协作」（offline1，自带 40% 基线）后才起效，
-  //   再由离线升级（效率 I~III）逐级叠加；旧档未研究 offline1 但已购效率升级的，升级照常生效。
+  // v4.2.4 反馈②：离线收益默认 0——研究「远程协作」（offline1，自带 40% 基线）后才起效；
+  //   v5.1.8：离线升级（效率 I~III）已下线，效率只由天赋/研究/遗物/镜像/异兽叠加。
   let m = 0;
   if (hasTech('offline1', st)) m = 0.4; // 钥匙科技自带 40% 档（PM §1.1 保留为前置）
   m = Math.max(m, fxValue('offlineRate')); // v2.1 建筑驱动：三档信号塔 60%/100%/200% 取最大不叠加
   if (st.runTalent === 'longlife') m *= 1.5;
   if (st.runTalent === 'off_exp') m *= 2;
   m += elv('off', st) * 0.05;
-  if (st.offUpgrades.off_eff1) m += 0.2;
-  if (st.offUpgrades.off_eff2) m += 0.3;
-  if (st.offUpgrades.off_eff3) m += 0.2; // v3.4.5：信号塔删除后由离线升级补齐 100%+ 档
+  // v5.1.8：离线升级（off_eff1~3）已整条下线——离线效率只剩「远程协作」基线 + 天赋/研究/遗物/镜像/异兽
   m *= petMult('offline', st);
   // v4.2.0 组织时代：刺客分支已退役（原离线 ×1.5）
   // v2.7.0 遗物：虚空之眼——离线效率 +12%/级（DM 超长线消费）
@@ -433,13 +432,13 @@ export function offlineRate(st = S) {
 export function offlineCap(st = S) {
   let h = 8;
   h = Math.max(h, fxValue('offlineCap')); // v2.1 建筑驱动：延时缓存站 16h/24h 取最大（v3.4.5 起建筑已删，旧档兜底）
-  if (st.offUpgrades.off_cap1) h += 4;
-  if (st.offUpgrades.off_cap2) h += 12;
+  // v5.1.8：离线升级 off_cap1/off_cap2 已下线——基线固定 8 小时（=48 游戏天）。
+  //   真正卡住实发的是 EP 存储上限，抬离线上限对玩家没有可见收益，故不再出售。
   h += elv('off2', st) * 4;
   return Math.min(h, 10) * 3600; // v3.4.6 反馈⑧：离线上限硬封顶 10 小时
 }
 
-// v3.2.4 反馈⑤：离线效率统一口径 = 基础率（信号塔/天赋/离线升级/遗物等）× 离线协议研究（+12%/级）——
+// v3.2.4 反馈⑤：离线效率统一口径 = 基础率（天赋/永恒离线/遗物等）× 离线协议研究（+12%/级）——
 // 原面板展示/暂停预览/暂停结算漏乘 researchMult('offline')，「离线协议」升级后当前离线效率不涨
 export function offlineEffRate(st = S) {
   return offlineRate(st) * researchMult('offline') * mirrorOfflineMult(); // v2.5.0：冷存储 + 静谧议席
@@ -940,6 +939,8 @@ export function computeCps(st = S) {
   // v1.3 模块 B：数据中心（每 10 线程全局产出加成）
   m *= datacenterMult(st);
   if (gameNow(st) < st.buffUntil) m *= st.buffMult;
+  // v5.1.8 回归礼包：离线回来的限时产出加成（独立字段，与事件 buff 互不覆盖）
+  if (returnGiftActive(st, gameNow(st))) m *= st.returnGift.mult;
   // v2.5.2 反馈①：休眠补偿 buff（休眠 ≥60s 恢复后 ×1.5 持续 60s）
   if (st.restBonusUntil && gameNow(st) < st.restBonusUntil) m *= st.restBonusMult || 1.5;
   m *= critExpectedMult(st);  // v2.1：暴击反应堆期望乘算（死代码真实接线）
@@ -1019,6 +1020,7 @@ export function multBreakdown(st = S) {
   const dcM = datacenterMult(st);
   if (dcM !== 1) parts.push(`数据中心 ×${dcM.toFixed(2)}`);
   if (gameNow(st) < st.buffUntil && st.buffMult) parts.push(`临时增益 ×${st.buffMult.toFixed(2)}`);
+  if (returnGiftActive(st, gameNow(st))) parts.push(`回归礼包 ×${st.returnGift.mult.toFixed(2)}`);
   if (st.restBonusUntil && gameNow(st) < st.restBonusUntil) parts.push(`休眠补偿 ×${(st.restBonusMult || 1.5).toFixed(2)}`);
   const crit = critExpectedMult(st);
   if (crit !== 1) parts.push(`暴击期望 ×${crit.toFixed(2)}`);

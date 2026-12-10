@@ -7,7 +7,6 @@ import { levelCountText, lockedItemHtml, itemHtml, maxedItemHtml } from '../ui/s
 import { createShopDesc, stripPct } from '../ui/shopDesc.js'; // v4.6.2：卡面描述（依赖注入）
 import { faithCap } from '../data/religions.js'; // v4.2.0：仅顶栏 FP 容量显示；圣龛购买已收拢进宗教面板
 import { UPGRADES } from '../data/upgrades.js';
-import { OFF_UPGRADES } from '../data/offlineUpgrades.js';
 import { CROSSROAD_BUILDINGS, buildingCost, buildingLevel, buildingMaxed, V21_BUILDINGS, v21Level, v21Maxed, unlockRpV21, unlockMilestoneV21, capOf, crossroadById, crossroadOwned } from '../data/buildings.js';
 import { getBuildings, getTechs } from '../core/provider.js';
 import { computeCps, costMult, globalMult, fmt, unitCost, bulkCostCalc, vehicleDmPerMin, vehicleEpPerDm, vehicleRateMult, probeFlowPerSec, CAP_EXPANSION_IDS, hasTech, v21BuildingCost, totalDrainPerSec, epStorageCap, epCapAfterBuy, rpCap, dmCap, ptCap, rpCapParts, ptCapParts, dmCapParts, staffOutputPerSec, staffSalaryPerSec, rpProdPerSec, spendRes, buyRes, rpDistillRate } from './economy.js'; // v2.8.30 ③：禁购检查 // v3.0.8：epCapAfterBuy 存储文案统一口径 // v3.0.9：线程产出/薪资变化量 // v3.1.1 反馈⑤：探采汇率递增 // v3.3.3 反馈③：RP 效率递增 // v3.10.5：rpCapParts/ptCapParts/dmCapParts 上限构成分解 // v3.12.13：资源增减/升级统计（任务进度口径） // v4.3.5 反馈⑤：prestigeBoost 工坊总计口径 // v4.3.7 反馈④：rpDistillRate 蒸馏按钮并入开关行
@@ -71,7 +70,6 @@ export const buyUpgrade = u => purchase.buyUpgrade(u);
 export const buyThreadUpgrade = u => purchase.buyThreadUpgrade(u);
 export const buyVehicle = u => purchase.buyVehicle(u);
 export const buyDmUpgrade = u => purchase.buyDmUpgrade(u);
-export const buyOfflineUpgrade = o => purchase.buyOfflineUpgrade(o);
 function threadCost(u) { return purchase.threadCost(u); }
 function drainBlocked(u) { return purchase.drainBlocked(u); }
 
@@ -992,82 +990,7 @@ export function renderDmShop(container) {
   });
 }
 
-// ========== 渲染：离线升级（一次性项：E 分区；v1.3 修复——补上购买入口） ==========
-let offSection = null;
-let offChainSplit = null; // v2.3：离线链窗口缓存（购后判定是否需要结构性重入）
-let offContainer = null;
-
-export function renderOfflineUpgrades(container) {
-  if (!container) return;
-  offContainer = container;
-  container.innerHTML = '';
-  offSection = buildOwnedSection('off-upg', container, '解锁');
-  // v4.3.5 反馈⑩：远程协作（offline1）未研究时整链隐藏——离线收益本体都未解锁，
-  //   升级项先出现是本末倒置（用户反馈「远程协作未解锁但能升级离线效率」）。
-  if (!hasTech('offline1')) {
-    offSection.box.insertAdjacentHTML('beforeend', `<div class="off-upg" style="opacity:.55;cursor:default"><span style="color:var(--text-3)">研究科技「远程协作」后，这里开始提供离线效率与上限升级</span></div>`);
-    offSection.updateCount(0);
-    return;
-  }
-  const owned = OFF_UPGRADES.filter(o => S.offUpgrades[o.id]);
-  // v2.3 渐进披露链：链序 = 定义序（与既有 req 链同构）；仅首屏窗口（first 3 ≥ n-1，
-  // hiddenCount 恒 ≤1），不提供展开按钮；既有 req 置灰语义原样保留
-  const split = chainSplit('offline', OFF_UPGRADES, o => !!S.offUpgrades[o.id], S);
-  offChainSplit = split;
-  const avail = split.visible.filter(o => !S.offUpgrades[o.id]).filter(o => !o.req || S.offUpgrades[o.req]);
-  const locked = split.visible.filter(o => !S.offUpgrades[o.id] && o.req && !S.offUpgrades[o.req]);
-  owned.sort((a, b) => boughtOrderIndex(S, b.id) - boughtOrderIndex(S, a.id));
-  for (const o of owned) {
-    const div = document.createElement('div');
-    div.className = 'off-upg owned-item';
-    div.innerHTML = `<span>${o.name} ✓</span><span style="color:var(--good)">已解锁</span>`;
-    offSection.box.appendChild(div);
-  }
-  offSection.updateCount(owned.length);
-  const renderAvail = (o, reqOk) => {
-    const resOk = (S.rp || 0) >= o.cost && (S.ep || 0) >= (o.epCost || 0);
-    const can = reqOk && resOk;
-    const hint = !reqOk ? '（需先解锁前置）' : (!resOk ? '（RP/EP 不足）' : '');
-    // v2.8.10：可升级高亮（accent 边框）、不可升级灰显
-    return `<div class="off-upg" data-buy="${o.id}" style="${can ? 'cursor:pointer;border-color:var(--accent,#4a9eff)' : 'opacity:.5;cursor:not-allowed'}">
-    <span>${o.name}<br><span style="color:var(--text-3)">${o.desc}${hint}</span></span>
-    <span class="cost">${o.cost} RP + ${fmt(o.epCost || 0)} EP</span></div>`;
-  };
-  for (const o of avail) container.insertAdjacentHTML('beforeend', renderAvail(o, true));
-  for (const o of locked) container.insertAdjacentHTML('beforeend', renderAvail(o, false));
-  // v1.3 修复：离线升级此前没有任何购买监听（不可购买的死 UI），补容器级委托
-  bindDelegate(container, (id, el) => {
-    const o = OFF_UPGRADES.find(x => x.id === id);
-    if (!o) return;
-    if (buyOfflineUpgrade(o)) {
-      pushBoughtOrder(S, o.id);
-      refreshOfflineAffordability(); // v4.8.12 反馈⑤：买掉一项后其余离线升级立即按新余额灰显
-      // v2.3：链头推进（购入的是链内下一项）→ 窗口可能前移，整列表重入；
-      // 非链头购入保持 v1.3 原地更新路径（1s 折叠区动画不破坏）
-      const wasChainNext = offChainSplit && OFF_UPGRADES.indexOf(o) === offChainSplit.chainNextIdx;
-      if (wasChainNext) { renderOfflineUpgrades(container); return; }
-      delete el.dataset.buy;
-      el.classList.add('just-bought');
-      el.innerHTML = `<span>${o.name} ✓</span><span style="color:var(--good)">已解锁</span>`;
-      scheduleMoveToOwned(el, offSection.box, () => offSection.updateCount(OFF_UPGRADES.filter(x => S.offUpgrades[x.id]).length));
-    }
-  });
-}
-
-// v4.8.12 反馈⑤：离线升级可购态 300ms 快刷——此前只有购后单卡更新，其他卡买不起却不灰显。
-export function refreshOfflineAffordability() {
-  if (!offContainer || typeof offContainer.querySelectorAll !== 'function') return;
-  for (const el of offContainer.querySelectorAll('.off-upg[data-buy]')) {
-    const o = OFF_UPGRADES.find(x => x.id === el.dataset.buy);
-    if (!o) continue;
-    const reqOk = !o.req || !!S.offUpgrades[o.req];
-    const resOk = (S.rp || 0) >= o.cost && (S.ep || 0) >= (o.epCost || 0);
-    const can = reqOk && resOk;
-    el.style.cursor = can ? 'pointer' : 'not-allowed';
-    el.style.opacity = can ? '' : '0.5';
-    el.style.borderColor = can ? 'var(--accent,#4a9eff)' : '';
-  }
-}
+// v5.1.8：离线升级整条下线（改为回归礼包，见 core/returnGift.js），本段渲染与购买入口已移除。
 
 // ========== 渲染：设施（v1.3 模块 B：一次性多级功能建筑，套 E 分区规范） ==========
 let bldContainer = null;
@@ -1418,7 +1341,7 @@ const V21_GROUPS = [
   { title: '成本折扣',   cats: ['C'] },            // v3.12.13 反馈①：从「产出与效率」移出（成本优化轴）
   { title: '线程与职级', cats: ['E', 'I'] },       // v3.12.13 反馈①：从「产出与效率」移出（线程与薪资 + 职级强化）
   // v3.4.5 反馈③：删除「存储与续航」组（原 D 上限扩容 + G 离线续航）——
-  // EP 上限走升级商店（存储节点/备用粮仓/深井仓储）+ 三仓库，离线续航走离线升级（off_eff1~3 / off_cap1~2）。
+  // EP 上限走升级商店（存储节点/备用粮仓/深井仓储）+ 三仓库；v5.1.8：离线续航改为回归礼包（无离线升级）。
   { title: '研究与事件', cats: ['F', 'H'] },           // RP 加成 / 事件与项目
   { title: '命运誓言', cats: ['X'] },
 ];
@@ -1822,7 +1745,7 @@ const RESEARCH_MODULE_GATES = {
   rp_dm:         (s) => converterUnlocked('vehicles', s),               // 载具 DM：已购任一载具（采集真实可用）
   // v4.8.14：拟我协议（AI 效率）仍在「深渊协议」累计 4 级后开放；助手扩编协议在 ai_core 后立即开放（见 rp_ai_unit.requiresTech）。
   rp_ai:         (s) => !!(s.tech && s.tech.ai_core) && RES_GROUP_IDS.reduce((n, id) => n + ((s.rpTheories && s.rpTheories[id]) || 0), 0) >= 4,
-  // v4.3.5 反馈②：未解锁资源的同源研究项补门控——离线协议挂「远程协作」（与 ⑩ 离线升级同病根：
+  // v4.3.5 反馈②：未解锁资源的同源研究项补门控——离线协议挂「远程协作」
   //   远程协作未研究时离线收益本体都未解锁，+12%/级 提前摆出）；深渊观测挂深潜解锁、
   //   裂隙数学挂裂隙已触发（深渊两轴的消费主体未出现时升级卡不提前）。
   rp_offline:    (s) => !!(s.tech && s.tech.offline1),                  // 离线协议：科技树「远程协作」

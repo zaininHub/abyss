@@ -216,6 +216,14 @@ export function fmtRiftEtaDays(sec) {
   const days = Math.max(0, Number(sec) || 0) / SEC_PER_DAY;
   return `${days.toFixed(2)} 游戏天`;
 }
+// v5.1.9 反馈：裂隙卡与深入状态的时长一律按游戏天展示（游戏内不收秒/分口径）。
+//   深入探索 60 秒 = 0.1 游戏天、拥抱 60 秒 = 0.1 游戏天，换算后仍能一眼看出「还剩几成天」。
+//   收尾阶段不足 0.01 天按 0.01 天显示，避免出现「剩余 0.00 游戏天」这种失义文案。
+export function fmtSecDays(sec) {
+  const days = Math.max(0, Number(sec) || 0) / SEC_PER_DAY;
+  const shown = days > 0 && days < 0.01 ? 0.01 : days;
+  return `${shown.toFixed(2)} 游戏天`;
+}
 // v3.3.4 反馈⑤：间隔文案统一「X 分钟」格式（非整分保留一位小数），显示值即实际生效值
 function fmtSpawnMin(sec) {
   const m = sec / 60;
@@ -585,15 +593,15 @@ export function renderRift(container) {
     const delveDm = (BALANCE.rift.delveDmPerLevel || 0) * riftRewardMult(r.level) * leaderGlobalMult();
     const delveCorrupt = riftDelveCorruptPerSec(r.level);
     container.innerHTML = `<div style="font-size:12px;color:var(--text-2);margin-bottom:8px">
-      ${riftLevelName(r.level)} <b style="color:var(--purple)">Lv.${r.power}</b> · 剩余 <span id="rift-left">${left}</span>s<br>
+      ${riftLevelName(r.level)} <b style="color:var(--purple)">Lv.${r.power}</b> · 剩余 <span id="rift-left">${fmtSecDays(left)}</span><br>
       奖励 <b style="color:var(--purple)">+<span id="rift-dm">${dmReward.toFixed(1)}</span> DM</b><br>
       封印：<b>${fmt(r.sealCost)} EP</b><br>
-      拥抱：<b>-20% EP</b> → <span id="rift-dur">${Math.round(embraceDurMs() / 1000)}</span> 秒 ×5 爆发<br>
-      深入：<b style="color:var(--red,#f85149)">-${delveEp.toFixed(1)} EP/s</b> · <b style="color:var(--purple)">+${delveDm.toFixed(2)} DM/s</b> · <b style="color:var(--red,#f85149)">+${delveCorrupt.toFixed(1)}% 腐化/s</b>（60 秒）</div>
+      拥抱：<b>-20% EP</b> → <span id="rift-dur">${fmtSecDays(embraceDurMs() / 1000)}</span> ×5 爆发<br>
+      深入：<b style="color:var(--red,#f85149)">-${delveEp.toFixed(1)} EP/s</b> · <b style="color:var(--purple)">+${delveDm.toFixed(2)} DM/s</b> · <b style="color:var(--red,#f85149)">+${delveCorrupt.toFixed(1)}% 腐化/s</b>（${fmtSecDays(BALANCE.rift.delveDurSec)}）</div>
       <div style="display:flex;gap:6px">
         <button class="btn" id="seal-rift" style="flex:1;font-size:12px">封印</button>
         <button class="btn" id="embrace-rift" style="flex:1;font-size:12px;background:rgba(163,113,247,.15);border-color:var(--purple)">拥抱</button>
-        <button class="btn" id="delve-rift" ${dmUnlock ? '' : 'disabled'} title="${dmUnlock ? `深入裂隙：60 秒探索 · 消耗 启动 ${fmt(Math.ceil(r.sealCost * 0.5))} EP + 探索期约 ${fmt(riftDelveTotalEp(r.level))} EP` : '需先发现深渊之力（DM）——购入首辆载具或封印裂隙获得'}" style="flex:1;font-size:12px;background:rgba(248,81,73,.12);border-color:var(--red, #f85149)">深入</button>
+        <button class="btn" id="delve-rift" ${dmUnlock ? '' : 'disabled'} title="${dmUnlock ? `深入裂隙：${fmtSecDays(BALANCE.rift.delveDurSec)}探索 · 消耗 启动 ${fmt(Math.ceil(r.sealCost * 0.5))} EP + 探索期约 ${fmt(riftDelveTotalEp(r.level))} EP` : '需先发现深渊之力（DM）——购入首辆载具或封印裂隙获得'}" style="flex:1;font-size:12px;background:rgba(248,81,73,.12);border-color:var(--red, #f85149)">深入</button>
       </div>`;
     if (!delegateBound) {
       container.addEventListener('click', (e) => {
@@ -607,11 +615,11 @@ export function renderRift(container) {
     }
   }
   const leftEl = container.querySelector('#rift-left');
-  if (leftEl) leftEl.textContent = Math.max(0, Math.ceil((r.expiresAt - gameNow(S)) / 1000));
+  if (leftEl) leftEl.textContent = fmtSecDays(Math.max(0, (r.expiresAt - gameNow(S)) / 1000));
   const dmEl = container.querySelector('#rift-dm');
   if (dmEl) dmEl.textContent = (r.firstRift ? 0 : sealDmReward(r) * riftDmMult()).toFixed(1);
   const durEl = container.querySelector('#rift-dur');
-  if (durEl) durEl.textContent = Math.round(embraceDurMs() / 1000);
+  if (durEl) durEl.textContent = fmtSecDays(embraceDurMs() / 1000);
 }
 
 // ---- 渲染：裂隙栏目（余烬 + 升级树 + 深入探索状态） ----
