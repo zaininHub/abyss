@@ -164,7 +164,7 @@
           <span class="next-recruit">
             <span id="staff-preview" class="nr-body" style="font-size:10.5px;color:var(--text-2)"></span>
           </span>
-          <button class="btn recruit-btn" id="hire-btn" title="招募一条产出线程：持续产出 EP，但每秒消耗薪资（薪资随线程数递增，单线程消耗封顶不超过产出）">
+          <button class="btn recruit-btn" id="hire-btn" title="招募一条产出线程：持续产出 EP，每秒消耗薪资">
             <span class="recruit-label">招募</span>
             <span class="recruit-cost mono" id="hire-cost">0</span>
           </button>
@@ -238,7 +238,6 @@
              保留隐藏桩元素与 switchTab 绑定（兼容程序化切换与既有测试） -->
         <button class="btn" id="btn-prestige" style="display:none">晋升</button>
         <button class="btn" id="btn-achievement" style="display:none">成就</button>
-        <button class="btn" id="btn-offline" style="display:none">离线</button>
         <button class="btn" id="btn-storyline" style="display:none">故事线</button>
       </div>
 
@@ -462,9 +461,6 @@
       <!-- v3.14.6：暂停期间可操作快照管理——侧栏存档菜单整体搬入此处（main.js 搬家），恢复时归位 -->
       <div id="pause-save-mount" style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px">
         <div class="save-list-label">快照管理</div>
-      </div>
-      <div id="tab-offline" style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px">
-        <div id="offline-panel"></div>
       </div>
     </div>
   </div>

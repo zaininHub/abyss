@@ -33,8 +33,8 @@ export const DELVE = {
     purge:    { name: '净化核心', icon: '💧', base: 100,  cap: 3, desc: '深潜腐化累积 -30%/级' },
     resonance:{ name: '深渊共鸣', icon: '🙏', base: 200,  cap: 3, desc: '圣印上限 +2/级 · FP 产出 +50%/级' },
     matrix:   { name: '拟态矩阵', icon: '🤖', base: 300,  cap: 3, desc: 'AI 决策间隔 -20%/级' },
-    ember:    { name: '星辰余烬', icon: '🌌', base: 500,  cap: 3, desc: '离线效率上限 ×(1+20%)/级' },
-    hull:     { name: '耐压舱',   icon: '🛡️', base: 400,  cap: 3, desc: '每周期 EP 消耗 -15%/级' },
+    ember:    { name: '星辰余烬', icon: '🌌', base: 500,  cap: 3, desc: '离线效率封顶 +20%/级' },
+    hull:     { name: '耐压舱',   icon: '🛡️', base: 400,  cap: 3, desc: '每次结算的 EP 消耗 -15%/级' },
     sonar:    { name: '回声定位', icon: '📡', base: 800,  cap: 5, desc: '层深里程碑 VS +20%/级' },
   },
   // 层深里程碑（一次性 VS 奖励）

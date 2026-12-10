@@ -98,7 +98,7 @@ export function renderPolicyPanel(container) {
     const dead = policyDeadKeys(p);
     if (dead.length === 0) return '';
     const names = dead.map(k => POLICY_KEY_LABEL[k] || k).join('、');
-    return `<span class="policy-dead" style="color:var(--text-3)">（${names}未解锁，暂不生效）</span>`;
+    return `<span class="policy-dead" style="color:var(--text-3)">（${names}未解锁）</span>`;
   };
   // v4.6.31 反馈⑤：每个政策组一个专属色（按 POLICY_GROUPS 声明顺序取色板），已选行 / 生效卡同色。
   const hueRgba = (hex, a) => {

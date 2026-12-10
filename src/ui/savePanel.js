@@ -64,7 +64,7 @@ export function createSavePanel(deps) {
   const newBtn = document.getElementById('save-new');
   if (newBtn) {
     newBtn.disabled = snaps.length >= SNAP_MAX_;
-    newBtn.title = snaps.length >= SNAP_MAX_ ? `存档已满（${SNAP_MAX_}/${SNAP_MAX_}）——请先删除一条旧档再新建` : '新建一份全新初始存档（不影响当前进度，读取即可开始新档）';
+    newBtn.title = snaps.length >= SNAP_MAX_ ? `存档已满（${SNAP_MAX_}/${SNAP_MAX_}）——请先删除一条旧档再新建` : '新建一份全新初始存档（读取即切换）';
   }
   box.innerHTML = '';
   if (!snaps.length) {

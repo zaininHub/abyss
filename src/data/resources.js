@@ -54,7 +54,7 @@ export const RESOURCE_REGISTRY = Object.freeze({
   credits: r('sub', '信用点', '💳', 'star', { parent: 'starCps' }),
   kyber: r('sub', '凯伯', '🔶', 'star', { parent: 'starCps' }),
   // L2 元层（不上顶栏）
-  pp: r('meta', '职级点', '🏅', null, { desc: '本局开局协议预算' }),
+  pp: r('meta', '职级点', '🏅', null, { desc: '本局开局协议' }),
   echo: r('meta', '回响', '🔁', null, { desc: '晋升评分产物' }),
   memoryShard: r('meta', '记忆碎片', '🧩', null, { desc: '拾取记忆的货币' }),
   es: r('meta', '永恒碎片', '💎', null, { desc: '玩法深度钥匙' }),

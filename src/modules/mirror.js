@@ -192,7 +192,7 @@ export function renderMirror(container) {
       style="display:block;width:100%;text-align:left;margin-bottom:6px;font-size:12px">
       ${x.name} <span style="color:var(--text-3)">· ${x.desc} → 全局 ${pctText(x.pct)}</span></button>`).join('');
   }
-  html += card('① 镜像契约', '每局只能签一份，条件持续判定，达成即生效；晋升后作废。', cbody);
+  html += card('① 镜像契约', '每局限签一份，达成后本局生效，晋升作废。', cbody);
 
   // ② 算力战争
   if (!warUnlocked()) {

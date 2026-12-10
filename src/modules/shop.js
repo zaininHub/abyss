@@ -523,7 +523,7 @@ function makeShopItem(u) {
   const div = document.createElement('div');
   div.dataset.buy = u.id;
   // v2.8.18 ④：净化节点等卡面主句保持数值简洁，详细机制放悬浮 title
-  if (u.cat === 'purifier') div.title = `净化节点：每秒清除 ${u.rate || 0}% 矩阵腐化；腐化越低，全局产出惩罚越弱（每 60 秒结算一次）。`;
+  if (u.cat === 'purifier') div.title = `每秒清除 ${u.rate || 0}% 矩阵腐化`;
   if (!unlocked) {
     div.className = 'item locked';
     div.innerHTML = lockedItemHtml(lockedHint(u));
@@ -887,7 +887,8 @@ function makeVehicleItem(u) {
   const vehMult = vehicleRateMult();
   const probeEp = dmRate > 0 ? (dmRate * vehicleEpPerDm() * vehMult / 60) : 0;
   if (probeEp > 0 && owned) {
-    div.title = `基础单价 ${Number((dmRate * BALANCE.vehicles.epPerDm / 60).toFixed(2))} EP/s × 汇率 ${fmt(vehicleEpPerDm() / BALANCE.vehicles.epPerDm)} × 加成 ${vehMult.toFixed(2)}× = ${fmt(probeEp)} EP/s（单辆；DM 满仓时按剩余容量结算，可能低于名义值）`;
+    // v5.1.12：删「基础单价 × 汇率 × 加成 = …」这类公式解释，只给玩家看得懂的单辆净流
+    div.title = `单辆：−${fmt(probeEp)} EP/s · +${fmtDmPerSec(dmRate * vehMult / 60)} DM/s`;
   }
   const lines = owned
     ? `<div class="veh-line" style="color:var(--bad)">−${fmt(probeEp)} EP/s</div><div class="veh-line" style="color:var(--good)">+${fmtDmPerSec(dmRate * vehMult / 60)} DM/s</div>`
@@ -1097,7 +1098,7 @@ function makeBldItem(b) {
   const div = document.createElement('div');
   div.dataset.buy = b.id;
   div.className = 'item bld' + (!afford ? ' cant' : '');
-  div.title = `一次性多级建筑（${b.levels} 级）：效果经线程状态机生效，不直接加 CPS`;
+  div.title = `一次性多级建筑（${b.levels} 级）`;
   div.innerHTML = `<div class="name"><span>${b.name}</span><span class="count mono">Lv.${lv}/${b.levels}</span></div>
     <div class="desc">${bldDesc(b)}</div>
     <div class="cost mono">${fmt(cost)} EP</div>`;
@@ -1304,7 +1305,8 @@ function makeV21Item(b) {
     div.className = 'item v21' + (!afford ? ' cant' : '');
     const cap = capOf(b, S); // v2.2：动态上限（族升级扩展后满级数随之上升）；v2.4：unlimited 建筑返回 Infinity
     const finite = isFinite(cap);
-    div.title = finite ? `族内封顶：建筑数量受控（${cap} 级满，当前 Lv.${lv}）` : `无限升级：成本递增、后期性价比递减（当前 Lv.${lv}）`;
+    // v5.1.12：删「族内封顶 / 成本递增、后期性价比递减」这类设计说明——卡面 Lv.x/y 已说明一切
+    div.title = finite ? `${b.name} · Lv.${lv}/${cap}` : `${b.name} · Lv.${lv}`;
     div.innerHTML = `<div class="name"><span>${b.name}</span><span class="count mono">${finite ? `Lv.${lv}/${cap}` : `Lv.${lv}`}</span></div>
       <div class="desc">${v21Desc(b)}</div>
       <div class="cost mono">${fmt(cost)} EP</div>`;
@@ -1475,7 +1477,6 @@ export function renderV21Buildings(container) {
   for (const b of maxed) {
     const div = document.createElement('div');
     div.className = 'item owned-item';
-    div.title = '族内封顶：建筑数量受控，成长靠等级';
     div.innerHTML = ownedItemHtml(b.name, v21Desc(b), '已满级', `Lv.${capOf(b, S)}/${capOf(b, S)} 满`); // v2.2 动态上限 // v3.4.9 ③：数量受限项统一「当前/上限」
     v21Section.box.appendChild(div);
   }
@@ -1525,7 +1526,6 @@ function bindV21Delegate(container) {
       if (v21Maxed(b, S)) {
         delete el.dataset.v21;
         el.className = 'item just-bought';
-        el.title = '族内封顶：建筑数量受控，成长靠等级';
         el.innerHTML = ownedItemHtml(b.name, v21Desc(b), '已满级', `Lv.${capOf(b, S)}/${capOf(b, S)} 满`); // v2.2 动态上限 // v3.4.9 ③
         scheduleMoveToOwned(el, v21Section.box, () => v21Section.updateCount(v21RealList().filter(x => v21Maxed(x, S)).length));
       } else {

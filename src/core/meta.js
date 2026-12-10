@@ -44,7 +44,7 @@ export const PP_PROTOCOLS = Object.freeze([
   { id: 'fast', name: '快速启动', maxTier: 3, desc: '开局获得 EP，玩法再入场费用 -15%/档' },
   { id: 'expand', name: '编制扩张', maxTier: 3, desc: '开局多 1 根基础线程/档，EP 上限 -5%/档' },
   { id: 'research', name: '研究优先', maxTier: 3, desc: 'RP 产出 +15%/档' },
-  { id: 'special', name: '玩法专精', maxTier: 3, desc: '选定玩法资源 +25%，其它玩法 -10%（不叠加）' },
+  { id: 'special', name: '玩法专精', maxTier: 3, desc: '选定玩法资源 +25%，其它玩法 -10%' },
 ]);
 
 export function protocolOf(id) {

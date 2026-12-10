@@ -16,8 +16,9 @@ export const PANEL_KEYS = Object.freeze([
 /** always:true 的面板每帧执行，不受脏标记控制。 */
 export const ALWAYS_PANEL_KEYS = Object.freeze(['__prelude', '__peak', '__tentacle']);
 
-/** 有脏键但没有注册面板（历史遗留的日志 / 离线快刷标记），显式声明而非藏在字面量里。 */
-export const NON_PANEL_DIRTY_KEYS = Object.freeze(['offline', 'log']);
+/** 有脏键但没有注册面板（历史遗留的日志标记），显式声明而非藏在字面量里。 */
+// v5.1.11：'offline' 已移除——离线面板与离线升级灰态快刷全部下线，该脏键再无写入点与消费者。
+export const NON_PANEL_DIRTY_KEYS = Object.freeze(['log']);
 
 /** 初始为 false 的脏键；未列出的面板键一律 true。 */
 export const DIRTY_FALSE_KEYS = Object.freeze(['relics', 'storyline', 'achievements', 'log']);

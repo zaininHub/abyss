@@ -8,11 +8,11 @@
 import { S, save } from '../state.js';
 import { gameNow, SEC_PER_DAY } from '../core/time.js'; // 5.3：裂隙计时统一走游戏时钟（暂停/离线冻结）；v5.1：挂卡倒计时按游戏天显示
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块
-import { computeCps, fmt, epStorageCap, sealDmReward, embraceDurMs, vehicleTier, echoLv, corruptionCap } from './economy.js';
+import { computeCps, fmt, epStorageCap, sealDmReward, embraceDurMs, vehicleTier, echoLv, corruptionCap, legacyRiftMult } from './economy.js';
 // v5.1.0-alpha 三补反馈：深入探索状态块（探索进度/已获/腐化）已下线——左列挂卡 #rift-panel 与
 // 腐化条（含紧急脱出 #abort-rift-ex）已展示同等信息，深渊页签不再重复。progressBar 因此不再使用。
 // v2.7.3 ⑤：回响·裂隙共鸣（余烬 ×2/级）
-function emberMul() { return (1 + (echoLv('echo_rift') || 0)) * policyMult('ember') * researchMult('rift') * (1 + 0.12 * riftUpgradeLevel('wellspring')); } // v4.2.0 组织时代：深渊崇拜分支退役（原余烬 ×2） // v2.8.6 B2a：虚无主义 + v2.8.25 ②：裂隙数学
+function emberMul() { return (1 + (echoLv('echo_rift') || 0)) * policyMult('ember') * researchMult('rift') * (1 + 0.12 * riftUpgradeLevel('wellspring')) * legacyRiftMult(); } // v4.2.0 组织时代：深渊崇拜分支退役（原余烬 ×2） // v2.8.6 B2a：虚无主义 + v2.8.25 ②：裂隙数学 // v5.1.12：深渊遗存「虚空锚：裂隙余烬 +25%/座」实装（原 legacyRiftMult 零调用，死数据）
 import { BALANCE } from '../data/balance.js';
 import { policyMult } from '../data/policies.js';
 import { researchMult, addDm, addRp, spendRes, gainRes } from './economy.js'; // v3.0.8：RP 上限统一入口

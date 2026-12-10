@@ -134,8 +134,8 @@ export const BALANCE = {
   // v2.1：数据中心随 RESCALE 重标定——原 base 1e6 growth 10 在终局上限（≈3.7e11）下远期失衡，
   // 重标为 base 8e4 growth 4（三档 8e4 / 3.2e5 / 1.28e6），并纳入 30% 防死锁钳制（组长硬性要求：DC 三档成本随 cap 曲线重标定）
   buildings: {
-    canteen:    { id: 'canteen', name: '能量食堂', levels: 3, base: 2e5, growth: 8,  desc: ['欠薪产出系数 +0.10（0.7 → 0.8）', '欠薪产出系数 +0.10（0.8 → 0.9）', '欠薪产出系数 +0.05（0.9 → 0.95）'] },
-    dorm:       { id: 'dorm', name: '休眠舱', levels: 1, base: 5e4, growth: 1,  desc: ['休眠期保命成本 -50%（0.3 → 0.15）'] },
+    canteen:    { id: 'canteen', name: '能量食堂', levels: 3, base: 2e5, growth: 8,  desc: ['欠薪时产出 70% → 80%', '欠薪时产出 80% → 90%', '欠薪时产出 90% → 95%'] },
+    dorm:       { id: 'dorm', name: '休眠舱', levels: 1, base: 5e4, growth: 1,  desc: ['休眠期保命成本 -50%'] },
     dock:       { id: 'dock', name: '维修坞', levels: 1, base: 2e6, growth: 1,  desc: ['线程维护：流失概率 -50%'] }, // v2.8.19：效果实装、描述明确
     datacenter: { id: 'datacenter', name: '数据中心', levels: 3, base: 8e5, growth: 4, desc: ['每 10 线程全局产出 +5%，EP 存储上限 +10,000', '每 10 线程全局产出 +10%，EP 存储上限 +25,000', '每 10 线程全局产出 +15%，EP 存储上限 +50,000'] },
     abyss_fishbowl: { id: 'abyss_fishbowl', name: '深渊鱼缸', levels: 3, base: 5e5, growth: 1, desc: ['DM 采集效率 +20%', 'DM 采集效率 +40%', 'DM 采集效率 +60%；裂隙封印奖励 +5 DM'] },
@@ -406,7 +406,7 @@ export const BALANCE = {
     levelTech: { baseEp: 2e5, epGrowth: 1.9, baseDm: 10, dmGrowth: 1.7 },
     upgrades: {
       sentinel: { name: '裂隙哨站', cap: 5, desc: '裂隙出现间隔逐级缩短（下限 10 分钟）' }, // v4.3.3 反馈⑨：下限 4→10 分钟，去「每级 -25%」文案
-      lens:     { name: '裂隙透镜', cap: 5, desc: '封印/拥抱的 DM·RP 奖励 +20%/级（深入不含）' }, // v4.3.21 反馈①：深入裂隙不产 RP 也不吃透镜，原「裂隙 DM/RP」文案误导
+      lens:     { name: '裂隙透镜', cap: 5, desc: '封印/拥抱的 DM·RP 奖励 +20%/级' }, // v4.3.21 反馈①：深入裂隙不产 RP 也不吃透镜，原「裂隙 DM/RP」文案误导
       charm:    { name: '裂隙护符', cap: 5, desc: '封印成本 -10%/级' },
       echo:     { name: '余烬共振', cap: 3, desc: '虚空碎片奖励 +50%/级' },
       // v2.8.30：裂隙自动动作（消耗大量余烬，单级；开关互斥最多开一个）

@@ -4,7 +4,7 @@ export function createTabRouter(deps) {
   const {
     dirty, toast, S, petsModuleUnlocked, starChartUnlocked, bindFoldToggle,
     renderRpPanel, renderResearchUpgrades, renderRpFamily, renderFamilyUpgrades,
-    renderVehicles, renderDmShop, renderAchievementPanel, renderOfflinePanel,
+    renderVehicles, renderDmShop, renderAchievementPanel,
     renderStorylinePanel, renderReligionPanel,
     renderPolicyPanel, renderDelvePanel, renderRiftPanel, renderMirror,
     shapesUnlocked, // v4.1.0：异形例外——组织玩家未过 PT 锚点也放行 pets tab（只开异形分区）
@@ -53,10 +53,6 @@ export function createTabRouter(deps) {
   if (id === 'pets') dirty.pets = true;
   if (id === 'prestige') dirty.prestige = true;
   if (id === 'achievement') renderAchievementPanel(document.getElementById('achievement-panel'));
-  if (id === 'offline') {
-    const offPanel = document.getElementById('offline-panel');
-    if (offPanel) renderOfflinePanel(offPanel);
-  }
   if (id === 'expedition') dirty.expedition = true;
   if (id === 'storyline') renderStorylinePanel();
   if (id === 'religion') {

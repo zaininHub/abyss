@@ -121,12 +121,17 @@ test('运维守卫：离线升级数据与入口已整条移除', () => {
   assert.ok(!offlineSrc.includes('offline-upg-list'), '面板挂载点应移除');
 });
 
-test('时间口径：离线面板与暂停预览按游戏天说话，不再出现小时/分钟', () => {
+test('v5.1.11：离线面板整块下线（效率/折算上限/礼包档位表），暂停预览仍按游戏天', () => {
   const offlineSrc = readFileSync(new URL('../src/modules/offline.js', import.meta.url), 'utf8');
   const mainSrc = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-  assert.ok(offlineSrc.includes('fmtGameDaySpan'), '面板用游戏天格式化');
-  assert.ok(offlineSrc.includes('离线折算上限'), '上限按游戏天口径命名');
-  assert.ok(!/离线上限<\/span><b>\$\{hours\} 小时/.test(offlineSrc), '不再显示「N 小时」');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(!offlineSrc.includes('renderOfflinePanel'), '面板渲染函数已移除');
+  assert.ok(!offlineSrc.includes('当前离线效率'), '效率行已删除');
+  assert.ok(!offlineSrc.includes('离线折算上限'), '折算上限行已删除');
+  assert.ok(!offlineSrc.includes('回归礼包：产出'), '礼包档位表已删除');
+  assert.ok(!mainSrc.includes('renderOfflinePanel'), 'main 不再调用面板渲染');
+  assert.ok(!html.includes('offline-panel'), 'index.html 挂载点已删除');
+  assert.ok(!html.includes('tab-offline'), 'index.html 包裹块已删除');
   const preview = mainSrc.slice(mainSrc.indexOf('function updatePausePreview'), mainSrc.indexOf('function settlePause'));
   assert.ok(!/分钟/.test(preview), '暂停预览不应出现分钟口径');
   assert.ok(!/fmtTime\(dt\)/.test(preview), '暂停时长不再用时分秒格式');

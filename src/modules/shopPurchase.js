@@ -74,6 +74,8 @@ export function createShopPurchase(deps) {
   function buyDmUpgrade(u) {
     const gate = accessCheck('dm.shop', S); // v2.4.0 反馈②：深渊商店随星图解锁
     if (!gate.ok) { shopToast(gate.reason); return false; }
+    // v5.1.12：深渊类为一次性解锁（效果是布尔判定），重复购买只会白扣 DM 而不再加成。
+    if ((S.upgrades[u.id] || 0) >= 1) return false;
     if ((S.dm || 0) < u.dmCost) return false;
     S.dm -= u.dmCost; spendRes('dm', u.dmCost); buyRes('dm');
     S.upgrades[u.id] = 1;

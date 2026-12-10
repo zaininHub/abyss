@@ -346,7 +346,7 @@ t('v2.1.2→v4.2.2：潮汐明细气泡包含相位与全部效果（源码断�
   assert.ok(src.includes('bindTideTipPop()'), '气泡绑定函数应存在并被调用');
   assert.ok(src.includes('eventBadWeight'), '气泡应含负面事件权重');
   assert.ok(src.includes('每相位 150 秒轮转'), '气泡应含相位轮转说明');
-  assert.ok(src.includes('科技树按当前相位价格结算'), '气泡应含科技成本结算说明');
+  assert.ok(!src.includes('科技树按当前相位价格结算'), 'v5.1.12：科技成本的结算说明属机制解释，已删除');
 });
 
 

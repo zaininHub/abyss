@@ -1,8 +1,8 @@
 import { S } from '../state.js';
 import { computeCps, offlineEffRate, offlineCap, addEp, addRp, epStorageCap } from './economy.js';
 import { offlineSettleOf } from '../core/offlineMath.js'; // v4.6.2：离线算术纯函数层
-import { gameNow, fmtGameDaySpan, SEC_PER_DAY } from '../core/time.js';
-import { returnGiftOf, grantReturnGift, returnGiftLeftDays, RETURN_GIFT_TIERS } from '../core/returnGift.js'; // v5.1.8 回归礼包
+import { gameNow, SEC_PER_DAY } from '../core/time.js';
+import { returnGiftOf, grantReturnGift } from '../core/returnGift.js'; // v5.1.8 回归礼包
 
 // v5.1.8：离线结算 = 「补一笔 EP」+「回归礼包（限时产出加成）」，不再有可购买的离线升级。
 //   离线时长必须用真实时间（游戏钟在离线期间冻结），但所有对外展示一律折算成游戏天。
@@ -53,23 +53,5 @@ export function applyOffline(st = S) {
   return { gain, projDone, bonusRp, dt, days: Math.floor(days), gift: granted ? gift : null };
 }
 
-// v5.1.8：面板只讲三件事——当前效率、折算上限、礼包档位；离线升级列表已整条下线。
-export function renderOfflinePanel(container, st = S) {
-  if (!container) return;
-  const capDays = Math.round(offlineCap() / SEC_PER_DAY);
-  const effRate = offlineEffRate(); // v3.2.4 反馈⑤：含离线协议研究加成，升级后即时反映
-  const locked = !(st.tech && st.tech.offline1);
-  const leftDays = returnGiftLeftDays(st, gameNow(st));
-  const giftLine = leftDays > 0
-    ? `<div class="off-stat"><span>回归礼包</span><b>×${st.returnGift.mult.toFixed(1)} · 剩 ${fmtGameDaySpan(leftDays)}</b></div>`
-    : '';
-  container.innerHTML = `<div class="off-stat"><span>当前离线效率</span><b>${Math.round(effRate * 100)}%</b></div>
-    <div class="off-stat"><span>离线折算上限</span><b>${fmtGameDaySpan(capDays)}</b></div>
-    ${giftLine}
-    ${locked ? '<div style="margin:8px 0;font-size:11px;color:var(--text-3)">研究「远程协作」后，离线收益才生效</div>' : ''}
-    <div style="margin:10px 0 6px;font-size:11px;color:var(--text-2)">回归礼包</div>
-    <div style="font-size:11px;line-height:1.9;color:var(--text-2)">
-      离线满 1 游戏天起，回来额外获得限时产出加成（最长 5 游戏天）：<br>
-      ${RETURN_GIFT_TIERS.slice().reverse().map(t => `${t.minDays} 游戏天 · ×${t.mult.toFixed(1)} · 持续 ${t.days} 天`).join('<br>')}
-    </div>`;
-}
+// v5.1.11：离线面板整块下线（效率/折算上限/礼包档位表），暂停弹框不再挂离线信息。
+//   结算与礼包发放仍在 applyOffline 内完成，可见位置只剩：暂停预览那一行、恢复时的日志/toast、产出加成明细。

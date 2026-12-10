@@ -14,13 +14,14 @@ const read = p => readFileSync(join(ROOT, p), 'utf8');
 
 console.log('[pause-snap] v3.14.6 暂停期间快照管理');
 
-test('P1 index.html：暂停弹框含快照管理挂载点，且位于恢复按钮与离线面板之间', () => {
+test('P1 index.html：暂停弹框含快照管理挂载点，且位于恢复按钮之后（离线面板 v5.1.11 已下线）', () => {
   const html = read('index.html');
   const iResume = html.indexOf('id="pause-resume"');
   const iMount = html.indexOf('id="pause-save-mount"');
-  const iOffline = html.indexOf('id="tab-offline"');
-  assert.ok(iResume > 0 && iMount > iResume && iOffline > iMount, '挂载点须夹在恢复按钮与离线面板之间');
+  assert.ok(iResume > 0 && iMount > iResume, '挂载点须位于恢复按钮之后');
   assert.match(html, /快照管理/, '挂载点需有玩家可读标题');
+  // v5.1.11：离线面板（#tab-offline / #offline-panel）整块删除
+  assert.ok(!html.includes('id="tab-offline"'), '暂停弹框不再挂离线面板');
   // v4.7.x 反馈：挂载点只留标题——「（存/读/覆盖…；读取或清档将放弃本次离线结算）」提示文案已删
   assert.ok(!html.includes('放弃本次离线结算'), '快照管理标题后的提示文案须已删除');
 });

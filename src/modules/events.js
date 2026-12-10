@@ -52,9 +52,12 @@ export function applyEvent(ev, durMult = 1) {
   S.eventsSeen++;
   const cps = computeCps();
   const luckyMult = 1 + elv('lucky') * 0.05;
+  // v5.1.12：深渊供能「事件奖励 +100%」实装——原描述在数据表里挂着但全仓无消费点（死数据）。
+  //   只放大直接资源奖励（EP/RP/DM），不改 buff 时长、不算离线加速这类「非奖励」事件。
+  const dmfeedMult = (S.upgrades && S.upgrades.dmfeed) ? 2 : 1;
   if (ev.type === 'ep') {
     // v3.10.0：红包数值回归数据表单一真源（此前 amount:0 与此处 10000 双口径）
-    const gain = cps * ev.amount * luckyMult;
+    const gain = cps * ev.amount * luckyMult * dmfeedMult;
     if (isFinite(gain) && gain > 0) {
       addEp(gain); // v2.1 D1：统一入口，受 EP 存储上限约束
     }
@@ -68,10 +71,10 @@ export function applyEvent(ev, durMult = 1) {
     S.clickBuffMult = ev.mult;
     S.clickBuffUntil = Date.now() + ev.dur * 1000 * durMult;
   } else if (ev.type === 'rp') {
-    addRp(Math.ceil(ev.amount * luckyMult * (1 + fxValue('eventRewardAdd')))); // v2.8.27 ②：RP 上限 // v2.1 建筑驱动：机会感知器·锐 +50%/级
+    addRp(Math.ceil(ev.amount * luckyMult * (1 + fxValue('eventRewardAdd')) * dmfeedMult)); // v2.8.27 ②：RP 上限 // v2.1 建筑驱动：机会感知器·锐 +50%/级
   } else if (ev.type === 'dm') {
     // v3.7.0：深渊线「虚空赠礼」——与主表 DM 到账统一走 addDm（受 DM 容量约束）
-    addDm(Math.ceil(ev.amount * luckyMult));
+    addDm(Math.ceil(ev.amount * luckyMult * dmfeedMult));
   } else if (ev.type === 'focus') {
     S.focusLevel += ev.amount;
   } else if (ev.type === 'freelevel') {

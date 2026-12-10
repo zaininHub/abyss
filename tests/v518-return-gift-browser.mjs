@@ -71,21 +71,17 @@ try {
     await page.evaluate(() => document.getElementById('pause-resume')?.click());
     await sleep(900);
 
-    console.log('\n[③ 离线面板：折算上限与档位表]');
-    await page.evaluate(() => {
-      (window.__timerIds || []).forEach(id => clearInterval(id));
-      window.__qa.sim.switchTab('offline');
-    });
-    await sleep(700);
-    const panel = await page.evaluate(() => ({
-      text: document.getElementById('offline-panel')?.innerText || '',
-      hasUpg: !!document.getElementById('offline-upg-list'),
+    console.log('\n[③ 离线面板已整块下线]');
+    const gone = await page.evaluate(() => ({
+      panel: !!document.getElementById('offline-panel'),
+      wrap: !!document.getElementById('tab-offline'),
+      text: (document.getElementById('pause-modal')?.textContent || ''),
     }));
-    /离线折算上限/.test(panel.text) ? ok('上限改「折算」口径') : bad('缺折算上限行', panel.text.slice(0, 80));
-    /48 ?天/.test(panel.text) ? ok('上限显示 48 游戏天') : bad('上限非 48 天', panel.text.slice(0, 80));
-    /回归礼包/.test(panel.text) ? ok('面板列出礼包档位') : bad('面板缺礼包');
-    /48 游戏天 · ×2\.0 · 持续 5 天/.test(panel.text) ? ok('最高档持续 5 游戏天') : bad('最高档未收到 5 天', panel.text.match(/48 游戏天[^\n]*/)?.[0] || '');
-    !panel.hasUpg ? ok('offline-upg-list 已移除') : bad('仍存在离线升级挂载点');
+    !gone.panel ? ok('offline-panel 挂载点已删除') : bad('仍存在 offline-panel');
+    !gone.wrap ? ok('tab-offline 包裹块已删除') : bad('仍存在 tab-offline');
+    !/当前离线效率/.test(gone.text) ? ok('弹框内无效率行') : bad('弹框仍有当前离线效率', gone.text.slice(0, 80));
+    !/离线折算上限/.test(gone.text) ? ok('弹框内无折算上限行') : bad('弹框仍有折算上限', gone.text.slice(0, 80));
+    !/最长 5 游戏天/.test(gone.text) ? ok('弹框内无礼包档位表') : bad('弹框仍有档位表', gone.text.slice(0, 80));
     await page.close();
   }
 } finally {

@@ -42,16 +42,7 @@ export function renderTech(container) {
   techEls.clear();
   techSection = buildOwnedSection('tech-tree', container, '研究');
   const techs = getTechs();
-  // v2.1 兼容：旧档已研究的非钥匙科技保留为标记，展示一次性说明卡
-  const keyIds = new Set(techs.map(t => t.id));
-  const legacyOwned = Object.keys(S.tech || {}).filter(id => !keyIds.has(id));
-  if (legacyOwned.length) {
-    const note = document.createElement('div');
-    note.className = 'tech-note';
-    note.style.cssText = 'grid-column:1/-1;padding:8px 12px;margin:4px 0;border:1px dashed var(--warn,#c8a24a);border-radius:8px;font-size:12px;opacity:.85';
-    note.innerHTML = `已研究的 ${legacyOwned.length} 项旧研究的效力已折算进建筑体系，此处仅保留解锁标记。`;
-    container.appendChild(note);
-  }
+  // v5.1.12：旧档「已研究项效力折算」说明卡删除——底层机制不对玩家解释
   const visible = techs.filter(techVisible);
   const owned = visible.filter(t => hasTech(t.id));
   const rest = visible.filter(t => !hasTech(t.id));

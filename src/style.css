@@ -1106,17 +1106,7 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
   color: #fff;
 }
 
-/* ========== 离线面板 ========== */
-#offline-panel .off-stat {
-  display: flex;
-  justify-content: space-between;
-  padding: 4px 0;
-  border-bottom: 1px solid var(--border);
-  font-size: 12px;
-}
-
-#offline-panel .off-stat b { color: var(--accent); }
-
+/* ========== 离线升级列表（v5.1.11：离线面板已下线，仅保留列表卡样式供远征复用） ========== */
 .off-upg {
   display: flex;
   justify-content: space-between;

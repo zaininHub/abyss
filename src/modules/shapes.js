@@ -107,7 +107,7 @@ function shapeCard(def, rec, gateOpen, st) {
   }
   const dorm = rec.dormant
     ? `<div style="font-size:11px;color:var(--warn,#e0a84e);margin-top:2px">💤 隐没（断供）——FP 恢复后自动显形</div>`
-    : `<div style="font-size:11px;color:var(--good,#7ec27e);margin-top:2px">显形中 · 效果常驻生效</div>`;
+    : `<div style="font-size:11px;color:var(--good,#7ec27e);margin-top:2px">显形中</div>`;
   const maxed = lv >= SHAPE_MAX_LV;
   const upgCost = shapeUpgradeCost(lv);
   const upgBtn = maxed

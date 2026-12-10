@@ -39,13 +39,13 @@ try {
   await page.click('#pauseBtn');
   await sleep(500);
   const pauseTxt = await page.evaluate(() => document.getElementById('pause-info')?.textContent || '');
-  if (pauseTxt.includes('未解锁') && pauseTxt.includes('远程协作')) ok('① 暂停预览显示「未解锁」引导', pauseTxt.slice(0, 60));
-  else bad('① 暂停预览显示「未解锁」引导', pauseTxt.slice(0, 60));
+  if (pauseTxt.includes('离线满 1 游戏天可领取')) ok('① 未达档时预览给出礼包门槛提示', pauseTxt.slice(0, 60));
+  else bad('① 未达档时预览给出礼包门槛提示', pauseTxt.slice(0, 60));
 
-  // ---- ② 离线面板文案 ----
-  const offTxt = await page.evaluate(() => document.getElementById('offline-panel')?.textContent || '');
-  if (offTxt.includes('0%') && offTxt.includes('未解锁')) ok('② 离线面板效率 0% + 引导文案');
-  else bad('② 离线面板效率 0% + 引导文案', offTxt.slice(0, 80));
+  // ---- ② 离线面板（v5.1.11 起整块下线） ----
+  const offGone = await page.evaluate(() => !document.getElementById('offline-panel'));
+  if (offGone) ok('② 离线面板已下线（节点不存在）');
+  else bad('② 离线面板已下线', '仍存在 #offline-panel');
 
   // ---- ③ 班组未解锁：1 条线程绑超线程，产品帧系统跑 2s → xp 仍 0 ----
   await page.click('#pause-resume');

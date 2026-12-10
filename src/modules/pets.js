@@ -2,7 +2,7 @@ import { S, save } from '../state.js';
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块
 import { petBaseMult, petLevelMilestoneMult, petsStarving as _petsStarving, petKindOf, petFedIds, PET_FOOD_GOODS, PET_SNACK, PET_SNACK_SPECIAL_EXP, PET_TREATS, PET_QUEST, petQuestCount, petQuestNeed, petQuestHint, enqueueHiddenPets, hiddenPetLogTick, petGenericSnackExpMult, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost, petGoodsUnlocked, petSpecialUnlocked, petSpecialChain, HUNGER_MAX, HUNGER_EAT_RATE, HUNGER_DECAY_RATE, HUNGER_SLOW_BELOW, HUNGER_SLOW_MULT, STARVE_DEATH_SEC } from '../data/pets.js';
 import { getStorylinePets } from '../core/storylineContent.js'; // v3.7.0：异兽表按当前故事线动态合并
-import { elv, fmt, petMult, ptCap, spendRes, buyRes } from './economy.js'; // v3.3.9 反馈⑦：PT 上限（满仓即停）
+import { elv, echoLv, fmt, petMult, ptCap, spendRes, buyRes } from './economy.js'; // v3.3.9 反馈⑦：PT 上限（满仓即停） // v5.1.12：回响·异兽共鸣（宠经 +100%/级）
 import { BALANCE } from '../data/balance.js'; // v3.4.0 反馈③：孵化汇率与 tick 同源
 import { accessCheck } from '../core/access.js'; // v2.3.0：异兽购买走访问层（PT 锚点）
 import { petsModuleUnlocked } from './disclosure.js'; // v4.1.0：异形例外——组织玩家未过异兽锚点时引导行渲染
@@ -134,6 +134,8 @@ export function gainPetExp(dt) {
   let mult = 1;
   if (Date.now() < S.petXpUntil) mult *= 2;
   mult *= petMult('exp'); // v4.6.49 窥视者「出战经验 +20%」：petMult 出战口径——休战/未出战不生效
+  // v5.1.12：回响·异兽共鸣「宠物经验 +100%/级」实装——原描述在 balance.js 挂着但全仓无消费点（死数据）。
+  mult *= 1 + echoLv('echo_pet');
   const alive = petFedIds(S); // 重新取：饿死者已在上方移除
   for (const id of alive) {
     const p = S.pets[id];
@@ -243,6 +245,9 @@ export function isUnlocked(petDef) {
 export function buyPet(petDef) {
   if (!accessCheck('pets.buy', S).ok) return false; // v2.3.0：PT 未解锁时直调也被拦
   if (!isUnlocked(petDef)) return false; // 未解锁不可购买
+  // v5.1.12：已拥有的异兽不再售卖（下方赋值为整条记录覆写，重复购买会把等级/经验冲回 1 级）。
+  //   渲染侧 buyable 已过滤在册异兽，此处补函数内守卫，防直调 / 连点绕过。
+  if (S.pets && S.pets[petDef.id]) return false;
   if ((S.pt || 0) < petDef.price) return false;
   S.pt -= petDef.price;
   spendRes('pt', petDef.price); buyRes('pt');
@@ -572,7 +577,7 @@ function petCardHtml(id, p, actives, starving) {
       <div class="icon">${def ? def.icon : p.icon}</div>
       <div class="n">${p.name}</div>
       ${lvRow}
-      <div class="pet-fx" title="当前实际加成（含等级/世代/里程碑乘区）">${petEffectText(id, p)}</div>
+      <div class="pet-fx" title="当前加成">${petEffectText(id, p)}</div>
       ${foodBar}
       ${xpBar}
       ${upBtn || feedBtn ? `<div style="display:flex;gap:6px;height:24px;margin-top:4px">${upBtn}${feedBtn}</div>` : ''}</div>`;
@@ -763,7 +768,7 @@ export function renderPetGrid(container) {
       // v4.6.33 反馈②：库存已满（买了会溢出）或 PT 不足都灰显，点击不生效
       const afford = (S.pt || 0) >= g.price && !foodFull;
       const sfx = foodFull ? '粮仓已满' : `一次囤 ${g.per} 份`;
-      html += `<div class="pet-card${afford ? '' : ' cant'}" data-pet-food-buy="${g.id}" title="${foodFull ? '粮仓已满——升级仓库后再囤（买了会溢出，已灰显）' : `口粮补给：- ${g.price} PT，粮仓 +${g.per}`}">
+      html += `<div class="pet-card${afford ? '' : ' cant'}" data-pet-food-buy="${g.id}" title="${foodFull ? '粮仓已满——升级仓库后再囤' : `口粮补给：- ${g.price} PT，粮仓 +${g.per}`}">
       <div class="icon">${g.icon}</div><div class="n">${g.name} ×${g.per}</div>
       <div class="lv">-${g.price} PT</div>
       <div class="pet-fx">${sfx}</div></div>`;

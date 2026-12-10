@@ -384,7 +384,7 @@ function renderMetaSection(container) {
   </div>`;
 
   // PP 开局协议（不叠加）
-  html += `<div style="margin-top:8px;font-size:12px;color:var(--text-2)">PP 开局协议（每次晋升选 1 个，不叠加）</div>`;
+  html += `<div style="margin-top:8px;font-size:12px;color:var(--text-2)">PP 开局协议（每次晋升选 1 个）</div>`;
   for (const p of PP_PROTOCOLS) {
     const cur = S.ppProtocol && S.ppProtocol.id === p.id ? Number(S.ppProtocol.tier) || 0 : 0;
     const maxTier = Math.min(p.maxTier, rb.protocolTierMax);

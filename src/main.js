@@ -71,7 +71,7 @@ import { chapterRank, chapterProgress, chapterCode, chapterSeq, getStorylineEven
 import { starState, addStarCore, galacticState } from './modules/starState.js';
 import { lineRule, lineFlag, allLineRuleKeys, LINE_RULE_LABELS } from './core/lineRules.js'; // v3.7.0 QA
 import { maybeTriggerEvent, peekNextEvent, eventPool } from './modules/events.js';
-import { applyOffline, renderOfflinePanel } from './modules/offline.js';
+import { applyOffline } from './modules/offline.js';
 import { renderStoryBar, currentChapter } from './modules/story.js';
 import { tickRift, renderRift, renderRiftPanel, refreshRiftAffordability, buyRiftUpgrade, abortRiftExpedition, discoverDm, riftEtaSec, riftNextSec, fmtEta, fmtSecDays, riftUpgradeLevel, riftPurgeCostMult, riftThreadsReady, riftLevelOf, riftLevelTech, buyRiftLevelTech } from './modules/rift.js'; // v3.6.4 ①：裂隙等级 QA 钩子 // v3.3.9 反馈⑤：裂隙等级科技（v4.3.14 反馈③迁入裂隙模块）// v3.4.9：自动净化/净化成本倍率 // v3.6.2 反馈②：线程解锁门槛 // v4.3.24 反馈①：升级需求悬浮气泡
 import { ensureAbyssGaze, setGazeInteract } from './modules/abyssGaze.js'; // v3.4.2：凝视深渊彩蛋——重载后常驻裂开
@@ -732,7 +732,6 @@ function tideTipHtml() {
   if (epMult !== 1) { html += row('产出', pct(epMult), epMult > 1 ? 'w-good' : 'w-bad'); any = true; }
   if (salMult !== 1) { html += row('薪资', pct(salMult), salMult > 1 ? 'w-good' : 'w-bad'); any = true; }
   if (techMult !== 1) { html += row('科技树价格', pct(techMult), techMult < 1 ? 'w-good' : 'w-bad'); any = true; } // v4.3.19 反馈④：「科技成本」→「科技树价格」（仅科技树 RP 项打折，升级/建筑不吃）
-  if (techMult !== 1) html += `<div class="ft-note w-dim">科技树按当前相位价格结算（折扣只作用于科技树研究价，升级/建筑不打折）。</div>`; // v4.6.26 反馈④：原「四相位循环」整行科普删除，结算说明并入价格行尾注
   if (info.eventBadWeight !== 1) { html += row('负面事件概率', `×${info.eventBadWeight}`, info.eventBadWeight > 1 ? 'w-bad' : 'w-good'); any = true; }
   if (info.eventGoodDur !== 1) { html += row('正面事件持续', `×${info.eventGoodDur}`, info.eventGoodDur > 1 ? 'w-good' : 'w-bad'); any = true; }
   if (!any) html += `<div class="w-dim">· 无修正</div>`;
@@ -1129,25 +1128,21 @@ function resMultRows(kind) {
     if (S.storyline === 'line_faith') rows.push('神权协议 ×2.00');
     mul('圣所班组', converterThreadBoost('temple'));
     if (lead !== 1) rows.push(`领导 ${pct(lead)}`);
-    rows.push('注：除领导/班组外，上述乘区同样放大生产消耗的 EP');
   } else if (kind === 'devotion') {
     pol('devotion');
     mul('赞颂转化率', praiseRate());
-    rows.push('注：虔诚无持续流——赞颂（FP≥80% 手动转化）时按上述倍率结算');
   } else if (kind === 'ember') {
     pol('ember');
     mul('回响·裂隙共鸣', 1 + (echoLv('echo_rift') || 0));
     mul('研究·裂隙', researchMult('rift'));
     mul('余烬井喷', 1 + 0.12 * riftUpgradeLevel('wellspring'));
     // v4.2.0 组织时代：深渊崇拜分支战报行已退役
-    rows.push('注：余烬来自裂隙事件（封印/拥抱/深入），乘区作用于事件产出');
   } else if (kind === 'vs') {
     mul('遗物·烙印', relicMult('brand'));
     mul('虚空视野', delveTechMult());
     mul('研究·深潜', researchMult('delve'));
     mul('回响·深潜共鸣', 1 + 0.5 * (echoLv('echo_delve') || 0));
     pol('delve');
-    rows.push('注：深潜每 10 分钟结算一次，乘区作用于每周期产出');
   }
   return rows;
 }
@@ -1219,11 +1214,11 @@ function resourceTipHtml(kind) {
     for (const row of consume) html += `<div>· ${escHtml(row)}</div>`;
     html += `</div>`;
   }
-  // v4.6.51 反馈②：政策与乘区组——即使当前没有持续流也照常显示（政策/回响/研究等
-  //   乘区作用于离散事件产出（余烬/虔诚/VS 周期），气泡仍有信息量）。
+  // v4.6.51 反馈②：政策与加成分组——即使当前没有持续流也照常显示。
+  // v5.1.12：分组名「乘区」改「加成」（内部术语不对玩家暴露）。
   const mults = resMultRows(kind);
   if (mults.length) {
-    html += `<div class="ft-group"><span class="ft-label">政策与乘区</span>`;
+    html += `<div class="ft-group"><span class="ft-label">政策与加成</span>`;
     for (const m of mults) html += `<div${m.startsWith('注：') ? ' class="w-dim"' : ''}>· ${escHtml(m)}</div>`;
     html += `</div>`;
   }
@@ -1260,7 +1255,7 @@ function flowTipHtml(kind) {
     const pr = policyMult('recruit');
     if (pr !== 1) {
       html += `<div class="ft-group"><span class="ft-label">政策说明</span>`;
-      html += `<div>· 政策·${escHtml(POLICY_KEY_LABEL.recruit || '线程招募')}：招聘成本 ×${pr.toFixed(2)}（仅影响一次性招聘价，不改变每秒薪资）</div>`;
+      html += `<div>· 政策·${escHtml(POLICY_KEY_LABEL.recruit || '线程招募')}：招聘成本 ×${pr.toFixed(2)}</div>`;
       html += `</div>`;
     }
   }
@@ -1279,11 +1274,10 @@ function flowTipHtml(kind) {
   //   「产出在缓慢下降、浮窗找不到原因」误读的三个来源；倒计时期间明示将要发生什么、何时发生。
   const pendLeft = lazyPendSec();
   if (pendLeft !== null) {
-    html += `<div class="ft-note w-warn">EP 贴近满仓：${pendLeft}s 后线程怠工（产出 ×${BALANCE.lazy.prodMult}、消耗 ×${BALANCE.lazy.costMult}）。花掉 EP（升级/招募）可立即解除。</div>`;
+    html += `<div class="ft-note w-warn">EP 即将满仓，线程即将怠工。花掉 EP（升级 / 招募）可立即解除。</div>`;
   } else if (S.ep >= epStorageCap() - 1e-6) {
-    html += `<div class="ft-note w-warn">EP 已满仓：产出速率照常显示与结算，超出上限的部分被丢弃（EP 不再增长）；花掉 EP 后恢复积累。</div>`;
+    html += `<div class="ft-note w-warn">EP 已满仓，花掉 EP 后恢复积累。</div>`;
   }
-  html += `<div class="ft-note w-dim">注：显示值为连续速率；实际入账受 EP 上限与同帧产消互抵影响，瞬时余额变化可能与之略有出入。</div>`;
   return html;
 }
 function escHtml(s) { return String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
@@ -1533,8 +1527,9 @@ function renderHero() {
       // v4.3.13 反馈⑤：RP 未解锁（未购矩阵存储库）时不提「溢出转入 RP」——该机制在
       //   RP 解锁前根本不生效（v3.0.9 反馈②口径），提示出现会让玩家误以为 RP 已解锁。
       const rpOn = !!(S.resDiscovered && S.resDiscovered.rp);
+      // v5.1.12：删「溢出池 / 5% 转化」这类机制解释，只留玩家能观察到的结果
       hint.textContent = rpOn
-        ? `EP 已达上限 (${fmt(cap)})，溢出转入 RP 溢出池（5% 转化）` // v2.8.21 ⑥：EP 上限后不再产生腐化
+        ? `EP 已达上限 (${fmt(cap)})，余量转为 RP`
         : `EP 已达上限 (${fmt(cap)})`;
       hint.style.color = 'var(--bad)';
     } else if (S.ep >= cap * 0.8) {
@@ -1668,7 +1663,7 @@ function policyTickRefresh() {
 const switchTab = createTabRouter({
   dirty, toast, S, petsModuleUnlocked, starChartUnlocked, bindFoldToggle,
   renderRpPanel, renderResearchUpgrades, renderRpFamily, renderFamilyUpgrades,
-  renderVehicles, renderDmShop, renderAchievementPanel, renderOfflinePanel,
+  renderVehicles, renderDmShop, renderAchievementPanel,
   renderStorylinePanel, renderReligionPanel,
   renderPolicyPanel, renderDelvePanel, renderRiftPanel, renderMirror,
   shapesUnlocked, // v4.1.0：异形例外——组织玩家放行 pets tab（见 tabRouter）
@@ -2159,16 +2154,16 @@ function bindEvents() {
     body.scrollTop = 0;
   }
   function hintFor(key) {
-    const m = { rp:'EP 溢出一次后，把存储上限抬到矩阵存储库售价即可购入解锁', es:'完成首次晋升', faith:'信奉宗教分支', pt:`第 ${CHAPTER_GATES.pets} 章后商店开放「饵料仓库」，购入即解锁 PT`,
+    const m = { rp:'购入矩阵存储库', es:'完成首次晋升', faith:'信奉宗教分支', pt:`第 ${CHAPTER_GATES.pets} 章后商店开放「饵料仓库」，购入即解锁 PT`,
       dm:'触发首次深渊裂隙', rift:'触发首次深渊裂隙', delve:'ES≥3 + DM 已发现 + 宗教已信奉',
-      prestige:'完成首次晋升', policy:`第 ${CHAPTER_GATES.religion} 章后，按章节 + 跨周期资产开放政策组（第 3 章先给路线 / 信仰）` };
+      prestige:'完成首次晋升', policy:`第 ${CHAPTER_GATES.religion} 章后逐步开放` };
     return m[key] || '推进主线解锁';
   }
   function renderStorylineAppendix() {
     const LINES = [
       ['默认线', '标准矩阵发展：不立誓不锁线，可一路推进主线到终章。'],
-      ['秩序重构者', '立誓「秩序之柱」。新编译器路线：全局 ×3 起点、AI 自动科技/自动购买、负面仅减缓、乘区稳定。'],
-      ['深渊行者', '立誓「深渊之锚」。混沌路线：混沌之子随机乘区、混沌心智接管 AI、裂隙余烬/DM 强化、触手协议自动点击。'],
+      ['秩序重构者', '立誓「秩序之柱」。新编译器路线：全局 ×3 起点、AI 自动科技/自动购买、负面仅减缓、加成稳定。'],
+      ['深渊行者', '立誓「深渊之锚」。混沌路线：混沌之子随机加成、混沌心智接管 AI、裂隙余烬/DM 强化、触手协议自动点击。'],
       ['信仰传播者', '立誓「信仰圣龛」。精神路线：神权协议全局产出 ×3 且 FP（信仰）获取 ×2、信仰长线升级、异兽/神殿联动。'],
     ];
     let h = `<h4 class="wiki-title" style="margin-top:18px">故事线选择区别</h4>` + LINES.map(([n, d]) => `<p class="wiki-line"><b>${n}</b>：${d}</p>`).join('');
@@ -2528,7 +2523,7 @@ function bindEvents() {
   document.getElementById('abort-rift-ex')?.addEventListener('click', () => {
     if (!S.riftExpedition) return;
     askConfirm('紧急脱出确认',
-      '确定立即中止深入探索？\n· 已消耗的 EP / DM 不退还；\n· 提前脱出无任何结算奖励（完整探索 60s 才能带回产物）。\n确认期间一切计时暂停。', () => {
+      '确定立即中止深入探索？\n· 已消耗的 EP / DM 不退还；\n· 提前脱出拿不到任何奖励（要走完整段探索）。', () => {
         const r = abortRiftExpedition();
         dirty.top = true; dirty.rift = true; dirty.hero = true;
         if (r && r.ok) toast('紧急脱出：探索中止');
@@ -2663,7 +2658,11 @@ function openTalentModal() {
 function doClick() {
   let p = clickMult();
   const crit = fxBest('clickCrit'); // v2.1 建筑驱动：会心反应炉（1%×5）/ 反应炉·锐（5%×5）掷骰
-  if (crit && Math.random() < crit.chance) p *= crit.mult;
+  // v5.1.12：两处「暴击」加成实装（原均无消费点，属死数据）
+  //   · 永恒矩阵「永恒暴击」每级暴击率 +0.5%（叠加在建筑暴击率上；无建筑时给 ×2 基础会心）
+  //   · 天赋「暴击强化」本轮暴击伤害 ×3
+  const critChance = (crit ? crit.chance : 0) + elv('crit') * 0.005;
+  if (critChance > 0 && Math.random() < critChance) p *= (crit ? crit.mult : 2) * (S.runTalent === 'crit' ? 3 : 1);
   p *= corruptionPenalty(); // v2.0 腐化：点击产出同样受腐化惩罚
   addEp(p); // v2.1 D1：统一入口（受上限约束 + 统一记账）
   S.totalClicks++;
@@ -2747,8 +2746,6 @@ function showPauseModal() {
     mount.appendChild(pop);
     savePanel.renderSaveList(true); // 强制重建列表（暂停期间天数/线不变，防首屏渲染后数据变化）
   }
-  const offPanel = document.getElementById('offline-panel');
-  if (offPanel) renderOfflinePanel(offPanel);
   updatePausePreview();
   const btn = document.getElementById('pause-resume');
   if (btn) {
@@ -3141,11 +3138,7 @@ function startApp() {
 
   for (const k of PANEL_DIRTY_ON_START) dirty[k] = true; // v3.10.0：清单来自 core/panelKeys.js
 
-  // v2.1：旧档迁移一次性提示（PM 4.2 玩家沟通口径；localStorage 防重）
-  if (S._v21Migrated && !localStorage.getItem('v21_migrated_toast')) {
-    localStorage.setItem('v21_migrated_toast', '1');
-    toast('存档已升级：旧研究的效力已折算进建筑体系，详见科技树说明卡');
-  }
+  // v5.1.12：旧档迁移提示删除——「旧研究折算进建筑体系」属底层机制，不对玩家解释
 
   bindEvents();
   // 这里 DOM 已完成解析；绑定通用确认框，确保紧急脱出等二次确认动作能真正执行。

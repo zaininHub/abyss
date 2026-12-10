@@ -18,8 +18,8 @@ const stripComments = (s) => s.replace(/\/\/[^\n]*/g, '');
 
 test('R1 透镜文案「封印/拥抱的 DM·RP 奖励 +20%/级（深入不含）」——balance + wiki 同步', () => {
   const bal = read('src/data/balance.js');
-  assert.ok(/lens:[\s\S]{0,200}深入不含/.test(bal), 'balance.lens.desc 应写「深入不含」');
-  assert.ok(/深入不含/.test(read('src/data/wiki.js')), 'wiki 透镜行应写「深入不含」');
+  assert.ok(!/深入不含/.test(bal), 'v5.1.12：卡面删「深入不含」——机制解释不上界面');
+  assert.ok(/深入不含/.test(read('src/data/wiki.js')), 'wiki（图鉴说明书）保留该区分');
 });
 
 // ============ 反馈② 升级专注不推高薪资 ============

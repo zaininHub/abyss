@@ -15,7 +15,7 @@ export const UPGRADES = [
   // v3.4.6 反馈⑫：曲线整体对调——前期备用粮仓（12K 首购 +4,000/级 ×1.18、20 级封顶、先解锁），
   //   后期存储节点（45K 首购 +12,000/级恒定、无限级）
   //   单位价口径：粮仓 L1 3.00 EP/点（×1.229/级上探）→ 存储节点 L1 3.75 EP/点（×1.20/级）
-  {id:'reserve_bin',name:'备用粮仓',base:B.reserveBin.base,growth:B.reserveBin.growth,maxLevel:B.reserveBin.maxLevel,cps:0,cat:'D',desc:'EP 存储上限 +4,000/级（逐级 +18%，前期防死锁关键件，20 级封顶）'},
+  {id:'reserve_bin',name:'备用粮仓',base:B.reserveBin.base,growth:B.reserveBin.growth,maxLevel:B.reserveBin.maxLevel,cps:0,cat:'D',desc:'EP 存储上限 +4,000/级（逐级 +18%，20 级封顶）'},
   {id:'storage',name:'存储节点',base:B.storage.base,growth:B.storage.growth,cps:0,desc:'EP 存储上限 +12,000/级（逐级 +15%，无限级）'},
   // v2.8.27 ②：全资源存储上限建筑（EP 购买，主商店「存储与资源建筑」统一入口）
   // v3.4.4 反馈①：上限改「逐级扩容」——首级 +400 起、逐级 +15%（economy.VAULT_CAP_GROWTH），买得越深单级增量越大
