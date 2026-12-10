@@ -9,11 +9,12 @@ import { S, save } from '../state.js';
 import { gameNow, SEC_PER_DAY } from '../core/time.js'; // 5.3：裂隙计时统一走游戏时钟（暂停/离线冻结）；v5.1：挂卡倒计时按游戏天显示
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块
 import { computeCps, fmt, epStorageCap, sealDmReward, embraceDurMs, vehicleTier, echoLv, corruptionCap } from './economy.js';
+// v5.1.0-alpha 三补反馈：深入探索状态块（探索进度/已获/腐化）已下线——左列挂卡 #rift-panel 与
+// 腐化条（含紧急脱出 #abort-rift-ex）已展示同等信息，深渊页签不再重复。progressBar 因此不再使用。
 // v2.7.3 ⑤：回响·裂隙共鸣（余烬 ×2/级）
 function emberMul() { return (1 + (echoLv('echo_rift') || 0)) * policyMult('ember') * researchMult('rift') * (1 + 0.12 * riftUpgradeLevel('wellspring')); } // v4.2.0 组织时代：深渊崇拜分支退役（原余烬 ×2） // v2.8.6 B2a：虚无主义 + v2.8.25 ②：裂隙数学
 import { BALANCE } from '../data/balance.js';
 import { policyMult } from '../data/policies.js';
-import { progressBar } from '../ui/widgets.js'; // v3.6.1 抽出共性 UI 构件（进度条）
 import { researchMult, addDm, addRp, spendRes, gainRes } from './economy.js'; // v3.0.8：RP 上限统一入口
 import { log, toast, dirty } from '../core/runtime.js'; // v3.0.0 测试性解耦
 import { showAbyssGaze } from './abyssGaze.js'; // v3.4.2：凝视深渊彩蛋视觉层（独立模块，避免环形引用）
@@ -412,7 +413,7 @@ export function tickRift(dt) {
       if (!S._riftSeen) {
         S._riftSeen = true;
         dirty.shop = true;
-        log('裂隙开启：探采平台与深渊科技入口已开放', 'good');
+        log('裂隙开启：探采平台与科技入口已开放', 'good');
       }
       log(`深渊裂隙在代码底层裂开：${riftLevelName(level)}（Lv.${level}）`, 'bad');
     }
@@ -629,20 +630,9 @@ function syncAbyssSubRes() {
 export function renderRiftPanel(container) {
   if (!container) return;
   syncAbyssSubRes();
-  if (S.riftExpedition) {
-    const ex = S.riftExpedition;
-    const total = BALANCE.rift.delveDurSec;
-    const left = Math.max(0, Math.ceil((ex.until - gameNow(S)) / 1000));
-    const pct = Math.max(0, Math.min(100, (1 - (ex.until - gameNow(S)) / (total * 1000)) * 100));
-    container.innerHTML = `
-      <div style="margin:6px 0"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-2);margin-bottom:2px"><span>探索进度</span><span>剩余 ${left}s</span></div>
-      ${progressBar(pct, 'linear-gradient(90deg,var(--cyan,#22d3ee),var(--accent,#a855f7))')}</div>
-      <div class="off-stat"><span>已获 DM</span><b style="color:var(--green)">+${ex.gainedDm.toFixed(1)}</b></div>
-      <div class="off-stat"><span>已获 VS（深潜联动）</span><b style="color:var(--cyan)">+${ex.gainedVs.toFixed(2)}</b></div>
-      <div class="off-stat"><span>当前腐化</span><b style="color:${S.corruption >= corruptionCap() ? 'var(--red,#f85149)' : 'var(--text-2)'}">${S.corruption.toFixed(1)}%</b></div>
-      <div style="font-size:11px;color:var(--text-3);margin:6px 0">紧急脱出会放弃所有未结算产出。</div>`;
-    return;
-  }
+  // v5.1.0-alpha 三补反馈：深入探索状态块（探索进度/已获 DM/已获 VS/当前腐化 + 紧急脱出提示）已下线。
+  //   深入中深渊页签照常显示裂隙科技（等级/余烬树），探索状态只由左列挂卡 #rift-panel
+  //   （剩余/已获 DM/腐化）与腐化条上的 #abort-rift-ex 承载，不再双份展示。
   // 深渊页签的「封印次数 / 裂隙间隔 / 下次裂隙」三行已按反馈下线；
   // 左列 #rift-panel 的倒计时仍是裂隙刷新的唯一展示位，这里不再重复。
   // v4.3.13 反馈②：余烬升级在首次获取余烬前不渲染；裂隙等级只要求「见过裂隙」，

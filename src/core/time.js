@@ -9,6 +9,20 @@ export const GAME_SEC_PER_REAL = 86400 / SEC_PER_DAY;
 //   （拍板 17 定稿游戏年=365 潮汐天后，time.js 旧注释「300 天=1 年」仅作历史口径存档，新代码以 FAITH 常量为准）
 export const SEC_PER_GAMEHOUR = SEC_PER_DAY / 24;
 
+// v5.1.0-alpha 五补：游戏年单一真源——拍板 17 定稿「1 游戏年 = 365 游戏天」。
+//   顶栏天数满一年后改显「X年X天」，与政策组间冷却（POLICY_PICK_GAP_DAYS）同口径。
+export const DAYS_PER_GAME_YEAR = 365;
+
+/** 游戏天数跨度格式化：不足一年显示「N天」，满一年显示「X年」或「X年Y天」。
+ *  命名避开 main.js 既有的 fmtGameDays(msLeft)——那个是任务倒计时，接收毫秒。 */
+export function fmtGameDaySpan(day) {
+  const d = Math.max(0, Math.floor(Number(day) || 0));
+  const y = Math.floor(d / DAYS_PER_GAME_YEAR);
+  const rest = d % DAYS_PER_GAME_YEAR;
+  if (y <= 0) return `${d}天`;
+  return rest > 0 ? `${y}年${rest}天` : `${y}年`;
+}
+
 /** 从绝对时间戳距今过了多少天（非法/未来时间按 0）。 */
 export function daysSince(ts, now = Date.now()) {
   if (!(ts > 0)) return 0;

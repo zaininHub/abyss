@@ -76,10 +76,10 @@ try {
     };
   });
 
-  r.order ? ok('分区顺序：子资源 → 探采平台 → 裂隙面板 → 深渊科技 → 遗物') : bad('分区顺序异常');
+  r.order ? ok('分区顺序：子资源 → 探采平台 → 裂隙面板 → 科技 → 遗物') : bad('分区顺序异常');
   r.subRes && r.subResText.includes('DM') && r.subResText.includes('余烬')
     ? ok('子资源余额行独立常显', r.subResText) : bad('子资源行缺失', r.subResText);
-  r.dmTitle.includes('深渊科技') ? ok('商店改名深渊科技', r.dmTitle) : bad('商店标题异常', r.dmTitle);
+  /^▼?科技$/.test(r.dmTitle) ? ok('商店改名科技', r.dmTitle) : bad('商店标题异常', r.dmTitle);
   r.relicTitle === '遗物' ? ok('深渊遗物改名遗物', r.relicTitle) : bad('遗物标题异常', r.relicTitle);
   for (const t of ['封印次数', '裂隙间隔', '下次裂隙']) {
     !r.riftText.includes(t) ? ok(`统计行「${t}」已去除`) : bad(`统计行「${t}」仍存在`);
@@ -88,7 +88,7 @@ try {
   r.techHead && r.levelInTech ? ok('裂隙等级位于「裂隙科技」分区内首位') : bad('裂隙等级位置异常', JSON.stringify(r));
   r.relicNestedPanels === 0 && r.relicCards > 0
     ? ok('遗物区无嵌套 .panel，卡片单层渲染', `${r.relicCards} 张卡`) : bad('遗物区仍有嵌套或卡片缺失', JSON.stringify(r));
-  r.dmFoldable && r.relicAfterDm ? ok('折叠边界保持：深渊科技可折叠、遗物标题在后') : bad('折叠边界异常', JSON.stringify(r));
+  r.dmFoldable && r.relicAfterDm ? ok('折叠边界保持：科技可折叠、遗物标题在后') : bad('折叠边界异常', JSON.stringify(r));
 
   errors.length === 0 ? ok('全流程零 pageerror') : bad('出现 pageerror', errors.join(' | '));
   console.log(`\n结果：${pass} 通过 / ${fail} 失败\n`);

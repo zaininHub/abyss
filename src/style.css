@@ -1907,6 +1907,15 @@ body {
   border-color: var(--accent);
   box-shadow: 0 0 14px rgba(88, 166, 255, 0.30);
 }
+/* v5.1.0-alpha 反馈：当前大模块 tab（.btn.on）鼠标悬停不再变色——
+   通用 .btn:hover 会给选中态叠紫色边框/发光并压掉蓝底，玩家误以为「还没选中、可再点」。
+   用同等特异性但后置的规则把选中态样式锁回，非选中 tab / 其他按钮 hover 照旧。 */
+.tabs .btn.on:not(:disabled):hover {
+  background: linear-gradient(135deg, #2757a6, #58a6ff);
+  border-color: var(--accent);
+  box-shadow: 0 0 14px rgba(88, 166, 255, 0.30);
+  color: #fff;
+}
 .btn:disabled { filter: saturate(0.45); }
 .panel h3 { color: var(--purple); letter-spacing: 1.2px; font-size: 11px; }
 /* v4.0.9 反馈⑦：商店页分区/组标题字体统一——研究点组标题（rp-group-title，13px/cyan/可折叠）

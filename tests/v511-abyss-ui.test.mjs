@@ -10,14 +10,14 @@ const read = p => readFileSync(new URL(p, root), 'utf8');
 const stripHtml = s => s.replace(/<!--[\s\S]*?-->/g, '');
 const stripJs = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
-test('v511-U1 深渊页签顺序：子资源 → 探采平台 → 裂隙科技 → 深渊科技 → 遗物', () => {
+test('v511-U1 深渊页签顺序：子资源 → 探采平台 → 裂隙科技 → 科技 → 遗物', () => {
   const html = stripHtml(read('index.html'));
   const pane = html.match(/<div class="tab-pane" id="tab-rift-tab">([\s\S]*?)\n {8}<\/div>/)?.[1] ?? '';
   const ids = ['abyss-subres', 'vehicle-title', 'rift-tab-panel', 'dm-shop-title', 'dm-shop', 'relic-title', 'relics-panel'];
   const pos = ids.map(id => pane.indexOf(`id="${id}"`));
   assert.ok(pos.every(p => p >= 0), `深渊 pane 缺分区：${JSON.stringify(ids.map((id, i) => [id, pos[i]]))}`);
   for (let i = 1; i < pos.length; i++) assert.ok(pos[i] > pos[i - 1], `${ids[i]} 应在 ${ids[i - 1]} 之后`);
-  assert.match(pane, /id="dm-shop-title">深渊科技</, '商店标题应改「深渊科技」');
+  assert.match(pane, /id="dm-shop-title">科技</, '商店标题应改「科技」');
   assert.match(pane, /id="relic-title">遗物</, '遗物标题应只写「遗物」');
 });
 
@@ -49,7 +49,7 @@ test('v511-U4 遗物区去嵌套框，空态文案同步更名', () => {
 
 test('v511-U5 访问层与用户文案同步更名', () => {
   const access = stripJs(read('src/core/access.js'));
-  assert.match(access, /'dm\.shop':\s*\{\s*label: '深渊科技'/, 'dm.shop 标签应改深渊科技');
+  assert.match(access, /'dm\.shop':\s*\{\s*label: '科技'/, 'dm.shop 标签应改科技');
   assert.match(access, /'relic\.buy':\s*\{\s*label: '遗物'/, 'relic.buy 标签应改遗物');
   const wiki = read('src/data/wiki.js');
   assert.ok(!/深渊商店|深渊遗物/.test(wiki), 'Wiki 用户文案不应残留旧名');

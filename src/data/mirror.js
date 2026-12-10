@@ -25,7 +25,7 @@ export const MIRROR_CONTRACTS = Object.freeze([
   },
   {
     id: 'ascetic', name: '苦行者契约', pct: 0.20,
-    desc: '本局不购入任何载具与深渊科技项',
+    desc: '本局不购入任何载具与科技项',
     test: (s) => {
       const veh = (BALANCE.vehicles && BALANCE.vehicles.ids) || [];
       const dm = ['dmsight', 'dmfeed', 'dmprotocol'];

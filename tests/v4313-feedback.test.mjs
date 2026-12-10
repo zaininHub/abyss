@@ -67,7 +67,7 @@ test('R3 两条 .btn:hover 规则都排除 tab-locked', () => {
 
 test('R4a 裂隙开启日志改「入口已开放」', () => {
   const src = stripComments(read('src/modules/rift.js'));
-  assert.ok(/探采平台与深渊科技入口已开放/.test(src), '日志未改入口语义（商店已更名深渊科技）');
+  assert.ok(/探采平台与科技入口已开放/.test(src), '日志未改入口语义（商店已更名科技）');
   assert.ok(!/探采平台与深渊商店已解锁/.test(src), '旧「已解锁」文案残留');
 });
 

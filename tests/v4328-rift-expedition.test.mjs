@@ -43,9 +43,13 @@ test('confirmation buttons bind after the document has been parsed', () => {
     '确认按钮必须执行 askConfirm 保存的回调');
 });
 
-test('rift expedition panel accurately describes emergency exit reward loss', () => {
+test('rift expedition emergency exit settles no reward (panel hint removed in v5.1)', () => {
   const rift = read('src/modules/rift.js');
-  assert.match(rift, /紧急脱出会放弃所有未结算产出/, '面板文案应与脱出规则一致');
+  // v5.1.0-alpha 三补反馈：展示层「紧急脱出会放弃所有未结算产出」整块已下线，
+  //   但脱出规则本身不变——abortRiftExpedition 仍只 clear 不结算。断言锁规则而非已删文案。
+  const abort = rift.match(/export function abortRiftExpedition\(\)[\s\S]*?\n\}/)?.[0] ?? '';
+  assert.match(abort, /clearRiftExpedition\(\)/, '紧急脱出仍应清除探索');
+  assert.doesNotMatch(abort, /addDm|addRp|addVs|finishRiftExpedition/, '紧急脱出不得结算任何奖励');
   assert.doesNotMatch(rift, /可提前脱出保留已获产出/, '不得保留与规则相反的旧文案');
 });
 

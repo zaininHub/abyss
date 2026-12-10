@@ -1,7 +1,7 @@
 import { S, save, reset, SAVE_KEY, SAVE_VERSION } from './state.js'; // v2.5 ⑤：SAVE_KEY/SAVE_VERSION 供存档导出/导入
 import { fxBest, fxValue } from './core/effectEngine.js'; // v2.1 建筑驱动：点击暴击掷骰参数 // v4.6.51 反馈②：fxValue 供 DM 气泡建筑加成行
 import { fmtDepletionEta, epDepletionSec, fmtMultDelta, fmtRate } from './core/format.js'; // v3.12.0 反馈⑮：倍率 → 带符号百分比 // v3.10.2 ②：顶栏 EP 耗尽预估（纯函数） // v4.6.48 反馈①：极小数速率口径（DM 气泡 +0/s 修复）
-import { daysSince, MS_PER_DAY, gameNow } from './core/time.js';
+import { daysSince, MS_PER_DAY, gameNow, fmtGameDaySpan } from './core/time.js';
 import { fillChapterResources, fillChapterPromotion } from './core/devCheat.js'; // v4.3.31 隐藏测试命令（控制台一键补齐章节资源）// v4.3.37：fillChapterPromotion 只备「晋升出去」的条件，不代写章节
 import { switchHtml } from './core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块（独立可点版）
 import {computeCps, staffSalaryPerSec, staffOutputPerSec, staffNetPerSec, cpsBreakdown, displayedDrainBreakdown, displayedDrainPerSec, totalDrainPerSec,
@@ -710,7 +710,8 @@ function renderTide() {
   // v4.8.12 反馈①：天数改读本局基准 runStartedAt——晋升后从第 0 天重新计；旧档缺省回落到账号级 startedAt。
   const dayStart = S.runStartedAt || S.startedAt;
   const day = Math.floor(daysSince(dayStart, S.paused ? (S.pausedAt || Date.now()) : Date.now()));
-  el.innerHTML = `<span class="tide-day mono">${day}天</span><span class="tide-icon ${info.cssClass}">${info.icon}</span><span>${info.name}</span><span class="tide-time mono">${fmtTime(S.tideTimer)}</span>`;
+  // v5.1.0-alpha 五补反馈：满一年后按「X年X天」显示（1 游戏年 = 365 游戏天，time.js 单一真源）。
+  el.innerHTML = `<span class="tide-day mono">${fmtGameDaySpan(day)}</span><span class="tide-icon ${info.cssClass}">${info.icon}</span><span>${info.name}</span><span class="tide-time mono">${fmtTime(S.tideTimer)}</span>`;
   updateTideTip();
   document.body.classList.remove('tide-flood', 'tide-calm', 'tide-ebb', 'tide-chaos');
   document.body.classList.add(info.cssClass);

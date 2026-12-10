@@ -216,8 +216,12 @@ export function policyMult(key, state = S) {
     const p = g.policies.find(x => x.id === pid);
     if (p && p.effect[key] !== undefined) sum += p.effect[key];
   }
-  let base = (1 + sum) * researchMult('policy'); // v3.6.0 律令演绎；v3.7.0 改走 core 标准读侧（数值不变）
-  if (state.vowPolicyBoost && sum > 0) base += 0.05; // 立誓：本局政策幅度 +5%（仅正向）
+  // v5.1.0-alpha 五补修复「律令演绎」：原式 (1 + sum) * researchMult('policy') 把基线 1 也乘了
+  //   研究加成——没选任何政策时律令演绎也凭空给全产出加成（Lv8 达 +48%），选了政策又过度放大。
+  //   正确语义是「政策效果 +6%/级」：只放大政策增量的幅度，基线恒为 1。
+  //   无政策（sum=0）→ 1；秩序 ep +20% × 律令 Lv1(×1.06) → 1 + 0.20×1.06 = 1.212。
+  let base = 1 + sum * researchMult('policy');
+  if (state.vowPolicyBoost && sum > 0) base += 0.05; // 立誓：本局政策幅度 +5%（仅正向，加在乘区上）
   return base;
 }
 

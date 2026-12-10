@@ -91,13 +91,15 @@ test('D3 所有政策 effect key 都有 policyMult 消费点（无死政策）',
   assert.equal(ids.length, 36);
 });
 
-test('D4 policyMult 与 researchMult(policy) 同口径（去掉内联第二实现）', () => {
+test('D4 policyMult 走 researchMult(policy) 放大政策增量（基线恒 1）', () => {
   S.policies = {}; S.rpTheories = {}; S.vowPolicyBoost = false;
   assert.equal(policyMult('ep'), 1);
+  // v5.1.0-alpha 五补修复：律令演绎只放大「政策增量」，不能连基线 1 一起乘——否则无政策也白给加成。
   S.rpTheories = { rp_policy: 2 };
-  assert.ok(Math.abs(policyMult('ep') - researchMult('policy')) < 1e-9, '无政策时应等于研究加成');
+  assert.equal(policyMult('ep'), 1, '无政策时律令演绎不得凭空加全局产出（旧口径 bug）');
   S.policies = { route: { id: 'order_route', lv: 1 } };
-  assert.ok(Math.abs(policyMult('ep') - (1 + 0.20) * researchMult('policy')) < 1e-9);
+  assert.ok(Math.abs(policyMult('ep') - (1 + 0.20 * researchMult('policy'))) < 1e-9,
+    `应为 1 + 0.20×研究倍率，实际 ${policyMult('ep')}`);
   S.policies = {}; S.rpTheories = {};
 });
 
