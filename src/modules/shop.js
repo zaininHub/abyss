@@ -1101,7 +1101,8 @@ export function renderBuildings(container) {
   //   会再渲染，但若此后无 shop dirty 触发则箭头一直缺失，与其它分类标题格式不一致。
   if (bldTitle && !bldTitle.dataset.foldBound) {
     bldTitle.dataset.foldBound = '1';
-    bindFoldToggle(bldTitle);
+    // v5.1.0-alpha 反馈③：收起条挪到设施卡片下方（同「线程与职级」收起条在组内底部的做法）
+    bindFoldToggle(bldTitle, document.getElementById('building-list'));
   }
   if (!bldShown) { container.innerHTML = ''; return; }
   container.innerHTML = '';
@@ -1493,6 +1494,13 @@ const applyV21GroupFold = applyGroupFold;
 // 遗物（深渊商店）的纯类目 h3 统一接入同一折叠范式；带数据行的页级标题（科技树/永恒矩阵/
 // 探采平台）不接，保持页级观感。
 function foldSiblings(titleEl, hide) {
+  // v5.1.0-alpha 反馈③：「设施」的收起控件移到卡片列表下方——折叠目标改为标题之前的容器。
+  //   用 id 精确锁定，避免向上误收整个商店列表（#shop-list）或别的分区。
+  if (titleEl.dataset.foldAfter) {
+    const target = document.getElementById(titleEl.dataset.foldAfter);
+    if (target) target.style.display = hide ? 'none' : '';
+    return;
+  }
   let sib = titleEl.nextElementSibling;
   while (sib) {
     if (sib.tagName === 'H3') break; // v4.2.9 反馈③：隐藏 h3 也是边界（不再跳过继续收）
@@ -1500,9 +1508,18 @@ function foldSiblings(titleEl, hide) {
     sib = sib.nextElementSibling;
   }
 }
-export function bindFoldToggle(titleEl) {
+/**
+ * @param {HTMLElement} titleEl 分区标题（静态 h3）
+ * @param {HTMLElement} [afterEl] 传入时把标题移到该元素之后，收起目标即为该元素
+ */
+export function bindFoldToggle(titleEl, afterEl = null) {
   const key = 'h3:' + titleEl.textContent.trim();
   titleEl.dataset.foldKey = key; // v4.2.5 反馈①：渲染器重放折叠态用（prepend 箭头后 textContent 变化，不能现算）
+  if (afterEl && afterEl.id && !titleEl.dataset.foldAfter) {
+    afterEl.after(titleEl);
+    titleEl.dataset.foldAfter = afterEl.id;
+    titleEl.style.marginTop = '4px'; // 列表下方作为收起条，留一点与卡片的间隔
+  }
   const arrow = document.createElement('span');
   arrow.className = 'rp-fold-arrow';
   arrow.textContent = foldState[key] ? '▶' : '▼';

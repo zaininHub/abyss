@@ -103,10 +103,11 @@ test('R3a 科技树挂载点删除：index.html 无 rift-tech-title/list 实节�
   assert.ok(!/rift-tech-list/.test(html), '科技树 tab 仍有 rift-tech-list');
 });
 
-test('R3b 裂隙面板内嵌：renderRiftPanel 在裂隙科技上方输出 riftLevelRowHtml', () => {
+test('R3b 裂隙面板内嵌：renderRiftPanel 在裂隙科技分区内输出 riftLevelRowHtml', () => {
   const rift = read('src/modules/rift.js');
   assert.ok(/export function riftLevelRowHtml/.test(rift), 'riftLevelRowHtml 导出缺失');
-  assert.ok(/html\s*\+=\s*riftLevelRowHtml\(\);/.test(rift), 'renderRiftPanel 未调用 riftLevelRowHtml');
+  assert.ok(/const\s+levelRow\s*=\s*riftLevelRowHtml\(\)/.test(rift), 'renderRiftPanel 未调用 riftLevelRowHtml');
+  assert.ok(rift.indexOf('>裂隙科技<') < rift.indexOf('html += levelRow'), '裂隙等级行应排进「裂隙科技」标题之后');
   assert.ok(/data-rift-level-buy/.test(rift), '裂隙等级行升级按钮 data-rift-level-buy 缺失');
   // 旧科技树渲染函数已删除
   assert.ok(!/export function renderRiftLevelTech/.test(rift), 'renderRiftLevelTech 应已删除');

@@ -21,7 +21,7 @@ import { tickThreads } from '../modules/threadBinding.js';
 import { tickReligion, refreshReligionAffordability } from '../modules/religions.js';
 import { moodMultFor } from '../data/threads.js';
 import { tickDelve, delveUnlocked } from '../modules/delve.js';
-import { tickRift, riftEtaSec, fmtEta, riftUpgradeLevel,
+import { tickRift, riftUpgradeLevel,
   riftPurgeCostMult, refreshRiftAffordability } from '../modules/rift.js'; // v4.3.14 反馈③：renderRiftLevelTech 移除（裂隙等级迁入裂隙模块）
 import { tickVehicleCollect } from '../modules/vehicles.js';
 import { tickProjects } from '../modules/projects.js';
@@ -130,18 +130,7 @@ export function registerFrameSystems(deps = {}) {
       if (typeof D.refreshTabVisibility === 'function') D.refreshTabVisibility();
       if (typeof refreshReligionAffordability === 'function') refreshReligionAffordability();
       if (S._riftSeen && !S.activeRift && !S.riftExpedition) d.rift = true;
-      const document_ = doc();
-      if (!document_) return;
-      const etaLabelEl = document_.getElementById('rift-eta-label');
-      const etaTabEl = document_.getElementById('rift-eta-tab');
-      if (!etaTabEl) return;
-      if (S.activeRift) {
-        if (etaLabelEl) etaLabelEl.textContent = '当前裂隙';
-        etaTabEl.textContent = `进行中 · 剩余 ${fmtEta(Math.max(0, Math.ceil((S.activeRift.expiresAt - Date.now()) / 1000)))}`;
-      } else {
-        if (etaLabelEl) etaLabelEl.textContent = '下次裂隙';
-        etaTabEl.textContent = fmtEta(riftEtaSec());
-      }
+      // 深渊页签的「下次裂隙」统计行已下线，倒计时只由左列 #rift-panel 原地刷新。
     },
   });
 

@@ -1,4 +1,4 @@
-// v2.7.0：深渊遗物模块——科技树旁新长线栏目（DM 消费；跨转生保留；裂隙触发 + DM 发现后解锁）
+// v2.7.0：遗物模块——科技树旁新长线栏目（DM 消费；跨转生保留；裂隙触发 + DM 发现后解锁）
 import { S, save } from '../state.js';
 import { fmtMultDelta } from '../core/format.js'; // v3.12.0 反馈⑮：倍率 → 带符号百分比
 import { fmt, spendRes, buyRes } from './economy.js'; // v4.6.37：购买必须记账（任务口径 _spentRes/_buyRes）
@@ -62,29 +62,30 @@ function purifierFamilySeen() {
 // 面板渲染
 export function renderRelics(container) {
   if (!container) return;
-  // v4.2.5 反馈①：index.html 新增静态「深渊遗物」h3 在本面板之前——它是「深渊商店」
+  // v4.2.5 反馈①：index.html 的静态「遗物」h3 在本面板之前——它是「深渊科技」
   // 折叠的边界（foldSiblings 遇 h3 即停），也统一了遗物分区的类目标题观感；
   // 标题恒显示（未解锁时面板渲染引导卡，标题与卡片语义一致），本函数不触碰其 display。
   // v2.4.0 反馈②：入口与购买权限分层——
   //   tab 可见性 = 章节 ∧ 裂隙（探采平台住这里，必须早点进得来）；
   //   遗物卡 = 额外要求 DM 已发现（accessCheck('relic.buy')），没 DM 时给「去哪挣 DM」的引导，不整块消失。
   if (!relicsTabOpen(S)) {
-    container.innerHTML = `<div class="panel" style="padding:14px">
-      <h3 style="margin-top:0;color:var(--dim)">🌀 深渊遗物未苏醒</h3>
+    container.innerHTML = `<div style="padding:10px 0">
+      <h3 style="margin-top:0;color:var(--dim)">🌀 遗物未苏醒</h3>
       <p style="font-size:13px;line-height:1.9;color:var(--text-2)">触发深渊裂隙后，尘封的遗物将在此苏醒。<br>
       遗物为跨转生长线强化：以 DM 购入，永久生效（转生保留）。</p></div>`;
     return;
   }
   if (!relicsUnlocked()) {
-    container.innerHTML = `<div class="panel" style="padding:14px">
-      <h3 style="margin-top:0;color:var(--dim)">🌀 深渊遗物 · 待冥合</h3>
+    container.innerHTML = `<div style="padding:10px 0">
+      <h3 style="margin-top:0;color:var(--dim)">🌀 遗物 · 待冥合</h3>
       <p style="font-size:13px;line-height:1.9;color:var(--text-2)">遗物要吸收深渊物质（DM）才会醒来，而你还没有见过 DM。<br>
       去上面的<b>探采平台</b>买入「外勤摩托队」开始采集 DM，或封印一次裂隙即可获得首笔深渊物质。</p></div>`;
     return;
   }
   // v2.5.0 反馈②：去掉副标题与说明段——遗物卡本身写着等级/费用/效果，顶部两行复述只是噪音
-  // v2.8.0 反馈②：去掉面板内重复的「🌀 深渊遗物」分类标题（页级 h3 已表达），也不再折叠
-  let html = `<div class="panel" style="padding:14px">`;
+  // v2.8.0 反馈②：去掉面板内重复的分类标题（页级 h3 已表达），也不再折叠
+  // 5.1 反馈①：去掉外层 .panel 与净化节点再包一层——页签内只保留单层卡片，不再嵌套边框。
+  let html = '';
   // v2.8.22 ⑥：净化节点移入遗物（DM 区）——熵减协议解锁后显示，DM 购买、限购 3 级
   // v3.12.6 ⑤：熵减协议是「本局科技」，晋升/轮回会重置，但净化节点是 DM 计价、跨转生保留的资产。
   //   原判定只看 tech → 一晋升整块消失（用户实报「遗物的净化节点等升级还是没有」）。
@@ -92,7 +93,6 @@ export function renderRelics(container) {
   if (purifierFamilySeen()) {
     // v2.8.1 反馈：去掉「净化节点 DM 购买 · 深入辅助（限 3 级）」这一行文案与其上方的分隔横线。
     //   节点卡自己写着 Lv.x/3 与「每秒清除 n% 腐化」，顶部再复述一遍只是噪音。
-    html += `<div style="margin-top:10px">`;
     for (const [id, nm, base, rate] of PURIFIER_DEFS) {
       const lv = (S.upgrades && S.upgrades[id]) || 0;
       const cost = Math.ceil(base * Math.pow(1.8, lv));
@@ -107,7 +107,6 @@ export function renderRelics(container) {
         <button class="btn ${canBuy ? '' : 'disabled'}" data-purifier-buy="${id}" ${canBuy ? '' : 'disabled'} title="${maxed ? '已达上限' : dmEnough ? `购买：-${fmt(cost)} DM` : `DM 不足（需 ${fmt(cost)}）`}">${maxed ? '已圆满' : `${fmt(cost)} DM`}</button>
       </div>`;
     }
-    html += '</div>';
   }
   for (const r of RELICS) {
     const lv = relicLevel(r.id);
@@ -129,7 +128,6 @@ export function renderRelics(container) {
       <button class="btn ${canBuy ? '' : 'disabled'}" data-relic-buy="${r.id}" ${canBuy ? '' : 'disabled'} title="${canBuy ? `唤醒：-${fmt(cost)} DM` : maxed ? '已达上限' : !gateOk ? '进度不足' : `DM 不足（需 ${fmt(cost)}）`}">${maxed ? '已圆满' : `${fmt(cost)} DM`}</button>
     </div>`;
   }
-  html += '</div>';
   container.innerHTML = html;
 }
 

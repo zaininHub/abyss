@@ -106,12 +106,12 @@ export const ACCESS = Object.freeze({
     requires: [rules.rift('需先触发裂隙'), rules.starChart('高级载具需先开启星际')],
   },
   'dm.shop': {
-    label: '深渊商店',
+    label: '深渊科技',
     chapter: null,
     stageChapter: 'star',
     // v2.6.1：再叠一层「这个资源到手了没有」——星图开了但 DM 一次没见过时，商店里没有任何
     //   东西买得起（深渊升级全用 DM 计价），三态应停在 gated 而不是 open。
-    requires: [rules.rift('需先触发裂隙'), rules.starChart('深渊商店需先开启星际'), rules.resource('dm', '需先获得深渊物质（DM）')],
+    requires: [rules.rift('需先触发裂隙'), rules.starChart('深渊科技需先开启星际'), rules.resource('dm', '需先获得深渊物质（DM）')],
   },
   // 遗物 tab 自身的可见性：章节 + 裂隙，**不要 DM**（v2.4.0 拆掉「先有 DM 才看得到探采平台」的死锁）。
   'relic.tab': { label: '遗物 / 探采入口', chapter: 'abyss', requires: [rules.rift('需先触发裂隙')] },
@@ -121,7 +121,7 @@ export const ACCESS = Object.freeze({
   'eternal.buy': { label: '永恒矩阵', chapter: null, stageChapter: 'religion', requires: [rules.atLeast(SUB_CHAPTERS.eternals, '永恒矩阵需推进至第 6 章'), rules.anchor('es', '需完成首次晋升（ES 未发现）')] },
   // 注意用 resource('dm') 而非 anchor('dm')：遗物口径是「DM 已发现」（跨晋升持久的 resDiscovered 标记），
   //   不是「本局买了首辆载具」——两者在转生后不同步，混用会让老玩家丢遗物入口。
-  'relic.buy': { label: '深渊遗物', chapter: 'abyss', requires: [rules.resource('dm', '需先发现深渊之力（DM）'), rules.rift('需先触发裂隙')] },
+  'relic.buy': { label: '遗物', chapter: 'abyss', requires: [rules.resource('dm', '需先发现深渊之力（DM）'), rules.rift('需先触发裂隙')] },
   'purifier.buy': { label: '净化节点', chapter: 'abyss', requires: [rules.resource('dm', '需先发现深渊之力（DM）'), rules.rift('需先触发裂隙')] },
   'rift.tech': { label: '裂隙科技', chapter: null, requires: [rules.rift('需先触发裂隙')] },
   'rift.upgrade': { label: '裂隙升级', chapter: null, requires: [rules.rift('需先触发裂隙')] },

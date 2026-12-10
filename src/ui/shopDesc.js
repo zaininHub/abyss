@@ -6,6 +6,9 @@
 //   同时保留一个 deps 值对象，测试可用假函数驱动文案分支。
 //
 // 文案口径与旧实现逐字一致（「+变化量」而不是「购买后总量」）。
+// v5.1.0-alpha 反馈②：「本级无提升 / 本级已达上限」这类否定式文案全部下线——
+//   增量为 0（被上限公式钳住）时中性展示「当前上限」，不再给玩家制造「买了没用」的困惑。
+//   仅改卡面文案，容量公式与购买逻辑零改动。
 
 const EP_STORAGE_IDS = ['storage', 'reserve_bin', 'deep_bin', 'cache'];
 
@@ -46,7 +49,7 @@ export function createShopDesc(deps) {
     if (!capFn) return null;
     const before = capFn();
     const after = deps.withTempLv('upgrades', u.id, capFn);
-    if (after <= before) return `${label} 上限 ${deps.fmt(before)}（本级已达上限）`;
+    if (after <= before) return `${label} 上限 ${deps.fmt(before)}`;
     let s = `${label} 上限 +${deps.fmt(after - before)}`;
     const partsFn = deps.vaultParts && deps.vaultParts[u.id];
     if (partsFn) {
@@ -66,7 +69,7 @@ export function createShopDesc(deps) {
       const capAfter = deps.epCapAfterBuy(u.id);
       const capDelta = capAfter - capBefore;
       const s = deltaStr(deps.withTempLv('upgrades', u.id, deps.staffSalaryPerSec) - deps.staffSalaryPerSec(), ' EP/s', deps.fmt);
-      const capStr = capDelta > 0 ? `EP 存储上限 +${deps.fmt(capDelta)}` : 'EP 存储上限 本级无提升';
+      const capStr = capDelta > 0 ? `EP 存储上限 +${deps.fmt(capDelta)}` : `EP 存储上限 ${deps.fmt(capBefore)}`;
       return `${capStr}${s ? '，线程消耗 ' + s : ''}`;
     }
     const metric = isOut ? deps.staffOutputPerSec : deps.staffSalaryPerSec;
@@ -85,7 +88,7 @@ export function createShopDesc(deps) {
       const after = deps.epCapAfterBuy(u.id);
       const delta = after - before;
       // v4.8.7：只显示升级后的上限增量（不再显示总容量）
-      return delta > 0 ? `EP上限 +${deps.fmt(delta)}` : 'EP上限 本级无提升';
+      return delta > 0 ? `EP上限 +${deps.fmt(delta)}` : `EP上限 ${deps.fmt(before)}`;
     } catch { return u.desc || ''; }
   }
 

@@ -303,18 +303,20 @@
         <div class="tab-pane" id="tab-delve">
           <div id="delve-panel"></div>
         </div>
-        <!-- v5.1.0-alpha：「深渊」tab = 原裂隙页 + 原遗物页合并；两分区同屏、玩法逻辑零改动。
-             所有内部 id 原样保留，事件委托宿主不动；#btn-relics / #tab-relics 保留为隐藏别名以兼容旧脚本。 -->
+        <!-- 深渊 tab：子资源余额 → 探采平台 → 裂隙科技 → 深渊科技 → 遗物。
+             保留所有内部 id 与事件委托宿主；#btn-relics / #tab-relics 仍是隐藏别名以兼容旧脚本。 -->
         <div class="tab-pane" id="tab-rift-tab">
           <h3 id="abyss-rift-title">深渊裂隙</h3>
-          <div id="rift-tab-panel"></div>
+          <!-- 子资源余额行：由 renderRiftPanel 同步写入，独立于裂隙科技面板，供探采平台前插 -->
+          <div id="abyss-subres"></div>
           <h3 style="margin-top:16px" id="vehicle-title">探采平台 <span id="v21-overflow-stat" style="font-size:12px;font-weight:400;color:var(--text-2)"></span></h3>
           <div id="vehicle-collect" class="vehicle-collect" title=""></div>
           <div id="vehicle-shop" class="shop-grid"></div>
-          <h3 style="margin-top:16px" id="dm-shop-title">深渊商店</h3>
+          <div id="rift-tab-panel"></div>
+          <h3 style="margin-top:16px" id="dm-shop-title">深渊科技</h3>
           <div id="dm-shop" class="shop-grid"></div>
-          <!-- v4.2.5 反馈①：「深渊遗物」补类目标题——深渊商店收起时 foldSiblings 到此 h3 即停，防越界误伤。 -->
-          <h3 style="margin-top:16px" id="relic-title">深渊遗物</h3>
+          <!-- h3#relic-title 是 h3#dm-shop-title 折叠的边界：foldSiblings 到此即停，不误收遗物。 -->
+          <h3 style="margin-top:16px" id="relic-title">遗物</h3>
           <div id="relics-panel" style="margin-top:16px"></div>
         </div>
         <!-- v2.5.0：镜像协议（契约 / 算力战争 / 三方议会，7/8/9 章逐块解锁） -->

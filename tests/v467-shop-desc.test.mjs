@@ -29,9 +29,9 @@ test('v4.6.2 仓库卡：本级增量口径 + 产出基座附注', () => {
   assert.equal(s, 'RP 上限 +400 · 产出基座 5.00K（EP 上限 +25%）');
 });
 
-test('v4.6.2 仓库卡：本级已达上限时的兜底文案', () => {
+test('v4.6.2 仓库卡：增量被钳住时中性展示当前上限（v5.1 下线否定式文案）', () => {
   const d = mk({ withTempLv: (_b, _id, fn) => fn() });
-  assert.equal(d.storageDesc({ id: 'pt_vault' }), 'PT 上限 1.20K（本级已达上限）');
+  assert.equal(d.storageDesc({ id: 'pt_vault' }), 'PT 上限 1.20K');
 });
 
 test('v4.8.7 存储卡：只显示升级后的 EP 上限增量', () => {

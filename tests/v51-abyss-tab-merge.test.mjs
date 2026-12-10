@@ -19,14 +19,14 @@ test('v51-M1 按钮：裂隙改名深渊，遗物按钮 id 保留（兼容别名
 test('v51-M2 面板：遗物四分区迁入 #tab-rift-tab，#tab-relics 为空别名', () => {
   const relicsPane = html.match(/<div class="tab-pane" id="tab-relics">([\s\S]*?)<\/div>/)?.[1] ?? null;
   assert.equal(relicsPane?.trim() ?? '', '', '#tab-relics 应为空别名 pane');
-  const abyss = html.match(/<div class="tab-pane" id="tab-rift-tab">([\s\S]*?)\n        <\/div>/)?.[1] ?? '';
+  const abyss = html.match(/<div class="tab-pane" id="tab-rift-tab">([\s\S]*?)\n {8}<\/div>/)?.[1] ?? '';
   for (const id of ['abyss-rift-title', 'rift-tab-panel', 'vehicle-title', 'vehicle-shop', 'dm-shop-title', 'dm-shop', 'relic-title', 'relics-panel']) {
     assert.ok(abyss.includes(`id="${id}"`), `深渊 pane 必须含分区 ${id}`);
   }
 });
 
 test('v51-M3 折叠边界：relic-title 仍是 dm-shop 与 relics-panel 之间的 h3', () => {
-  const abyss = html.match(/<div class="tab-pane" id="tab-rift-tab">([\s\S]*?)\n        <\/div>/)?.[1] ?? '';
+  const abyss = html.match(/<div class="tab-pane" id="tab-rift-tab">([\s\S]*?)\n {8}<\/div>/)?.[1] ?? '';
   const dm = abyss.indexOf('id="dm-shop"');
   const title = abyss.indexOf('id="relic-title"');
   const panel = abyss.indexOf('id="relics-panel"');

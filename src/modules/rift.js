@@ -6,7 +6,7 @@
 //       ④ 第三选项「深入裂隙」：持续 60s 探索（产出递增 + 腐化累积），结算时腐化超阈值损失 EP，可提前脱出。
 // 既有 sealDmReward / embraceDurMs / 封印与拥抱行为保持（v2.1/v2.4 断言依赖）。
 import { S, save } from '../state.js';
-import { gameNow } from '../core/time.js'; // 5.3：裂隙计时统一走游戏时钟（暂停/离线冻结）
+import { gameNow, SEC_PER_DAY } from '../core/time.js'; // 5.3：裂隙计时统一走游戏时钟（暂停/离线冻结）；v5.1：挂卡倒计时按游戏天显示
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块
 import { computeCps, fmt, epStorageCap, sealDmReward, embraceDurMs, vehicleTier, echoLv, corruptionCap } from './economy.js';
 // v2.7.3 ⑤：回响·裂隙共鸣（余烬 ×2/级）
@@ -208,6 +208,13 @@ export function fmtEta(sec) {
   const m = Math.floor(s / 60), r = s % 60;
   return r ? `${m} 分 ${r} 秒` : `${m} 分钟`;
 }
+// v5.1.0-alpha 反馈①：主面板「下一次裂隙」倒计时改按游戏天显示（1 游戏天 = SEC_PER_DAY 游戏秒）。
+//   riftEtaSec() 的底层本来就是游戏秒（spawnSec 已按 6 游戏天配置），这里只换显示单位，
+//   不改触发间隔、提前概率、在场时长或任何数值，只让玩家一眼看出还要等几个游戏天。
+export function fmtRiftEtaDays(sec) {
+  const days = Math.max(0, Number(sec) || 0) / SEC_PER_DAY;
+  return `${days.toFixed(2)} 游戏天`;
+}
 // v3.3.4 反馈⑤：间隔文案统一「X 分钟」格式（非整分保留一位小数），显示值即实际生效值
 function fmtSpawnMin(sec) {
   const m = sec / 60;
@@ -405,7 +412,7 @@ export function tickRift(dt) {
       if (!S._riftSeen) {
         S._riftSeen = true;
         dirty.shop = true;
-        log('裂隙开启：探采平台与深渊商店入口已开放', 'good');
+        log('裂隙开启：探采平台与深渊科技入口已开放', 'good');
       }
       log(`深渊裂隙在代码底层裂开：${riftLevelName(level)}（Lv.${level}）`, 'bad');
     }
@@ -560,7 +567,7 @@ export function renderRift(container) {
         : `<div style="font-size:13px;color:var(--text-1)">下一次裂隙 <b id="rift-eta" style="color:var(--purple)">--</b> 后出现</div>`;
     }
     const etaEl = container.querySelector('#rift-eta');
-    if (etaEl) etaEl.textContent = fmtEta(riftEtaSec());
+    if (etaEl) etaEl.textContent = fmtRiftEtaDays(riftEtaSec());
     return;
   }
   if (card) card.style.display = '';
@@ -606,21 +613,28 @@ export function renderRift(container) {
   if (durEl) durEl.textContent = Math.round(embraceDurMs() / 1000);
 }
 
-// ---- 渲染：裂隙栏目（余烬 + 升级树 + 历史 + 深入探索状态） ----
-export function renderRiftPanel(container) {
-  if (!container) return;
-  // 5.x-alpha 反馈②：子资源余额常显（此前只在购买按钮价格里出现，玩家看不到自己有多少余烬）
-  const subResRow = `<div class="sub-res-row">
+// ---- 渲染：裂隙栏目（余烬 + 升级树 + 深入探索状态） ----
+// 子资源余额行挂在 #abyss-subres（探采平台之前），与裂隙科技面板解耦；
+// 仍由 renderRiftPanel 同步，旧口径「只在本面板刷新」不变。
+function syncAbyssSubRes() {
+  if (typeof document === 'undefined') return;
+  const el = document.getElementById('abyss-subres');
+  if (!el) return;
+  el.innerHTML = `<div class="sub-res-row">
     <span>🌀 DM <b>${fmt(S.dm || 0)}</b></span>
     <span>🔥 余烬 <b>${fmt(S.riftEmber || 0)}</b></span>
     ${(S.vs || 0) > 0 ? `<span>🌑 VS <b>${fmt(S.vs || 0)}</b></span>` : ''}
   </div>`;
+}
+export function renderRiftPanel(container) {
+  if (!container) return;
+  syncAbyssSubRes();
   if (S.riftExpedition) {
     const ex = S.riftExpedition;
     const total = BALANCE.rift.delveDurSec;
     const left = Math.max(0, Math.ceil((ex.until - gameNow(S)) / 1000));
     const pct = Math.max(0, Math.min(100, (1 - (ex.until - gameNow(S)) / (total * 1000)) * 100));
-    container.innerHTML = `${subResRow}
+    container.innerHTML = `
       <div style="margin:6px 0"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-2);margin-bottom:2px"><span>探索进度</span><span>剩余 ${left}s</span></div>
       ${progressBar(pct, 'linear-gradient(90deg,var(--cyan,#22d3ee),var(--accent,#a855f7))')}</div>
       <div class="off-stat"><span>已获 DM</span><b style="color:var(--green)">+${ex.gainedDm.toFixed(1)}</b></div>
@@ -629,31 +643,19 @@ export function renderRiftPanel(container) {
       <div style="font-size:11px;color:var(--text-3);margin:6px 0">紧急脱出会放弃所有未结算产出。</div>`;
     return;
   }
-  // v3.4.0 反馈①：裂隙已在场时不展示「下次裂隙 X 后出现」——此时 riftEtaSec() 恒为 0，
-  // 显示「0 秒后出现」既无意义又误导（裂隙就在主界面浮卡上等你处理）；
-  // 改为同一行的两种语义（标签+数值均由 1s 快刷原地更新，不重建面板）
-  // v3.4.9 反馈⑦：进入深渊（倒计时/抉择/崩溃/腐化满额）后裂隙停止刷新，整行隐藏——
-  // 此前仍显示「下一次裂隙 0 秒后出现」，与「不会再出裂隙」的事实矛盾
-  const abyssLocked = !!(S.collapsed || S._collapseAt || S._collapseChoicePending
-    || (S.corruption || 0) >= (BALANCE.corruption.max || 100) || S.riftExpedition);
-  const etaLabel = S.activeRift ? '当前裂隙' : '下次裂隙';
-  const etaText = S.activeRift
-    ? `进行中 · 剩余 ${fmtEta(Math.max(0, Math.ceil((S.activeRift.expiresAt - gameNow(S)) / 1000)))}`
-    : fmtEta(riftEtaSec());
-  let html = `${subResRow}<div class="off-stat"><span>封印次数</span><b>${S.riftsSealed || 0}</b></div>
-    <div class="off-stat"><span>裂隙间隔</span><b>${fmtSpawnMin(riftSpawnSec())}</b></div>
-    ${abyssLocked ? '' : `<div class="off-stat"><span id="rift-eta-label">${etaLabel}</span><b id="rift-eta-tab" style="color:var(--purple)">${etaText}</b></div>`}`;
-  // v4.3.13 反馈②：裂隙科技树在首次获取余烬前整块不渲染——没见过余烬的玩家看到
-  //   「余烬购买」树只会困惑（买不起也看不懂余烬是什么）；拿到第一枚余烬后整树亮出。
+  // 深渊页签的「封印次数 / 裂隙间隔 / 下次裂隙」三行已按反馈下线；
+  // 左列 #rift-panel 的倒计时仍是裂隙刷新的唯一展示位，这里不再重复。
+  // v4.3.13 反馈②：余烬升级在首次获取余烬前不渲染；裂隙等级只要求「见过裂隙」，
+  //   二者统一收进「裂隙科技」分区（等级行排在树之前）。
   const emberSeen = (S.riftEmber || 0) > 0;
   // v4.3.13 反馈②：VS 相关升级（余烬共振/虚空之心）在首次获取 VS 前隐藏——
   //   玩家还没见过虚空碎片（VS 来自深潜/裂隙深入），提前亮出只会增加理解成本。
   const vsSeen = (S.vs || 0) > 0;
-  // v4.3.14 反馈③：裂隙等级行——移自科技树独立分类，置于「裂隙科技」上方；
-  //   门控只看「见过裂隙」（不必先有余烬），余烬科技树仍按 emberSeen 单独门控。
-  html += riftLevelRowHtml();
+  const levelRow = riftLevelRowHtml();
+  let html = '';
+  if (emberSeen || levelRow) html += `<div style="margin:10px 0 6px;font-size:11px;color:var(--text-2)">裂隙科技</div>`;
+  html += levelRow;
   if (emberSeen) {
-    html += `<div style="margin:10px 0 6px;font-size:11px;color:var(--text-2)">裂隙科技</div>`;
     for (const [id, u] of Object.entries(BALANCE.rift.upgrades)) {
       // v4.3.13 反馈②：VS 升级门——vs 为 0 时两张 VS 卡不渲染
       if (!vsSeen && (id === 'echo' || id === 'voidheart')) continue;
