@@ -15,10 +15,15 @@ export function createTabRouter(deps) {
   if (id === 'pets' && !(petsModuleUnlocked(S) || shapesUnlocked(S))) { toast('🔒 异兽将在解锁 PT 后开放'); return; }
   // v3.12.9：星图同样堵住程序化切换（QA / 自动化），与 nav 锁定态同源
   if (id === 'expedition' && !starChartUnlocked(S)) return;
+  // v5.1.0-alpha：裂隙 / 遗物合并——两个入口 id 都指向同一个「深渊」pane（#tab-rift-tab），
+  // 并同时高亮唯一可见的 #btn-rift-tab；#tab-relics / #btn-relics 仅作兼容别名，永不显示。
+  // 玩法不变：下方两个渲染分支（DM 资源 + 裂隙）对两个 id 都执行，四个分区内容完整保留。
+  const abyss = id === 'rift-tab' || id === 'relics';
+  const key = abyss ? 'rift-tab' : id;
   document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('on'));
   document.querySelectorAll('.tabs button').forEach(el => el.classList.remove('on'));
-  const pane = document.getElementById('tab-' + id);
-  const btn = document.getElementById('btn-' + id);
+  const pane = document.getElementById('tab-' + key);
+  const btn = document.getElementById('btn-' + key);
   if (pane) pane.classList.add('on');
   if (btn) btn.classList.add('on');
   if (id === 'shop') dirty.shop = true;
@@ -34,7 +39,7 @@ export function createTabRouter(deps) {
       if (el && !el.dataset.foldBound) { el.dataset.foldBound = '1'; bindFoldToggle(el); }
     }
   } // v3.3.1 反馈①：灵感工坊开关并入研究点页 // v2.5 ④ + v2.8.4 ④：研究升级：研究点独立栏目 + v2.7.5 ④：族升级并入 + v2.8.2 ④：RP 加成组并入
-  if (id === 'relics') {
+  if (abyss) {
     renderVehicles(document.getElementById('vehicle-shop'));
     renderDmShop(document.getElementById('dm-shop'));
     // v4.2.5 反馈①：「深渊商店」「深渊遗物」纯类目 h3 接入折叠（探采平台带数据行保持页级观感）；
@@ -68,7 +73,7 @@ export function createTabRouter(deps) {
     const dvPanel = document.getElementById('delve-panel');
     if (dvPanel) renderDelvePanel(dvPanel);
   }
-  if (id === 'rift-tab') {
+  if (abyss) {
     const rtPanel = document.getElementById('rift-tab-panel');
     if (rtPanel) renderRiftPanel(rtPanel);
   }

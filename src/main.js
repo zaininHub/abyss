@@ -1673,7 +1673,8 @@ const switchTab = createTabRouter({
 
 // v3.3.3 反馈⑨：未开放大模块不再隐藏——以「??？」锁定态常驻展示（可发现性）
 // v3.12.3 反馈③：锁定态不再挂任何解锁条件文案（title / toast 全部移除，只表达「不可用」）
-const TAB_LABELS = { 'btn-expedition': '星际', 'btn-relics': '遗物', 'btn-religion': '宗教', 'btn-policy': '政策', 'btn-delve': '深潜', 'btn-rift-tab': '裂隙', 'btn-mirror': '镜像' };
+// v5.1.0-alpha：裂隙 tab 改名「深渊」（合并遗物分区），btn-relics 保留别名文案；星际沿用 v5 文案
+const TAB_LABELS = { 'btn-expedition': '星际', 'btn-relics': '遗物', 'btn-religion': '宗教', 'btn-policy': '政策', 'btn-delve': '深潜', 'btn-rift-tab': '深渊', 'btn-mirror': '镜像' };
 function setTabLocked(btn, locked) {
   if (!btn) return;
   const base = TAB_LABELS[btn.id] || btn.textContent;

@@ -217,13 +217,15 @@
     <div class="right-col">
       <div class="tabs">
         <!-- 大模块 tab 按解锁顺序从左往右排列（= CHAPTER_GATES 的真实门控章序；tests/v240-tab-order 锁定）：
-             商店/科技树（开局）→ 研究点 ch1 → 裂隙 ch1 → 遗物 ch1 → 异兽 ch2
+             商店/科技树（开局）→ 研究点 ch1 → 深渊（裂隙+遗物）ch1 → 异兽 ch2
              → 宗教 ch3 → 政策 ch3 → 星图 ch4 → 镜像 ch7（契约）→ 深潜 ch11。
-             v5.3：集市整体下线。 -->
+             v5.3：集市整体下线。
+             v5.1.0-alpha：裂隙与遗物 UI 合并为「深渊」单页签——两分区同屏展示，玩法零改动；
+               #btn-rift-tab 为唯一可见入口并改名「深渊」，#btn-relics 保留为隐藏别名（兼容旧脚本 / 测试 / 程序化切换）。 -->
         <button class="btn on" id="btn-shop">商店</button>
         <button class="btn" id="btn-tech">科技树</button>
         <button class="btn" id="btn-rp">研究点</button>
-        <button class="btn" id="btn-rift-tab">裂隙</button>
+        <button class="btn" id="btn-rift-tab">深渊</button>
         <button class="btn" id="btn-relics">遗物</button>
         <button class="btn" id="btn-pets">异兽</button>
         <button class="btn" id="btn-religion">宗教</button>
@@ -278,19 +280,9 @@
           <div id="family-upgrade-list" class="shop-grid"></div>
         </div>
 
-        <!-- 遗物（探采平台 + 深渊商店） -->
-        <div class="tab-pane" id="tab-relics">
-          <h3 id="vehicle-title">探采平台 <span id="v21-overflow-stat" style="font-size:12px;font-weight:400;color:var(--text-2)"></span></h3>
-          <div id="vehicle-collect" class="vehicle-collect" title=""></div>
-          <div id="vehicle-shop" class="shop-grid"></div>
-          <h3 style="margin-top:16px" id="dm-shop-title">深渊商店</h3>
-          <div id="dm-shop" class="shop-grid"></div>
-          <!-- v4.2.5 反馈①：「深渊遗物」补类目标题——此前遗物面板裸排在深渊商店之后且无 h3 边界，
-               深渊商店收起时 foldSiblings 会把遗物面板连带收起（越界误伤）；补标题后深渊商店
-               折叠到此处停止，遗物自身也获得与其他分区一致的 13px cyan 可折叠类目标题 -->
-          <h3 style="margin-top:16px" id="relic-title">深渊遗物</h3>
-          <div id="relics-panel" style="margin-top:16px"></div>
-        </div>
+        <!-- v5.1.0-alpha：遗物分区已并入「深渊」tab（见下方 #tab-rift-tab），
+             本空 pane 仅作为兼容别名保留（旧脚本 / 测试按 id 取节点），不再承载内容。 -->
+        <div class="tab-pane" id="tab-relics"></div>
         <div class="tab-pane" id="tab-pets">
           <div id="pet-grid" class="pet-grid"></div>
           <!-- v4.1.0：异形——组织常驻模块分区（随宗教组织解锁；未解锁组织时由 renderShapeGrid 清空） -->
@@ -311,8 +303,19 @@
         <div class="tab-pane" id="tab-delve">
           <div id="delve-panel"></div>
         </div>
+        <!-- v5.1.0-alpha：「深渊」tab = 原裂隙页 + 原遗物页合并；两分区同屏、玩法逻辑零改动。
+             所有内部 id 原样保留，事件委托宿主不动；#btn-relics / #tab-relics 保留为隐藏别名以兼容旧脚本。 -->
         <div class="tab-pane" id="tab-rift-tab">
+          <h3 id="abyss-rift-title">深渊裂隙</h3>
           <div id="rift-tab-panel"></div>
+          <h3 style="margin-top:16px" id="vehicle-title">探采平台 <span id="v21-overflow-stat" style="font-size:12px;font-weight:400;color:var(--text-2)"></span></h3>
+          <div id="vehicle-collect" class="vehicle-collect" title=""></div>
+          <div id="vehicle-shop" class="shop-grid"></div>
+          <h3 style="margin-top:16px" id="dm-shop-title">深渊商店</h3>
+          <div id="dm-shop" class="shop-grid"></div>
+          <!-- v4.2.5 反馈①：「深渊遗物」补类目标题——深渊商店收起时 foldSiblings 到此 h3 即停，防越界误伤。 -->
+          <h3 style="margin-top:16px" id="relic-title">深渊遗物</h3>
+          <div id="relics-panel" style="margin-top:16px"></div>
         </div>
         <!-- v2.5.0：镜像协议（契约 / 算力战争 / 三方议会，7/8/9 章逐块解锁） -->
         <div class="tab-pane" id="tab-mirror">
