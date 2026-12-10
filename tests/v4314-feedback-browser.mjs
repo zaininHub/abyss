@@ -131,20 +131,27 @@ await sleep(800);
     const html = panel.innerHTML;
     const lvRow = panel.querySelector('[data-rift-level]');
     const lvBtn = panel.querySelector('[data-rift-level-buy]');
-    const techIdx = html.indexOf('裂隙科技');
-    const lvIdx = html.indexOf('裂隙等级');
+    // v5.1.0-alpha 再反馈：类目标题升为面板外的 h3#abyss-rift-sec-title，等级行应是面板内第一块内容
+    const firstIsLevel = panel.firstElementChild ? panel.firstElementChild.hasAttribute('data-rift-level') : false;
+    const titleEl = document.getElementById('abyss-rift-sec-title');
+    const titleBeforePanel = !!(titleEl && titleEl.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING);
     // 科技树 tab 不再有裂隙等级
     const techTab = document.getElementById('tab-tech');
     return {
       hasRow: !!lvRow, hasBtn: !!lvBtn,
       lvLv: lvRow?.querySelector('div div')?.textContent || '',
-      order: techIdx >= 0 && lvIdx >= 0 ? (lvIdx < techIdx ? 'level-first' : 'tech-first') : (lvIdx >= 0 ? 'level-only' : 'none'),
+      firstIsLevel,
+      titleText: titleEl?.textContent?.trim() || '',
+      titleBeforePanel,
+      hasInnerLabel: /裂隙科技|裂隙强化/.test(html),
       techTabHas: techTab ? /data-rift-level/.test(techTab.innerHTML) : null,
       buyBtnText: lvBtn?.textContent || '',
     };
   });
   ok(r.hasRow, '裂隙面板有裂隙等级行');
-  ok(r.order === 'level-first', `裂隙等级在「裂隙科技」上方（order=${r.order}）`);
+  ok(r.firstIsLevel, '裂隙等级行排在面板首位（class level-first）');
+  ok(r.titleText === '裂隙强化' && r.titleBeforePanel, `类目标题「裂隙强化」在面板上方（${r.titleText}）`);
+  ok(r.hasInnerLabel === false, '面板内不再有 11px 小字类目标签');
   ok(r.techTabHas === false, '科技树 tab 已无裂隙等级');
   ok(r.hasBtn && /升级/.test(r.buyBtnText), `升级按钮（「${r.buyBtnText}」）`);
   // 购买升级（按钮可购态由 300ms affordability 帧刷新 → 种资源后等一帧再点）

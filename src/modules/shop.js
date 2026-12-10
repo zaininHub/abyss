@@ -1101,8 +1101,9 @@ export function renderBuildings(container) {
   //   会再渲染，但若此后无 shop dirty 触发则箭头一直缺失，与其它分类标题格式不一致。
   if (bldTitle && !bldTitle.dataset.foldBound) {
     bldTitle.dataset.foldBound = '1';
-    // v5.1.0-alpha 反馈③：收起条挪到设施卡片下方（同「线程与职级」收起条在组内底部的做法）
-    bindFoldToggle(bldTitle, document.getElementById('building-list'));
+    // v5.1.0-alpha 再反馈：撤销「收起条下移」——下移后标题跑到卡片下方，出现「设施的内容在设施上面」。
+    //   现与商店其他类目一致：标题在上、箭头在标题上，折叠范围 = 紧随其后的 #building-list。
+    bindFoldToggle(bldTitle);
   }
   if (!bldShown) { container.innerHTML = ''; return; }
   container.innerHTML = '';
@@ -1494,13 +1495,6 @@ const applyV21GroupFold = applyGroupFold;
 // 遗物（深渊商店）的纯类目 h3 统一接入同一折叠范式；带数据行的页级标题（科技树/永恒矩阵/
 // 探采平台）不接，保持页级观感。
 function foldSiblings(titleEl, hide) {
-  // v5.1.0-alpha 反馈③：「设施」的收起控件移到卡片列表下方——折叠目标改为标题之前的容器。
-  //   用 id 精确锁定，避免向上误收整个商店列表（#shop-list）或别的分区。
-  if (titleEl.dataset.foldAfter) {
-    const target = document.getElementById(titleEl.dataset.foldAfter);
-    if (target) target.style.display = hide ? 'none' : '';
-    return;
-  }
   let sib = titleEl.nextElementSibling;
   while (sib) {
     if (sib.tagName === 'H3') break; // v4.2.9 反馈③：隐藏 h3 也是边界（不再跳过继续收）
@@ -1512,14 +1506,9 @@ function foldSiblings(titleEl, hide) {
  * @param {HTMLElement} titleEl 分区标题（静态 h3）
  * @param {HTMLElement} [afterEl] 传入时把标题移到该元素之后，收起目标即为该元素
  */
-export function bindFoldToggle(titleEl, afterEl = null) {
+export function bindFoldToggle(titleEl) {
   const key = 'h3:' + titleEl.textContent.trim();
   titleEl.dataset.foldKey = key; // v4.2.5 反馈①：渲染器重放折叠态用（prepend 箭头后 textContent 变化，不能现算）
-  if (afterEl && afterEl.id && !titleEl.dataset.foldAfter) {
-    afterEl.after(titleEl);
-    titleEl.dataset.foldAfter = afterEl.id;
-    titleEl.style.marginTop = '4px'; // 列表下方作为收起条，留一点与卡片的间隔
-  }
   const arrow = document.createElement('span');
   arrow.className = 'rp-fold-arrow';
   arrow.textContent = foldState[key] ? '▶' : '▼';
@@ -1944,7 +1933,9 @@ function researchDeltaDesc(u, maxed) {
   // v4.6.23 反馈①：研究卡只写「固定百分比」，不再按当前状态折算绝对值。
   //   理由：绝对值随存量浮动（同一张卡今天 +0.05、明天 +200），玩家反而算不清性价比；
   //   百分比是该级效果的单一真源（fx.v），也避免小基数被四舍五入成「+0」。
-  if (maxed || !u.fx) return null;
+  // v5.1.0-alpha 反馈：cap=1 的「一次性解锁」研究（如星际同调）不再拼「+100%」——
+  //   这类项在 data 里的 desc 本身就是完整说明，硬拼百分比会读成「解锁 +100%」的废话。
+  if (maxed || !u.fx || u.cap === 1) return null;
   const label = stripPct(u.desc) || u.name;
   const pct = `${u.fx.v > 0 ? '+' : ''}${Math.round(u.fx.v * 100)}%`;
   return `${label} ${pct}`;

@@ -78,6 +78,40 @@ export function relativityPaperCost(p) {
   const cut = starLineBonusOf('tech').paperCost || 0;
   return Math.round(p.cost * Math.max(0.2, 1 - cut));
 }
+// v5.1.0-alpha 反馈：研读改成「付 CPS 起研 + 在线游戏天推进」——不再点一下即时完成。
+//   进度落在 starchart.paperResearch = { id, startDay, durDays }（懒字段，不 bump SAVE_VERSION），
+//   时间基准复用星际在线天数 starState().day（与远征同源：暂停/离线冻结）。
+export function paperResearchState() {
+  const st = starState();
+  const r = st.paperResearch;
+  if (!r || !r.id) return null;
+  const paper = RELATIVITY_PAPERS.find(p => p.id === r.id);
+  if (!paper) { st.paperResearch = null; return null; }
+  const dur = Math.max(0.01, Number(r.durDays) || 0);
+  const passed = Math.max(0, (st.day || 0) - (Number(r.startDay) || 0));
+  return {
+    paper, dur, passed,
+    remain: Math.max(0, dur - passed),
+    pct: Math.max(0, Math.min(100, (passed / dur) * 100)),
+  };
+}
+
+/** 研读完成结算：工期走完 → 记账为已学、清空进行中槽位。由 tickExpeditions 每帧调用。 */
+function stepPaperResearch() {
+  const cur = paperResearchState();
+  if (!cur || cur.remain > 0) return;
+  const st = starState();
+  ensureRelPapers();
+  S.starchart.papers[cur.paper.id] = 1;
+  st.paperResearch = null;
+  save(S);
+  dirty.expedition = true;
+  dirty.rp = true; // 掌握跃迁后研究点「跃迁理论」当帧显现
+  log(`📄 论文完成：《${cur.paper.title}》· ${cur.paper.desc}`, 'good');
+  if (relWarpMastered(S)) toast('⚡ 已掌握跃迁：跃迁加速已开放');
+  else toast(`📄 相对论研究 ${relativityLearnedCount(S)}/${RELATIVITY_PAPERS.length}：${cur.paper.title}`);
+}
+
 export function buyRelativityPaper(id) {
   const idx = RELATIVITY_PAPERS.findIndex(p => p.id === id);
   if (idx < 0) return { ok: false, reason: '未知论文' };
@@ -87,17 +121,20 @@ export function buyRelativityPaper(id) {
   if (idx > 0 && !relPaperLearned(S, RELATIVITY_PAPERS[idx - 1].id)) {
     return { ok: false, reason: `需先完成《${RELATIVITY_PAPERS[idx - 1].title}》` };
   }
+  const cur = paperResearchState();
+  if (cur) {
+    return { ok: false, reason: `正在研读《${cur.paper.title}》（剩余 ${Math.max(1, Math.ceil(cur.remain))} 游戏天）` };
+  }
   const cost = relativityPaperCost(p);
   if ((S.starCps || 0) < cost) return { ok: false, reason: `星际燃料 CPS 不足（需 ${fmt(cost)}）` };
-  // v5.0：相对论只校验 CPS，不再要求累计远征次数。
+  // v5.1.0-alpha：付 CPS 起研，工期按在线游戏天推进（tickExpeditions 里结算）。
+  const days = Math.max(0.01, Number(p.days) || 1);
   S.starCps -= cost;
-  S.starchart.papers[p.id] = 1;
+  starState().paperResearch = { id: p.id, startDay: starDay(), durDays: days };
   save(S);
   dirty.expedition = true;
-  dirty.rp = true; // 掌握跃迁后研究点「跃迁理论」当帧显现
-  if (relWarpMastered(S)) toast('⚡ 已掌握跃迁：跃迁加速已开放');
-  else toast(`📄 相对论研究 ${relativityLearnedCount(S)}/${RELATIVITY_PAPERS.length}`);
-  return { ok: true };
+  toast(`📖 开始研读《${p.title}》：需 ${days} 游戏天`);
+  return { ok: true, days };
 }
 export function buyFuelMode() {
   const gate = accessCheck('expedition.launch', S);
@@ -396,6 +433,7 @@ function relativityBlockHtml() {
   const mastered = relWarpMastered(S);
   const legacy = relativityLegacy(S);
   const next = nextRelativityPaper(S);
+  const cur = paperResearchState(); // v5.1.0-alpha：进行中的研读（有则只展示这一篇）
   let rows = '';
   for (const p of RELATIVITY_PAPERS) {
     if (relPaperLearned(S, p.id)) {
@@ -405,13 +443,25 @@ function relativityBlockHtml() {
     if (next && p.id === next.id) {
       const cost = relativityPaperCost(p);
       const afford = (S.starCps || 0) >= cost;
-      rows += `<div class="off-upg${afford ? '' : ' cant'}" style="margin-top:6px;align-items:flex-start">
-        <span><b style="color:var(--cyan)">《${p.title}》</b>
-          <br><span style="color:var(--text-3)">获得：${p.desc}</span>
-          <br><span style="color:var(--text-2)">消耗：${fmt(cost)} CPS</span>
-        </span>
-        <button class="btn${afford ? '' : ' disabled'}" data-rel-paper="${p.id}" ${afford ? '' : 'disabled'}>研读</button>
-      </div>`;
+      if (cur && cur.paper.id === p.id) {
+        // 研读中：展示剩余游戏天与进度条（每秒由 updateExpeditionProgress 原地刷新）
+        rows += `<div class="off-upg" style="margin-top:6px;align-items:flex-start">
+          <span><b style="color:var(--cyan)">《${p.title}》</b>
+            <br><span style="color:var(--text-3)">获得：${p.desc}</span>
+            <br><span style="color:var(--text-2)">研读中 · 剩余 <b data-paper-eta>${Math.max(1, Math.ceil(cur.remain))}</b> 游戏天</span>
+            <div style="margin-top:5px;height:8px;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden"><div data-paper-fill style="height:100%;width:${cur.pct.toFixed(1)}%;background:linear-gradient(90deg,var(--cyan,#22d3ee),var(--accent,#a855f7))"></div></div>
+          </span>
+          <button class="btn disabled" disabled>研读中</button>
+        </div>`;
+      } else {
+        rows += `<div class="off-upg${afford ? '' : ' cant'}" style="margin-top:6px;align-items:flex-start">
+          <span><b style="color:var(--cyan)">《${p.title}》</b>
+            <br><span style="color:var(--text-3)">获得：${p.desc}</span>
+            <br><span style="color:var(--text-2)">消耗：${fmt(cost)} CPS · 工期 ${p.days || 1} 游戏天</span>
+          </span>
+          <button class="btn${afford ? '' : ' disabled'}" data-rel-paper="${p.id}" ${afford ? '' : 'disabled'}>研读</button>
+        </div>`;
+      }
       break;
     }
     break; // 后续论文不提前露出
@@ -542,6 +592,8 @@ function renderExpeditionContent(container, extraHtml = '') {
 export function tickExpeditions(dt = 0) {
   const st = starState();
   st.day += Math.max(0, Number(dt) || 0) / SEC_PER_DAY;
+  // v5.1.0-alpha：相对论研读按在线游戏天推进——放在「无远征早退」之前，否则没在飞的舰队永远不会结题
+  stepPaperResearch();
   // 旧档若残留 fuelMode 但未标记解锁，按「已在用」视为已解锁（避免老玩家加成被吞）
   if (!st.fuelUnlocked && S.fuelMode) st.fuelUnlocked = true;
   if (S.expeditions.length === 0) return;
@@ -575,7 +627,14 @@ export function tickExpeditions(dt = 0) {
 export function updateExpeditionProgress() {
   if (typeof document === 'undefined' || !document) return;
   const panel = document.getElementById('expedition-panel');
-  if (!panel || !S.expeditions || !S.expeditions.length) return;
+  if (!panel) return;
+  // v5.1.0-alpha：相对论研读进度原地刷新——不等舰队回港也要走（没有远征时下面会早退）
+  const cur = paperResearchState();
+  const etaEl = panel.querySelector('[data-paper-eta]');
+  if (cur && etaEl) etaEl.textContent = String(Math.max(1, Math.ceil(cur.remain)));
+  const curFill = panel.querySelector('[data-paper-fill]');
+  if (cur && curFill) curFill.style.width = `${cur.pct.toFixed(1)}%`;
+  if (!S.expeditions || !S.expeditions.length) return;
   const day = starDay();
   for (let idx = 0; idx < S.expeditions.length; idx++) {
     const ex = S.expeditions[idx];

@@ -10,13 +10,14 @@ const read = p => readFileSync(new URL(p, root), 'utf8');
 const stripHtml = s => s.replace(/<!--[\s\S]*?-->/g, '');
 const stripJs = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
-test('v511-U1 深渊页签顺序：子资源 → 探采平台 → 裂隙科技 → 科技 → 遗物', () => {
+test('v511-U1 深渊页签顺序：子资源 → 探采平台 → 裂隙强化 → 科技 → 遗物', () => {
   const html = stripHtml(read('index.html'));
   const pane = html.match(/<div class="tab-pane" id="tab-rift-tab">([\s\S]*?)\n {8}<\/div>/)?.[1] ?? '';
-  const ids = ['abyss-subres', 'vehicle-title', 'rift-tab-panel', 'dm-shop-title', 'dm-shop', 'relic-title', 'relics-panel'];
+  const ids = ['abyss-subres', 'vehicle-title', 'abyss-rift-sec-title', 'rift-tab-panel', 'dm-shop-title', 'dm-shop', 'relic-title', 'relics-panel'];
   const pos = ids.map(id => pane.indexOf(`id="${id}"`));
   assert.ok(pos.every(p => p >= 0), `深渊 pane 缺分区：${JSON.stringify(ids.map((id, i) => [id, pos[i]]))}`);
   for (let i = 1; i < pos.length; i++) assert.ok(pos[i] > pos[i - 1], `${ids[i]} 应在 ${ids[i - 1]} 之后`);
+  assert.match(pane, /id="abyss-rift-sec-title">裂隙强化</, '裂隙类目应改「裂隙强化」');
   assert.match(pane, /id="dm-shop-title">科技</, '商店标题应改「科技」');
   assert.match(pane, /id="relic-title">遗物</, '遗物标题应只写「遗物」');
 });
@@ -31,13 +32,13 @@ test('v511-U2 裂隙统计三行下线，且帧系统不再原地刷 new 下次�
   assert.ok(!/rift-eta-tab|riftEtaSec|fmtEta/.test(frame), '帧系统不应再维护深渊页签的「下次裂隙」行');
 });
 
-test('v511-U3 子资源行拆到 #abyss-subres，裂隙等级排在裂隙科技标题之后', () => {
+test('v511-U3 子资源行拆到 #abyss-subres，裂隙等级行排在面板首位（类目标题在面板外）', () => {
   const src = stripJs(read('src/modules/rift.js'));
   assert.match(src, /getElementById\('abyss-subres'\)/, '子资源行应写入独立挂载点');
   assert.ok(!/container\.innerHTML = `\$\{subResRow\}/.test(src), '裂隙面板不应再内联子资源行');
-  const tech = src.indexOf('>裂隙科技<');
-  const level = src.indexOf('html += levelRow');
-  assert.ok(tech >= 0 && level > tech, '裂隙等级行必须排在「裂隙科技」标题之后');
+  assert.ok(!/font-size:11px[^`]*>裂隙科技</.test(src), '面板内 11px 小字标题应删除（已升为 h3）');
+  const level = src.indexOf('let html = levelRow');
+  assert.ok(level >= 0, '裂隙等级行应是面板内容的第一个片段');
 });
 
 test('v511-U4 遗物区去嵌套框，空态文案同步更名', () => {

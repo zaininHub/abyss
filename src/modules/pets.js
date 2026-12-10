@@ -304,10 +304,17 @@ export function buySnack() {
 
 // v4.6.38 反馈（m09922）：零食消费唯一入口——异兽卡上的「投喂」按钮。
 // v5.0 反馈：5 级以后投喂任务需求 >5 时，默认一次投喂 5 份（不够 5 份则按钮灰显）。
-export function petFeedBatch(p) {
+// v5.1.0-alpha 反馈：库存凑不满 5 份时不再整颗按钮灰掉——降级为「投喂」（1 份/次），
+//   玩家可以一份一份把剩下的零食喂完（此前 3 份专用零食也点不动，只能先去囤货）。
+export function petFeedBatch(p, id) {
   if (!p || p.level < 5) return 1;
   const q = ensurePetQuest(p);
-  return petQuestActive(p) && q.need > 5 ? 5 : 1;
+  const want = petQuestActive(p) && q.need > 5 ? 5 : 1;
+  if (want <= 1) return 1;
+  // 可投喂存量 = 该异兽专属零食 + 通用零食（feedPetOnce 先吃专用再吃通用）
+  const spec = (id && S.petSnackSpecial && S.petSnackSpecial[id]) || 0;
+  const stock = Math.floor(spec) + Math.floor(S.petSnack || 0);
+  return stock >= want ? want : 1;
 }
 
 // 先吃该异兽的专用零食（+240，效果好），没有再用通用零食（+60，效果平平）；都没有则失败。
@@ -536,7 +543,7 @@ function petCardHtml(id, p, actives, starving) {
   const specN = (S.petSnackSpecial && S.petSnackSpecial[id]) || 0;
   const genN = S.petSnack || 0;
   const feedStock = specN + genN;
-  const batch = petFeedBatch(p);
+  const batch = petFeedBatch(p, id);
   // v4.8.12 反馈②：本级经验已满（未升级）时不可投喂——按钮灰显并说明原因
   const expFull = !questOn && p.level < 100 && p.exp >= xpNeed;
   const feedBlocked = expFull || feedStock < batch;
@@ -639,7 +646,7 @@ function refreshPetGridLive(container) {
       const specN = (S.petSnackSpecial && S.petSnackSpecial[id]) || 0;
       const genN = S.petSnack || 0;
       const stock = specN + genN;
-      const batch = petFeedBatch(p);
+      const batch = petFeedBatch(p, id);
       // v4.8.12 反馈②：经验已满（未升级）同样灰显，避免原地刷新把按钮重新点亮
       const expFull = !questOn && p.exp >= xpNeed;
       const blocked = stock < batch || expFull;

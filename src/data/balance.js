@@ -518,7 +518,7 @@ export const BALANCE = {
     // v3.12.12 反馈⑧：AI 助手「购买（扩编）」从 EP 直接购买按钮迁至研究点单独类目——
     // 每级 +1 名助手（绑定动作后自动执行），需先研究科技树「AI 管理核心」（解锁仍留在升级商店）。
     { id: 'rp_ai_unit',     name: '助手扩编协议', cap: 20, base: 1200, growth: 1.20, fx: null, requiresTech: 'ai_core', desc: '每级 +1 名 AI 助手' },
-    { id: 'rp_sync',        name: '星际同调',   cap: 1,  base: 3000, growth: 1.5,  fx: { key: 'sync', v: 1 }, requiresTech: 'deep_space', desc: '启用 RP/PT 上限随 EP 上限联动（产出基座）' },
+    { id: 'rp_sync',        name: '星际同调',   cap: 1,  base: 3000, growth: 1.5,  fx: { key: 'sync', v: 1 }, requiresTech: 'deep_space', desc: 'RP 上限 +EP 上限的 25%；PT 上限 +EP 上限的 18%' },
   ],
   corruption: {
     accumulateRate: 0.1,       // 每秒按溢出比例累积

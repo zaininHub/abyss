@@ -1,5 +1,6 @@
 // 5.1.0-alpha 反馈结构守卫：①「下一次裂隙」改游戏天；②「本级无提升」类文案下线；
-// ③「设施」收起条移到卡片列表下方。全部为展示层，数值/门控/计时零改动。
+// ③「设施」类目标题在列表上方（v5.1 再反馈：撤销「收起条下移」，回到与商店其他类目一致的布局）。
+// 全部为展示层，数值/门控/计时零改动。
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,13 +34,11 @@ test('v512-U2 商店卡不再出现「本级无提升 / 本级已达上限」', 
   assert.equal(d.storageDesc({ id: 'pt_vault' }), 'PT 上限 1.20K');
 });
 
-test('v512-U3 设施收起条移到列表下方，折叠目标精确定位', () => {
+test('v512-U3 设施类目标题在列表上方，折叠目标为紧随其后的列表', () => {
   const src = stripJs(read('src/modules/shop.js'));
-  assert.match(src, /export function bindFoldToggle\(titleEl, afterEl = null\)/, '折叠绑定应支持「移到下方」参数');
-  assert.match(src, /if \(afterEl && afterEl\.id && !titleEl\.dataset\.foldAfter\)/, '缺一次性下移保护');
-  assert.match(src, /afterEl\.after\(titleEl\)/, '标题应插到列表之后');
-  assert.match(src, /if \(titleEl\.dataset\.foldAfter\)[\s\S]{0,220}getElementById\(titleEl\.dataset\.foldAfter\)/, '折叠目标应按 id 精确查找');
-  assert.match(src, /bindFoldToggle\(bldTitle, document\.getElementById\('building-list'\)\)/, '设施标题应传列表元素');
+  assert.match(src, /bindFoldToggle\(bldTitle\);/, '设施标题应走标准折叠绑定（标题在上、内容在下）');
+  assert.ok(!/bindFoldToggle\(bldTitle,\s*document\.getElementById\('building-list'\)\)/.test(src), '不应再把标题下移到列表之后');
+  assert.ok(!/afterEl\.after\(titleEl\)/.test(src), '「标题下移」实现应彻底移除（不死留半套逻辑）');
   const html = read('index.html');
-  assert.ok(html.indexOf('id="bld-title"') < html.indexOf('id="building-list"'), '静态 HTML 中标题仍在列表前，由运行时下移');
+  assert.ok(html.indexOf('id="bld-title"') < html.indexOf('id="building-list"'), '静态 HTML 中标题必须在列表之前');
 });

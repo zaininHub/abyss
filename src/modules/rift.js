@@ -642,9 +642,12 @@ export function renderRiftPanel(container) {
   //   玩家还没见过虚空碎片（VS 来自深潜/裂隙深入），提前亮出只会增加理解成本。
   const vsSeen = (S.vs || 0) > 0;
   const levelRow = riftLevelRowHtml();
-  let html = '';
-  if (emberSeen || levelRow) html += `<div style="margin:10px 0 6px;font-size:11px;color:var(--text-2)">裂隙科技</div>`;
-  html += levelRow;
+  // v5.1.0-alpha 再反馈：类目标题「裂隙强化」已升为 index.html 里的 h3#abyss-rift-sec-title
+  //   （与探采平台/科技/遗物同一套字号），这里只负责按门控显隐，并按需清空面板。
+  const titleEl = typeof document !== 'undefined' ? document.getElementById('abyss-rift-sec-title') : null;
+  const showSection = emberSeen || !!levelRow;
+  if (titleEl) titleEl.style.display = showSection ? '' : 'none';
+  let html = levelRow;
   if (emberSeen) {
     for (const [id, u] of Object.entries(BALANCE.rift.upgrades)) {
       // v4.3.13 反馈②：VS 升级门——vs 为 0 时两张 VS 卡不渲染

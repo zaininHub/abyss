@@ -14,6 +14,13 @@ const R = await import('../src/data/relativity.js');
 const E = await import('../src/modules/expedition.js');
 const { BALANCE } = await import('../src/data/balance.js');
 const { researchResourceUnlocked } = await import('../src/modules/shop.js');
+const { SEC_PER_DAY } = await import('../src/core/time.js');
+
+// v5.1.0-alpha：研读改为「付 CPS 起研 + 按在线游戏天推进」，测试用推进天数来结题。
+function finishPaper(id, extraDays = 0.05) {
+  const p = R.RELATIVITY_PAPERS.find(x => x.id === id);
+  E.tickExpeditions((Number(p.days) + extraDays) * SEC_PER_DAY);
+}
 
 function setup(extra = {}) {
   Object.assign(S, {
@@ -36,7 +43,7 @@ test('v4.8.14 论文链为 6 篇；初始未掌握，跃迁不可用', () => {
   assert.match(r.reason, /尚未掌握跃迁/);
 });
 
-test('v4.8.15 论文按顺序学习，消耗 CPS 与累计远征次数', () => {
+test('v4.8.15 论文按顺序学习：付 CPS 起研，走完游戏天才算完成', () => {
   setup({ starCps: 1000, expeditionsDone: 50 });
   const rpBefore = S.rp;
   assert.equal(E.jumpMult(), 1);
@@ -45,9 +52,26 @@ test('v4.8.15 论文按顺序学习，消耗 CPS 与累计远征次数', () => {
   assert.equal(r.ok, true);
   assert.ok(S.starCps < 1000, '扣除 CPS');
   assert.equal(S.rp, rpBefore, '不再消耗 RP');
-  assert.equal(R.relPaperLearned(S, 'rel_light'), true);
+  assert.equal(R.relPaperLearned(S, 'rel_light'), false, '起研当帧不算完成');
+  assert.ok(E.paperResearchState(), '应记录进行中的研读');
+  assert.match(E.buyRelativityPaper('rel_light').reason, /正在研读/, '同一时间只能研读一篇');
+  finishPaper('rel_light');
+  assert.equal(R.relPaperLearned(S, 'rel_light'), true, '工期走完即完成');
+  assert.equal(E.paperResearchState(), null, '完成后清空研读槽位');
   assert.ok(Math.abs(E.jumpMult() - 1.03) < 1e-9, '光量子论文提供 +3% 航行效率');
   assert.equal(R.nextRelativityPaper(S).id, 'rel_brownian');
+});
+
+test('v5.1.0-alpha 研读按游戏天推进：不满工期不结题', () => {
+  setup({ starCps: 1000 });
+  const r = E.buyRelativityPaper('rel_light');
+  assert.equal(r.ok, true);
+  E.tickExpeditions(0.5 * SEC_PER_DAY); // 只过半天
+  assert.equal(R.relPaperLearned(S, 'rel_light'), false);
+  const state = E.paperResearchState();
+  assert.ok(state && Math.abs(state.remain - 0.5) < 1e-6, `剩余应约 0.5 天，实际 ${state && state.remain}`);
+  E.tickExpeditions(0.6 * SEC_PER_DAY);
+  assert.equal(R.relPaperLearned(S, 'rel_light'), true);
 });
 
 test('v5.0 相对论只校验 CPS：满足 CPS 即可研读，不再要求累计远征', () => {
@@ -61,9 +85,11 @@ test('v5.0 相对论只校验 CPS：满足 CPS 即可研读，不再要求累计
 });
 
 test('5.3：跃迁理论研究项已移除；跃迁效率只由论文链提供', () => {
-  setup({ starCps: 10000, expeditionsDone: 100 });
+  setup({ starCps: 100000, expeditionsDone: 100 });
   for (const p of R.RELATIVITY_PAPERS) {
-    assert.equal(E.buyRelativityPaper(p.id).ok, true, `应可学习 ${p.id}`);
+    assert.equal(E.buyRelativityPaper(p.id).ok, true, `应可起研 ${p.id}`);
+    finishPaper(p.id);
+    assert.equal(R.relPaperLearned(S, p.id), true, `${p.id} 走完工期应完成`);
   }
   assert.equal(E.warpMastered(), true);
   assert.ok(Math.abs(E.jumpMult() - 1.30) < 1e-9, '六篇论文合计 +30% 效率');
@@ -72,15 +98,17 @@ test('5.3：跃迁理论研究项已移除；跃迁效率只由论文链提供',
 });
 
 test('v4.8.14 质能等价论文降低跃迁燃料消耗', () => {
-  setup({ starCps: 1000, expeditionsDone: 100 });
+  setup({ starCps: 10000, expeditionsDone: 100 });
   const g = E.GALAXIES[0];
   const before = E.warpCost(g);
-  E.buyRelativityPaper('rel_light');
-  E.buyRelativityPaper('rel_brownian');
-  E.buyRelativityPaper('rel_sr');
+  for (const id of ['rel_light', 'rel_brownian', 'rel_sr']) {
+    E.buyRelativityPaper(id);
+    finishPaper(id);
+  }
   const afterSR = E.warpCost(g);
   assert.equal(afterSR, before, '前三篇不减燃料');
   E.buyRelativityPaper('rel_emc2');
+  finishPaper('rel_emc2');
   assert.ok(E.warpCost(g) < afterSR, '质能等价后跃迁燃料下降');
 });
 

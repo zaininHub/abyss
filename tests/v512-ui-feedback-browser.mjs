@@ -53,9 +53,9 @@ try {
     const t = document.getElementById('bld-title');
     const list = document.getElementById('building-list');
     const idx = el => el && el.parentElement ? [...el.parentElement.children].indexOf(el) : -1;
-    return { titleAfter: idx(t) > idx(list), arrow: !!t?.querySelector('.rp-fold-arrow'), listItems: list?.children.length || 0 };
+    return { titleBefore: idx(t) >= 0 && idx(t) < idx(list), arrow: !!t?.querySelector('.rp-fold-arrow'), listItems: list?.children.length || 0 };
   });
-  fold.titleAfter ? ok('设施收起条在列表下方', `列表 ${fold.listItems} 项`) : bad('收起条位置异常', JSON.stringify(fold));
+  fold.titleBefore ? ok('设施类目标题在卡片列表上方', `列表 ${fold.listItems} 项`) : bad('收起条位置异常', JSON.stringify(fold));
   fold.arrow ? ok('收起条仍带折叠箭头') : bad('折叠箭头缺失');
 
   await page.click('#bld-title');

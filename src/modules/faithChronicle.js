@@ -791,8 +791,12 @@ export function orgLineOf(orgId) {
   return lineId ? FAITH_LINES.find(l => l.id === lineId) || null : null;
 }
 
+// v5.1.0-alpha 修复：宗室池只算「玩家当前路线可经营组织」的线程。
+//   此前只按 c.org 过滤——分宗后另一路线被封存，那些线程在宗教/班组两侧都不再展示，
+//   却仍留在 cultists 里持续吃 FP（用户实报「没有宗室线程还在扣 FP」）。判定统一走 orgChosen：
+//   未分宗时等同「发源地已落成」旧口径，分宗后只认 splitOrg。
 export function dutyPool(st = S) {
-  return (st.cultists || []).filter(c => c.org);
+  return (st.cultists || []).filter(c => c.org && orgChosen(c.org, st));
 }
 
 // v4.6.28 朝圣者编制制：空闲线程门槛（idleCount/orgGateMet）随派驻制一并下线——

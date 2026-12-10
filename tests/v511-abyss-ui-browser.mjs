@@ -47,7 +47,7 @@ try {
   console.log('\n[深渊模块 UI 优化]');
   const r = await page.evaluate(() => {
     const pane = document.getElementById('tab-rift-tab');
-    const ids = ['abyss-subres', 'vehicle-title', 'rift-tab-panel', 'dm-shop-title', 'dm-shop', 'relic-title', 'relics-panel'];
+    const ids = ['abyss-subres', 'vehicle-title', 'abyss-rift-sec-title', 'rift-tab-panel', 'dm-shop-title', 'dm-shop', 'relic-title', 'relics-panel'];
     const el = id => document.getElementById(id);
     const pos = ids.map(id => {
       const node = el(id);
@@ -68,6 +68,7 @@ try {
       etaGone: !riftPanel?.querySelector('#rift-eta-tab'),
       techHead: !!techHead,
       levelInTech: !!techHead && !!levelRow && techHead.nextElementSibling === levelRow,
+      levelFirst: !!riftPanel && !!riftPanel.firstElementChild && riftPanel.firstElementChild.hasAttribute('data-rift-level'),
       relicNestedPanels: relics?.querySelectorAll('.panel').length ?? -1,
       relicCards: relics?.querySelectorAll('[data-relic]').length ?? 0,
       dmFoldable: !!el('dm-shop-title')?.classList.contains('foldable-h3'),
@@ -85,7 +86,9 @@ try {
     !r.riftText.includes(t) ? ok(`统计行「${t}」已去除`) : bad(`统计行「${t}」仍存在`);
   }
   r.etaGone ? ok('#rift-eta-tab 快刷挂载点已移除') : bad('#rift-eta-tab 仍存在');
-  r.techHead && r.levelInTech ? ok('裂隙等级位于「裂隙科技」分区内首位') : bad('裂隙等级位置异常', JSON.stringify(r));
+  // v5.1.0-alpha 再反馈：类目标题升为 pane 级 h3#abyss-rift-sec-title（改名「裂隙强化」），
+  //   等级行因此成为面板内第一块内容；面板内不再有 11px 小字标题。
+  r.levelFirst ? ok('裂隙等级位于「裂隙强化」分区内首位') : bad('裂隙等级位置异常', JSON.stringify(r));
   r.relicNestedPanels === 0 && r.relicCards > 0
     ? ok('遗物区无嵌套 .panel，卡片单层渲染', `${r.relicCards} 张卡`) : bad('遗物区仍有嵌套或卡片缺失', JSON.stringify(r));
   r.dmFoldable && r.relicAfterDm ? ok('折叠边界保持：科技可折叠、遗物标题在后') : bad('折叠边界异常', JSON.stringify(r));

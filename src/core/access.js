@@ -123,7 +123,7 @@ export const ACCESS = Object.freeze({
   //   不是「本局买了首辆载具」——两者在转生后不同步，混用会让老玩家丢遗物入口。
   'relic.buy': { label: '遗物', chapter: 'abyss', requires: [rules.resource('dm', '需先发现深渊之力（DM）'), rules.rift('需先触发裂隙')] },
   'purifier.buy': { label: '净化节点', chapter: 'abyss', requires: [rules.resource('dm', '需先发现深渊之力（DM）'), rules.rift('需先触发裂隙')] },
-  'rift.tech': { label: '裂隙科技', chapter: null, requires: [rules.rift('需先触发裂隙')] },
+  'rift.tech': { label: '裂隙强化', chapter: null, requires: [rules.rift('需先触发裂隙')] },
   'rift.upgrade': { label: '裂隙升级', chapter: null, requires: [rules.rift('需先触发裂隙')] },
 
   // —— 宗教 / 深潜 / 宇宙 ——

@@ -75,10 +75,12 @@ export function renderPolicyPanel(container) {
     return;
   }
   const pickCd = policyPickCooldown(); // v4.8.12：组间选择间隔
+  // v5.1.0-alpha 反馈：面板顶部规则说明整行下线（每轮重选/组数/间隔 1 年/中立 立誓 均可从卡面状态与门禁看出），
+  //   只保留「距上次选择还需 N 天」这条实时倒计时——它是操作反馈，不是静态说明。
   const cdNote = pickCd.active
-    ? `<span style="color:var(--warn)"> · 距上次选择还需 ${pickCd.remain} 天（约 ${(pickCd.remain / POLICY_PICK_GAP_DAYS).toFixed(1)} 年）</span>`
+    ? `<span style="color:var(--warn)">距上次选择还需 ${pickCd.remain} 天（约 ${(pickCd.remain / POLICY_PICK_GAP_DAYS).toFixed(1)} 年）</span>`
     : '';
-  let html = `<div class="religion-desc">周期政策：每轮（晋升后）重选；本局已开放 ${groups.length} 组，逐组选定（选完一组后需间隔 1 游戏年才能选下一组）。<span style="color:var(--text-2)">${S.vowPolicyBoost ? '已立誓：政策正向幅度 +5%' : '中立'}</span>${cdNote}</div>`;
+  let html = cdNote ? `<div class="religion-desc" style="font-size:12px">${cdNote}</div>` : '';
   const stateBadge = (kind) => {
     const M = {
       on:   ['policy-state-on', '✓ 当前生效'],

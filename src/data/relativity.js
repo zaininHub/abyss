@@ -6,35 +6,37 @@
 //   论文仍可继续研读以获得加成。
 // 本文件保持纯数据/纯函数，不依赖 state 单例，供 expedition 与 shop 共用，避免循环依赖。
 
+// v5.1.0-alpha 反馈：研读不再即时完成——付 CPS 起研，再按「在线游戏天」推进（暂停/离线冻结）。
+//   days 为该篇的研究工期（游戏天，1 天 = 600 在线秒）；六篇合计 12 游戏天。
 export const RELATIVITY_PAPERS = Object.freeze([
   {
     id: 'rel_light', year: 1905, title: '论光的产生与转化',
-    cost: 25, flights: 2, jump: 0.03,
+    cost: 25, flights: 2, jump: 0.03, days: 1,
     desc: '光量子假说：跃迁观测精度提升，航行时间 -3%',
   },
   {
     id: 'rel_brownian', year: 1905, title: '热的分子运动论所要求的静止液体中悬浮小粒子的运动',
-    cost: 45, flights: 4, jump: 0.03,
+    cost: 45, flights: 4, jump: 0.03, days: 1,
     desc: '布朗运动：航行扰动抑制，航行时间 -3%',
   },
   {
     id: 'rel_sr', year: 1905, title: '论动体的电动力学',
-    cost: 75, flights: 6, jump: 0.06,
+    cost: 75, flights: 6, jump: 0.06, days: 2,
     desc: '狭义相对论：洛伦兹变换，航行时间 -6%',
   },
   {
     id: 'rel_emc2', year: 1905, title: '物体的惯性同它所含的能量有关吗？',
-    cost: 120, flights: 9, warpCost: 0.10,
+    cost: 120, flights: 9, warpCost: 0.10, days: 2,
     desc: '质能等价 E=mc²：跃迁燃料消耗 -10%',
   },
   {
     id: 'rel_gr', year: 1915, title: '广义相对论的基础',
-    cost: 180, flights: 13, jump: 0.08,
+    cost: 180, flights: 13, jump: 0.08, days: 3,
     desc: '等效原理与时空弯曲：航行时间 -8%',
   },
   {
     id: 'rel_field', year: 1915, title: '引力场方程',
-    cost: 260, flights: 18, jump: 0.10, mastery: true,
+    cost: 260, flights: 18, jump: 0.10, mastery: true, days: 3,
     desc: '引力场方程：掌握跃迁，解锁「跃迁加速」，航行时间 -10%',
   },
 ]);

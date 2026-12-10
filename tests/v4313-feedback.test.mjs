@@ -40,12 +40,15 @@ test('R1b sp3 残留补结算静默（帧扫描不打日志）', () => {
 
 // ============ ② 裂隙科技门控 + 文案 ============
 
-test('R2a 裂隙科技树在余烬获取前不渲染 + 文案改「裂隙科技」', () => {
+test('R2a 裂隙升级树在余烬获取前不渲染 + 类目标题改「裂隙强化」', () => {
   const src = stripComments(read('src/modules/rift.js'));
   assert.ok(/emberSeen\s*=\s*\(S\.riftEmber\s*\|\|\s*0\)\s*>\s*0/.test(src), '余烬获取判定缺失');
   assert.ok(/if\s*\(emberSeen\)\s*\{/.test(src), '科技树未按余烬门控');
-  assert.ok(/「裂隙科技」|>裂隙科技</.test(src) || />裂隙科技<\//.test(src), '标题非「裂隙科技」');
-  assert.ok(!/>裂隙科技 · 余烬购买</.test(src), '旧标题「裂隙科技 · 余烬购买」残留');
+  // v5.1.0-alpha 再反馈：标题从面板内 11px 小字升为 index.html 的 h3#abyss-rift-sec-title，并改名「裂隙强化」
+  const html = read('index.html');
+  assert.ok(/id="abyss-rift-sec-title">裂隙强化</.test(html), '类目标题应为「裂隙强化」（h3）');
+  assert.ok(/getElementById\('abyss-rift-sec-title'\)/.test(src), '面板应按门控显隐该标题');
+  assert.ok(!/裂隙科技/.test(stripComments(html)), 'index.html 不应残留旧名「裂隙科技」');
 });
 
 test('R2b VS 升级（echo/voidheart）在 VS 获取前隐藏', () => {
