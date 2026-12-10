@@ -224,11 +224,7 @@ export function fmtSecDays(sec) {
   const shown = days > 0 && days < 0.01 ? 0.01 : days;
   return `${shown.toFixed(2)} 游戏天`;
 }
-// v3.3.4 反馈⑤：间隔文案统一「X 分钟」格式（非整分保留一位小数），显示值即实际生效值
-function fmtSpawnMin(sec) {
-  const m = sec / 60;
-  return `${Number.isInteger(m) ? m : Number(m.toFixed(1))} 分钟`;
-}
+// v5.1.13：哨站间隔文案改为走 fmtSecDays（游戏天）——旧 fmtSpawnMin 是最后一处「分钟」口径，已下线。
 export function riftDmMult() {
   return 1 + 0.2 * riftUpgradeLevel('lens');
 }
@@ -663,17 +659,17 @@ export function renderRiftPanel(container) {
       const lv = riftUpgradeLevel(id);
       const cost = lv >= u.cap ? null : riftUpgradeCost(id);
       // v2.6.4 ⑦ → v3.3.4 反馈⑤：哨站文案改「当前 → 下一级」，且下一级与 riftSpawnSec 同口径
-      // v4.3.3 反馈⑨：删「· 每级 -25%，下限 4 分钟」尾巴（下限已改 10 分钟，百分比与实际漂移不符）
+      // v5.1.13：单位统一游戏天（游戏里没有「分钟」），与裂隙卡/深入状态同源 fmtSecDays
       let desc = u.desc;
       if (id === 'sentinel') {
         const cur = riftSpawnSec();
         if (lv >= u.cap) {
-          desc = `裂隙出现间隔 ${fmtSpawnMin(cur)} · 已满级`;
+          desc = `裂隙出现间隔 ${fmtSecDays(cur)} · 已满级`;
         } else {
           const next = riftSpawnSecAt(lv + 1);
           desc = next < cur - 1
-            ? `裂隙出现间隔 ${fmtSpawnMin(cur)} → ${fmtSpawnMin(next)}`
-            : `裂隙出现间隔 ${fmtSpawnMin(cur)} · 已到最短，继续升级不再缩短`;
+            ? `裂隙出现间隔 ${fmtSecDays(cur)} → ${fmtSecDays(next)}`
+            : `裂隙出现间隔 ${fmtSecDays(cur)} · 已到最短，继续升级不再缩短`;
         }
       }
       // v2.8.30：自动动作升级项（已购）显示互斥开关——最多开一个

@@ -570,9 +570,9 @@ function renderTop() {
   const now = gameNow(S);
   let buffTag = '';
   if (now < S.buffUntil) {
+    // v5.1.13：剩余时长统一游戏天口径（与裂隙/深潜同源 fmtSecDays）——游戏里没有「分钟」。
     const left = Math.ceil((S.buffUntil - now) / 1000);
-    const mins = Math.floor(left / 60), secs = left % 60;
-    const timeStr = mins > 0 ? `${mins}分${secs}秒` : `${secs}秒`;
+    const timeStr = fmtSecDays(left);
     if (S.buffMult > 1) buffTag = `<span class="buff-tag buff-on">全局+${Math.round((S.buffMult - 1) * 100)}%（${timeStr}）</span>`;
     else if (S.buffMult < 1) buffTag = `<span class="buff-tag buff-off">产出-${Math.round((1 - S.buffMult) * 100)}%（${timeStr}）</span>`;
   }

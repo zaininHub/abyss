@@ -405,7 +405,7 @@ export const BALANCE = {
     // 裂隙等级 = cps 潜力级（1~5）+ 科技等级（无限），每级提升奖励（DM/RP/余烬）
     levelTech: { baseEp: 2e5, epGrowth: 1.9, baseDm: 10, dmGrowth: 1.7 },
     upgrades: {
-      sentinel: { name: '裂隙哨站', cap: 5, desc: '裂隙出现间隔逐级缩短（下限 10 分钟）' }, // v4.3.3 反馈⑨：下限 4→10 分钟，去「每级 -25%」文案
+      sentinel: { name: '裂隙哨站', cap: 5, desc: '裂隙出现间隔逐级缩短（最短 1 游戏天）' }, // v5.1.13：文案「下限 10 分钟」既残留分钟口径、也与实际下限（1 游戏天）不符
       lens:     { name: '裂隙透镜', cap: 5, desc: '封印/拥抱的 DM·RP 奖励 +20%/级' }, // v4.3.21 反馈①：深入裂隙不产 RP 也不吃透镜，原「裂隙 DM/RP」文案误导
       charm:    { name: '裂隙护符', cap: 5, desc: '封印成本 -10%/级' },
       echo:     { name: '余烬共振', cap: 3, desc: '虚空碎片奖励 +50%/级' },
