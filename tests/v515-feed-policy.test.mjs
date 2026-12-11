@@ -27,12 +27,12 @@ function freshPet({ level = 6, need = 12, spec = 0, gen = 0 } = {}) {
   return S.pets.hamster;
 }
 
-test('v515-U1 5 级以上任务需求 >5、存量足够时，一次投喂 5 份', () => {
-  const p = freshPet({ spec: 5 });
-  assert.equal(P.petFeedBatch(p, 'hamster'), 5, '5 份专用零食 → ×5');
-  S.petSnackSpecial = {};
-  S.petSnack = 7;
-  assert.equal(P.petFeedBatch(p, 'hamster'), 5, '专用为 0 但通用足够 → 仍 ×5');
+// v5.2.0（反馈 3）：批次口径改为「只看它自己的心头好」——专属零食 > 5 且等级 > 5 才是 ×5，
+//   其余一律 ×1（通用零食再多也不顶替专属，避免玩家囤通用粮时被一次吞掉 5 份）。
+test('v520-U1 专属零食 >5 且等级 >5 时，一次投喂 5 份', () => {
+  const p = freshPet({ spec: 6 });
+  assert.equal(P.petFeedBatch(p, 'hamster'), 5, '6 份专用零食 → ×5');
+  assert.equal(P.petFeedBatch(p, 'hamster-unknown'), 1, '没有专属零食的异兽 → ×1');
 });
 
 test('v515-U2 存量不足 5 份时降级为 ×1（不再整颗按钮不可用）', () => {
@@ -44,11 +44,13 @@ test('v515-U2 存量不足 5 份时降级为 ×1（不再整颗按钮不可用�
   assert.equal(S.petSnackSpecial.hamster, 2, '专用零食扣 1');
 });
 
-test('v515-U3 等级不足 5 / 任务未激活时仍为 ×1', () => {
+test('v520-U3 等级不足 5 时仍为 ×1（专属再多也不批量）', () => {
   const low = freshPet({ level: 4, need: 12, spec: 9 });
   assert.equal(P.petFeedBatch(low, 'hamster'), 1, 'Lv4 → ×1');
-  const idle = freshPet({ level: 9, need: 0, spec: 9 });
-  assert.equal(P.petFeedBatch(idle, 'hamster'), 1, '任务未激活 → ×1');
+  const edge = freshPet({ level: 5, spec: 9 });
+  assert.equal(P.petFeedBatch(edge, 'hamster'), 1, 'Lv5 是边界（>5 才批量）→ ×1');
+  const ok = freshPet({ level: 6, spec: 9 });
+  assert.equal(P.petFeedBatch(ok, 'hamster'), 5, 'Lv6 → ×5');
 });
 
 test('v515-U4 存量 0 时 batch 为 1（由渲染侧灰显，不占用 5 份门槛）', () => {

@@ -500,17 +500,16 @@ export const BALANCE = {
     { id: 'rp_matrix',      name: '矩阵意识',   cap: 10, base: 90,  growth: 1.6,  fx: { key: 'thread',  v: 0.025 }, desc: '线程产出 +2.5%/级' },
     { id: 'rp_singularity', name: '奇点推演',   cap: 10, base: 120, growth: 1.65, fx: { key: 'global',  v: 0.0125 }, desc: '全局产出 +1.25%/级' },
     { id: 'rp_offline',     name: '离线协议',   cap: 5,  base: 225, growth: 1.8,  fx: { key: 'offline', v: 0.06 }, desc: '离线效率 +6%/级' },
-    // —— 深渊协议（累计 4 级后显现）——
+    // —— 协议（累计 4 级后显现）——
     // v5.0 反馈：删除「薪酬协商」（线程消耗 -4%/级）——薪资不再有任何减免来源。
     { id: 'rp_storage',     name: '存储协议',   cap: 8,  base: 135,  growth: 1.65, fx: { key: 'storage', v: 0.06 }, desc: 'EP 存储上限 +6%/级' }, // v5.0：减半（原 v4.3.7 提到 0.12）
     { id: 'rp_dm',          name: '星尘精炼',   cap: 8,  base: 150,  growth: 1.65, fx: { key: 'dm',     v: 0.04 }, desc: '载具 DM 采集 +4%/级' },
     { id: 'rp_faith',       name: '圣颂研究',   cap: 5,  base: 600,  growth: 1.8,  fx: { key: 'faith',   v: 0.05 }, desc: 'FP 产出 +5%/级' },
     { id: 'rp_policy',      name: '律令演绎',   cap: 8,  base: 1560, growth: 1.70, fx: { key: 'policy',  v: 0.06 }, desc: '政策效果 +6%/级' },
     { id: 'rp_crew',        name: '班组扩编',   cap: 8,  base: 9600, growth: 1.88, fx: { key: 'crew',    v: 0.03 }, desc: '全局产出 +3%/级' }, // v5.0：减半 // v4.3.14 反馈②：乘区改挂 economy.globalMult
-    // —— 深渊扩展（累计 4 级后显现）——反馈⑤：深渊研究定位为「扩展玩法」而非单纯 +X%/级，
+    // —— 扩展坞（累计 4 级后显现）——反馈⑤：本组定位为「扩展玩法」而非单纯 +X%/级，
     //   desc 改写为解锁/推进深渊玩法机制，但仍保留 delve/rift 乘区供既有消费点读取（不破 v342/v360 断言）。
     { id: 'rp_delve',       name: '深渊观测',   cap: 8,  base: 1950, growth: 1.8,  fx: { key: 'delve',   v: 0.10 }, desc: '深潜观测协议：+10% 深潜产出，并拓展一层可观测深潜区' },
-    { id: 'rp_rift',        name: '裂隙数学',   cap: 8,  base: 2400, growth: 1.8,  fx: { key: 'rift',    v: 0.15 }, desc: '裂隙数学：+15% 余烬析出，并稳定一层裂隙相位' },
     // —— 星际 ——
     // 5.3：删除所有「全局研究直接放大星际玩法资源」的研究项（rp_expedition/rp_jump/rp_starres/
     //   rp_colony2/rp_fleet）——跃迁/航程/产出加成已迁入星际科技线（starLines.js）。
@@ -518,7 +517,7 @@ export const BALANCE = {
     // v3.12.12 反馈⑧：AI 助手「购买（扩编）」从 EP 直接购买按钮迁至研究点单独类目——
     // 每级 +1 名助手（绑定动作后自动执行），需先研究科技树「AI 管理核心」（解锁仍留在升级商店）。
     { id: 'rp_ai_unit',     name: '助手扩编协议', cap: 20, base: 1200, growth: 1.20, fx: null, requiresTech: 'ai_core', desc: '每级 +1 名 AI 助手' },
-    { id: 'rp_sync',        name: '星际同调',   cap: 1,  base: 3000, growth: 1.5,  fx: { key: 'sync', v: 1 }, requiresTech: 'deep_space', desc: 'RP 上限 +EP 上限的 25%；PT 上限 +EP 上限的 18%' },
+    { id: 'rp_sync',        name: '星际同调',   cap: 1,  base: 3000, growth: 1.5,  fx: { key: 'sync', v: 1 }, requiresTech: 'deep_space', desc: '研究点与异兽饼干的储备上限，随 EP 上限一起抬高' },
   ],
   corruption: {
     accumulateRate: 0.1,       // 每秒按溢出比例累积

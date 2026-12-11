@@ -23,12 +23,15 @@ function base() {
 
 test('R1 buyRelic 记账：_spentRes.dm 与 _buyRes.dm 同步递增', async () => {
   base();
-  Object.assign(S, { chapter: '6', dm: 100000, relics: {}, upgrades: {},
+  // v5.2.0（反馈 11）：遗物改为 DM + 余烬双价，夹具补余烬余额
+  Object.assign(S, { chapter: '6', dm: 100000, riftEmber: 100000, relics: {}, upgrades: {},
     resDiscovered: { dm: true }, riftsSealed: 3, religion: { unlocked: true } });
   const before = S.dm;
+  const emberBefore = S.riftEmber;
   const r = relics.buyRelic('tome');
   assert.equal(r.ok, true, '深渊古卷购买成功');
   assert.equal(S.dm, before - 150, 'DM 已扣');
+  assert.equal(S.riftEmber, emberBefore - 15, '余烬已扣（DM 价的 10%）');
   assert.equal((S._spentRes && S._spentRes.dm) || 0, 150, 'spendRes 记账（遗物锻造任务口径）');
   assert.equal((S._buyRes && S._buyRes.dm) || 0, 1, 'buyRes 记账（遗物收藏任务口径）');
 });

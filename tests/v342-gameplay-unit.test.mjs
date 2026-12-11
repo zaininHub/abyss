@@ -79,10 +79,11 @@ test('研究升级：所有 fx.key 均被 researchMult 消费（无「死升级�
   }
 });
 
-test('研究升级：rift/delve/faith 键定向正确', () => {
-  assert.equal(BALANCE.researchUpgs.find(u => u.id === 'rp_rift').fx.key, 'rift');
+test('研究升级：delve/faith/entropy 键定向正确（v5.2.0 删除 rp_rift）', () => {
   assert.equal(BALANCE.researchUpgs.find(u => u.id === 'rp_delve').fx.key, 'delve');
   assert.equal(BALANCE.researchUpgs.find(u => u.id === 'rp_faith').fx.key, 'faith');
+  assert.equal(BALANCE.researchUpgs.find(u => u.id === 'rp_entropy').fx.key, 'ep');
+  assert.ok(!BALANCE.researchUpgs.some(u => u.id === 'rp_rift'), 'v5.2.0（反馈 5）：裂隙数学研究项应删除');
 });
 
 // ============ ② researchMult 公式正确性 ============

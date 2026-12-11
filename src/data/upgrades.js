@@ -97,13 +97,38 @@ export const UPGRADES = [
   {id:'dmfeed',name:'深渊供能',base:0.0,cps:0.0,dmCost:20,desc:'事件奖励 +100%',cat:'dm'},
   // v5.0 反馈：删除「深渊心智」（线程消耗 -40%）——薪资不再有任何减免来源。
   // v1.3 模块 D 第 3 层：载具协议（20 DM 一次性，DM 采集速率 +50%）
-  {id:'dmprotocol',name:'载具协议',base:0.0,cps:0.0,dmCost:B.vehicles.protocolDmCost,desc:'所有载具产出 +50%',cat:'dm'},
+  {id:'dmprotocol',name:'载具协议',base:0.0,cps:0.0,dmCost:B.vehicles.protocolDmCost,desc:'所有赛车出车量 +50%',cat:'dm'},
+  // v5.2.0（用户 12-11 反馈 11）：赛车坊科技——多级 DM 科技，数值公式见 data/rig.js。
+  //   · 赛车引擎抬「车速」（1 DM 换更多余烬），不抬 DM 产出，所以不会拉高 EP 需求；
+  //   · 漂移省油降 EP→DM 的单价（-8%/级，最多 6 折）；
+  //   · 遗物强化不直接摆出：遗物总等级 ≥ 3 才出现（间接解锁），效果作用于全部遗物倍率。
+  {id:'rig_engine',name:'赛车引擎',base:0.0,cps:0.0,dmCost:30,levelGrowth:1.8,maxLevel:5,desc:'深渊赛车车速 +15%/级（余烬产出）',cat:'dm'},
+  {id:'rig_econ',name:'漂移省油',base:0.0,cps:0.0,dmCost:40,levelGrowth:1.8,maxLevel:5,desc:'深渊物质的漂移费 -8%/级',cat:'dm'},
+  {id:'relic_forge',name:'遗物强化',base:0.0,cps:0.0,dmCost:120,levelGrowth:2.0,maxLevel:3,desc:'全部遗物效果 +8%/级',cat:'dm',hidden:true},
   // v2.0 净化节点（矩阵腐化对策，EP 购买、可叠加，速率由 balance.js 配置）
   ...B.corruption.purifiers.map(p => ({
     id: p.id, name: p.name, base: p.base, cps: 0, cat: 'purifier', maxLevel: 3, dmCost: p.dmCost || false, desc: p.desc, // v2.8.21 ⑥：净化节点限购 3 级、DM 消耗（不耗 EP）
   })),
   // v3.12.3 反馈②：集市「回响刷新」按钮的解锁件——一次性 EP 购买，只在集市开张后出现在升级商店
 ];
+
+// v5.2.0（反馈 11）：多级 DM 科技单价——一次性科技 maxLevel=1 时与旧口径逐字一致。
+// 不做脏值兜底：未定义 levelGrowth 的项按 1 倍直算，缺项（u 为空）返回 Infinity 由调用方拒绝。
+export function dmUpgradeCost(u, lv) {
+  if (!u) return Infinity;
+  const base = Number(u.dmCost);
+  if (!Number.isFinite(base) || base < 0) return Infinity;
+  const g = Number(u.levelGrowth);
+  const grown = Number.isFinite(g) && g > 1 ? Math.pow(g, Math.max(0, lv | 0)) : 1;
+  return Math.ceil(base * grown);
+}
+
+// 多级科技的等级上限（一次性解锁类默认 1 级）。
+export function dmUpgradeMax(u) {
+  if (!u) return 0;
+  const m = Number(u.maxLevel);
+  return Number.isFinite(m) && m > 0 ? Math.floor(m) : 1;
+}
 
 export function upgradeCost(u, count, costMultFn) {
   const mult = costMultFn ? costMultFn() : 1;

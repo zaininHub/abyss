@@ -2,7 +2,7 @@
 import { S, save } from '../state.js';
 import { fmtMultDelta } from '../core/format.js'; // v3.12.0 反馈⑮：倍率 → 带符号百分比
 import { fmt, spendRes, buyRes } from './economy.js'; // v4.6.37：购买必须记账（任务口径 _spentRes/_buyRes）
-import { RELICS, PURIFIER_DEFS, relicLevel, relicCost, relicMult, relicsUnlocked } from '../data/relics.js'; // v2.8.0：净化节点定义下沉 data 层（AI 也要读价）
+import { RELICS, PURIFIER_DEFS, relicLevel, relicCost, relicEmberCost, relicMult, relicsUnlocked } from '../data/relics.js'; // v2.8.0：净化节点定义下沉 data 层（AI 也要读价）
 import { accessCheck } from '../core/access.js';
 import { relicsTabOpen } from '../core/unlocks.js'; // v2.4.0：tab 可见性（章节 ∧ 裂隙）与购买权限分离
 
@@ -21,10 +21,15 @@ export function buyRelic(id) {
   if (!r.gate()) return { ok: false, reason: '该遗物尚未苏醒（进度不足）' };
   const lv = relicLevel(id);
   if (lv >= r.cap) return { ok: false, reason: '已达遗物上限' };
+  // v5.2.0（反馈 11）：遗物双价——DM（深渊物质）+ 余烬（赛车坊把 DM 烧出来的产物）。
+  //   两种都先按「够不够」明说缺口，不做静默兜底。
   const cost = relicCost(id);
+  const emberCost = relicEmberCost(id);
   if ((S.dm || 0) < cost) return { ok: false, reason: `深渊物质不足（需 ${fmt(cost)} DM，当前 ${fmt(S.dm || 0)}）` };
+  if (Math.floor(S.riftEmber || 0) < emberCost) return { ok: false, reason: `裂隙余烬不足（需 ${fmt(emberCost)}，当前 ${fmt(Math.floor(S.riftEmber || 0))}）` };
   S.dm -= cost;
   spendRes('dm', cost); buyRes('dm'); // v4.6.37：遗物也是 DM 消费口——不记账会让「遗物锻造/遗物收藏」任务进度永远不动
+  S.riftEmber = Math.floor(S.riftEmber || 0) - emberCost; // 余烬整数口径（与余烬树/显示一致）
   S.relics = S.relics || {};
   S.relics[id] = lv + 1;
   save(S);
@@ -113,8 +118,12 @@ export function renderRelics(container) {
     const gateOk = r.gate();
     const maxed = lv >= r.cap;
     const cost = relicCost(r.id);
+    const emberCost = relicEmberCost(r.id);
     const dmEnough = (S.dm || 0) >= cost;
-    const canBuy = gateOk && !maxed && dmEnough;
+    const emberEnough = Math.floor(S.riftEmber || 0) >= emberCost;
+    const canBuy = gateOk && !maxed && dmEnough && emberEnough;
+    const priceText = `${fmt(cost)} DM + ${fmt(emberCost)} 🔥`;
+    const lackText = !dmEnough ? `DM 不足（需 ${fmt(cost)}）` : `余烬不足（需 ${fmt(emberCost)}）`;
     // v2.8：负向效果（混沌触须 = AI 决策间隔缩短）按 ×(1-effect·lv) 展示，避免「-10% 却显示 ×1.10 增益」语义矛盾
     const dir = r.id === 'tentacle' ? -1 : 1;
     const effNow = (1 + dir * r.effect * lv).toFixed(2);
@@ -125,7 +134,7 @@ export function renderRelics(container) {
         <div style="font-size:12px;color:var(--text-2);margin-top:2px">${r.desc}（当前 ${fmtMultDelta(effNow)}${effNext ? ` → ${fmtMultDelta(effNext)}` : ''}）</div>
         ${gateOk ? '' : `<div style="font-size:11px;color:var(--text-3);margin-top:2px">未苏醒：需 ${r.gateHint || '更深层深渊进度'}</div>`}
       </div>
-      <button class="btn ${canBuy ? '' : 'disabled'}" data-relic-buy="${r.id}" ${canBuy ? '' : 'disabled'} title="${canBuy ? `唤醒：-${fmt(cost)} DM` : maxed ? '已达上限' : !gateOk ? '进度不足' : `DM 不足（需 ${fmt(cost)}）`}">${maxed ? '已圆满' : `${fmt(cost)} DM`}</button>
+      <button class="btn ${canBuy ? '' : 'disabled'}" data-relic-buy="${r.id}" ${canBuy ? '' : 'disabled'} title="${canBuy ? `唤醒：-${priceText}` : maxed ? '已达上限' : !gateOk ? '进度不足' : lackText}">${maxed ? '已圆满' : priceText}</button>
     </div>`;
   }
   container.innerHTML = html;
@@ -154,7 +163,8 @@ export function refreshRelicAffordability() {
       const gateOk = r.gate();
       const maxed = lv >= r.cap;
       const cost = relicCost(id);
-      canBuy = gateOk && !maxed && (S.dm || 0) >= cost;
+      canBuy = gateOk && !maxed && (S.dm || 0) >= cost
+        && Math.floor(S.riftEmber || 0) >= relicEmberCost(id);
     }
     card.classList.toggle('relic-gated', !canBuy);
     const btn = card.querySelector('[data-purifier-buy], [data-relic-buy]');

@@ -1,6 +1,6 @@
 import { S, save, reset, SAVE_KEY, SAVE_VERSION } from './state.js'; // v2.5 ⑤：SAVE_KEY/SAVE_VERSION 供存档导出/导入
 import { fxBest, fxValue } from './core/effectEngine.js'; // v2.1 建筑驱动：点击暴击掷骰参数 // v4.6.51 反馈②：fxValue 供 DM 气泡建筑加成行
-import { fmtDepletionEta, epDepletionSec, fmtMultDelta, fmtRate } from './core/format.js'; // v3.12.0 反馈⑮：倍率 → 带符号百分比 // v3.10.2 ②：顶栏 EP 耗尽预估（纯函数） // v4.6.48 反馈①：极小数速率口径（DM 气泡 +0/s 修复）
+import { fmtDepletionEta, epDepletionSec, fmtMultDelta, fmtRate, fmtRatePerDay} from './core/format.js'; // v3.12.0 反馈⑮：倍率 → 带符号百分比 // v3.10.2 ②：顶栏 EP 耗尽预估（纯函数） // v4.6.48 反馈①：极小数速率口径（DM 气泡 +0/s 修复）
 import { daysSince, MS_PER_DAY, gameNow, fmtGameDaySpan, SEC_PER_DAY } from './core/time.js';
 import { returnGiftOf, grantReturnGift } from './core/returnGift.js'; // v5.1.8：回归礼包（暂停结算同口径）
 import { fillChapterResources, fillChapterPromotion } from './core/devCheat.js'; // v4.3.31 隐藏测试命令（控制台一键补齐章节资源）// v4.3.37：fillChapterPromotion 只备「晋升出去」的条件，不代写章节
@@ -656,7 +656,8 @@ function renderTop() {
   const hBuff = document.getElementById('h-buff');
   // v5.3：回响、湮灭残片、余烬均为元层/子货币，不再上顶栏（统一收进晋升/深渊面板）。
   if (hEp) hEp.textContent = `${fmt(S.ep)} / ${fmt(epStorageCap())}`; // v2.1 P1：EP 常显「当前/上限」
-  if (hCps) hCps.textContent = fmt(cps) + '/s';
+  // v5.2.0（反馈 9）：节奏单位统一游戏天——顶栏产出/消耗按「每天」展示，小数保一位
+  if (hCps) hCps.textContent = fmtRatePerDay(cps);
   // v4.1.2：来源悬浮改真实 DOM 气泡（#flow-tip-pop），按来源/加成分组换行；
   //   旧 data-tip 纯文本 + nowrap 会把长串挤成一团且被顶栏 overflow 裁剪，这里不再写入。
   //   气泡显示时由 refreshFlowTip() 同步最新数值（见下）。
@@ -670,7 +671,7 @@ function renderTop() {
     hDrainWarn.removeAttribute('data-tip');
     hDrainWarn.setAttribute('aria-label', warnTip);
   }
-  if (hSalary) hSalary.textContent = fmt(drain) + '/s';
+  if (hSalary) hSalary.textContent = fmtRatePerDay(drain);
   // v4.1.2：气泡显示期间同步最新来源明细（数值每秒在变，避免悬浮时看到旧数据）
   if (_flowTipKind) {
     const p = document.getElementById('flow-tip-pop');
@@ -1134,7 +1135,6 @@ function resMultRows(kind) {
   } else if (kind === 'ember') {
     pol('ember');
     mul('回响·裂隙共鸣', 1 + (echoLv('echo_rift') || 0));
-    mul('研究·裂隙', researchMult('rift'));
     mul('余烬井喷', 1 + 0.12 * riftUpgradeLevel('wellspring'));
     // v4.2.0 组织时代：深渊崇拜分支战报行已退役
   } else if (kind === 'vs') {
@@ -1173,7 +1173,7 @@ function resourceTipHtml(kind) {
       const rate = rpProdPerSec() * flowMultiplier('rp', { S }); // v5.0：删除效率递增折算
       // v4.6.52 反馈①：欠供定性标注（不给缺口数字）——EP 不足整轮蒸馏时停产，EP 回升自动恢复
       const stall = S._atriumStalled ? '（EP 不足，暂停）' : '';
-      produce.push(`灵感工坊 +${fmt(rate)}/s${stall}`);
+      produce.push(`灵感工坊 +${fmtRatePerDay(rate)}${stall}`);
     }
   } else if (kind === 'pt') {
     if (S.ptAutoHatch === true && S.ptDistillOn === true && (S.pt || 0) < ptCap()) {
@@ -1181,7 +1181,7 @@ function resourceTipHtml(kind) {
       const stall = S._hatchStalled ? '（EP 不足，暂停）' : ''; // v4.6.52 反馈①：欠供定性标注
       // v4.8.8：PT 气泡与孵化卡/真实结算同源（班组绑定 + 编排/领导）
       const ptRate = (BALANCE.hatch.epPerSec / BALANCE.hatch.epPerPt) * lv * converterThreadBoost('hatch') * flowMultiplier('pt', { S });
-      produce.push(`异兽孵化 +${fmt(ptRate)}/s${stall}`);
+      produce.push(`异兽孵化 +${fmtRatePerDay(ptRate)}${stall}`);
     }
   } else if (kind === 'dm') {
     const perMin = vehicleDmPerMin();
@@ -1190,17 +1190,17 @@ function resourceTipHtml(kind) {
       // v4.6.48 反馈①：DM/s 走 fmtRate——原 fmt 对 <10 的数只留 1 位小数，单辆摩托 0.000833 DM/s
       //   被舍成「+0/s」，明明在产却看不到数字；停采原因与页头同口径标注，避免「开着却 +0/s」被误读。
       const reason = probe.dmFull ? '（DM 已满，暂停采集）' : (probe.epEmpty ? '（EP 已耗尽，停止采集）' : '');
-      produce.push(`载具探采 +${fmtRate(probe.dmPerSec)}/s${reason}`);
+      produce.push(`载具探采 +${fmtRatePerDay(probe.dmPerSec)}${reason}`);
     }
   } else if (kind === 'faith') {
     const fps = templeFaithPerSec();
     // v4.6.52 反馈①：欠供定性标注——EP 不足时圣所停产，EP 回升自动恢复
     const stall = S._templeStalled ? '（EP 不足，暂停）' : '';
-    if (fps > 0) produce.push(`圣所 +${fmt(fps)}/s${stall}`);
+    if (fps > 0) produce.push(`圣所 +${fmtRatePerDay(fps)}${stall}`);
     // v4.6.64（用户 12-05）：宗室线程运行吃 FP——顶栏 FP 气泡「消耗」区显示
     const duty = S.religion && S.religion.duty;
     const drain = dutyFpDrainPerSec();
-    if (drain > 0 && (!duty || duty.state !== 'dead')) consume.push(`宗室线程 -${fmt(drain)}/s`);
+    if (drain > 0 && (!duty || duty.state !== 'dead')) consume.push(`宗室线程 -${fmtRatePerDay(drain)}`);
   } else if (kind === 'starcps' && S.fuelMode) {
     consume.push('燃料模式 -2/s');
   }
@@ -1236,8 +1236,8 @@ function flowTipHtml(kind) {
   const wSt = (S.wageState || {}).state;
   const wageNote = (wSt === 'dormant' || wSt === 'losing') ? `休眠期仅扣保命成本 ×${wageKeepCostMult()}` : '';
   const title = isOut
-    ? `<b>产出/s <span class="w-good">${fmt(computeCps())}/s</span></b>`
-    : `<b>消耗/s <span class="w-bad">${fmt(displayedDrainPerSec())}/s</span></b>`;
+    ? `<b>产出/天 <span class="w-good">${fmtRatePerDay(computeCps())}</span></b>`
+    : `<b>消耗/天 <span class="w-bad">${fmtRatePerDay(displayedDrainPerSec())}</span></b>`;
   let html = title;
   html += `<div class="ft-group"><span class="ft-label">${isOut ? '产出来源' : '消耗来源'}</span>`;
   if (!parts.length) html += `<div class="w-dim">· 无</div>`;
@@ -1266,9 +1266,9 @@ function flowTipHtml(kind) {
   const net = cps - drain;
   if (drain > cps) {
     const eta = fmtDepletionEta(epDepletionSec(S.ep, cps, drain));
-    html += `<div class="ft-note w-warn">当前净流出 ${fmt(-net)}/s，若持续按此速率 EP 约 ${eta} 耗尽；EP 耗尽后产出侧自动停产，EP 回升自动恢复。</div>`;
+    html += `<div class="ft-note w-warn">当前净流出 ${fmtRatePerDay(-net)}，若持续按此速率 EP 约 ${eta} 耗尽；EP 耗尽后产出侧自动停产，EP 回升自动恢复。</div>`;
   } else {
-    html += `<div class="ft-note w-good">当前净流入 +${fmt(net)}/s。</div>`;
+    html += `<div class="ft-note w-good">当前净流入 +${fmtRatePerDay(net)}。</div>`;
   }
   // v4.6.53 反馈①：怠工倒计时 + 满仓丢弃说明——「触发前静默 + 触发行闪现 + 满仓 EP 不涨」是
   //   「产出在缓慢下降、浮窗找不到原因」误读的三个来源；倒计时期间明示将要发生什么、何时发生。
@@ -1451,7 +1451,7 @@ function renderHero() {
     const nextSalary = Math.min(0.5 * Math.pow(BALANCE.thread.salaryBase, n), perCap);
     // v4.0.4：拆成三个不可断行的小块（NEXT / 产出 / 消耗）——窄列只会在块之间换行，
     //   不会再出现「· 消耗」被切成半句的断法；同值不重写 DOM，避免每帧重排。
-    const nextHtml = `<b class="nri">NEXT</b><span class="nri">产出 +${avgOut.toFixed(1)}/s</span><span class="nri">消耗 +${nextSalary.toFixed(2)}/s</span>`;
+    const nextHtml = `<b class="nri">NEXT</b><span class="nri">产出 +${fmtRatePerDay(avgOut)}</span><span class="nri">消耗 +${fmtRatePerDay(nextSalary)}</span>`;
     if (staffPrevEl.dataset.sig !== nextHtml) { staffPrevEl.innerHTML = nextHtml; staffPrevEl.dataset.sig = nextHtml; }
     // v4.0.4：NEXT 讲的是「下一线程的产出/消耗」而不是支付能力，买不起不再把整段染黄
     //   （警示交给按钮：价格变黄 + 整体淡化），避免一行出现两处互相打架的颜色信号。

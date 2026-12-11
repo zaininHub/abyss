@@ -55,7 +55,8 @@ test('A1 清单内无孤儿键，defaultState 字段全集稳定', () => {
   // 5.3：晋升层新增 ppProtocol / memoryShards / memoryPick / depthNodes → 168；删除 moduleUnlocks → 167
   // 5.3 章节世界指标：_epRate5d / _rpRate5d / _chTaskBase → 170；游戏时钟 gameMs → 171
   // v5.1.8：回归礼包 returnGift（离线升级下线，改一次性限时加成）→ 172
-  assert.equal(keys.length, 172, 'v5.1.8：新增回归礼包字段');
+  // v5.2.0（反馈 11）：赛车坊转化器 `rig` → 173
+  assert.equal(keys.length, 173, 'v5.2.0：新增赛车坊转化器字段');
   assert.equal(d.moduleUnlocks, undefined, 'v5.3：模块买断下线');
 });
 
@@ -429,7 +430,7 @@ test('E3 红包数值回归数据表单一真源', () => {
 test('E4 内容扩充数量与 UI 分组一一对应（无死数据）', () => {
   assert.equal(CHAPTERS.length, 51); // v3.12.9 并行审查内容扩充：46→51 章
   assert.equal(EVENTS.length, 82);    // v3.12.9：74→82 事件
-  assert.equal(BALANCE.researchUpgs.length, 14); // 5.3：删除 6 项作用于玩法资源的星尘/星际/集市研究 → 20→14
+  assert.equal(BALANCE.researchUpgs.length, 13); // 5.3：删除 6 项…→14；v5.2.0（反馈 5）：删除「裂隙数学」rp_rift →13
   assert.equal(BALANCE.miles.length, 16);
   assert.equal(WIKI_SECTIONS.length, 31); // v5.3：集市移除 32→31
   assert.equal(POLICY_GROUPS.length, 12);

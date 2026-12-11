@@ -20,7 +20,7 @@ const { RP_GROUPS } = await import('../src/modules/shop.js');
 test('v3.6.0 ① 现存研究项齐全且 fx.key 正确', () => {
   const want = [
     ['rp_entropy', 'ep'], ['rp_matrix', 'thread'], ['rp_singularity', 'global'],
-    ['rp_delve', 'delve'], ['rp_rift', 'rift'], ['rp_storage', 'storage'],
+    ['rp_delve', 'delve'], ['rp_storage', 'storage'],
     ['rp_dm', 'dm'], ['rp_crew', 'crew'], ['rp_faith', 'faith'], ['rp_ai', 'ai'],
   ];
   for (const [id, key] of want) {
@@ -30,7 +30,7 @@ test('v3.6.0 ① 现存研究项齐全且 fx.key 正确', () => {
     assert.ok(u.cap >= 5 && u.cap <= 10, `${id} cap 在 5~10 区间`);
   }
   // 5.3：只保留作用于 EP/RP 的研究，删除直接放大玩法资源的研究项
-  assert.ok(BALANCE.researchUpgs.length >= 14, `研究点至少 14 项，实际 ${BALANCE.researchUpgs.length}`);
+  assert.ok(BALANCE.researchUpgs.length >= 13, `研究点至少 13 项，实际 ${BALANCE.researchUpgs.length}`); // v5.2.0（反馈 5）：删除裂隙数学 rp_rift
   for (const gone of ['rp_jump', 'rp_starres', 'rp_colony2', 'rp_fleet', 'rp_expedition', 'rp_bazaar']) {
     assert.ok(!BALANCE.researchUpgs.some(u => u.id === gone), `5.3 应删除 ${gone}`);
   }
@@ -54,7 +54,7 @@ test('v3.6.0 ① 研究菜单分组与全部研究项一一对应，无遗漏/�
 test('v3.6.0 ② 新研究键经 researchMult 生效（lv8）', () => {
   const cases = [
     ['rp_policy', 'policy'], ['rp_faith', 'faith'], ['rp_ai', 'ai'],
-    ['rp_rift', 'rift'], ['rp_delve', 'delve'], ['rp_entropy', 'ep'],
+    ['rp_delve', 'delve'], ['rp_entropy', 'ep'],
   ];
   for (const [id, key] of cases) {
     S.rpTheories = { [id]: 8 };

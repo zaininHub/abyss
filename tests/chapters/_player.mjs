@@ -198,7 +198,12 @@ export function playerInit(cfg = {}) {
               const c = q.bulkCostCalc(u, 1);
               // 留 3 分钟工资 + 5% 上限底仓，避免「买光 EP → 欠薪 → 线程流失 → 产能崩塌」
               const salary = q.staffSalaryPerSec ? q.staffSalaryPerSec() : 0;
-              const reserve = Math.max(q.epStorageCap() * 0.05, salary * 180);
+              // v5.3：裂隙在场且 EP 已过封印成本 55% 时，把封印费当预留——
+              //   否则「见钱就买产能」会把 EP 永远压在 sealCost 之下，首次封印永不发生
+              //   （第 1~2 章引导链第 3 项 = 封印 1 次，直接卡死章节推进）。
+              const sealReserve = (S.activeRift && (S.ep || 0) >= (S.activeRift.sealCost || Infinity) * 0.55)
+                ? (S.activeRift.sealCost || 0) : 0;
+              const reserve = Math.max(q.epStorageCap() * 0.05, salary * 180, sealReserve);
               if (!Number.isFinite(c) || c > S.ep * 0.95 || S.ep - c < reserve) continue;
               const score = c / Math.max(u.cps, 1e-9);
               if (score < bestScore) { bestScore = score; pick = u; }
@@ -758,7 +763,10 @@ export function playerInit(cfg = {}) {
         const nominalPerMin = q.vehicleRateMult ? 0.045 * q.vehicleRateMult() * scooters : 0.045 * scooters;
         const vehTax = q.vehicleEpPerDm ? (nominalPerMin / 60) * q.vehicleEpPerDm() : 0;
         const probeAffordable = q.computeCps() >= vehTax * 2;
-        if (chapNow >= 4 && !hasVeh && (S.ep || 0) > 1500 * 1.1 && probeAffordable) {
+        // v5.3-ch1：第 1~2 章的 featured 玩法就是深渊——职守「探采之手」要求 dm>0，
+        //   而 DM 唯一入口是载具。旧门槛 chapNow>=4 让 1~3 章永远拿不到 DM（裂隙/遗物链断头）。
+        const wantVehicle = chapNow >= 4 || !(S.resDiscovered && S.resDiscovered.dm);
+        if (wantVehicle && !hasVeh && (S.ep || 0) > 1500 * 1.1 && probeAffordable) {
           try { const sc = (q.UPGRADES || []).find(u => u.id === 'scooter'); if (sc) q.sim.buyUpgrade(sc); } catch (e) { window.__stats.errors.push('scooter: ' + e.message); }
         } else if (hasVeh && S._probeEnabled !== false && !probeAffordable && !(S.expeditions || []).length && (S.expeditionsDone || 0) < 1) {
           // 已有载具但养不起：只在前 1 次远征完成前允许关（deep_space 之后远征优先级高于省钱）
@@ -777,7 +785,11 @@ export function playerInit(cfg = {}) {
       }
       // v4.5.0：第 1 章职守「别一个人扛」要求至少 1 名线程——真人开局就会招 1~2 名。
       //   星图（ch4+）/封裂（ch17+）仍需招满 8 名，沿用原门槛。
-      const hireGoal = (wantExps || needSeals) ? 8 : 2;
+      // v5.3：裂隙门槛仍是 8 条线程（BALANCE.rift.threadUnlock），而第 1~2 章的引导职守
+      //   就是深渊链（裂隙初现 → 载具 → 首次封印）。未见过裂隙时必须招满 8 名，否则
+      //   tickRift 的 _riftT 恒 0、裂隙永不出生、本章职守永不可达 → 章内不晋升 → 死锁。
+      const needRift = !S._riftSeen;
+      const hireGoal = (wantExps || needSeals || needRift) ? 8 : 2;
       const wantCrew = (st.hires || 0) < hireGoal;
       if (wantCrew) {
         // v4.4.0 修复：原实现只要 cultists<8 就点招募，欠薪流失后无限重招 → EP 被
@@ -794,8 +806,12 @@ export function playerInit(cfg = {}) {
         const salaryNow = q.staffSalaryPerSec ? q.staffSalaryPerSec() : 0;
         const nextSalary = (q.BALANCE && q.BALANCE.thread && q.BALANCE.thread.salaryPerSec) || 1.2;
         const netOk = (outNow - salaryNow) > nextSalary * 2 || (S.cultists || []).length === 0;
+        // v5.3-ch0：裂隙门槛 8 线程是硬需求（第 1 章引导职守），此时允许「入不敷出也扩编」——
+        //   只要求总收入（cps 含线程产出）≥ 2× 满编薪资，避免把 EP 抽成 0 的老问题。
+        const cpsAll = q.computeCps ? q.computeCps() : 0;
+        const eightOk = needRift && cpsAll >= nextSalary * 8 * 2;
         const canAffordHire = (S.ep || 0) > Math.max(q.epStorageCap() * 0.12, salaryNow * 120);
-        if (netOk && canAffordHire && (S.cultists || []).length < 8 && (st.hires || 0) < hireGoal) {
+        if ((netOk || eightOk) && canAffordHire && (S.cultists || []).length < 8 && (st.hires || 0) < hireGoal) {
           try { q.sim.switchTab('shop'); q.sim.render(); } catch (e) { /* ignore */ }
           const before = (S.cultists || []).length;
           const hb = document.getElementById('hire-btn');
@@ -810,6 +826,48 @@ export function playerInit(cfg = {}) {
         const sealBtn = document.getElementById('seal-rift');
         if (sealBtn && !sealBtn.disabled) { sealBtn.click(); st.riftSeals = (st.riftSeals || 0) + 1; }
         q.sim.switchTab('shop');
+      }
+      // ⑤ v5.3 深渊职守链（第 1~2 章 featured = abyss；v5.2 起遗物/裂隙升级吃「DM + 余烬」）：
+      //   载具 → DM → 赛车坊（DM→余烬）→ 裂隙升级（余烬）/ 遗物（DM+余烬）。
+      //   旧自动玩家只买载具、从不进深渊面板 → 引导链 3 项 + 日常 2 项永不完成 → 章内不晋升。
+      {
+        const upNow = S.upgrades || {};
+        const hasVeh5 = !!(upNow.scooter);
+        const dmSeen5 = !!(S.resDiscovered && S.resDiscovered.dm);
+        // ⑤a 赛车坊开闸：解锁条件 = 有车 + 已发现 DM；关着则不产余烬（遗物/裂隙升级全饿死）。
+        if (hasVeh5 && dmSeen5 && S.rig && S.rig.on !== true) {
+          try {
+            q.sim.switchTab('shop'); q.sim.render();
+            const tog = document.querySelector('[data-rig-toggle]');
+            if (tog) { tog.click(); st.rigToggles = (st.rigToggles || 0) + 1; }
+          } catch (e) { /* 面板未解锁时静默 */ }
+        }
+        // ⑤b 裂隙升级（余烬）：引导日常「裂隙升级」要 2 级——只点产品真实按钮，不写 S。
+        const upSum = Object.values(S.riftUpgrades || {}).reduce((a, v) => a + (Number(v) || 0), 0);
+        if (upSum < 3 && (S.riftEmber || 0) > 0) {
+          try {
+            q.sim.switchTab('rift-tab'); q.sim.render();
+            const lvBtn = document.querySelector('[data-rift-upg] button[data-rift-buy]:not(.disabled)');
+            if (lvBtn && !lvBtn.disabled) {
+              const before = Object.values(S.riftUpgrades || {}).reduce((a, v) => a + (Number(v) || 0), 0);
+              lvBtn.click();
+              const after = Object.values(S.riftUpgrades || {}).reduce((a, v) => a + (Number(v) || 0), 0);
+              if (after > before) { st.chapBuys++; st.riftUpgs = (st.riftUpgs || 0) + (after - before); }
+            }
+          } catch (e) { /* 面板未解锁时静默 */ }
+        }
+        // ⑤c 遗物（DM + 余烬）：引导日常「遗物入手」+ 第 1 章 5/7 门槛的关键一项。
+        if (!Object.keys(S.relics || {}).length && (S.dm || 0) > 0) {
+          try {
+            q.sim.switchTab('relics'); q.sim.render();
+            const rb = document.querySelector('[data-relic-buy]:not(.disabled):not([disabled])');
+            if (rb) {
+              const before = Object.keys(S.relics || {}).length;
+              rb.click();
+              if (Object.keys(S.relics || {}).length > before) { st.chapBuys++; st.relicBuys = (st.relicBuys || 0) + 1; }
+            }
+          } catch (e) { /* 面板未解锁时静默 */ }
+        }
       }
       if (wantExps && (S.expeditions || []).length < 2 && (S.starCps || 0) >= 0) {
         q.sim.switchTab('expedition');

@@ -24,6 +24,7 @@ import { tickDelve, delveUnlocked } from '../modules/delve.js';
 import { tickRift, riftUpgradeLevel,
   riftPurgeCostMult, refreshRiftAffordability } from '../modules/rift.js'; // v4.3.14 反馈③：renderRiftLevelTech 移除（裂隙等级迁入裂隙模块）
 import { tickVehicleCollect } from '../modules/vehicles.js';
+import { stepRig, noteRigState } from '../modules/rig.js'; // v5.2.0（反馈 11）：深渊赛车坊 DM→余烬
 import { tickProjects } from '../modules/projects.js';
 import { tickExpeditions, tickColonies, refreshExpeditionAffordability, updateExpeditionProgress } from '../modules/expedition.js';
 // v5.0 星际线程 / 战争线帧推进
@@ -189,6 +190,22 @@ export function registerFrameSystems(deps = {}) {
         ctx.dirty.top = true;
         if (vehChanged === 'transition') ctx.dirty.shop = true;
       }
+    },
+  });
+
+  // v5.2.0（反馈 11）：赛车坊紧接探采——同一批 DM 的下一道工序（DM → 余烬）。
+  //   研发结算也挂在这个系统里（与开关无关，到点即生效）。
+  registerSystem({
+    id: 'rig', phase: FRAME, order: 55,
+    run: (ctx) => {
+      const out = stepRig(ctx.dt);
+      if (out.dm > 0) ctx.dirty.top = true;
+      if (out.done) {
+        ctx.dirty.shop = true;
+        ctx.dirty.riftTab = true;
+        noteRigState();
+      }
+      noteRigState();
     },
   });
 
@@ -641,7 +658,7 @@ export const FRAME_SYSTEM_IDS = Object.freeze([
   'purchase-queue',
   'wages', 'threads', 'crew-earned',
   'religion', 'policy-refresh', 'delve', 'mirror',
-  'tab-visibility', 'panel-check', 'rift', 'auto-purify', 'vehicle', 'projects',
+  'tab-visibility', 'panel-check', 'rift', 'auto-purify', 'vehicle', 'rig', 'projects',
   'project-progress', 'expeditions', 'expedition-progress', 'interstellar', 'chapter', 'gates', 'tide', 'corruption',
   'code-rain', 'tide-schedule', 'crossroad', 'events', 'prophecy', 'pet-exp', 'pet-ui',
   'special-tasks', 'easter-eggs', 'idle', 'milestones', 'achievements',

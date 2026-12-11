@@ -82,8 +82,8 @@ const CH_TABLE_HEAD = '<tr><th>章</th><th>名称</th><th>推进条件</th><th>�
 // 研究分组的开启条件（与 shop.js rpGroupShown 同口径的人话版）
 const RP_GATE = {
   prod: '开局可见', store: '产能研究累计 4 级', res: '产能研究累计 4 级',
-  abyss: '深渊协议累计 4 级', ai: '深渊协议累计 4 级 + 科技「AI 管理核心」',
-  star: '深渊协议累计 4 级 + 星际已开启',
+  abyss: '协议累计 4 级', ai: '协议累计 4 级 + 科技「AI 管理核心」',
+  star: '协议累计 4 级 + 星际已开启',
 };
 
 export const WIKI_GROUPS = [
@@ -554,7 +554,7 @@ export const WIKI_SECTIONS = [
     <h4>全部系统与功能</h4>
     ${wikiFold('展开 25 项完整解锁表', `<table class="wiki-tbl"><tr><th>内容</th><th>解锁条件</th><th>说明</th></tr>
       <tr><td>科技树</td><td>第 1 章 ∧ 购入矩阵存储库</td><td>RP 消耗，开辟玩法</td></tr>
-      <tr><td>研究升级</td><td>同科技树（研究点页）</td><td>分六组共 ${D.researchUpgs.length} 项：产能研究 / 储备扩容 / 深渊协议 / 深渊扩展 / AI 助手 / 星际，见「研究与科技」</td></tr>
+      <tr><td>研究升级</td><td>同科技树（研究点页）</td><td>分六组共 ${D.researchUpgs.length} 项：产能研究 / 储备扩容 / 协议 / 扩展坞 / AI 助手 / 星际，见「研究与科技」</td></tr>
       <tr><td>晋升 RP 加成</td><td>完成首次晋升</td><td>研究点页「晋升 RP 加成」分区</td></tr>
       <tr><td>族升级</td><td>里程碑 9 达成</td><td>研究点页底部，RP + 里程碑双门控</td></tr>
       <tr><td>异兽（PT）</td><td>购入饵料仓库 / PT 金库，或首次持有 PT</td><td>本局制；孵化需先买「孵化升级」；星际在异兽之后</td></tr>

@@ -4,6 +4,7 @@
 // 全流程：裂隙触发后开放入口 → 中期 RP/DM 解锁更多遗物 → 后期 ES 解锁深潜向遗物 → 终局持续深耕。
 import { S } from '../state.js';
 import { accessCheck } from '../core/access.js'; // v2.3.0：入口改为访问层策略（章节 relics + DM 已发现 + 裂隙已触发）
+import { forgeMult } from './rig.js'; // v5.2.0（反馈 11）：遗物强化科技（DM + 余烬双价、全遗物倍率）
 
 // 遗物定义（费用 DM ×1.85^级；gate 按游戏进度解锁）
 // v3.4.1 反馈⑦：继续涨价——基础价 ×3（古卷 50 → 150 DM），增速 1.8 → 1.85；
@@ -27,11 +28,35 @@ export function relicCost(id) {
   if (!r) return Infinity;
   return Math.ceil(r.base * Math.pow(r.growth, relicLevel(id)));
 }
+// v5.2.0（反馈 11）：遗物改为「DM + 余烬」双价——DM 是深渊物质（EP 漂移费换来的），
+//   余烬是赛车坊把 DM 烧出来的产物，两者都不是凭空发行，所以不会新增 EP 出口。
+//   余烬量取 DM 价的 10%，按同一曲线放大，随赛车坊投资档位线性加速（最高档 ≈ 10 天一件满级）。
+export function relicEmberCost(id) {
+  const r = RELICS.find(x => x.id === id);
+  if (!r) return Infinity;
+  return Math.ceil(r.base * 0.1 * Math.pow(r.growth, relicLevel(id)));
+}
+export function relicPrice(id) {
+  return { dm: relicCost(id), ember: relicEmberCost(id) };
+}
+// 遗物总等级：既是「遗物强化」科技的间接解锁门槛，也是玩家可见的深耕进度。
+export function relicTotalLevel() {
+  let n = 0;
+  for (const r of RELICS) n += relicLevel(r.id);
+  return n;
+}
+// 遗物强化科技的当前等级（S.upgrades 计数，跨转生保留）。
+export function relicForgeLv() {
+  return (S.upgrades && S.upgrades.relic_forge) || 0;
+}
 // 单件遗物倍率（效果线性累乘：1 + effect×级）
 export function relicMult(id) {
   const r = RELICS.find(x => x.id === id);
   if (!r) return 1;
-  return 1 + r.effect * relicLevel(id);
+  // v5.2.0（反馈 11）：遗物强化科技对「全部遗物效果」再加一层（+8%/级，上限 3 级）。
+  //   注意只放大增益侧：混沌触须是负向（AI 间隔 -10%/级），强化它同样是「效果更大」，
+  //   所以统一写 effect×级×forge，消费侧已有方向符号，不会反向。
+  return 1 + r.effect * relicLevel(id) * forgeMult(relicForgeLv());
 }
 // 遗物入口解锁：第 1 章起（v4.3.1 9→3，v4.3.36 3→1：与裂隙同章）∧ 裂隙已触发 ∧ DM 已发现（资产双条件保留）。
 export function relicsUnlocked() {

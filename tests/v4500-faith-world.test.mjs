@@ -11,12 +11,12 @@ globalThis.requestAnimationFrame = () => {};
 const {
   WORLD_PRODUCERS, worldUnlocked, worldCost, worldRate, buyWorldProducer, stepWorld,
   recapCost, recapEra, recapThreadGate, ensureChron, ensureBuildings, dutyPool, recruitPilgrim, disbandPilgrim,
-  advanceStep, buyRelicPage
+  advanceStep, buyRelicPage, stepChronicle
 } = await import('../src/modules/faithChronicle.js');
 const { RECAP_DAYS, RELIC_FP_GATE, FAITH_LINES } = await import('../src/data/faithCampaigns.js');
 const { ledgerFlush, ledgerPeek } = await import('../src/core/flowEngine.js');
 const { faithCap } = await import('../src/data/religions.js');
-const { SEC_PER_DAY } = await import('../src/core/time.js');
+const { SEC_PER_DAY, MS_PER_DAY } = await import('../src/core/time.js');
 const state = await import('../src/state.js');
 const { S } = state;
 
@@ -25,8 +25,14 @@ function fresh(chapter = 6) {
   for (const k of Object.keys(st)) S[k] = st[k];
   S.chapter = String(chapter);
   S.religion.unlocked = true;
+  S.gameMs = 1; // v5.2.0：工期任务按游戏时钟（gameNow）判定，给一个正起点才能前拨
   ledgerFlush();
   return S;
+}
+// 把游戏时钟往前拨 n 天并跑一帧结算（残页寻访 / 战线一拍共用）。
+function finishTask(days) {
+  S.gameMs = (Number(S.gameMs) || 1) + days * MS_PER_DAY;
+  stepChronicle(0.1);
 }
 function establishLine(lineId = 'zhongtu', orgId = 'xuanmen') {
   const chron = ensureChron();
@@ -165,7 +171,7 @@ test('B5 recapEra：跳过纪重开（eraIdx 回退 + steps pending + 节拍重�
   const line = chron.lines.zhongtu;
   assert.equal(line.eraIdx, 0, 'eraIdx 回退到一纪');
   assert.equal(line.eraState, 'active', 'ch12 ≥ 一纪 floorCh 3 → active');
-  assert.equal(line.days, 0, '节拍重置');
+  assert.equal(line.stepTask, null, '上一纪未跑完的推进任务作废（不跨纪串账）');
   assert.ok(line.steps.era1.s1 === 'pending', 'steps pending 可推进');
   assert.ok(S.faith < 10000, '扣了回忆成本');
   // 非跳过纪拒
@@ -203,6 +209,7 @@ test('B7 转生重玩：claimed 已登记 → 回忆重开推进仅回看剧情'
   S.ep = 0;
   const r = advanceStep('zhongtu', 's1');
   assert.equal(r.ok, true, r.reason || '');
+  finishTask(r.days); // v5.2.0：付 FP 只起工期，到点才播剧情
   assert.equal(S.ep, 0, '拍点奖励不重发');
   assert.ok(chron.feed.some(f => f.txt.includes('回看')), 'feed 标注回看');
 });

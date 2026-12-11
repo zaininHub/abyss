@@ -28,7 +28,8 @@ import {
   WORLD_PRODUCERS, worldUnlocked, worldCost, worldRate, buyWorldProducer, stepWorld,
   recapCost, recapEra, recapThreadGate, campaignStepCost
 } from './faithChronicle.js'; // v3.15.0 编年史 + v4.4.0 P2~P4 宗教线程/建筑组织对抗/大世界产线+回忆
-import { FAITH_LINES, FAITH_ORGS, pageState, chainComplete, DUTY, dutyTierOf } from '../data/faithCampaigns.js'; // v3.15.0：编年史纯状态机（零副作用）
+import { FAITH_LINES, FAITH_ORGS, pageState, chainComplete, DUTY, dutyTierOf } from '../data/faithCampaigns.js';
+import { timedPct, timedRemainDays, fmtRemainDays, gdBar } from '../core/timed.js'; // v5.2.0：游戏天任务进度条 // v3.15.0：编年史纯状态机（零副作用）
 import { BUILDINGS, buildingCost, buildingDays, ORG_UPG, RIVALRY, CORE_BUILDINGS, coreBuildingCost, coreBuildingDays, coreBuildingsByLine, coreBuildingUnlocked, splitChapterOf, coreTraitMult, orgsOfLine } from '../data/faithBuildings.js'; // v4.4.0 P3：发源地建筑；v4.8.7：通用建筑
 import { moodMultFor } from '../data/threads.js'; // v4.6.65：宗室线程卡心境口径
 import { tickShapes } from './shapes.js'; // v4.1.0：异形（组织常驻）维持节拍
@@ -419,11 +420,18 @@ export function refreshReligionAffordability() {
   }
   const qEl = document.querySelector('[data-religion-queue]');
   if (qEl) qEl.textContent = `${q.length}/${q.size} · 剩余 ${q.etaDays.toFixed(2)} 天`;
-  // v3.15.0：斋志节拍倒计时与编年史按钮可购态每秒同步（残页现世/战线推进/封存同步）
+  // v5.2.0：编年史任务进度条每秒原地刷新（不重建 DOM：只写 width 与剩余天数文本），
+  //   到点由 stepChronicle 落账并置脏重渲。
   const chron = ensureChron();
-  for (const wEl of document.querySelectorAll('[data-chron-wait]')) {
-    const line = chron.lines[wEl.dataset.chronWait];
-    if (line) wEl.textContent = Math.max(0, Math.ceil((line.nextAt || 0) - line.days));
+  for (const bar of document.querySelectorAll('[data-chron-bar]')) {
+    const line = chron.lines[bar.dataset.chronBar];
+    if (!line) continue;
+    const rec = bar.dataset.chronBarKind === 'step' ? line.stepTask : line.search;
+    if (!rec) continue;
+    const i = bar.querySelector('i');
+    if (i) i.style.width = `${timedPct(rec, S).toFixed(1)}%`;
+    const lbl = bar.querySelector('.gd-bar-label');
+    if (lbl) lbl.textContent = `剩余 ${fmtRemainDays(timedRemainDays(rec, S))}`;
   }
   for (const b of document.querySelectorAll('[data-chron-relic]')) {
     const line = chron.lines[b.dataset.chronRelic];
@@ -525,11 +533,14 @@ function chronicleHtml(lineId) {
       chain = relics.map((relic, i) => {
         const st = pageState(line, i, !!line.gateMet);
         if (st === 'done') return `<div class="off-stat"><span>✓ ${relic.title}</span><b style="color:var(--text-3)">已寻访</b></div>`;
-        if (st === 'avail') return `<div class="religion-seal-row"><span>📖 ${relic.title}（${fmt(relic.cost)} FP）</span><button class="btn" data-chron-relic="${def.id}" data-chron-idx="${i}">寻访残页</button></div>`;
-        // v5.0：后续残页不再整行消失——未到节拍/未轮到的页以锁定态可见，避免玩家以为玩法断了。
-        if (st === 'waiting') {
-          const remain = Math.max(0, Math.ceil((line.nextAt || 0) - (line.days || 0)));
-          return `<div class="religion-seal-row" style="opacity:.6"><span>🔒 ${relic.title}（${fmt(relic.cost)} FP）</span><span class="count">还需 ${remain} 天</span></div>`;
+        if (st === 'avail') return `<div class="religion-seal-row"><span>📖 ${relic.title}（${fmt(relic.cost)} FP）</span><button class="btn" data-chron-relic="${def.id}" data-chron-idx="${i}">开始寻访</button></div>`;
+        // v5.2.0：寻访中只给进度条（剩余天数在条上），不再把「还需 N 天」写成行内文案。
+        if (st === 'searching') {
+          const rec = line.search;
+          return `<div class="religion-seal-row" style="flex-direction:column;align-items:stretch;gap:2px">
+            <span>🔎 ${relic.title}——寻访中</span>
+            ${gdBar(timedPct(rec, S), `剩余 ${fmtRemainDays(timedRemainDays(rec, S))}`, 'gd-bar-row', `data-chron-bar="${def.id}" data-chron-bar-kind="search"`)}
+          </div>`;
         }
         if (st === 'locked') return `<div class="religion-seal-row" style="opacity:.45"><span>🔒 ${relic.title}</span><span class="count">需先寻访前一页</span></div>`;
         return '';
@@ -561,6 +572,14 @@ function chronicleHtml(lineId) {
           if (stNow === 'synced') return `<div class="off-stat"><span>✓ ${step.title}</span><b style="color:var(--text-3)">已同步 · 回看</b></div>`;
           if (chapterNumOf(S) < step.chapter) return ''; // 章节未解锁的拍点不展示
           if (stNow === 'sealed') return `<div class="religion-seal-row" style="opacity:.6"><span>▸ ${step.title}（${fmt(campaignStepCost(step))} FP）</span><span class="count">封存 · 待同步</span></div>`;
+          // v5.2.0：推进中只给进度条；待推进只给「推进」按钮（工期不写进按钮文案）。
+          if (line.stepTask && line.stepTask.eraId === eraDef.id && line.stepTask.stepId === step.id) {
+            const rec = line.stepTask;
+            return `<div class="religion-seal-row" style="flex-direction:column;align-items:stretch;gap:2px">
+              <span>▸ ${step.title}——推进中</span>
+              ${gdBar(timedPct(rec, S), `剩余 ${fmtRemainDays(timedRemainDays(rec, S))}`, 'gd-bar-row', `data-chron-bar="${def.id}" data-chron-bar-kind="search"`)}
+            </div>`;
+          }
           return `<div class="religion-seal-row"><span>▸ ${step.title}（${fmt(campaignStepCost(step))} FP）</span><button class="btn" data-chron-step="${def.id}" data-chron-stepid="${step.id}">推进</button></div>`;
         }).join('');
         const recapBanner = stNow === 'synced'

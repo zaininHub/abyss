@@ -25,12 +25,13 @@ import { prestigeNeedFor, compressCps, cpsCapFor } from '../data/curve.js';
 import { prestigeGainOf, esGainOf } from '../core/prestigeMath.js';
 import { rankOf, rankPassivePoints, protocolEffects } from '../core/meta.js'; // 5.3：职级被动 / PP 开局协议
 import { relicMult } from '../data/relics.js';
+import { rigEpDiscount } from '../data/rig.js'; // v5.2.0（反馈 11）：漂移省油科技折扣
 import { mirrorGlobalMult, mirrorOfflineMult } from './mirror.js';
 import {
   threadBindOutputFactor, threadBindSalaryFactor, converterThreadBoost,
   leaderGlobalMult, threadLevel, threadLevelMult, converterEnabled, leaderLvOf,
 } from './threadBinding.js';
-import { fmt, fmtRes, fmtTime } from '../core/format.js';
+import { fmt, fmtRes, fmtTime, fmtRatePerDay} from '../core/format.js';
 
  // v3.10.2 ④：上限回落后的余额钳制（纯函数）
 
@@ -623,7 +624,11 @@ export function vehicleEpPerDm(st = S) {
   let total = 0;
   BALANCE.vehicles.ids.forEach(id => { total += (st.upgrades[id] || 0); });
   // v3.6.1：几何单价（不取整）委托 pricing.js
-  return geomCostRaw({ base: BALANCE.vehicles.epPerDm, growth: BALANCE.vehicles.epPerDmGrowth || 1, owned: 0, qty: total, mult: 1 });
+  const raw = geomCostRaw({ base: BALANCE.vehicles.epPerDm, growth: BALANCE.vehicles.epPerDmGrowth || 1, owned: 0, qty: total, mult: 1 });
+  // v5.2.0（反馈 11）：赛车坊「漂移省油」科技把 EP→DM 的单价压下来（-8%/级，最多 6 折）。
+  //   只改单价、不改产量：同一笔 EP 换到更多 DM，但 DM 上限与产出速率不动，EP 需求不会因此上扬。
+  const econLv = (st.upgrades && st.upgrades.rig_econ) || 0;
+  return raw * rigEpDiscount(econLv);
 }
 // ========== v1.3 L1：科技成本潮汐乘数 ==========
 // v2.8.7：科技树成本多资源（综合产物齐耗，量最大）——cost 为 {rp,ep,dm...} 对象；退潮乘数仅作用于 RP 部分
@@ -1060,10 +1065,10 @@ export function cpsBreakdown(st = S) {
   //   而是直接给绝对量（+X/s），与线程行分开计算、分开展示。
   const { total: thread, focusPart } = staffOutputParts(st);
   const parts = [];
-  if (other > 0.005) parts.push(`基础产出 +${fmt(other)}/s`);
+  if (other > 0.005) parts.push(`基础产出 +${fmtRatePerDay(other)}`);
   const bare = thread - focusPart;
-  if (bare > 0.005) parts.push(`线程 +${fmt(bare)}/s`);
-  if (focusPart > 0.005) parts.push(`线程·专注加成 +${fmt(focusPart)}/s`);
+  if (bare > 0.005) parts.push(`线程 +${fmtRatePerDay(bare)}`);
+  if (focusPart > 0.005) parts.push(`线程·专注加成 +${fmtRatePerDay(focusPart)}`);
   return parts;
 }
 // 顶栏/明细展示「应付消耗」：EP 被招募刚好扣空时，
@@ -1084,16 +1089,16 @@ export function displayedDrainPerSec(st = S) {
 export function displayedDrainBreakdown(st = S) {
   const parts = [];
   const sal = displayedSalaryDrainPerSec(st);
-  if (sal > 0.005) parts.push(`线程薪资 -${fmt(sal)}/s`);
+  if (sal > 0.005) parts.push(`线程薪资 -${fmtRatePerDay(sal)}`);
   // v4.3.23 反馈①：领导津贴行删除（津贴机制整体下线，领导消耗并入普通薪资）
   const probe = probeDrainPerSec(st);
-  if (probe > 0.005) parts.push(`载具探采 -${fmt(probe)}/s`);
+  if (probe > 0.005) parts.push(`载具探采 -${fmtRatePerDay(probe)}`);
   const faith = faithDrainNow(st); // v2.8.30 ③：信仰生产消耗（圣所产出时）
-  if (faith > 0.005) parts.push(`信仰生产 -${fmt(faith)}/s`);
+  if (faith > 0.005) parts.push(`信仰生产 -${fmtRatePerDay(faith)}`);
   const hatch = hatchDrainPerSec(st); // v3.2.1 反馈⑥：异兽孵化 EP 扣减计入消耗值
   if (hatch > 0.005) parts.push(`异兽孵化 -${fmt(hatch)}/s`); // v4.6.28：维持改耗粮食，孵化只反映玩家主动买 PT 商品的回填
   const atrium = atriumDrainPerSec(st); // v3.3.2 反馈③：灵感工坊蒸馏 EP 扣减计入消耗值
-  if (atrium > 0.005) parts.push(`灵感工坊 -${fmt(atrium)}/s`);
+  if (atrium > 0.005) parts.push(`灵感工坊 -${fmtRatePerDay(atrium)}`);
   // v4.6.27：RP 满仓即停（旧涓流已删）——工坊开着但不消耗，明细单独说明。
   if ((st.upgrades && st.upgrades.atrium) > 0 && (st.rp || 0) >= rpCap(st)
     && st.atriumOn !== false && !(st.converterOn && st.converterOn.atrium === false)) {

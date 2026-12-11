@@ -1,5 +1,31 @@
 // 纯数值/时间格式化（无 S / 无 DOM 依赖）
 // 原定义在 economy.js，v3.6.1 抽出为公共内核：所有模块与 UI 构件统一引用，避免各面板自造格式化。
+import { SEC_PER_DAY } from './time.js';
+
+// ===== v5.2.0：游戏天速率口径（用户 12-11 反馈 9）=====
+// 游戏的节奏单位是「游戏天」（1 天 = SEC_PER_DAY 游戏秒）。内部仍按秒连续结算，
+// 但凡是给玩家看的长线速率（信仰、深渊物质、虚空碎片、余烬、赛车产出）一律折算成
+// 「每天多少」并保留一位小数——0.03/s 这种读数对玩家没有意义。
+export function perDay(perSec) {
+  return (Number(perSec) || 0) * SEC_PER_DAY;
+}
+/** 每秒速率 → 「X.X/天」。零值给 0.0，避免出现空白。 */
+export function fmtPerDay(perSec, digits = 1) {
+  return `${perDay(perSec).toFixed(digits)}/天`;
+}
+/** 每秒速率 → 玩家可读的「每天」速率：小数保一位，大数走 K/M 缩写（如 1.4M/天）。 */
+export function fmtRatePerDay(perSec) {
+  const d = perDay(perSec);
+  const a = Math.abs(d);
+  if (!(a > 0)) return '0/天';
+  if (a < 100) return `${d.toFixed(1)}/天`;
+  return `${fmt(d)}/天`;
+}
+
+/** 已经是「每天」口径的数值 → 「X.X/天」。 */
+export function fmtDayValue(perDayValue, digits = 1) {
+  return `${(Number(perDayValue) || 0).toFixed(digits)}/天`;
+}
 
 export function fmt(n) {
   if (!isFinite(n)) return '∞';

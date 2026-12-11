@@ -732,14 +732,13 @@ t('Save Migration：v1.3 旧档无损升入 v2.0', () => {
   assert.ok(Array.isArray(loaded.storylinesCompleted), '应含 storylinesCompleted 数组');
 });
 
-t('Version 纪律：package.json / index.html title / 交付说明 三处一致（参数化，升版不再改断言）', () => {
+t('Version 纪律：package.json / index.html title 两处一致（参数化，升版不再改断言）', () => {
+  // v5.2.0 起《交付说明》停止维护（用户 2026-12-10 指令：逐版变更只在会话里讲），版本真源收敛为两处。
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const doc = readFileSync(new URL('../docs/交付说明.md', import.meta.url), 'utf8');
   const v = pkg.version;
   assert.match(v, /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/, `package.json version 应为 semver（允许 -alpha 预发布），实际 ${v}`);
   assert.ok(html.includes(`v${v}`), `index.html title 应含 v${v}（与 package.json 一致）`);
-  assert.ok(doc.includes(v), `交付说明.md 应含版本号 ${v}（与 package.json 一致）`);
 });
 
 t('buyDmUpgrade 修复：购买后置 dirty.shop（源码断言）', () => {

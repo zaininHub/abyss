@@ -11,6 +11,9 @@ export function createShopPurchase(deps) {
   const {
     S, save, toast, dirty, accessCheck, VEHICLE_IDS,
     bulkCostCalc, computeCps, totalDrainPerSec, spendRes, buyRes,
+    dmUpgradeCost = u => (u && Number.isFinite(u.dmCost) ? u.dmCost : Infinity),
+    dmUpgradeMax = u => (u && u.maxLevel > 0 ? u.maxLevel : 1), dmUpgradeGate = () => ({ ok: true }),
+    dmResearchDays = () => 0, dmStartResearch = () => ({ ok: false, reason: '研发不可用' }),
     refreshAfterBuy = () => {},
   } = deps;
   const shopToast = m => toast && toast(m);
@@ -72,13 +75,27 @@ export function createShopPurchase(deps) {
   }
 
   function buyDmUpgrade(u) {
+    if (!u) return false;
     const gate = accessCheck('dm.shop', S); // v2.4.0 反馈②：深渊商店随星图解锁
     if (!gate.ok) { shopToast(gate.reason); return false; }
-    // v5.1.12：深渊类为一次性解锁（效果是布尔判定），重复购买只会白扣 DM 而不再加成。
-    if ((S.upgrades[u.id] || 0) >= 1) return false;
-    if ((S.dm || 0) < u.dmCost) return false;
-    S.dm -= u.dmCost; spendRes('dm', u.dmCost); buyRes('dm');
-    S.upgrades[u.id] = 1;
+    // v5.2.0（反馈 11）：深渊科技改为多级（maxLevel），一次性解锁类仍为 1 级。
+    //   「遗物强化」是间接解锁项：遗物总等级不够时既不显示也买不了（Gate 与渲染同源）。
+    const g2 = dmUpgradeGate(u, S);
+    if (!g2.ok) { shopToast(g2.reason); return false; }
+    const lv = (S.upgrades[u.id] || 0);
+    const maxLv = dmUpgradeMax(u);
+    if (lv >= maxLv) return false;
+    const cost = dmUpgradeCost(u, lv);
+    if (!((S.dm || 0) >= cost)) return false;
+    S.dm -= cost; spendRes('dm', cost); buyRes('dm');
+    // v5.2.0（反馈 7/11）：有工期的科技付钱只是「起研」，到点才生效（参考星际探索）。
+    //   起研失败原路退回，不吞玩家的 DM。
+    if (dmResearchDays(u) > 0) {
+      const r = dmStartResearch(u, lv);
+      if (!r.ok) { S.dm += cost; return false; }
+    } else {
+      S.upgrades[u.id] = lv + 1;
+    }
     dirty.shop = true; // v2.0 修复：购买后重渲染商店
     return true;
   }

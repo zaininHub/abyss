@@ -312,14 +312,12 @@ export function buySnack() {
 // v5.1.0-alpha 反馈：库存凑不满 5 份时不再整颗按钮灰掉——降级为「投喂」（1 份/次），
 //   玩家可以一份一份把剩下的零食喂完（此前 3 份专用零食也点不动，只能先去囤货）。
 export function petFeedBatch(p, id) {
-  if (!p || p.level < 5) return 1;
-  const q = ensurePetQuest(p);
-  const want = petQuestActive(p) && q.need > 5 ? 5 : 1;
-  if (want <= 1) return 1;
-  // 可投喂存量 = 该异兽专属零食 + 通用零食（feedPetOnce 先吃专用再吃通用）
-  const spec = (id && S.petSnackSpecial && S.petSnackSpecial[id]) || 0;
-  const stock = Math.floor(spec) + Math.floor(S.petSnack || 0);
-  return stock >= want ? want : 1;
+  // v5.2.0（用户 12-11 反馈 3）：批量投喂只认「专属零食 > 5 且等级 > 5」这一条——
+  //   其余情况（等级不够、专属零食不足 6 份、只剩通用零食）一律单份投喂。
+  //   通用零食不再参与凑数：专用才是这只异兽的心头好，也是批量投喂的代价。
+  if (!p || p.level <= 5) return 1;
+  const spec = Math.floor((id && S.petSnackSpecial && S.petSnackSpecial[id]) || 0);
+  return spec > 5 ? 5 : 1;
 }
 
 // 先吃该异兽的专用零食（+240，效果好），没有再用通用零食（+60，效果平平）；都没有则失败。

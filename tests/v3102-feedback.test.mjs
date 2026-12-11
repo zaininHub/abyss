@@ -169,7 +169,8 @@ test('B3 接线：顶栏显示应付消耗；净流/ETA 按应付需求口径判
   assert.ok(MAIN.includes('const drainWarn = drain > cps;'));
   assert.ok(MAIN.includes('const etaSec = epDepletionSec(S.ep, cps, drain);'));
   assert.ok(!MAIN.includes('const actualDrain'), '「余额钳制实扣」第二口径应已删除（v4.6.52）');
-  assert.ok(MAIN.includes('hSalary.textContent = fmt(drain) + \'/s\''), '顶栏消耗应使用应付展示口径');
+  // v5.2.0（反馈 9）：顶栏速率改游戏天口径（一位小数），仍走同一个应付展示值 drain
+  assert.ok(MAIN.includes('hSalary.textContent = fmtRatePerDay(drain)'), '顶栏消耗应使用应付展示口径');
   assert.ok(MAIN.includes("hDrainWarn.style.display = drainWarn ? '' : 'none'"));
   // v3.12.3 反馈⑧：耗尽预估不再写进产出/消耗两项气泡，改由 ❗ 自己的 data-tip 承载
   // v4.3.3 反馈⑦：❗ 的 data-tip 气泡删除（与 #flow-tip-pop 双弹）——耗尽预估由 flowTipHtml 统一承载，

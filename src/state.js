@@ -107,6 +107,8 @@ export function defaultState() {
     activeRift: null, riftsSealed: 0,
     riftEmber: 0, riftUpgrades: {}, riftExpedition: null,
     riftLevelTech: 0, // v3.3.9 反馈⑤：裂隙等级科技（EP+DM，科技树无限升级；跨转生保留）
+    // v5.2.0：深渊赛车转化器（DM → 余烬）——on=开关，invest=投资档位（每天烧多少 DM）
+    rig: { on: false, invest: 1, state: 'idle' },
     starCps: 0, fuelMode: false, // v3.4.6 反馈③：星际燃料 CPS（星图探索产出 · 宇宙探索/殖民升级货币 · 燃料模式持续燃烧加速全局）
     starRes: {}, // v3.6.0 方向⑧：按星系分组的星际专属资源（stardust/voidmite/dmite/plasma/exo）
     colonies: {}, // v3.6.0 方向⑤⑧：已建立的星系殖民地（键=星系 id，值=true → 该星系探索消耗 ×0.1、时间 ÷24）

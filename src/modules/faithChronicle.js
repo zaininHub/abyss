@@ -31,11 +31,12 @@ import {
 import { enqueueHiddenPets, petReligionRelicDiscount, petReligionStepDiscount } from '../data/pets.js'; // v4.8.7：隐藏异兽的含蓄日志与宗教系效果
 import { religionUnlocked, templeFaithPerSec, secretSanctumLv, faithCap } from '../data/religions.js';
 import {
-  RELIC_FP_GATE, SYNC_COST, BEAT_GAPS, beatGapAt, chainComplete, stepCost,
+  RELIC_FP_GATE, SYNC_COST, relicSearchDays, chainComplete, stepCost, stepDays,
   FAITH_LINES, FAITH_ORGS, initChronLine, eraSealNeeded, resolveSync, eraAfterSync,
   GATE_PROGRESS, DEFAULT_ORG_BY_LINE,
   DUTY, ORG_SLOT_BASE, dutyTierOf, RECAP_DAYS,
 } from '../data/faithCampaigns.js';
+import { startTimed, timedDone, timedRemainDays, fmtRemainDays } from '../core/timed.js'; // v5.2.0：游戏天任务单一真源
 
 // 隐藏异兽：残页/分宗达成时先入队，由异兽帧按游戏天逐条写日志（不暴露具体条件）
 function flushHiddenPetLogs(st = S) {
@@ -47,7 +48,7 @@ let notifyFn = null;
 export function setChronNotify(fn) { notifyFn = fn; }
 function notify(msg, cls, toastText) { if (notifyFn) notifyFn(msg, cls, toastText); }
 
-export { RELIC_FP_GATE, SYNC_COST, BEAT_GAPS, beatGapAt, FAITH_LINES, FAITH_ORGS };
+export { RELIC_FP_GATE, SYNC_COST, FAITH_LINES, FAITH_ORGS };
 
 // ===== 状态 ensuring（幂等；旧 shape 零损迁移）=====
 // 显形进度暗线文案（60/70/80/90% 各一条）：只留氛围，不点破条件（12-03 拍板：游戏内不显示解锁条件）。
@@ -111,17 +112,16 @@ export function ensureChron() {
         }
       } else {
         // 占位线（ready:false）固定 locked——只为组织迁移提供落点。
-        chron.lines[def.id] = { days: 0, pages: 0, nextAt: 0, eraState: 'locked', eraIdx: 0, steps: {}, lastCh: ch };
+        chron.lines[def.id] = { pages: 0, search: null, stepTask: null, eraState: 'locked', eraIdx: 0, steps: {}, lastCh: ch };
       }
     }
-    // v5.0 修复：旧档 nextAt 可能按已废弃的超长节拍（10/25/45/120 天）写入。
-    // 节拍表缩短后，若剩余等待超过当前档位，按当前 beatGapAt 重算，避免第 3 页被旧值卡住。
+    // v5.2.0：节拍钟（days / nextAt / ann）随寻访任务改版退役——旧档字段直接清掉，
+    //   不保留「虽然不读但还在存档里」的死字段（无死数据纪律）。
     const cur = chron.lines[def.id];
-    if (cur && cur.gateMet && !chainComplete(cur, (def.relics || []).length)) {
-      const gap = beatGapAt(Math.max(0, (cur.pages || 0) - 1));
-      // 每一页（含首拍）都要在线游戏天：旧档缺省 nextAt 时补成 days + 当前档节拍。
-      if (!((cur.nextAt || 0) > 0)) cur.nextAt = (cur.days || 0) + gap;
-      if ((cur.nextAt || 0) > (cur.days || 0) + gap) cur.nextAt = (cur.days || 0) + gap;
+    if (cur) {
+      delete cur.days; delete cur.nextAt; delete cur.ann;
+      if (cur.search === undefined) cur.search = null;
+      if (cur.stepTask === undefined) cur.stepTask = null;
     }
   }
     // v4.4.0 P2：宗教线程池账本（占用型 EP→FP，拍板③/设计稿 §4.1）
@@ -184,19 +184,23 @@ export function stepChronicle(dt) {
       continue; // 未显形：这线的节拍/播报/章变更都不走
     }
     const eraState = line.eraState || 'locked';
-    // 门槛二 · 节拍门：在线游戏天累计（1 天 = SEC_PER_DAY 秒）。
-    // 残页是常驻内容，不等战线开纪——封存只锁战线新拍，不冻结残页节拍钟；
-    // 否则玩家在残页链补全前跨章封存，第 3 页会被永久卡住（后续玩法也随之前置失效）。
-    if (!chainComplete(line, (def.relics || []).length)) {
-      line.days += dt / SEC_PER_DAY;
+    // 门槛二 · 寻访工期（v5.2.0）：残页寻访是游戏天任务，到点即完成并开下一页。
+    //   残页是常驻内容，不随战线封存/回看冻结——封存只锁战线新拍，不影响寻访。
+    if (line.search && timedDone(line.search, S)) {
+      const relics = def.relics || [];
+      completeRelic(line, def, relics[line.search.idx]);
+      save(S);
+      dirty.religion = true;
     }
-    // 新页现世播报（每页一次：line.ann 记录已播报到的页序）
-    const relics = def.relics || [];
-    if (relics.length && line.pages > 0 && line.pages < relics.length && (line.ann || 0) < line.pages
-      && line.days >= (line.nextAt || 0)) {
-      line.ann = line.pages;
-      chronFeed(`残页现世：「${relics[line.pages].title}」——斋志可寻访。`, '斋志');
-      notify(`[宗教] 斋志 · 残页现世：「${relics[line.pages].title}」`, 'good', `📖 残页现世：「${relics[line.pages].title}」`);
+    // 战线推进任务（v5.2.0）：同一时间只跑一拍，到点落账并播剧情。
+    if (line.stepTask && timedDone(line.stepTask, S)) {
+      const task = line.stepTask;
+      line.stepTask = null;
+      const era = (def.eras || []).find(e => e.id === task.eraId);
+      const step = era && (era.steps || []).find(st => st.id === task.stepId);
+      if (era && step) completeStep(line, def, era, step);
+      save(S);
+      dirty.religion = true;
     }
     if (eraState === 'locked' || eraState === 'synced') continue; // 这两态没有「本章的事」
     // 章节变更块（§2.2 封存环 + 多纪 dormant→active 激活）：只在真实跨章时跑一次
@@ -223,7 +227,37 @@ function eraName(def, line) {
   return era ? era.name : def.name;
 }
 
+// v5.2.0：一拍完成的落账单一真源——进度、首通标记、剧情播报、本纪收尾都只在这里写一次。
+//   由 tick（任务到点）与 syncSealed（一键同步）之外的所有路径共用；syncSealed 只补剧情不推进。
+function completeStep(line, def, era, step) {
+  const dict = line.steps[era.id] || (line.steps[era.id] = {});
+  line.claimed = line.claimed || {};
+  const cDict = line.claimed[era.id] || (line.claimed[era.id] = {});
+  const firstTime = !cDict[step.id];
+  dict[step.id] = 'done';
+  cDict[step.id] = true;
+  chronFeed(`${era.name} · ${step.title}：${step.story}${firstTime ? '' : '（回看）'}`, '战线');
+  // 本纪全部拍点完成 → 直接「已同步」（内容都看过，无需付 FP 封存回看）→ 推进下一纪。
+  //   封存态下补完最后一拍同样收敛到已同步（不再要求额外付 FP 同步已亲手做完的纪）。
+  const allDone = (era.steps || []).every(st2 => dict[st2.id] === 'done');
+  if (!allDone) return;
+  if (line.eraState === 'sealed') resolveSync(line, era);
+  if (line.eraState === 'active' || line.eraState === 'sealed') {
+    line.eraState = 'synced';
+    const chNow = chapterNumOf(S);
+    const nextEra = eraAfterSync(line, def.eras, chNow);
+    if (nextEra) {
+      chronFeed(`「${era.name}」内容齐备——「${nextEra.name}」${chNow >= nextEra.floorCh ? '开拍' : `排上日程（第 ${nextEra.floorCh} 章后开拍）`}。`, '战线');
+      notify('', 'good', `⚔️ ${nextEra.name}`);
+    } else {
+      chronFeed(`「${era.name}」内容齐备——「${def.name}」的故事仍在续写。`, '战线');
+    }
+  }
+}
+
 // ===== 玩家动作：寻访残页 / 推进 / 一键同步 =====
+// v5.2.0（用户 12-11 反馈 1/7）：寻访不再即时到账——付 FP 起一个游戏天任务，
+//   面板上用同一条进度条展示，到点由 stepChronicle 结算。封存只锁战线新拍，不影响寻访。
 export function buyRelicPage(lineId, idx) {
   if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
   const def = FAITH_LINES.find(l => l.id === lineId);
@@ -232,28 +266,39 @@ export function buyRelicPage(lineId, idx) {
   const line = chron.lines[lineId];
   if (!line) return { ok: false, reason: '该战线尚未开放' };
   if (!line.gateMet) return { ok: false, reason: '残页尚未显形——斋志仍在感应' };
-  const eraState = line.eraState || 'locked';
-  if (eraState === 'sealed') return { ok: false, reason: '战线封存中——先同步再寻访' };
-  if (eraState === 'locked') return { ok: false, reason: '该战线尚未开放' };
+  if ((line.eraState || 'locked') === 'locked') return { ok: false, reason: '该战线尚未开放' };
   const relics = def.relics || [];
   const relic = relics[idx];
   if (!relic) return { ok: false, reason: '未知残页' };
   if (idx !== (line.pages || 0)) return { ok: false, reason: '请按顺序寻访残页' };
-  if ((line.days || 0) < (line.nextAt || 0)) {
-    return { ok: false, reason: `下一页需再等 ${Math.ceil((line.nextAt || 0) - line.days)} 天（在线节拍，攒资源快不了）` };
-  }
+  if (line.search) return { ok: false, reason: '上一页仍在寻访中' };
   const disc = Math.min(0.30, relicDiscount(line.splitOrg || line.org) + coreRelicDiscount(lineId, S));
   // v4.8.7 残页蠹：出战时残页寻访再 -8%（乘法叠加，避免被 30% 上限吃掉）
   const petDisc = petReligionRelicDiscount(S);
   const totalDisc = 1 - (1 - disc) * (1 - petDisc);
   const cost = Math.max(1, Math.round(relic.cost * (1 - totalDisc))); // §5.1 堂口折扣 + v4.8.7 藏经阁/缮写室/图腾柱寻访折扣
   if ((S.faith || 0) < cost) return { ok: false, reason: `FP 不足（需 ${fmt(cost)}，当前 ${fmt(S.faith || 0)}）` };
+  const task = startTimed(S, relicSearchDays(idx));
+  if (!task) return { ok: false, reason: '寻访工期配置异常' };
   S.faith -= cost;
   spendRes('fp', cost); buyRes('fp');
-  line.pages = idx + 1;
-  line.nextAt = line.days + beatGapAt(idx); // 购买后计时（拍板 26）：从完成这一页起算下一拍
-  chronFeed(`寻访完成：「${relic.title}」——${relic.clue}`, '斋志');
-  let toastText = `📖 残页寻访完成（${line.pages}/${relics.length}）`;
+  line.search = { idx, ...task };
+  flushHiddenPetLogs(S);
+  save(S);
+  dirty.religion = true;
+  notify('', 'good', `📖 开始寻访「${relic.title}」`);
+  return { ok: true, days: task.durDays, remain: timedRemainDays(line.search, S), text: fmtRemainDays(timedRemainDays(line.search, S)) };
+}
+
+// 寻访到点的落账（tick 调用）：页数 +1、组织归属、残页链补全的收尾叙事。
+function completeRelic(line, def, relic) {
+  const relics = def.relics || [];
+  line.pages = (line.pages || 0) + 1;
+  line.search = null;
+  if (relic) {
+    chronFeed(`寻访完成：「${relic.title}」——${relic.clue}`, '斋志');
+    notify(`[宗教] 斋志 · 寻访完成：「${relic.title}」`, 'good', `📖 寻访完成：「${relic.title}」`);
+  }
   if (line.pages >= relics.length) {
     // v4.2.0 组织时代：残页补全即指派默认组织（组织身份跨封存/转生保留；P3 起由发源地建筑接管归属）
     if (!line.org) {
@@ -265,19 +310,12 @@ export function buyRelicPage(lineId, idx) {
       }
     }
     const curEra = (def.eras || [])[line.eraIdx || 0];
-    if (eraState === 'dormant') {
-      chronFeed(`残页寻访完成——「${def.name}」战线随章节推进（第 ${curEra ? curEra.floorCh : '?'} 章后开纪）。`, '战线');
-      toastText = `📖 残页寻访完成——「${def.name}」战线随章节推进`;
-    } else {
-      chronFeed(`残页寻访完成——「${def.name}」战线：「${eraName(def, line)}」随章节推进。`, '战线');
-      toastText = `📖 残页寻访完成——「${def.name}」战线随章节推进`;
-    }
+    const where = line.eraState === 'dormant'
+      ? `（第 ${curEra ? curEra.floorCh : '?'} 章后开纪）`
+      : (curEra ? `：「${eraName(def, line)}」随章节推进` : '');
+    chronFeed(`残页寻访完成——「${def.name}」战线${where}。`, '战线');
+    notify('', 'good', `📖 「${def.name}」残页齐备`);
   }
-  flushHiddenPetLogs(S);
-  save(S);
-  dirty.religion = true;
-  notify('', 'good', toastText); // v5.0：手动点击不写日志，仅保留 toast 反馈
-  return { ok: true };
 }
 
 // ───────────────────────── 发源地建筑 + 组织发展 + 对抗（v4.4.0 P3，设计稿 §3/§5/§6） ─────────────────────────
@@ -713,6 +751,7 @@ export function advanceStep(lineId, stepId) {
   }
   if (eraState !== 'active') return { ok: false, reason: '该战线尚未开放' };
   if (!chainComplete(line, (def.relics || []).length)) return { ok: false, reason: '需先寻访本线残页' };
+  if (line.stepTask) return { ok: false, reason: '本纪已有一拍在推进中' };
   const era = def.eras[line.eraIdx || 0];
   const step = era && (era.steps || []).find(st => st.id === stepId);
   if (!step) return { ok: false, reason: '未知战线步骤' };
@@ -721,32 +760,16 @@ export function advanceStep(lineId, stepId) {
   if (chapterNumOf(S) < step.chapter) return { ok: false, reason: `需推进至第 ${step.chapter} 章` };
   const cost = campaignStepCost(step); // 只消耗 FP（含分宗见证者折扣）
   if ((S.faith || 0) < cost) return { ok: false, reason: `FP 不足（需 ${fmt(cost)}，当前 ${fmt(S.faith || 0)}）` };
-  // 剧情每内容首通一次；回忆/转生重玩只回看（claimed 跨转生保留），不再发放 EP。
-  line.claimed = line.claimed || {};
-  const cDict = line.claimed[era.id] || (line.claimed[era.id] = {});
-  const firstTime = !cDict[stepId];
+  const task = startTimed(S, stepDays(step));
+  if (!task) return { ok: false, reason: '战线工期配置异常' };
   S.faith -= cost;
   spendRes('fp', cost); buyRes('fp');
-  dict[stepId] = 'done';
-  cDict[stepId] = true;
-  chronFeed(`${era.name} · ${step.title}：${step.story}${firstTime ? '' : '（回看）'}`, '战线');
+  // v5.2.0：付 FP 只起任务，剧情在到点时由 completeStep 播报（不在升级块里塞时长文案）。
+  line.stepTask = { eraId: era.id, stepId, ...task };
   save(S);
   dirty.religion = true;
-  notify('', 'good', `⚔️ ${step.title}：战线推进`); // v5.0：手动点击不写日志，仅 toast
-  // 本纪全部拍点亲手完成 → 直接「已同步」（内容都看过，无需付 FP 封存回看）→ eraAfterSync 推进下一纪。
-  // 同理覆盖回忆重放（A4）：回滚的纪重玩全 done 后经同一条路把游标推回原进度。
-  if (line.eraState === 'active' && (era.steps || []).every(st2 => dict[st2.id] === 'done')) {
-    line.eraState = 'synced';
-    const chNow = chapterNumOf(S);
-    const nextEra = eraAfterSync(line, def.eras, chNow);
-    if (nextEra) {
-      chronFeed(`「${era.name}」内容齐备——「${nextEra.name}」${chNow >= nextEra.floorCh ? '开拍' : `排上日程（第 ${nextEra.floorCh} 章后开拍）`}。`, '战线');
-      notify('', 'good', `⚔️ ${nextEra.name}`); // v5.0：手动点击不写日志，仅 toast
-    } else {
-      chronFeed(`「${era.name}」内容齐备——「${def.name}」的故事仍在续写。`, '战线');
-    }
-  }
-  return { ok: true };
+  notify('', 'good', `⚔️ ${step.title}：推进中`);
+  return { ok: true, days: task.durDays, remain: timedRemainDays(line.stepTask, S), text: fmtRemainDays(timedRemainDays(line.stepTask, S)) };
 }
 
 export function syncSealed(lineId) {
@@ -1143,10 +1166,8 @@ export function recapEra(lineId, eraIdx = null, st = S) {
   line.eraIdx = target;
   line.eraState = chapterNumOf(S) >= (era.floorCh || 0) ? 'active' : 'dormant';
   for (const st2 of (era.steps || [])) dict[st2.id] = 'pending';
-  line.days = 0;
-  line.nextAt = beatGapAt(0);
-  // ann 不重置：残页「现世」播报是历史事件，回忆重开不该重播
-  chronFeed(`回忆 ·「${era.name}」重开——旧事重演，按节拍推进`, '斋志');
+  line.stepTask = null; // 回忆重开：上一纪未跑完的推进任务作废（不跨纪串账）
+  chronFeed(`回忆 ·「${era.name}」重开——旧事重演，从头再走一遍`,'斋志');
   save(S); dirty.religion = true;
   if (notifyFn) notifyFn('', 'good', '📖 斋志'); // v5.0：手动点击不写日志，仅 toast
   return { ok: true };

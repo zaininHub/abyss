@@ -147,7 +147,6 @@ export function renderPolicyPanel(container) {
     html += `<div class="policy-summary">
       <div class="policy-summary-head">本周期已选定 <b>${chosenList.length}</b> 组 · 晋升后重选<span class="policy-locked-tag">已锁定</span></div>
       <div class="policy-picked-list">${rows}</div>
-      <div class="policy-picked-hint">点击任意一行，在该政策下展开全部候选</div>
     </div>`;
   }
   // 当前组：第一个未选且开放的组

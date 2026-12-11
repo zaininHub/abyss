@@ -60,7 +60,7 @@ test('E1 各内容表扩充幅度落在 10%~30% 区间', () => {
   }
   assert.equal(CHAPTERS.length, 51);
   assert.equal(EVENTS.length, 82);
-  assert.equal(BALANCE.researchUpgs.length, 14); // 5.3：删除 6 项作用于玩法资源的研究 → 20→14
+  assert.equal(BALANCE.researchUpgs.length, 13); // v5.2.0（反馈 5）：删除裂隙数学 rp_rift // 5.3：删除 6 项作用于玩法资源的研究 → 20→14
   assert.equal(POLICY_GROUPS.length, 12);
   assert.equal(POLICY_GROUPS.reduce((n, g) => n + g.policies.length, 0), 36); // v5.3：删除集市组 39→36
   assert.equal(WIKI_SECTIONS.length, 31); // v5.3：集市移除 32→31

@@ -11,7 +11,7 @@ global.window = { addEventListener() {} };
 
 const { S, defaultState } = await import('../src/state.js');
 const {
-  RELIC_FP_GATE, SYNC_COST, BEAT_GAPS, beatGapAt,
+  RELIC_FP_GATE, SYNC_COST, RELIC_SEARCH_DAYS, relicSearchDays, stepDays,
   FAITH_LINES, FAITH_ORGS, initChronLine, pageState, chainComplete,
   eraSealNeeded, resolveSync, eraAfterSync, eraLastCh, GATE_PROGRESS,
   DEFAULT_ORG_BY_LINE,
@@ -22,7 +22,7 @@ const {
 } = await import('../src/modules/faithChronicle.js');
 const { ACHIEVEMENTS } = await import('../src/data/achievements.js');
 const { CROSS_RUN_KEYS } = await import('../src/core/stateSchema.js');
-const { SEC_PER_DAY } = await import('../src/core/time.js');
+const { SEC_PER_DAY, MS_PER_DAY } = await import('../src/core/time.js');
 
 function fresh() {
   const d = defaultState();
@@ -32,8 +32,17 @@ function fresh() {
   S.faith = 0;
   S.ep = 1e9;
   S.chapter = '3';
+  // v5.2.0：长线动作全部按游戏天计时（core/timed.js 读 gameNow = S.gameMs）。
+  //   给一个正起点，测试才能确定地把游戏时钟往前拨，而不是回落到现实时间。
+  S.gameMs = 1;
   return S;
 }
+
+// 把游戏时钟往前拨 n 个游戏天（1 天 = MS_PER_DAY = 600 秒在线）。
+function advanceDays(n) { S.gameMs = (Number(S.gameMs) || 1) + n * MS_PER_DAY; }
+function tick() { stepChronicle(0.1); }
+// 起一个工期任务并结算到点（残页寻访 / 战线一步都走这套）。
+function finishTask(days) { advanceDays(days); tick(); }
 
 const ztDef = () => FAITH_LINES.find(l => l.id === 'zhongtu');
 const ouluDef = () => FAITH_LINES.find(l => l.id === 'oulu');
@@ -75,33 +84,41 @@ test('A1 三线多纪契约：中土 2 纪 / 欧陆 1 纪 / 西部 2 级（最�
   assert.ok(Object.isFrozen(FAITH_LINES), 'FAITH_LINES 数组冻结');
 });
 
-test('A2 节拍与门槛契约：产出门 0.25、节拍 [1,2] 天、末拍外推 ×1.6、同步价 600', () => {
+// v5.2.0（用户 12-11 反馈 1/7）：节拍钟整条退役——残页寻访与战线推进都是
+//   「付资源 → 起工期 → 到点落账」，工期是数据层必填字段（游戏天，一位小数）。
+test('A2 工期与门槛契约：产出门 0.25、残页工期 [1,2,3] 天、战线每拍 1~4 天、同步价 600', () => {
   assert.equal(RELIC_FP_GATE, 0.25, '产出门锚 v31210 F4 atLevel(5) = 0.25 FP/s');
-  assert.deepEqual([...BEAT_GAPS], [1, 2], 'v5.0：引子节奏——首拍 1 天、次拍 2 天');
-  assert.equal(beatGapAt(0), 1);
-  assert.equal(beatGapAt(1), 2);
-  assert.equal(beatGapAt(2), 3, '越界外推 = 末拍 × 1.6');
-  assert.equal(beatGapAt(3), 5, '外推连乘 2 × 1.6² = 5.12 → 5');
-  assert.equal(beatGapAt(99), 120, '长尾外推封顶 120 天');
+  assert.deepEqual([...RELIC_SEARCH_DAYS], [1, 2, 3], '三页残页工期 1 / 2 / 3 游戏天（越深越久）');
+  assert.equal(relicSearchDays(0), 1);
+  assert.equal(relicSearchDays(1), 2);
+  assert.equal(relicSearchDays(2), 3);
+  assert.equal(relicSearchDays(9), 3, '越界钳到末页工期（数据源只有三页，不制造第四个值）');
+  for (const def of FAITH_LINES) {
+    for (const era of def.eras) {
+      for (const st of era.steps) {
+        assert.ok(stepDays(st) > 0, `${def.id}/${era.id}/${st.id} 拍必须声明工期`);
+        assert.ok(stepDays(st) <= 4, `${def.id}/${st.id} 拍工期不超过 4 游戏天`);
+      }
+    }
+  }
   assert.equal(SYNC_COST, 600, '封存一键同步价');
 });
 
-test('A3 pageState 状态机：hidden / avail / waiting / done / locked 与顺序门', () => {
+test('A3 pageState 状态机：hidden / avail / searching / done / locked 与顺序门', () => {
   const line = initChronLine(3, ztDef().eras);
   assert.equal(pageState(line, 0, false), 'hidden', '产出门未过 → 全部隐藏不预告');
-  assert.equal(pageState(line, 0, true), 'waiting', '首拍也要游戏天（days 0 < nextAt 1）');
-  line.days = 1;
-  assert.equal(pageState(line, 0, true), 'avail', '首拍到点可寻访');
-  assert.equal(pageState(line, 1, true), 'locked', '下一页未解锁前 locked（倒计时只挂当前页）');
+  assert.equal(pageState(line, 0, true), 'avail', '显形后第 1 页即可寻访（不再等节拍）');
+  line.search = { idx: 0, startMs: 0, durDays: 1 };
+  assert.equal(pageState(line, 0, true), 'searching', '寻访中（工期由进度条表达）');
+  assert.equal(pageState(line, 1, true), 'locked', '下一页未解锁前 locked');
   assert.equal(pageState(line, 2, true), 'locked');
   assert.equal(pageState(line, 5, true), 'locked', '越序页 locked');
-  line.pages = 1; line.nextAt = 2;
+  line.search = null;
+  line.pages = 1;
   assert.equal(pageState(line, 0, true), 'done');
-  assert.equal(pageState(line, 1, true), 'waiting', '当前页等节拍（days 1 < nextAt 2）');
+  assert.equal(pageState(line, 1, true), 'avail', '顺序门：只有当前页码可寻访');
   assert.equal(pageState(line, 2, true), 'locked');
-  line.days = 100; line.nextAt = 5;
-  assert.equal(pageState(line, 1, true), 'avail', '节拍到期后可寻下一页');
-  line.pages = 2; line.days = 1000; line.nextAt = 20;
+  line.pages = 2;
   assert.equal(pageState(line, 2, true), 'avail');
   line.pages = 3;
   assert.ok(chainComplete(line, 3));
@@ -251,10 +268,10 @@ test('B1c 线级章门跨章显现：ch9 建西部线 + 播报一次（不依赖
   assert.equal(c5.feed.filter(f => /显现/.test(f.txt)).length, 0, '老档/首档加载不播报显现');
 });
 
-test('B1b 旧 shape 迁移：era 字符串 + 平铺 steps → eraState + 嵌套（零损）', () => {
+test('B1b 旧 shape 迁移：era 字符串 + 平铺 steps → eraState + 嵌套；节拍钟字段清除', () => {
   fresh();
   const chron = ensureChron();
-  // 模拟 v3.15.0 首日旧档：zhongtu era='sealed' + steps 平铺
+  // 模拟 v3.15.0 首日旧档：zhongtu era='sealed' + steps 平铺 + 节拍钟（days/nextAt/ann）
   chron.lines.zhongtu = {
     days: 50, pages: 2, nextAt: 65, ann: 2, era: 'sealed', steps: { s1: 'done', s2: 'pending' }, lastCh: 6, org: 'xuanmen',
   };
@@ -264,7 +281,13 @@ test('B1b 旧 shape 迁移：era 字符串 + 平铺 steps → eraState + 嵌套�
   assert.equal(zt.eraIdx, 0, '旧档无多纪概念 → 归第一纪');
   assert.deepEqual(zt.steps, { era1: { s1: 'done', s2: 'pending' } }, '平铺 steps 嵌套进第一纪 id');
   assert.equal(zt.org, 'xuanmen', '组织字段零损保留');
-  assert.equal(zt.days, 50, '节拍进度零损');
+  assert.equal(zt.pages, 2, '残页进度零损');
+  // v5.2.0：节拍钟随「寻访工期」改版退役——旧字段直接清掉，不留「不读但还在存档里」的死数据
+  assert.equal(zt.days, undefined, '节拍钟 days 清除');
+  assert.equal(zt.nextAt, undefined, '节拍钟 nextAt 清除');
+  assert.equal(zt.ann, undefined, '节拍钟 ann 清除');
+  assert.equal(zt.search, null, '寻访任务槽补建为 null');
+  assert.equal(zt.stepTask, null, '战线任务槽补建为 null');
   assert.equal(zt.gateMet, true, '旧档 pages>0 → 显形闩视为已开');
   assert.equal(zt.gateAnn, 1, '旧档不补发暗线日志');
   assert.equal(zt.era, undefined, '旧字段清除');
@@ -313,36 +336,45 @@ test('B2 显形产出门：逐线抬升 + 60/70/80/90% 暗线日志（不点破�
   assert.equal(chron.lines.oulu.gateMet, true, '欧陆 0.40 ≥ 0.35 显形');
 });
 
-test('B3 节拍钟：600s=1 天；dormant/synced/sealed 照走（残页常驻）、补全后停走', () => {
+test('B3 寻访任务按游戏天推进：封存 / synced / dormant 都不冻结（残页是常驻内容）', () => {
   fresh();
   const chron = ensureChron();
   chron.lines.zhongtu.gateMet = true;
   const zt = chron.lines.zhongtu;
-  stepChronicle(600);
-  assert.ok(Math.abs(zt.days - 1) < 1e-9, '600 秒 = 1 游戏天');
-  stepChronicle(300);
-  assert.ok(Math.abs(zt.days - 1.5) < 1e-9, '半帧按比例累计');
-  zt.pages = 3; // 链补全 → 节拍钟停走（战线开放后残页节拍不再需要）
-  stepChronicle(6000);
-  assert.ok(Math.abs(zt.days - 1.5) < 1e-9, '残页链补全后天数停走');
-  zt.pages = 2; zt.eraState = 'sealed';
-  const dSealed = zt.days;
-  stepChronicle(6000);
-  assert.ok(zt.days > dSealed, '封存态残页节拍照走（只锁战线新拍，不冻结残页）');
+  S.faith = 1e9;
+  assert.equal(buyRelicPage('zhongtu', 0).ok, true);
+  assert.equal(zt.pages, 0, '付 FP 只是起任务，不到点不落账');
+  advanceDays(0.5);
+  tick();
+  assert.equal(zt.pages, 0, '半途不结算');
+  advanceDays(0.5);
+  tick();
+  assert.equal(zt.pages, 1, '满 1 游戏天到点结算');
+  // 封存态：封存只锁战线新拍，残页寻访照走
+  zt.eraState = 'sealed';
+  assert.equal(buyRelicPage('zhongtu', 1).ok, true, '封存态也能起寻访');
+  advanceDays(relicSearchDays(1));
+  tick();
+  assert.equal(zt.pages, 2, '封存态残页照走');
+  // 回看态（synced）
   zt.eraState = 'synced';
-  const d0 = zt.days;
-  stepChronicle(600);
-  assert.ok(zt.days > d0, 'synced 态残页节拍照走（常驻内容，回看态仍可寻访）');
+  assert.equal(buyRelicPage('zhongtu', 2).ok, true, 'synced 态也能起寻访');
+  advanceDays(relicSearchDays(2));
+  tick();
+  assert.equal(zt.pages, 3, 'synced 态残页照走（常驻内容）');
+  // 待章态（dormant）的线同样不缺预热
   S.chapter = '9';
   ensureChron();
-  const west = chron.lines.west; // ch9 刚过线章门：dormant 建账
+  const west = chron.lines.west;
   west.gateMet = true;
-  const w0 = west.days;
-  stepChronicle(600);
-  assert.ok(west.days > w0, 'dormant 线残页节拍照走（解锁晚的线不缺预热）');
+  assert.equal(west.eraState, 'dormant', '西部 ch9 仍待章');
+  assert.equal(buyRelicPage('west', 0).ok, true);
+  advanceDays(relicSearchDays(0));
+  tick();
+  assert.equal(west.pages, 1, 'dormant 线残页照走');
 });
 
-test('B4 寻访残页：扣 FP、每页等游戏天、顺序门、收齐播报', () => {
+test('B4 寻访残页：扣 FP、每页按游戏天工期、顺序门、收齐播报', () => {
   fresh();
   const chron = ensureChron();
   chron.lines.zhongtu.gateMet = true;
@@ -353,62 +385,69 @@ test('B4 寻访残页：扣 FP、每页等游戏天、顺序门、收齐播报',
   let r = buyRelicPage('zhongtu', 1);
   assert.equal(r.ok, false, '乱序拒购（必须从第 0 页开始）');
   r = buyRelicPage('zhongtu', 0);
-  assert.equal(r.ok, false, '首拍也要游戏天');
-  assert.ok(/需再等 \d+ 天/.test(r.reason), '首拍未到点拒购理由含剩余天数');
-  zt.days = 1;
-  r = buyRelicPage('zhongtu', 0);
-  assert.equal(r.ok, true);
-  assert.equal(zt.pages, 1);
-  assert.equal(S.faith, 2900);
-  assert.ok(Math.abs(zt.nextAt - 2) < 1e-9, 'nextAt = days(1) + 1 天（首拍后计时）');
+  assert.equal(r.ok, true, '第 1 页起寻访');
+  assert.equal(r.days, 1, '第 1 页工期 1 游戏天');
+  assert.ok(/天/.test(r.text), '返回值带剩余天数文案（面板进度条同源）');
+  assert.equal(S.faith, 2900, '扣 300 FP（寻访成本即时扣除）');
+  assert.equal(zt.pages, 0, '未到点：页数不动');
+  assert.equal(zt.search.idx, 0, '寻访任务记录当前页');
+  assert.equal(buyRelicPage('zhongtu', 0).ok, false, '上一页仍在寻访中');
+  advanceDays(1);
+  tick();
+  assert.equal(zt.pages, 1, '到点落账第 1 页');
+  assert.equal(zt.search, null, '完成后任务槽清空');
   r = buyRelicPage('zhongtu', 1);
-  assert.equal(r.ok, false, '节拍未到拒购');
-  assert.ok(/需再等 \d+ 天/.test(r.reason), '拒购理由含剩余天数（在线节拍，攒资源快不了）');
-  zt.days = 2;
-  assert.equal(buyRelicPage('zhongtu', 1).ok, true);
-  assert.ok(Math.abs(zt.nextAt - 4) < 1e-9, 'nextAt = days(2) + 2 天（购买后计时）');
-  zt.days = 4;
+  assert.equal(r.ok, true);
+  assert.equal(r.days, 2, '第 2 页工期 2 天');
+  advanceDays(2);
+  tick();
+  assert.equal(zt.pages, 2);
   r = buyRelicPage('zhongtu', 2);
   assert.equal(r.ok, true);
+  assert.equal(r.days, 3, '第 3 页工期 3 天');
+  advanceDays(3);
+  tick();
   assert.equal(zt.pages, 3);
   assert.ok(chainComplete(zt, 3));
   const openFeed = chron.feed.filter(f => /残页寻访完成/.test(f.txt));
   assert.equal(openFeed.length, 1, '收齐播报恰一次');
   assert.ok(/山门异动/.test(openFeed[0].txt), '播报带当前纪名');
-  const relicFeed = chron.feed.filter(f => f.tag === '斋志');
+  const relicFeed = chron.feed.filter(f => f.tag === '斋志' && /寻访完成/.test(f.txt));
   assert.equal(relicFeed.length, 3, '每页一条寻访记录');
 });
 
-test('B4b 封存态下残页节拍照走：第 3 页不会因战线封存被永久卡住', () => {
+test('B4b 封存态下寻访任务照走：第 3 页不会因战线封存被永久卡住', () => {
   fresh();
   const chron = ensureChron();
   const zt = chron.lines.zhongtu;
   zt.gateMet = true;
   zt.pages = 2;
-  zt.ann = 1;
-  zt.days = 0;
-  zt.nextAt = beatGapAt(1);
   zt.eraState = 'sealed';
   zt.lastCh = 3;
-  stepChronicle(beatGapAt(1) * SEC_PER_DAY);
-  assert.ok(zt.days >= beatGapAt(1), '封存不应冻结残页节拍钟');
-  assert.equal(zt.ann, 2, '第 3 页仍按时现世');
-  assert.equal(pageState(zt, 2, true), 'avail', '第 3 页到点可寻访');
+  S.faith = 1e9;
+  assert.equal(pageState(zt, 2, true), 'avail', '封存态下第 3 页仍可起寻访');
+  assert.equal(buyRelicPage('zhongtu', 2).ok, true);
+  advanceDays(relicSearchDays(2));
+  tick();
+  assert.equal(zt.pages, 3, '封存不应冻结寻访工期');
 });
 
-test('B4c 旧档超长节拍修复：nextAt 超过当前档位时按现节拍收缩', () => {
+test('B4c 旧档节拍字段不再残留：超长 nextAt 随改版清除，第 3 页立即解锁', () => {
   fresh();
   const chron = ensureChron();
   const zt = chron.lines.zhongtu;
   zt.gateMet = true;
   zt.pages = 2;
   zt.days = 5;
-  zt.nextAt = 30; // 旧 25 天档（days 5 + 25）
+  zt.nextAt = 30; // 旧 25 天档遗物
   ensureChron();
-  assert.ok(Math.abs(zt.nextAt - 7) < 1e-9, 'nextAt 收缩为 days(5) + beatGapAt(1)=2');
+  assert.equal(zt.nextAt, undefined, '旧 nextAt 清零（不再有人读它）');
+  assert.equal(zt.days, undefined, '旧 days 清零');
+  assert.equal(zt.pages, 2, '残页进度零损');
+  assert.equal(pageState(zt, 2, true), 'avail', '第 3 页立即可起寻访，不再被旧 nextAt 卡住');
 });
 
-test('B5 推进战线：章节门、纪门（dormant）、FP 门、只耗 FP、封存/回看态拒推进', () => {
+test('B5 推进战线：章节门、纪门（dormant）、FP 门、只耗 FP、付 FP 起工期、封存/回看态拒推进', () => {
   fresh();
   const chron = ensureChron();
   chron.lines.zhongtu.gateMet = true;
@@ -417,10 +456,17 @@ test('B5 推进战线：章节门、纪门（dormant）、FP 门、只耗 FP、�
   S.faith = 5000;
   const ep0 = S.ep;
   let r = advanceStep('zhongtu', 's1');
-  assert.equal(r.ok, true, '第 3 章可推进 s1');
-  assert.equal(zt.steps.era1.s1, 'done', '嵌套 steps 落账');
+  assert.equal(r.ok, true, '第 3 章可起 s1');
+  assert.equal(r.days, 0.5, 's1 工期 0.5 游戏天（数据层声明）');
+  assert.equal(zt.steps.era1.s1, 'pending', '付 FP 只起任务，未到点不落账');
+  assert.equal(zt.stepTask && zt.stepTask.stepId, 's1', '任务槽记录当前拍');
   assert.equal(S.faith, 0, 's1 消耗 stepCost(500)=5000 FP');
   assert.equal(S.ep, ep0, '推进不再发放 EP');
+  r = advanceStep('zhongtu', 's2');
+  assert.equal(r.ok, false, '本纪已有一拍在推进中');
+  finishTask(0.5);
+  assert.equal(zt.steps.era1.s1, 'done', '到点落账');
+  assert.equal(zt.stepTask, null, '任务槽清空');
   r = advanceStep('zhongtu', 's2');
   assert.equal(r.ok, false, 's2 需第 5 章');
   assert.ok(/第 5 章/.test(r.reason));
@@ -431,11 +477,13 @@ test('B5 推进战线：章节门、纪门（dormant）、FP 门、只耗 FP、�
   S.faith = 20000;
   r = advanceStep('zhongtu', 's2');
   assert.equal(r.ok, true);
+  finishTask(r.days);
+  assert.equal(zt.steps.era1.s2, 'done');
   r = advanceStep('zhongtu', 's3');
   assert.equal(r.ok, false, 's3 廊下听雪需第 8 章');
   zt.eraState = 'sealed';
-  zt.steps.era1.s2 = 'pending';
-  r = advanceStep('zhongtu', 's2');
+  zt.steps.era1.s3 = 'pending';
+  r = advanceStep('zhongtu', 's3');
   assert.equal(r.ok, false, '封存态拒推进（先同步）');
   // 纪门：oulu 在 ch6（刚过线章门）仍 dormant
   S.chapter = '6';
@@ -457,11 +505,11 @@ test('B6 封存-同步环全流程：进新章封存 → 同步补发 → 开下
   zt.steps.era1.s1 = 'done';
   zt.lastCh = 5;
   S.chapter = '6';
-  stepChronicle(600);
+  tick();
   assert.equal(zt.eraState, 'active', 'ch6 未越过一纪末章 8 → 不封存（s3 窗口仍开）');
   // 越过末章 8 → 封存
   S.chapter = '9';
-  stepChronicle(600);
+  tick();
   assert.equal(zt.eraState, 'sealed', '本纪未拾取拍 + 越过末章 → 封存');
   assert.equal(zt.steps.era1.s1, 'done', '已拾取拍保留');
   S.faith = 100;
@@ -479,18 +527,19 @@ test('B6 封存-同步环全流程：进新章封存 → 同步补发 → 开下
   assert.equal(syncSealed('zhongtu').ok, false, '非封存态拒同步（不可重复扣费）');
   // dormant → active：达到二纪 floorCh 12（造物章开拍）
   S.chapter = '12';
-  stepChronicle(600);
+  tick();
   assert.equal(zt.eraState, 'active', '跨过第 11 章 → 二纪激活');
   assert.ok(chron.feed.some(f => /镜渊/.test(f.txt) && /现世/.test(f.txt)), '二纪现世播报');
-  stepChronicle(600);
+  tick();
   assert.equal(zt.eraState, 'active', '不重复激活');
-  // 推进二纪
+  // 推进二纪（付 FP 起工期 → 到点落账）
   r = advanceStep('zhongtu', 'z2s1');
   assert.equal(r.ok, true, '二纪拍可推进（ch12 ≥ gate 11）');
+  finishTask(r.days);
   assert.equal(zt.steps.era2.z2s1, 'done');
   // 二纪也越过末章 → 封存 → 同步 → 末纪之后 eraIdx 不再前进
   S.chapter = '14';
-  stepChronicle(600);
+  tick();
   assert.equal(zt.eraState, 'sealed', '二纪未拾取拍 + 越过末章 13 → 封存');
   syncSealed('zhongtu');
   assert.equal(zt.eraState, 'synced', '末纪同步 → 全线回看态（无大结局，故事讲完一段）');
@@ -504,11 +553,13 @@ test('B6b 纪内全拍亲手完成 → 直接已同步（无需封存付款）�
   zt.gateMet = true; zt.pages = 3;
   zt.steps.era1 = { s1: 'pending', s2: 'pending', s3: 'pending' };
   S.chapter = '8'; S.faith = 1e6;
-  assert.equal(advanceStep('zhongtu', 's1').ok, true);
-  assert.equal(advanceStep('zhongtu', 's2').ok, true);
+  let r = advanceStep('zhongtu', 's1');
+  assert.equal(r.ok, true); finishTask(r.days);
+  r = advanceStep('zhongtu', 's2');
+  assert.equal(r.ok, true); finishTask(r.days);
   assert.equal(zt.eraState, 'active', '未打完仍 active');
-  const r = advanceStep('zhongtu', 's3');
-  assert.equal(r.ok, true);
+  r = advanceStep('zhongtu', 's3');
+  assert.equal(r.ok, true); finishTask(r.days);
   // 全拍亲手完成 → 不经封存付款直接开下一纪（eraAfterSync：ch8 < era2 floorCh 12 → dormant 待章）
   assert.equal(zt.eraState, 'dormant', '全 done 免封存费开二纪；ch8 < 12 → 待章');
   assert.equal(zt.eraIdx, 1, 'eraAfterSync 已推进游标');
@@ -516,13 +567,14 @@ test('B6b 纪内全拍亲手完成 → 直接已同步（无需封存付款）�
   assert.ok(chron.feed.some(f => /内容齐备/.test(f.txt) && /镜渊/.test(f.txt)), '齐备播报点名下一纪');
   assert.equal(syncSealed('zhongtu').ok, false, '非封存态拒同步');
   S.chapter = '12';
-  stepChronicle(600);
+  tick();
   assert.equal(zt.eraState, 'active', 'ch12 达 floorCh → 二纪激活');
   // 二纪全打完（末纪）→ synced 且游标停住（z2s2/z2s3 章门 13）
   S.faith = 1e6;
-  advanceStep('zhongtu', 'z2s1');
+  r = advanceStep('zhongtu', 'z2s1'); assert.equal(r.ok, true); finishTask(r.days);
   S.chapter = '13';
-  advanceStep('zhongtu', 'z2s2'); advanceStep('zhongtu', 'z2s3');
+  r = advanceStep('zhongtu', 'z2s2'); assert.equal(r.ok, true); finishTask(r.days);
+  r = advanceStep('zhongtu', 'z2s3'); assert.equal(r.ok, true); finishTask(r.days);
   assert.equal(zt.eraState, 'synced', '末纪全完成 → synced');
   assert.equal(zt.eraIdx, 1, '无下一纪，游标停住');
 });
@@ -536,11 +588,16 @@ test('B6c 回忆回滚的纪重玩全 done → 游标推回原进度（A4 死锁
   assert.equal(zt.eraIdx, 1);
   // 回滚一纪重玩（pages=3 过 chainComplete 前置）
   zt.pages = 3;
+  zt.gateMet = true; // 到点结算走 stepChronicle，需显形闩已开
   S.faith = 1e6;
   zt.steps = { era1: { s1: 'pending', s2: 'pending', s3: 'pending' }, era2: { z2s1: 'synced', z2s2: 'synced', z2s3: 'synced' } };
   zt.eraIdx = 0; zt.eraState = 'active'; // 模拟 recapEra 回滚后的账面（recapEra 自身行为已在 v4500 B5 验证）
   S.faith = 1e6;
-  advanceStep('zhongtu', 's1'); advanceStep('zhongtu', 's2'); advanceStep('zhongtu', 's3');
+  for (const id of ['s1', 's2', 's3']) {
+    const r = advanceStep('zhongtu', id);
+    assert.equal(r.ok, true, `${id} 应可重放`);
+    finishTask(r.days);
+  }
   assert.equal(zt.eraState, 'active', '重放全 done → 游标推回 era2（ch20 ≥ floorCh 11 → active）');
   assert.equal(zt.eraIdx, 1, 'eraAfterSync 把游标推回原进度');
   assert.equal(zt.steps.era2.z2s1, 'synced', 'era2 原账保留');
@@ -555,9 +612,9 @@ test('B7 组织身份落账（v4.2.0 分支退役）：残页链补全时按 DEF
   zt.gateMet = true; // 中土显形门槛最低，直接放行
   S.faith = 3200;
   for (let i = 0; i < 3; i++) {
-    zt.days = i === 0 ? 1 : 1000 * i; // 每页都要游戏天：首拍 1 天，其余快进节拍
     const r = buyRelicPage('zhongtu', i);
     assert.ok(r.ok, `寻访第 ${i + 1} 页应成功：${r.reason || ''}`);
+    finishTask(r.days); // v5.2.0：每页都要走完自己的游戏天工期
   }
   const line = chron0.lines.zhongtu;
   assert.equal(line.pages, 3, '残页链 3/3');

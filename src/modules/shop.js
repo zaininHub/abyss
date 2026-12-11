@@ -5,8 +5,10 @@ import { fmtRate } from '../core/format.js'; // v4.6.48 反馈①：DM/s 极小�
 import { geomCostBase } from '../core/pricing.js'; // v4.6.2：价格公式收口到纯函数层
 import { levelCountText, lockedItemHtml, itemHtml, maxedItemHtml } from '../ui/shopItemView.js'; // v4.6.2：单卡 HTML 片段
 import { createShopDesc, stripPct } from '../ui/shopDesc.js'; // v4.6.2：卡面描述（依赖注入）
+import { RIG, rigTechDays } from '../data/rig.js'; // v5.2.0（反馈 11）：赛车坊数值真源（投资档位/车速/漂移折扣/科技工期）
+import { relicTotalLevel } from '../data/relics.js'; // v5.2.0：「遗物强化」间接解锁门槛
 import { faithCap } from '../data/religions.js'; // v4.2.0：仅顶栏 FP 容量显示；圣龛购买已收拢进宗教面板
-import { UPGRADES } from '../data/upgrades.js';
+import { UPGRADES, dmUpgradeCost, dmUpgradeMax } from '../data/upgrades.js'; // v5.2.0：多级深渊科技成本单一真源
 import { CROSSROAD_BUILDINGS, buildingCost, buildingLevel, buildingMaxed, V21_BUILDINGS, v21Level, v21Maxed, unlockRpV21, unlockMilestoneV21, capOf, crossroadById, crossroadOwned } from '../data/buildings.js';
 import { getBuildings, getTechs } from '../core/provider.js';
 import { computeCps, costMult, globalMult, fmt, unitCost, bulkCostCalc, vehicleDmPerMin, vehicleEpPerDm, vehicleRateMult, probeFlowPerSec, CAP_EXPANSION_IDS, hasTech, v21BuildingCost, totalDrainPerSec, epStorageCap, epCapAfterBuy, rpCap, dmCap, ptCap, rpCapParts, ptCapParts, dmCapParts, staffOutputPerSec, staffSalaryPerSec, rpProdPerSec, spendRes, buyRes, rpDistillRate } from './economy.js'; // v2.8.30 ③：禁购检查 // v3.0.8：epCapAfterBuy 存储文案统一口径 // v3.0.9：线程产出/薪资变化量 // v3.1.1 反馈⑤：探采汇率递增 // v3.3.3 反馈③：RP 效率递增 // v3.10.5：rpCapParts/ptCapParts/dmCapParts 上限构成分解 // v3.12.13：资源增减/升级统计（任务进度口径） // v4.3.5 反馈⑤：prestigeBoost 工坊总计口径 // v4.3.7 反馈④：rpDistillRate 蒸馏按钮并入开关行
@@ -44,6 +46,24 @@ let dmSection = null;          // { box, updateCount }
 let toastFn = null; // v2.1 R4：由 main.js 注入 toast，灰态点击时提示
 
 const VEHICLE_IDS = BALANCE.vehicles.ids;
+
+// ========== v5.2.0（反馈 11）：深渊科技的多级 / 间接解锁口径 ==========
+// 「遗物强化」不直接摆出来：遗物总等级 ≥ 3（真的投过遗物）才出现在列表里。
+function dmHidden(u) { return !!u.hidden; }
+function dmRevealed(u) {
+  if (!dmHidden(u)) return true;
+  if (u.id === 'relic_forge') return relicTotalLevel() >= RIG.forgeRelicLv;
+  return true;
+}
+// 渲染与购买同源的 Gate：隐藏项未揭示 / 已有科技在研发中，都不能买。
+function dmUpgradeGate(u) {
+  if (!u) return { ok: false, reason: '未知科技' };
+  if (!dmRevealed(u)) return { ok: false, reason: `遗物总等级不足（需 ${RIG.forgeRelicLv} 级）` };
+  if (rigResearch()) return { ok: false, reason: '已有科技在研发中（同时只能研发一项）' };
+  return { ok: true };
+}
+function dmLevel(u) { return (S.upgrades && S.upgrades[u.id]) || 0; }
+function dmMaxed(u) { return dmLevel(u) >= dmUpgradeMax(u); }
 const DM_SKIP = ['dmsight', 'dmfeed', 'dmprotocol'];
 // v3.4.8 反馈⑦：「消耗优化」整组（subsist1/2/3、mem、cache）已删除，线程强化只剩产出强化两项
 const THREAD_IDS = ['cpu', 'gpu'];
@@ -59,11 +79,16 @@ function escAttrShop(s) { return String(s).replace(/&/g, '&amp;').replace(/"/g, 
 // 把能提升产出、唯一能自救的那类升级也拦了 → 越卡越死（用户：EP 上限 2K 时什么都买不了）
 // v4.6.6：售卖/购买事务层已抽到 modules/shopPurchase.js（依赖注入、无 DOM）。
 // shop.js 只保留装配与 UI 刷新回调，对外导出名保持兼容（其它模块仍从本文件 import）。
+import { ensureRig, rigRates, rigUnlocked, setRigOn, setRigInvest, rigStatusText, rigResearch, startRigResearch, refreshRigBox, rigResearchProgress } from './rig.js'; // v5.2.0（反馈 11）：深渊赛车坊
+import { gdBar, fmtRemainDays } from '../core/timed.js'; // v5.2.0：游戏天研发进度条
 import { createShopPurchase, isConversionUpgrade as _isConversionUpgrade } from './shopPurchase.js';
 export const isConversionUpgrade = _isConversionUpgrade;
 const purchase = createShopPurchase({
   S, save, toast: m => shopToast(m), dirty, accessCheck, VEHICLE_IDS,
   bulkCostCalc, computeCps, totalDrainPerSec, spendRes, buyRes,
+  dmUpgradeCost, dmUpgradeMax, dmUpgradeGate,
+  dmResearchDays: u => (u && rigTechDays(u.id)) || 0,
+  dmStartResearch: (u, lv) => startRigResearch(u, lv),
   refreshAfterBuy: () => { if (typeof refreshShopAffordability === 'function') refreshShopAffordability(); },
 });
 export const buyUpgrade = u => purchase.buyUpgrade(u);
@@ -841,7 +866,63 @@ export function renderVehicles(container) {
     }
     else shopToast(`EP 不足：${u.name} 需要 ${fmt(bulkCostCalc(u, 1))} EP`); // v3.12.0 反馈⑨：与实付同一真源
   });
+  // v5.2.0（反馈 11）：赛车坊紧贴探采平台——深渊赛车把 DM 转成余烬，投资档位就是「烧多少」。
+  const rigHtml = rigBlockHtml();
+  if (rigHtml) {
+    const box = document.createElement('div');
+    box.innerHTML = rigHtml;
+    container.appendChild(box.firstElementChild);
+    bindRigControls(container);
+  }
   updateVehicleCollectHeader();
+}
+
+// ========== v5.2.0（反馈 11）：深渊赛车坊面板 ==========
+// DM → 余烬的转化器：开关（开/收车）+ 投资档位滑块（每档 30 DM/天）+ 收支读数。
+// 玩法定位：车队出车（EP 付漂移费）换来 DM，赛车坊再把 DM 烧成余烬，余烬用于遗物与裂隙深处。
+function rigBlockHtml() {
+  if (!rigUnlocked()) return '';
+  const rig = ensureRig();
+  const rates = rigRates();
+  const pr = rigResearchProgress();
+  const bar = pr ? gdBar(pr.pct, `研发中 · 剩余 ${fmtRemainDays(pr.remainDays)}`, 'gd-bar-compact', 'data-rig-research-bar="1"') : '';
+  return `<div class="rig-box" id="rig-box">
+    <div class="rig-head">
+      <span class="rig-title">🏁 深渊赛车坊</span>
+      <span class="rig-state" data-rig-out-state>${rigStatusText()}</span>
+      ${switchHtml({ on: rig.on, attrs: 'data-rig-toggle="1"', label: rig.on ? '赛车开' : '赛车关', aria: '赛车转化开关' })}
+    </div>
+    <div class="rig-invest">
+      <span class="rig-invest-label">投资 <b data-rig-out-invest>×${rates.invest}</b></span>
+      <input class="rig-slider" type="range" min="1" max="${RIG.maxInvest}" step="1" value="${rates.invest}"
+        data-rig-invest="1" aria-label="赛车投资档位">
+      <span class="rig-invest-max">${RIG.maxInvest} 档</span>
+    </div>
+    <div class="rig-io">
+      <span>每游戏天</span>
+      <b style="color:var(--warn)" data-rig-out-dm>-${fmt(rates.dmPerDay)} DM</b>
+      <span class="rig-arrow">→</span>
+      <b style="color:var(--pink)" data-rig-out-ember>+${fmt(rates.emberPerDay)} 余烬</b>
+    </div>
+    <div class="rig-note">车速 <b data-rig-out-speed>×${(1 + RIG.enginePerLv * rates.engineLv).toFixed(2)}</b>（赛车引擎 Lv.${rates.engineLv}）
+      · 漂移费 <b data-rig-out-fee>×${rates.epDiscount.toFixed(2)}</b>（漂移省油 Lv.${rates.econLv}）</div>
+    ${bar}
+  </div>`;
+}
+
+function bindRigControls(container) {
+  if (!container || container.dataset.rigBound) return;
+  container.dataset.rigBound = '1';
+  container.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-rig-toggle]');
+    if (!t || !container.contains(t)) return;
+    setRigOn(!ensureRig().on);
+  });
+  container.addEventListener('input', (e) => {
+    const sl = e.target.closest('[data-rig-invest]');
+    if (!sl || !container.contains(sl)) return;
+    setRigInvest(Number(sl.value));
+  });
 }
 
 // v2.3：探采占位卡——窗口内非链内下一项的未购载具（复用 .item.locked 样式）；
@@ -912,8 +993,9 @@ function updateVehicleItem(u) {
 }
 
 // ========== 渲染：深渊商店（一次性项：E 分区 + 购后 1s 移入折叠区） ==========
+// v5.2.0：深渊科技改多级——「已解锁区」= 已满级（一次性科技满级即购买 1 次）。
 function dmOwnedCount() {
-  return UPGRADES.filter(u => u.cat === 'dm' && S.upgrades[u.id]).length;
+  return UPGRADES.filter(u => u.cat === 'dm' && dmRevealed(u) && dmMaxed(u)).length;
 }
 
 // v2.4.2：深渊商店不再显示当前 DM 余额（顶栏 h-dm 已常显；#dm-balance 展示移除）
@@ -947,29 +1029,38 @@ export function renderDmShop(container) {
     return;
   }
   dmSection = buildOwnedSection('dm-shop', container, '解锁');
-  const dmMods = UPGRADES.filter(u => u.cat === 'dm');
-  // v2.3 渐进披露链：链序 = DM 价升序（原 avail 排序口径）；窗口内未购渲染，已购整表走折叠区永不隐藏
+  // v5.2.0（反馈 11）：深渊科技改多级（赛车引擎 / 漂移省油 / 遗物强化），
+  //   「已解锁区」= 已满级；未揭示的隐藏项（遗物强化，需遗物总等级 ≥ 3）不参与链。
+  const dmMods = UPGRADES.filter(u => u.cat === 'dm' && dmRevealed(u));
+  // v2.3 渐进披露链：链序 = DM 价升序（原 avail 排序口径）；窗口内未满级渲染，满级整表走折叠区永不隐藏
   const chainList = [...dmMods].sort((a, b) => a.dmCost - b.dmCost);
-  const split = chainSplit('dm', chainList, u => !!S.upgrades[u.id], S);
-  const owned = chainList.filter(u => S.upgrades[u.id]);
+  const split = chainSplit('dm', chainList, u => dmMaxed(u), S);
+  const owned = chainList.filter(u => dmMaxed(u));
   // 已解锁区：按购入时间倒序（E 规范 3）
   owned.sort((a, b) => boughtOrderIndex(S, b.id) - boughtOrderIndex(S, a.id));
   for (const u of owned) {
     const div = document.createElement('div');
     div.className = 'item owned-item';
-    div.innerHTML = ownedItemHtml(u.name, u.desc, '已解锁');
+    div.innerHTML = ownedItemHtml(u.name, u.desc, '已满级');
     dmSection.box.appendChild(div);
   }
   dmSection.updateCount(owned.length);
-  // 可购区：沿链序（=可见集顺序）遍历，已购项跳过（它们只出现在折叠区）
-  split.visible.forEach((u, i) => {
-    if (S.upgrades[u.id]) return;
-    const afford = (S.dm || 0) >= u.dmCost;
+  // 可购区：沿链序（=可见集顺序）遍历，满级项跳过（它们只出现在折叠区）
+  split.visible.forEach((u) => {
+    if (dmMaxed(u)) return;
+    const lv = dmLevel(u);
+    const maxLv = dmUpgradeMax(u);
+    const cost = dmUpgradeCost(u, lv);
+    const afford = (S.dm || 0) >= cost;
+    const researching = !!rigResearch() && rigResearch().id === u.id;
     const div = document.createElement('div');
     div.dataset.buy = u.id;
-    div.className = 'item' + (!afford ? ' cant' : '');
-    div.innerHTML = `<div class="name"><span>${u.name}</span></div><div class="desc">${u.desc}</div>
-      <div class="cost mono" style="color:var(--purple)">${u.dmCost} DM</div>`;
+    div.className = 'item' + (!afford && !researching ? ' cant' : '') + (researching ? ' researching' : '');
+    const lvTag = maxLv > 1 ? ` <span style="font-size:11px;color:var(--text-2)">Lv.${lv}/${maxLv}</span>` : '';
+    const pr = researching ? rigResearchProgress() : null;
+    div.innerHTML = `<div class="name"><span>${u.name}${lvTag}</span></div><div class="desc">${u.desc}</div>
+      ${pr ? gdBar(pr.pct, `研发中 · 剩余 ${fmtRemainDays(pr.remainDays)}`, 'gd-bar-compact', `data-rig-tech-bar="${u.id}"`) : ''}
+      <div class="cost mono" style="color:var(--purple)">${fmt(cost)} DM</div>`;
     dmItemEls.set(u.id, div);
     container.appendChild(div);
   });
@@ -977,16 +1068,27 @@ export function renderDmShop(container) {
   bindDelegate(container, (id, el) => {
     const u = UPGRADES.find(x => x.id === id);
     if (!u) return;
+    // Gate 先行：研发互斥 / 隐藏未揭示 → 直接说原因（不起研、不扣 DM）
+    const g = dmUpgradeGate(u);
+    if (!g.ok) { shopToast(g.reason); return; }
+    const before = dmLevel(u);
     if (buyDmUpgrade(u)) {
-      pushBoughtOrder(S, u.id);
-      // 立即置为「已解锁」视觉，1s 后移入折叠区（E 规范 3）
-      delete el.dataset.buy;
-      el.className = 'item just-bought';
-      el.innerHTML = ownedItemHtml(u.name, u.desc, '已解锁');
-      scheduleMoveToOwned(el, dmSection.box, () => dmSection.updateCount(dmOwnedCount()));
+      const after = dmLevel(u);
+      if (after > before) pushBoughtOrder(S, u.id);
+      if (dmMaxed(u)) {
+        // 立即置为「已解锁」视觉，1s 后移入折叠区（E 规范 3）
+        delete el.dataset.buy;
+        el.className = 'item just-bought';
+        el.innerHTML = ownedItemHtml(u.name, u.desc, '已满级');
+        scheduleMoveToOwned(el, dmSection.box, () => dmSection.updateCount(dmOwnedCount()));
+      } else {
+        // 多级科技：原地升一级（研发型则先显示进度条），整表在下一帧 dirty 后重建
+        dirty.shop = true;
+      }
       save(S);
     } else {
-      shopToast(`深渊物质不足：${u.name} 需要 ${u.dmCost} DM`);
+      const c = dmUpgradeCost(u, dmLevel(u));
+      shopToast(`深渊物质不足：${u.name} 需要 ${fmt(c)} DM`);
     }
   });
 }
@@ -1161,11 +1263,18 @@ export function refreshShopAffordability() {
     const c = el.querySelector('.cost');
     if (c) c.textContent = fmt(cost);
   }
+  const researchingNow = !!rigResearch();
   for (const [id, el] of dmItemEls) {
     const u = UPGRADES.find(x => x.id === id);
     if (!u) continue;
-    el.classList.toggle('cant', (S.dm || 0) < u.dmCost);
+    const cost = dmUpgradeCost(u, dmLevel(u));
+    const researching = researchingNow && rigResearch().id === u.id;
+    el.classList.toggle('cant', (S.dm || 0) < cost && !researching);
+    el.classList.toggle('researching', researching);
+    const c = el.querySelector('.cost');
+    if (c && c.textContent !== `${fmt(cost)} DM`) c.textContent = `${fmt(cost)} DM`;
   }
+  refreshRigBox(); // v5.2.0：赛车坊面板原地刷新（开关/档位/收支/研发进度）
   // v2.8.26 ④：RP 加成组（研究点 tab）灰态/成本同步——此前 RP 变化后不刷新（「到处都出现」可购判断问题之一）
   for (const [id, el] of rpFamilyItemEls) {
     const u = (BALANCE.buildingsV21 || []).find(x => x.id === id);
@@ -1750,7 +1859,6 @@ const RESEARCH_MODULE_GATES = {
   //   裂隙数学挂裂隙已触发（深渊两轴的消费主体未出现时升级卡不提前）。
   rp_offline:    (s) => !!(s.tech && s.tech.offline1),                  // 离线协议：科技树「远程协作」
   rp_delve:      (s) => !!(s.delve && s.delve.unlocked),                // 深渊观测：深潜已解锁
-  rp_rift:       (s) => riftShown(s),                                   // 裂隙数学：裂隙已触发（_riftSeen 粘性）
   // v4.3.35 反馈①：律令演绎（政策效果 +6%/级）改挂「周期政策」章节门禁——
   //   深渊协议组由「产能研究累计 4 级」解锁，第 1~2 章就够；而政策本体第 3 章才开放，
   //   此前研究项提前摆出（用户实测「政策未解锁，深渊协议就解锁了政策效果加强」）。
@@ -1795,7 +1903,7 @@ export function buyResearchUpgrade(id) {
   return { ok: true };
 }
 // v2.8.28：研究升级分类 + 分批次解锁（参考科技树/升级商店的类目分区与渐进揭示）
-// 批次：产出强化（开局显现）→ 深渊协议（累计 4 级）→ 深渊扩展 / AI 助手 / 星际（并列，累计 4 级）
+// 批次：产能研究（开局显现）→ 协议（累计 4 级）→ 扩展坞 / AI 助手 / 星际（并列，累计 4 级）
 export const RP_GROUPS = [ // v3.6.0：导出供单测校验「研究项全部有归属分组」
   // v3.0.3：许愿池 wish_well 已从研究升级移入通用设施（BALANCE.buildings）——不再在研究点 tab 渲染
   // v3.4.2：研究菜单扩充——各批次新增条目（ep/thread/global/offline 等）并入对应轴
@@ -1809,8 +1917,8 @@ export const RP_GROUPS = [ // v3.6.0：导出供单测校验「研究项全部�
   //   abyss = 深渊终局两根核心轴；ai = AI 助手（效率 + 扩编）；star = 星际（研究点已解锁 + 星图已开启 双门控）。
   // v4.0.9 反馈⑨：「存储扩容」独立成类（rp_storage 自深渊协议移出）——各类存储上限提升单独归组，玩家找扩容项不用翻混在玩法协议里。
   { key: 'store', name: '储备扩容',  ids: ['rp_storage'],                                                                                      unlock: { prev: 'prod', need: 4 } }, // v4.2.9 反馈⑦：「存储扩容」→「储备扩容」（研究点语境：扩的是资源储备上限而非 EP 存储仓）
-  { key: 'res',   name: '深渊协议', ids: RES_GROUP_IDS, unlock: { prev: 'prod', need: 4 } }, // v3.12.13 反馈①：并入奇点推演/离线协议（自「产出强化」移出）；v4.0.9 反馈⑨：rp_storage 移出至「存储扩容」
-  { key: 'abyss', name: '深渊扩展',  ids: ['rp_delve', 'rp_rift'],                                                                                              unlock: { prev: 'res', need: 4 } },
+  { key: 'res',   name: '协议',     ids: RES_GROUP_IDS, unlock: { prev: 'prod', need: 4 } }, // v3.12.13 反馈①：并入奇点推演/离线协议（自「产出强化」移出）；v4.0.9 反馈⑨：rp_storage 移出至「存储扩容」
+  { key: 'abyss', name: '扩展坞',    ids: ['rp_delve'],                                                                                                          unlock: { prev: 'res', need: 4 } },
   // v3.12.12 反馈⑧：AI 助手单独成组——拟我协议（效率）+ 助手扩编协议（购买/扩编，需 ai_core），
   // 「自动能力」与「购买」同处一个研究点类目，解锁仍留在升级商店科技树。
   // v4.3.1 反馈②：原设计「rp_ai 不挂 ai_core 可提前买入」导致未研究核心时整组空壳（组内两项
