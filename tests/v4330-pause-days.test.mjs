@@ -64,14 +64,11 @@ test('P4 自动开关统一为滑块（v4.3.30 反转：红绿按钮 → 全站�
   assert.match(UI, /role="switch"/, '独立滑块必须带 role=switch');
   const sites = ['src/main.js', 'src/modules/shop.js', 'src/modules/pets.js', 'src/modules/religions.js', 'src/modules/rift.js'];
   for (const f of sites) assert.match(read(f), /switch(Html|Inline)\(/, `${f} 未接入统一滑块`);
-  // v4.3.30 回归：探采页头「未解锁」分支曾直接 return，滑块文案/aria 停在旧值，与真实 converterOn 脱节。
-  //   同步动作必须抽成 syncProbeSwitch 且在早退之前调用。
+  // v5.2.3：探采开关迁到研究点页，标签固定「探采」，状态只由滑块颜色/aria 表达。
   const shop = read('src/modules/shop.js');
-  assert.match(shop, /const syncProbeSwitch = \(\) => \{/, '探采开关同步应抽成 syncProbeSwitch');
-  const probeBody = shop.slice(shop.indexOf('const syncProbeSwitch'));
-  const earlyReturn = probeBody.indexOf('if (!probeAllowed) {');
-  const syncCall = probeBody.indexOf('syncProbeSwitch();');
-  assert.ok(syncCall > 0 && syncCall < earlyReturn, '未解锁早退之前必须先同步滑块状态');
+  assert.match(shop, /data-probe-switch="1"/, '探采开关应在研究点页');
+  assert.match(shop, /setConverterEnabled\('vehicles', !converterEnabled\('vehicles'\)\)/, '开关仍走统一状态真源');
+  assert.doesNotMatch(shop, /探采中|已暂停/, '开关不得出现状态文字');
   assert.doesNotMatch(CSS, /\.bz-switch/, '集市私有的胶囊滑块样式应已删除（并入 .ui-switch）');
   assert.doesNotMatch(CSS, /\.ai-switch/, '无面板使用的 .ai-switch 残留样式应已删除');
 });

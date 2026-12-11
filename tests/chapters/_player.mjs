@@ -813,14 +813,14 @@ export function playerInit(cfg = {}) {
         } else if (hasVeh && S._probeEnabled !== false && !probeAffordable && !(S.expeditions || []).length && (S.expeditionsDone || 0) < 1) {
           // 已有载具但养不起：只在前 1 次远征完成前允许关（deep_space 之后远征优先级高于省钱）
           try {
-            q.sim.switchTab('shop'); q.sim.render();
-            const pb = document.querySelector('[data-probe-toggle]');
+            q.sim.switchTab('rp'); q.sim.render();
+            const pb = document.querySelector('[data-probe-switch]');
             if (pb) { pb.click(); st.probeToggles = (st.probeToggles || 0) + 1; }
           } catch (e) { /* 面板未解锁时静默 */ }
         } else if (hasVeh && S._probeEnabled === false && probeAffordable) {
           try {
-            q.sim.switchTab('shop'); q.sim.render();
-            const pb = document.querySelector('[data-probe-toggle]');
+            q.sim.switchTab('rp'); q.sim.render();
+            const pb = document.querySelector('[data-probe-switch]');
             if (pb) { pb.click(); st.probeToggles = (st.probeToggles || 0) + 1; }
           } catch (e) { /* ignore */ }
         }

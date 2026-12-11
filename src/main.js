@@ -32,7 +32,7 @@ import { renderPolicyPanel, bindPolicyPanel, setPolicyLogFn, setPolicyToastFn } 
 import { policyOpenGroups, hasPendingPolicy, policyMult, POLICY_GROUPS, POLICY_KEY_LABEL } from './data/policies.js';
 import { tickDelve, renderDelvePanel, bindDelvePanel, canUnlockDelve, delveUnlocked, setDelveLogFn, setDelveToastFn } from './modules/delve.js';
 import { religionUnlocked, faithCap, templeFaithPerSec, praiseRate, secretSanctumLv } from './data/religions.js'; // v3.4.9 反馈⑧：FP 上限进顶栏 // v4.6.51 反馈②：FP/虔诚气泡乘区读侧（星辰回廊/赞颂转化率）
-import { renderShop, renderThreadShop, renderVehicles, renderDmShop, renderBuildings, renderV21Buildings, renderCrossroadBuildings, renderFamilyUpgrades, refreshShopAffordability, refreshShopItem, refreshV21Item, refreshShopChain, renderRpFamily, renderResearchUpgrades, renderAtriumDistill, renderAtriumSwitch, renderHatchUpgrade, setToastFn, researchUpgCost, RP_GROUPS, buyUpgrade, researchResourceUnlocked, RESEARCH_RES_ANCHORS, bindFoldToggle } from './modules/shop.js'; // v3.7.0 QA：研究分组 + 自动玩家走真实购买入口 // v2.3.1 ⑥：setBulk/getBulk 移除；v2.8.2 ④：renderRpFamily（RP 加成组） // v4.2.5 ①：bindFoldToggle 导出（研究点/科技树/遗物纯类目 h3 统一折叠）
+import { renderShop, renderThreadShop, renderDmShop, renderBuildings, renderV21Buildings, renderCrossroadBuildings, renderFamilyUpgrades, refreshShopAffordability, refreshShopItem, refreshV21Item, refreshShopChain, renderRpFamily, renderResearchUpgrades, renderAtriumDistill, renderAtriumSwitch, renderHatchUpgrade, renderProbeUpgrade, renderProbeSwitch, setToastFn, researchUpgCost, RP_GROUPS, buyUpgrade, researchResourceUnlocked, RESEARCH_RES_ANCHORS, bindFoldToggle } from './modules/shop.js'; // v3.7.0 QA：研究分组 + 自动玩家走真实购买入口 // v2.3.1 ⑥：setBulk/getBulk 移除；v2.8.2 ④：renderRpFamily（RP 加成组） // v4.2.5 ①：bindFoldToggle 导出（研究点/科技树/遗物纯类目 h3 统一折叠）
 import { EXPAND_KEY, anchorShown, anchorDone, riftShown, petsModuleUnlocked, starChartUnlocked } from './modules/disclosure.js'; // v2.3.1 缺陷④清档回收 + ①锚点判定（rev18 9.1/9.2）；v3.7.2 ①：异兽模块唯一解锁判定源
 import { shapesUnlocked, bindShapeGrid, renderShapeGrid } from './modules/shapes.js'; // v4.1.0：异形——tab 门控放宽谓词 + 分区渲染/点击绑定
 import { rollProfession, aiSuggestedProfession, tickThreads, autoAssignThreads, leaderCount, leaderGlobalMult, leaderLvOf, canBind, bindThread, unbindThread, releaseAllThreads, converterThreadBoost, threadLevelFromXp, converterEnabled, converterUnlocked, unlockedConverterIds, threadBindOutputFactor, threadBindSalaryFactor, setConverterEnabled, converterCapacity, converterLoad } from './modules/threadBinding.js'; // v3.6.5 ①~③：岗位容量 QA 钩子 // v3.3.0 线程绑定系统 // v3.3.1：转化器开关统一口径 // v3.6.3 ③：岗位解锁唯一判定源 // v4.3.23 反馈①：levelUpLeader/leaderSalaryPerSec 下线
@@ -432,14 +432,22 @@ function registerAllPanels() {
       // v3.3.1 反馈①②：灵感工坊 / 异兽孵化升级并入「设施」列表（只有购买与升级）
       renderAtriumDistill(bldEl);
       renderHatchUpgrade(bldEl);
+      renderProbeUpgrade(bldEl); // v5.2.3：探采平台类灵感工坊升级卡（旧四档载具卡已撤下）
+      // v5.2.4 反馈：沿用 tech.js「默认挂顶部、重挂底部」范式——「已建成 ×N」收起框
+      //   buildOwnedSection 默认 append 在列表最前，会压在可购卡/三张转化卡上面（收起栏跑顶层）。
+      //   这里统一重挂到所有卡片之后，顺序 = 可购卡 → 三张转化卡 → 已建成框；只挪位置，不改折叠绑定/数值。
+      const bldOwnedH = bldEl.querySelector('.owned-header');
+      if (bldOwnedH) {
+        bldEl.appendChild(bldOwnedH);
+        const bldOwnedBox = bldEl.querySelector('.owned-box');
+        if (bldOwnedBox) bldEl.appendChild(bldOwnedBox);
+      }
       const bldT = document.getElementById('bld-title');
       if (bldT) bldT.style.display = bldEl.children.length > 0 ? '' : 'none';
     }
     const v21El = document.getElementById('v21-building-list');
     if (v21El) renderV21Buildings(v21El);
-    // v2.7.5 ⑦：容器跨 tab 但渲染仍随 shop 周期执行（隐藏 tab 渲染无碍，保证门控标题一致）
-    const vehEl2 = document.getElementById('vehicle-shop');
-    if (vehEl2) renderVehicles(vehEl2);
+    // v5.2.3：探采平台改由设施区升级卡承载，深渊页旧载具容器保留空壳仅为兼容旧 id 守卫。
     const dmEl2 = document.getElementById('dm-shop');
     if (dmEl2) renderDmShop(dmEl2);
     const crEl2 = document.getElementById('crossroad-list');
@@ -1668,7 +1676,7 @@ function policyTickRefresh() {
 const switchTab = createTabRouter({
   dirty, toast, S, petsModuleUnlocked, starChartUnlocked, bindFoldToggle,
   renderRpPanel, renderResearchUpgrades, renderRpFamily, renderFamilyUpgrades,
-  renderVehicles, renderDmShop, renderAchievementPanel,
+  renderDmShop, renderAchievementPanel,
   renderStorylinePanel, renderReligionPanel,
   renderPolicyPanel, renderDelvePanel, renderRiftPanel, renderMirror,
   shapesUnlocked, // v4.1.0：异形例外——组织玩家放行 pets tab（见 tabRouter）
@@ -1852,8 +1860,10 @@ function renderRpPanel() {
     <!-- v4.3.7 反馈④：蒸馏按钮并入灵感工坊开关行尾（shop.js renderAtriumSwitch 内渲染），
          原独立行删除；工坊未购（n=0）时 host 显示一行占位提示，蒸馏按钮仍可用（保留高频操作入口） -->
     <div id="atrium-switch-host"></div>
-  </div>`; // v2.8.7：解释入问号 ⓘ、蒸馏按钮减小 // v3.3.1：工坊开关移入本页 // v4.0.9 反馈②：三行说明压一行 // v4.3.5 反馈⑤：蒸馏下移 // v4.3.7 反馈④：蒸馏并入开关行
+    <div id="probe-switch-host"></div>
+  </div>`; // v2.8.7：解释入问号 ⓘ、蒸馏按钮减小 // v3.3.1：工坊开关移入本页 // v4.0.9 反馈②：三行说明压一行 // v4.3.5 反馈⑤：蒸馏下移 // v4.3.7 反馈④：蒸馏并入开关行 // v5.2.3：探采开关并入本页
   renderAtriumSwitch(document.getElementById('atrium-switch-host'));
+  renderProbeSwitch(document.getElementById('probe-switch-host'));
 }
 
 // v3.7.3 反馈⑤：晋升模块显隐的唯一判定源——与 btn-prestige 的 P3 阶段门控同源。

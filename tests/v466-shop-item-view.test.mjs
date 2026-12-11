@@ -35,5 +35,6 @@ test('v4.6.2 架构守卫：shop.js 不再内联单卡模板，必须引用 view
   assert.ok(shop.includes("from '../ui/shopItemView.js'"));
   assert.ok(!shop.includes('<div class="name"><span>???</span></div>'), '锁定卡模板不得回流');
   assert.ok(!/Lv\.\$\{Math\.min\(owned, u\.maxLevel\)\}/.test(shop), '满级卡模板不得回流');
-  assert.ok((shop.match(/lockedItemHtml\(/g) || []).length >= 3, '锁定卡统一走 lockedItemHtml');
+  // v5.2.3：旧四档载具锁定卡随面板撤下，剩余两处锁定卡仍统一走 view 层。
+  assert.ok((shop.match(/lockedItemHtml\(/g) || []).length >= 2, '锁定卡统一走 lockedItemHtml');
 });

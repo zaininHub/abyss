@@ -1,7 +1,7 @@
 // v1.3 模块 E：全列表「可购买置前（成本升序，??? 最后）+ 已升级折叠」分区规范
 // 交互约束：容器级事件委托 + 购后原地更新（×N/成本/灰态），严禁整列表 DOM 重建
 import { S, save } from '../state.js';
-import { fmtRate, perDay } from '../core/format.js'; // v4.6.48 反馈①：DM/s 极小数速率口径唯一真源（原 fmtDmPerSec 本地实现下沉）
+import { fmtRateValue } from '../core/format.js'; // v5.2.3：卡面速率统一走「每游戏天 + K/M 两位小数」真源（资源名在卡面拼接）
 import { geomCostBase } from '../core/pricing.js'; // v4.6.2：价格公式收口到纯函数层
 import { levelCountText, lockedItemHtml, itemHtml, maxedItemHtml } from '../ui/shopItemView.js'; // v4.6.2：单卡 HTML 片段
 import { createShopDesc, stripPct } from '../ui/shopDesc.js'; // v4.6.2：卡面描述（依赖注入）
@@ -36,11 +36,9 @@ import { museumStationProgress, hoarderStorageProgress } from './progression.js'
 // 所有购买固定按 ×1 执行；bulkCostCalc 签名保留，n 固定传 1（最小化改动）。
 let shopContainer = null;
 let threadContainer = null;
-let vehicleContainer = null;
 let dmContainer = null;
 let shopItemEls = new Map();   // id -> el（主商店，含未解锁 ??? 卡）
 let threadItemEls = new Map();
-let vehicleItemEls = new Map();
 let dmItemEls = new Map();     // id -> el（深渊商店未购项）
 let dmSection = null;          // { box, updateCount }
 let toastFn = null; // v2.1 R4：由 main.js 注入 toast，灰态点击时提示
@@ -348,14 +346,11 @@ export function renderAtriumDistill(container) {
   const afford = (S.ep || 0) >= cost;
   // v4.8.8 反馈：卡面速率必须与真实结算一致——含绑定/职级加成与领导/编排。
   //   v5.0：删除效率递增折算，卡面 = 名义产出 × 流修饰器。
-  const atFullOwned = owned && (S.rp || 0) >= rpCap();
-  const rpPerS = owned ? rpProdPerSec() * flowMultiplier('rp', { S }) : rate;
-  const stall = owned && S._atriumStalled ? '（EP 不足，暂停）' : '';
-  // v4.2.7 反馈⑤：卡面文案去掉「自动蒸馏：」前缀与「→」箭头，只留数值本体
-  //   （标题行已写「灵感工坊 · 自动蒸馏」，重复前缀是噪音；箭头换空格分隔更紧凑）。
-  const desc = atFullOwned
-    ? 'RP 已满仓：暂停蒸馏（不消耗 EP）'
-    : `-${fmt(owned ? epRate * n * n : epRate)} EP/s  +${fmt(rpPerS)} RP/s${stall}`;
+  // v5.2.3：卡面只留数值行——满仓/关闭/EP 不足按真实结算显示 0/天，不再写状态解释。
+  const stopped = owned && (!converterEnabled('atrium') || (S.rp || 0) >= rpCap() || S._atriumStalled);
+  const epPerSec = stopped ? 0 : (owned ? epRate * n * n : epRate);
+  const rpPerSec = stopped ? 0 : (owned ? rpProdPerSec() * flowMultiplier('rp', { S }) : rate);
+  const desc = `-${fmtRateValue(epPerSec)} EP/天  +${fmtRateValue(rpPerSec)} RP/天`;
   if (!el) {
     el = document.createElement('div');
     el.className = 'atrium-distill item';
@@ -431,8 +426,9 @@ export function renderAtriumSwitch(host) {
   const on = converterEnabled('atrium');
   // v4.8.8 反馈：RP 侧与真实结算同源——含绑定/职级加成与流修饰器；关闭时两侧都归零。
   const atFull = (S.rp || 0) >= rpCap();
+  // v5.2.3：速率与设施卡同口径——每游戏天、K/M 两位小数；满仓/关闭按真实结算显示 0/天，不写状态解释。
   const epS = (atFull || !on) ? 0 : (BALANCE.atrium.epRate || 150) * n * n;
-  const rpS = on ? rpProdPerSec() * flowMultiplier('rp', { S }) : 0;
+  const rpS = (atFull || !on) ? 0 : rpProdPerSec() * flowMultiplier('rp', { S });
   // v4.3.7 反馈④：①标题去「 · 自动蒸馏」（开关文案已自表意）②开关按钮文案固定「自动」、
   //   状态用颜色表达（绿=开 / 红=关）+ aria-pressed 供读屏与测试判定
   // v4.3.1 反馈⑤：速率文案改「总计 -X EP/s +Y RP/s」（与灵感工坊升级卡同款），去「EP 不足自动暂停，回升继续」括注
@@ -444,7 +440,7 @@ export function renderAtriumSwitch(host) {
   //   反馈①：自动蒸馏开关改用全站统一滑块（原来是红绿实心按钮，与 ⚡转化弹层的文字开关、集市的胶囊滑块三套长相）。
   host.innerHTML = `<div class="atrium-row">
     <span style="font-size:12px;color:var(--text-2)">灵感工坊 ×${n}</span>
-    <span style="font-size:11px;color:var(--text-3)">${atFull && on ? 'RP 已满仓：暂停蒸馏' : !on ? '已关闭' : `总计  -${fmt(epS)} EP/s  +${fmt(rpS)} RP/s`}</span>
+    <span style="font-size:11px;color:var(--text-3)">-${fmtRateValue(epS)} EP/天  +${fmtRateValue(rpS)} RP/天</span>
     <span class="atrium-row-act">
       ${distillBtn()}
       ${switchHtml({ on, attrs: 'data-atrium-switch="1"', label: on ? '自动开' : '自动关', aria: '自动蒸馏' })}
@@ -487,8 +483,8 @@ export function renderHatchUpgrade(container) {
   const hBoost = converterThreadBoost('hatch');
   const hMult = flowMultiplier('pt', { S });
   const desc = unlocked
-    ? `-${perDay(hEp * lv * hBoost).toFixed(1)} EP/天 → +${perDay(hPt * lv * hBoost * hMult).toFixed(1)} PT/天`
-    : `-${perDay(hEp).toFixed(1)} EP/天 → +${perDay(hPt).toFixed(1)} PT/天`;
+    ? `-${fmtRateValue(hEp * lv * hBoost)} EP/天 → +${fmtRateValue(hPt * lv * hBoost * hMult)} PT/天`
+    : `-${fmtRateValue(hEp)} EP/天 → +${fmtRateValue(hPt)} PT/天`;
   if (!el) {
     el = document.createElement('div');
     el.className = 'hatch-upg item';
@@ -522,6 +518,87 @@ export function renderHatchUpgrade(container) {
   el.title = vaultBlocked ? `下一级需饵料仓库 Lv.${lv - 1}（先扩 PT 上限）` : unlocked ? '点击升级孵化工坊' : '点击购入并解锁孵化';
   el.classList.toggle('cant', !afford || vaultBlocked);
 }
+// ===== v5.2.3：探采平台「类灵感工坊」形态 =====
+// 设施区一张 ×N 升级卡（购买/升级）+ 研究点页一行开关；旧四档载具卡与带状态页头整体撤下。
+// 数值口径零改：四档载具仍是平台内部等级，价格/EP→DM 汇率/DM 速率全部走既有真源。
+function probeVehicleTotal() {
+  return VEHICLE_IDS.reduce((a, id) => a + (((S.upgrades || {})[id]) || 0), 0);
+}
+function probeNextVehicle() {
+  const accessible = VEHICLE_IDS.map(id => UPGRADES.find(u => u.id === id)).filter(u => {
+    if (!u) return false;
+    const gate = accessCheck(VEHICLE_IDS.indexOf(u.id) === 0 ? 'vehicle.buy' : 'vehicle.advanced', S);
+    return gate.ok;
+  });
+  if (!accessible.length) return null;
+  const owned = id => ((S.upgrades || {})[id]) || 0;
+  const missing = accessible.find(u => !owned(u.id));
+  if (missing) return missing;
+  // 四档都已拥有：继续买当前最便宜的一档（价格真源仍是 bulkCostCalc，不改汇率曲线）。
+  return accessible.reduce((a, b) => (bulkCostCalc(b, 1) < bulkCostCalc(a, 1) ? b : a));
+}
+let probeCardEl = null;
+export function renderProbeUpgrade(container) {
+  if (!container) return;
+  const total = probeVehicleTotal();
+  const shown = total > 0 || riftShown(S);
+  let el = container.querySelector('.probe-platform-upg');
+  if (!shown) {
+    if (el) el.remove();
+    probeCardEl = null;
+    return;
+  }
+  const next = probeNextVehicle();
+  const cost = next ? bulkCostCalc(next, 1) : Infinity;
+  // 名义速率（开关关闭时也显示潜能，与灵感工坊卡同口径）；结算仍走 probeFlowPerSec 真源。
+  const dmPerSec = vehicleDmPerMin(S, true) / 60;
+  const epPerSec = dmPerSec * vehicleEpPerDm(S);
+  const desc = `-${fmtRateValue(epPerSec)} EP/天  +${fmtRateValue(dmPerSec)} DM/天`;
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'probe-platform-upg item';
+    el.dataset.probeUpg = '1';
+    const hatchEl = container.querySelector('.hatch-upg');
+    if (hatchEl) hatchEl.after(el); else container.appendChild(el);
+    if (!container._probeDelegated) {
+      container._probeDelegated = true;
+      container.addEventListener('click', (ev) => {
+        const t = ev.target.closest ? ev.target.closest('[data-probe-upg]') : null;
+        if (!t) return;
+        const target = probeNextVehicle();
+        if (!target) return;
+        if (buyVehicle(target)) {
+          dirty.shop = true; dirty.top = true;
+          renderProbeUpgrade(container);
+        } else shopToast(`EP 不足：探采平台需要 ${fmt(bulkCostCalc(target, 1))} EP`);
+      });
+    }
+  }
+  el.innerHTML = `<div class="name"><span>探采平台</span>${total ? `<span class="count mono">×${total}</span>` : ''}</div>
+    <div class="desc">${desc}</div>
+    <div class="cost mono">${Number.isFinite(cost) ? `${fmt(cost)} EP` : '未解锁'}</div>`;
+  el.title = next ? `点击探采平台：购入下一辆${next.name}` : '探采平台未解锁';
+  el.classList.toggle('cant', !(Number.isFinite(cost) && (S.ep || 0) >= cost));
+  probeCardEl = el;
+}
+export function renderProbeSwitch(host) {
+  if (!host) return;
+  if (!probeVehicleTotal() || !converterUnlocked('vehicles')) { host.innerHTML = ''; return; }
+  const on = converterEnabled('vehicles');
+  // 标签固定为「探采」——开/关只由滑块颜色与 aria 表达，不出现任何状态文字。
+  host.innerHTML = `<div class="atrium-row">
+    <span style="font-size:12px;color:var(--text-3)">探采</span>
+    ${switchHtml({ on, attrs: 'data-probe-switch="1"', label: '探采', aria: '探采开关' })}
+  </div>`;
+  const btn = host.querySelector('[data-probe-switch]');
+  if (btn) btn.addEventListener('click', () => {
+    setConverterEnabled('vehicles', !converterEnabled('vehicles'));
+    save(S);
+    dirty.top = true; dirty.shop = true; dirty.rp = true;
+    renderProbeSwitch(host);
+  });
+}
+
 let rpFamilyItemEls = new Map();
 
 // v2.6.7：商店链窗口增量揭示——解锁数/已购前缀变化时只插入新可见卡，不整面板重建
@@ -722,218 +799,7 @@ function updateThreadItem(u) {
   el.classList.toggle('cant', S.ep < cost);
 }
 
-// ========== 渲染：探采平台（可叠加 + v1.3 D 采集页头） ==========
-// v2.0.2：DM 展示修复——页头追加当前持有（当前 DM: X · 采集 +Y/min）
-// v2.4：确定性产出——页头速率即实际到账速率（不再掷骰，删除「（期望）」标注）
-function updateVehicleCollectHeader() {
-  const el = document.getElementById('vehicle-collect');
-  if (!el) return;
-  const rate = vehicleDmPerMin();
-  const enabled = converterEnabled('vehicles'); // v3.3.4 反馈①：与快捷开关/tick 同一状态源
-  // v2.5.0 反馈①：页头去掉「当前 DM」——DM 余额已在顶栏常驻，面板里再写一遍只是噪音
-  const flow = probeFlowPerSec();
-  let info, tip;
-  if (rate > 0) {
-    // v3.3.8 反馈①：连续结算口径——不再出现「EP 不足，本周期跳过」；
-    // 开着就一路扣到 EP 为 0，只标「EP 已耗尽 / DM 已满」这类结果态
-    const dmShown = flow.dmPerSec;
-    let reason = '';
-    if (flow.dmFull) reason = '（DM 已满，暂停采集）';
-    else if (flow.epEmpty) reason = '（EP 已耗尽，停止采集）';
-    // v2.8.0 反馈①：统一成「消耗在前、产出在后」的两段式（与已购卡两行同口径）
-    info = `-${fmt(flow.epPerSec)} EP/s  +${fmtDmPerSec(dmShown)} DM/s${reason}`;
-    tip = `探采消耗 EP 换取深渊物质（当前每 1 DM 消耗 ${fmt(flow.epPerDm)} EP，随总载具数逐辆 ×${BALANCE.vehicles.epPerDmGrowth} 递增）\n`
-      + `每辆摩托队/车队/轨道器/潜航器 6/12/30/60 DM/min；深渊鱼缸/集市/研究点可提升采集效率（不吃班组加成）\n`
-      + `理论产能 ${fmtDmPerSec(flow.nominalDmPerSec)} DM/s = 基础 ${fmtDmPerSec(vehicleDmPerMin() / 60 / Math.max(1e-9, vehicleRateMult()))} × 加成 ${vehicleRateMult().toFixed(2)}×（研究/鱼缸/集市）\n`
-      + `开启后持续扣 EP 直到归零（不设周期、不跳过）；DM 剩余容量 ${flow.room.toFixed(2)}，满仓后自动暂停采集\n`
-      + (flow.nominalDmPerSec * 60 > dmCap()
-        ? '⚠ 当前产能已超过 DM 存储上限：加成的边际收益为 0（只会更快满仓），可考虑少买载具或扩容星尘金库'
-        : '');
-  } else {
-    info = ''; // v2.5.0 反馈①：无载具时不显示「当前 DM」，只留开关与说明
-    tip = enabled ? '购买载具后自动采集深渊物质' : '探采已暂停：点击「已暂停」恢复采集（EP 消耗同步恢复）';
-  }
-  const dmFull = rate > 0 && S._dmFull && (S.dm || 0) >= dmCap() - 1e-9;
-  // v3.3.4 反馈①：只建一次 DOM，之后原地改文本/class——原实现每次刷新都 innerHTML 重建，
-  // 每秒重建一次按钮导致 hover 过渡反复重启（鼠标移上去闪烁）
-  let infoEl = el.querySelector('.probe-info');
-  if (!infoEl) {
-    el.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <span class="probe-info"></span><b class="probe-warn" style="color:var(--warn);display:none">DM 已满，采集暂停（星尘金库扩容可提升上限）</b>
-        ${switchHtml({ on: enabled, attrs: 'data-probe-toggle="1" class="probe-toggle"', label: enabled ? '探采中' : '已暂停', aria: '探采开关' })}
-      </div>`;
-    infoEl = el.querySelector('.probe-info');
-    const btn = el.querySelector('[data-probe-toggle]');
-    if (btn) btn.addEventListener('click', () => {
-      // v3.3.4 反馈①：统一走 setConverterEnabled（写 converterOn + _probeEnabled 镜像），
-      // 避免「页头开关只改 _probeEnabled，而采购率读 converterOn」导致开启后仍不采集
-      // v4.3.21 反馈⑤：快捷开关类操作全部静默（开关/下岗均不打日志）——下岗功能本身保留
-      setConverterEnabled('vehicles', !converterEnabled('vehicles'));
-      save(S); // v2.8.30 ②：开关即时落盘（刷新保持状态）
-      updateVehicleCollectHeader();
-      dirty.top = true;
-    });
-  }
-  // v4.3.7 反馈③：探采未解锁（尚无载具）时不显示页头开关——
-  // 原先整组随裂隙触发即显示（riftShown），载具数=0 时开关毫无作用却已可见，
-  // 用户感知「探采还没解锁，转化开关就出现了」。converterUnlocked('vehicles') 即载具已购；
-  // DOM 先建后控显隐（display:none），购入首辆载具同帧恢复显示，不需重建。
-  const probeAllowed = converterUnlocked('vehicles');
-  const probeBtn = el.querySelector('[data-probe-toggle]');
-  if (probeBtn) probeBtn.style.display = probeAllowed ? '' : 'none';
-  // v4.3.30 反馈①：滑块同步抽成一处——原实现在「未解锁」分支直接 return，
-  //   开关文案/aria 会停在建 DOM 那一刻的旧值，与真实状态（converterOn）脱节。
-  const syncProbeSwitch = () => {
-    const tb2 = el.querySelector('[data-probe-toggle]');
-    if (!tb2) return;
-    const stateText = enabled ? '探采中' : '已暂停';
-    const lbl2 = tb2.querySelector('.ui-switch-label');
-    if (lbl2 && lbl2.textContent !== stateText) lbl2.textContent = stateText;
-    tb2.classList.toggle('on', enabled);
-    tb2.setAttribute('aria-checked', enabled ? 'true' : 'false');
-  };
-  syncProbeSwitch();
-  if (!probeAllowed) {
-    if (infoEl.textContent !== info) { infoEl.textContent = info; el.title = tip; }
-    const warnEl2 = el.querySelector('.probe-warn');
-    if (warnEl2) warnEl2.style.display = 'none';
-    return;
-  }
-  if (infoEl.textContent !== info) { infoEl.textContent = info; el.title = tip; }
-  const warnEl = el.querySelector('.probe-warn');
-  if (warnEl) warnEl.style.display = dmFull ? '' : 'none';
-  const tb = el.querySelector('[data-probe-toggle]');
-  if (tb) tb.classList.remove('off'); // 旧「关闭态」类，滑块用 .on 表达，留一行兜底清掉
-}
-
-export function renderVehicles(container) {
-  vehicleContainer = container;
-  // v2.5 ①：探采平台 ← 深渊裂隙触发门控（首次裂隙出现解锁；旧档按 DM/RP 锚点兼容，不回退）
-  const vehShown = riftShown(S);
-  const vehTitle = document.getElementById('vehicle-title');
-  if (vehTitle) vehTitle.style.display = vehShown ? '' : 'none';
-  const vcEl = document.getElementById('vehicle-collect');
-  if (vcEl) vcEl.style.display = vehShown ? '' : 'none';
-  if (!vehShown) { container.innerHTML = ''; vehicleItemEls.clear(); return; }
-  container.innerHTML = '';
-  vehicleItemEls.clear();
-  const vehicles = UPGRADES.filter(u => VEHICLE_IDS.includes(u.id));
-  // v2.3.1 缺陷⑦修复：链序改定义序（原 1.15^n 成本上浮使已购载具漂移，同 renderShop 口径）
-  const sorted = vehicles;
-  // v2.3 渐进披露链：探采平台原本无任何锁定态——未购且在窗口内的条目以 ??? 占位
-  // （其余用预览文案），未购且在窗口外不渲染。
-  // v2.3.1 B3 修复（rev18 9.1 / R18-B3，回传明示裁定项）：链内下一项的未购载具
-  // 必须渲染为真实可购卡——原实现把窗口内全部未购载具渲染为 ??? 占位卡（无
-  // data-buy），链首外勤摩托队永不可购 → DM 锚点死锁（v2.3.0 即存在的既有缺陷）。
-  // 修复取「与用户诉求最贴近、不引入死锁」方向：仅链内下一项解锁为可购卡，其余
-  // 未购项仍 ??? 占位；链语义（K=p+1）不变。
-  const split = chainSplit('vehicles', sorted, u => (S.upgrades[u.id] || 0) > 0, S);
-  // v2.4.0 反馈②：链内下一项若属于「探采高级」（后三档载具）而星图未开，渲染门禁占位卡并截断链——
-  //   让玩家在探采平台里就看到「后面还有，但要星图」，而不是莫名其妙买到一半没了。
-  let chainBlocked = false;
-  split.visible.forEach((u, i) => {
-    if (chainBlocked) return;
-    const owned = (S.upgrades[u.id] || 0) > 0;
-    // B3 修复补充：可购判据 = 链内下一项（index === chainNextIdx，含链首 p=0）——
-    // 链首必须可购否则链永不推进（v2.3.2 §5.2 链提示废除，本判据保留不动）。
-    const isNext = i === split.chainNextIdx;
-    if (!owned && isNext) {
-      const advanced = VEHICLE_IDS.indexOf(u.id) > 0;
-      const gate = advanced ? accessCheck('vehicle.advanced', S) : accessCheck('vehicle.buy', S);
-      if (!gate.ok) {
-        // v2.6.0（用户口径）：本章不可能解锁（星图之前）→ 链到此为止，不摆 ??? 占位；
-        //   本章可达但前置未达（星图未开）→ 摆 ??? 门禁卡，玩家知道后面还有东西。
-        chainBlocked = true;
-        if (!advanced || accessStage('vehicle.advanced', S) !== 'hidden') container.appendChild(makeVehicleGateCard(gate.reason));
-        return;
-      }
-    }
-    const el = (owned || isNext) ? makeVehicleItem(u) : makeVehicleLockedCard(u);
-    // v2.7.3：链内下一项未购可购卡也入 vehicleItemEls——否则 refreshShopAffordability
-    // 灰态刷新覆盖不到它（EP 花掉后仍显示可点 → 点击才报 EP 不足）
-    if (owned || isNext) vehicleItemEls.set(u.id, el);
-    container.appendChild(el);
-  });
-  // v2.3.1 ⑤：探采平台单组不拆分，「展开更多」交互移除（K = p + 1 窗口足够）
-  bindDelegate(container, (id) => {
-    const u = UPGRADES.find(x => x.id === id);
-    if (!u) return;
-    const wasOwned = (S.upgrades[u.id] || 0) > 0; // v2.3：首次购入推进已购前缀 → 链窗口刷新
-    if (buyVehicle(u)) {
-      updateVehicleItem(u); updateVehicleCollectHeader();
-      if (!wasOwned) dirty.shop = true;
-    }
-    else shopToast(`EP 不足：${u.name} 需要 ${fmt(bulkCostCalc(u, 1))} EP`); // v3.12.0 反馈⑨：与实付同一真源
-  });
-  updateVehicleCollectHeader();
-}
-
-// v2.3：探采占位卡——窗口内非链内下一项的未购载具（复用 .item.locked 样式）；
-// v2.3.1 B3：仅链内下一项可购；v2.3.2 §5.2：锁定感由本 ??? 卡承担（无购买入口）
-function makeVehicleLockedCard(u) {
-  const div = document.createElement('div');
-  div.className = 'item locked';
-  div.innerHTML = lockedItemHtml(CHAIN_PREVIEW); // v4.6.2：统一走 view 层
-  return div;
-}
-
-// v2.4.0：探采高级（星图）门禁占位卡——把原因写在卡上，不暴露后续载具名字（保持 ??? 的探索感）
-function makeVehicleGateCard(reason) {
-  const div = document.createElement('div');
-  div.className = 'item locked';
-  div.innerHTML = lockedItemHtml(reason); // v4.6.2：统一走 view 层
-  return div;
-}
-
-// v2.8.15：DM/s 格式化——极小数保留足够精度（0.0008 而非 0）
-// v4.6.48 反馈①：口径下沉至公共内核 core/format.js fmtRate（顶栏 DM 气泡同口径），此处保留局部名兼容旧调用点。
-const fmtDmPerSec = fmtRate;
-function makeVehicleItem(u) {
-  const owned = S.upgrades[u.id] || 0;
-  const cost = bulkCostCalc(u, 1); // v3.12.0 反馈⑨：单一售价真源
-  const afford = S.ep >= cost;
-  const div = document.createElement('div');
-  div.dataset.buy = u.id;
-  div.className = 'item' + (!afford ? ' cant' : '');
-  // v1.3 D：载具协议加成实时体现在描述里
-  const protoMult = S.upgrades.dmprotocol ? BALANCE.vehicles.protocolMult : 1;
-  if (protoMult > 1) div.title = '载具协议 ×1.5（DM 采集速率提升）'; // v2.8.30：协议加成移入悬浮，卡片主文案精简
-  // v3.7.3 反馈⑥：载具卡不再出现「+X EP/s」——只陈述消耗（EP）与产出（DM）两行。
-  // v2.3.2 反馈②：载具命名彩蛋输入框按缺陷口径移除（用户反馈「外勤摩托队旁异常输入框」），
-  // 命名 input / change 事件 / name_vehicle 彩蛋触发零残留；外勤区域不再渲染任何 input 元素。
-  // v2.8.30：探采卡文案精简为两行（消耗负红 / 产出正绿），障碍信息移除
-  // v4.3.5 反馈⑥：未购卡不再显示「−X EP/s」消耗行——探采未启用前这些速率都不真实发生，
-  //   用户反馈「载具未解锁但消耗含载具」（卡面速率被误读为当前消耗）；已购卡维持显示。
-  const dmIdx = BALANCE.vehicles.ids.indexOf(u.id);
-  const dmRate = dmIdx >= 0 ? BALANCE.vehicles.dmRates[dmIdx] : 0;
-  // v3.3.6 反馈①：卡片单价与页头同口径——含「载具汇率 ×1.15^总载具数」与「班组/研究/鱼缸/集市乘区」；
-  // 原卡片只显示基础单价（12.5 EP/s），页头却按 6600× 乘区显示 179.58M/s，两者差 6 个数量级
-  const vehMult = vehicleRateMult();
-  const probeEp = dmRate > 0 ? (dmRate * vehicleEpPerDm() * vehMult / 60) : 0;
-  if (probeEp > 0 && owned) {
-    // v5.1.12：删「基础单价 × 汇率 × 加成 = …」这类公式解释，只给玩家看得懂的单辆净流
-    div.title = `单辆：−${fmt(probeEp)} EP/s · +${fmtDmPerSec(dmRate * vehMult / 60)} DM/s`;
-  }
-  const lines = owned
-    ? `<div class="veh-line" style="color:var(--bad)">−${fmt(probeEp)} EP/s</div><div class="veh-line" style="color:var(--good)">+${fmtDmPerSec(dmRate * vehMult / 60)} DM/s</div>`
-    : `<div class="veh-line" style="color:var(--bad)">−${fmt(probeEp)} EP/s</div><div class="veh-line" style="color:var(--good)">+${fmtDmPerSec(dmRate * vehMult / 60)} DM/s</div>`;
-  div.innerHTML = `<div class="name"><span>${u.name}</span><span class="count">×${owned}</span></div>
-    <div class="desc">${lines}</div>
-    <div class="cost mono">${fmt(cost)}</div>`;
-  return div;
-}
-
-function updateVehicleItem(u) {
-  const el = vehicleItemEls.get(u.id);
-  if (!el) return;
-  const owned = S.upgrades[u.id] || 0;
-  const cost = bulkCostCalc(u, 1); // v3.12.0 反馈⑨：单一售价真源
-  const cnt = el.querySelector('.count');
-  if (cnt) cnt.textContent = '×' + owned;
-  const c = el.querySelector('.cost');
-  if (c) c.textContent = fmt(cost);
-  el.classList.toggle('cant', S.ep < cost);
-}
+// v5.2.3：旧探采页头与四档载具卡整体撤下，形态改为设施区探采平台升级卡 + 研究点页探采开关。
 
 // ========== 渲染：深渊商店（一次性项：E 分区 + 购后 1s 移入折叠区） ==========
 // v5.2.0：深渊科技改多级——「已解锁区」= 已满级（一次性科技满级即购买 1 次）。
@@ -1193,14 +1059,20 @@ export function refreshShopAffordability() {
     const c = el.querySelector('.cost');
     if (c && c.textContent !== fmt(cost)) c.textContent = fmt(cost); // v2.8.25：thread 成本显示同步（含钳制动态价）
   }
-  // v2.8.25 ④：探采平台（遗物 tab）灰态/成本同步——此前仅购后单卡刷新，EP 变化（其他购买/收入）不刷新 → 图二「EP 不够还显示可购买」
-  for (const [id, el] of vehicleItemEls) {
-    const u = UPGRADES.find(x => x.id === id);
-    if (!u) continue;
-    const cost = bulkCostCalc(u, 1); // v3.12.0 反馈⑨：与实付同一真源
-    el.classList.toggle('cant', S.ep < cost);
-    const c = el.querySelector('.cost');
-    if (c) c.textContent = fmt(cost);
+  // v5.2.3：设施区探采平台卡灰态/成本每帧同步（价仍走 bulkCostCalc 真源）
+  if (probeCardEl && probeCardEl.isConnected) {
+    const u = probeNextVehicle();
+    const cost = u ? bulkCostCalc(u, 1) : Infinity;
+    probeCardEl.classList.toggle('cant', !(Number.isFinite(cost) && (S.ep || 0) >= cost));
+    const c = probeCardEl.querySelector('.cost');
+    const txt = Number.isFinite(cost) ? `${fmt(cost)} EP` : '未解锁';
+    if (c && c.textContent !== txt) c.textContent = txt;
+  }
+  const probeSw = document.querySelector('[data-probe-switch]');
+  if (probeSw) {
+    const on = converterEnabled('vehicles');
+    probeSw.classList.toggle('on', on);
+    probeSw.setAttribute('aria-checked', on ? 'true' : 'false');
   }
   for (const [id, el] of dmItemEls) {
     const u = UPGRADES.find(x => x.id === id);
@@ -1262,8 +1134,6 @@ export function refreshShopAffordability() {
     const c = el.querySelector('.cost');
     if (c) c.textContent = `${fmt(cost)} RP`;
   }
-  // v1.3 D：采集页头期望值随载具数变化（1s 节奏足够）
-  updateVehicleCollectHeader();
 }
 
 

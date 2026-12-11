@@ -116,29 +116,32 @@ try {
     window.__gameDirty && (window.__gameDirty.shop = true, window.__gameDirty.top = true);
   });
   await sleep(400);
+  await page.evaluate(() => document.getElementById('btn-rp')?.click());
+  await sleep(200);
   const d3 = await page.evaluate(() => {
-    const btn = document.querySelector('[data-probe-toggle]');
+    const btn = document.querySelector('[data-probe-switch]');
     if (!btn) return { state: 'absent' };
     return { state: 'present', display: getComputedStyle(btn).display };
   });
   d3.state === 'absent' || d3.display === 'none'
-    ? ok('载具未购时页头开关不可见', JSON.stringify(d3))
-    : bad('载具未购时开关仍显示', JSON.stringify(d3));
+    ? ok('载具未购时研究点页探采开关不可见', JSON.stringify(d3))
+    : bad('载具未购时探采开关仍显示', JSON.stringify(d3));
   // 购入首辆载具：开关应显示
   await page.evaluate(() => {
     const S = window.S;
     S.upgrades = Object.assign({}, S.upgrades, { scooter: 1 });
     window.__gameDirty && (window.__gameDirty.shop = true, window.__gameDirty.top = true);
   });
-  await sleep(400);
+  await page.evaluate(() => document.getElementById('btn-rp')?.click());
+  await sleep(300);
   const d3b = await page.evaluate(() => {
-    const btn = document.querySelector('[data-probe-toggle]');
+    const btn = document.querySelector('[data-probe-switch]');
     if (!btn) return { state: 'absent' };
     return { state: 'present', display: getComputedStyle(btn).display, text: btn.textContent };
   });
   d3b.state === 'present' && d3b.display !== 'none'
-    ? ok('购入载具后开关恢复显示', JSON.stringify(d3b))
-    : bad('购入载具后开关未显示', JSON.stringify(d3b));
+    ? ok('购入载具后研究点页探采开关恢复显示', JSON.stringify(d3b))
+    : bad('购入载具后探采开关未显示', JSON.stringify(d3b));
 
   // ============ ④ 蒸馏区重排 ============
   console.log('\n[④ 蒸馏区重排]');

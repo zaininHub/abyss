@@ -23,13 +23,12 @@ function resetState(extra = {}) {
   return S;
 }
 
-test('①探采文案统一为「-X EP/s  +Y DM/s」，不再出现「购入后按 … 换 … 持续采集」', () => {
+test('①探采平台类灵感工坊化：设施卡只写 -X EP/天 +Y DM/天，状态文案与旧页头下线', () => {
   const shop = stripComments(read('src/modules/shop.js'));
-  assert.ok(/\$\{fmt\(flow\.epPerSec\)\} EP\/s {2}\+\$\{fmtDmPerSec\(dmShown\)\} DM\/s/.test(shop),
-    '页头 info 应为「-X EP/s  +Y DM/s」');
-  assert.ok(!/购入后按 .* 换 .* 持续采集/.test(shop), '旧的「购入后按 … 换 … 持续采集」应删除');
-  assert.ok(/class="veh-line" style="color:var\(--bad\)">−\$\{fmt\(probeEp\)\} EP\/s/.test(shop),
-    '载具卡未购分支也应输出红色 -EP/s 行');
+  assert.match(shop, /EP\/天 {2}\+\$\{fmtRateValue\(dmPerSec\)\} DM\/天/, '设施卡速率行应为「-X EP/天  +Y DM/天」');
+  assert.match(shop, /data-probe-switch="1"/, '探采开关应迁到研究点页');
+  assert.doesNotMatch(shop, /data-probe-toggle|探采中|已暂停/, '旧页头状态与开关话术应彻底下线');
+  assert.doesNotMatch(shop, /购入后按 .* 换 .* 持续采集/, '旧的「购入后按 … 换 … 持续采集」应删除');
 });
 
 test('②深渊遗物：不再有折叠下拉，也不再重复输出分类标题', () => {

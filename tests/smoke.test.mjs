@@ -934,8 +934,11 @@ t('5.3：DM 展示源码断言（v5.0 裂隙卡不再显示当前 DM，只显示
   assert.ok(!riftSrc.includes('rift-dm-balance'), 'v5.0：裂隙卡不再展示当前 DM 余额');
   assert.ok(!riftSrc.includes('当前 DM'), 'v5.0：裂隙卡不应出现「当前 DM」文案');
   assert.ok(riftSrc.includes('奖励 <b'), '裂隙卡应展示奖励');
-  assert.ok(shopSrc.includes('当前 DM: '), '探采页头应展示当前 DM');
-  assert.ok(riftSrc.includes('toFixed') && shopSrc.includes('toFixed(2)'), 'DM 显示精确到小数');
+  // v5.2.3：探采页头整体撤下，DM 速率改由设施卡按游戏天展示；大数走公共 fmtRatePerDay 的 K/M 两位小数。
+  assert.ok(shopSrc.includes('data-probe-switch="1"'), '探采开关应迁到研究点页');
+  assert.ok(!shopSrc.includes('当前 DM:'), '旧探采页头不应残留');
+  const fmtSrc = readFileSync(new URL('../src/core/format.js', import.meta.url), 'utf8');
+  assert.ok(riftSrc.includes('toFixed') && fmtSrc.includes('toFixed(2)'), 'DM 显示精确到小数（K/M 两位）');
 });
 
 t('5.1：满级锁定 UI 源码断言（maxLevel 项满级锁定；无 maxLevel 项无限可购）', () => {

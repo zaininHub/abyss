@@ -209,11 +209,12 @@ test('F5 载具仍然真实扣 EP、入账 DM（核心玩法不回归）', () =>
   assert.ok(Math.abs(computeCps() - cps) < 1e-9, '结算不改变 CPS');
 });
 
-test('F6 商店载具卡不再出现「+X EP/s」', () => {
-  assert.ok(!SHOP.includes('cpsEach'), '不再计算载具 EP 产出');
-  assert.ok(!SHOP.includes('<div class="veh-line">${fmt(cpsEach)} EP/s</div>'), '兜底 EP 行已删');
-  assert.match(SHOP, /−\$\{fmt\(probeEp\)\} EP\/s/, '仍展示消耗');
-  assert.match(SHOP, /DM\/s/, '仍展示 DM 产出');
+test('F6 探采平台卡只展示 -X EP/天 +Y DM/天（旧载具卡与 /s 口径下线）', () => {
+  const probeFn = SHOP.slice(SHOP.indexOf('function probeVehicleTotal'), SHOP.indexOf('export function renderProbeSwitch'));
+  assert.ok(probeFn.length > 100, '探采平台卡函数应存在');
+  assert.doesNotMatch(probeFn, /veh-line|fmtDmPerSec|EP\/s|DM\/s/, '旧载具卡速率行必须整体撤下');
+  assert.match(probeFn, /-\$\{fmtRateValue\(epPerSec\)\} EP\/天/, '卡面仍展示 EP 消耗（每游戏天）');
+  assert.match(probeFn, /\+\$\{fmtRateValue\(dmPerSec\)\} DM\/天/, '卡面仍展示 DM 产出（每游戏天）');
 });
 
 test('F7 Wiki / 配置注释同步', () => {

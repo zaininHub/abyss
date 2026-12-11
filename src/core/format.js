@@ -13,13 +13,17 @@ export function perDay(perSec) {
 export function fmtPerDay(perSec, digits = 1) {
   return `${perDay(perSec).toFixed(digits)}/天`;
 }
-/** 每秒速率 → 玩家可读的「每天」速率：小数保一位，大数走 K/M 缩写（如 1.4M/天）。 */
-export function fmtRatePerDay(perSec) {
+/** 每秒速率 → 玩家可读的「每天」数值（不含单位后缀）：小数保一位，大数走 K/M 两位小数。 */
+export function fmtRateValue(perSec) {
   const d = perDay(perSec);
   const a = Math.abs(d);
-  if (!(a > 0)) return '0/天';
-  if (a < 100) return `${d.toFixed(1)}/天`;
-  return `${fmt(d)}/天`;
+  if (!(a > 0)) return '0';
+  if (a < 100) return d.toFixed(1);
+  return fmt(d);
+}
+/** 每秒速率 → 玩家可读的「每天」速率（如 1.4M/天）；卡面需要「X EP/天」时用 fmtRateValue 拼资源名。 */
+export function fmtRatePerDay(perSec) {
+  return `${fmtRateValue(perSec)}/天`;
 }
 
 /** 已经是「每天」口径的数值 → 「X.X/天」。 */

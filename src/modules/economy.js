@@ -594,8 +594,8 @@ export function vehicleBaseDmPerMin(st = S) {
   BALANCE.vehicles.ids.forEach((id, i) => { sum += (st.upgrades[id] || 0) * BALANCE.vehicles.dmRates[i]; });
   return sum;
 }
-export function vehicleRateMult(st = S) {
-  if (!converterEnabled('vehicles')) return 1;
+export function vehicleRateMult(st = S, ignoreSwitch = false) {
+  if (!ignoreSwitch && !converterEnabled('vehicles')) return 1;
   let m = 1 + fxValue('dmRateAdd') + 0.2 * abyssFishbowlLevel(st);
   if (hasAbyssMarket(st)) m *= 1.5;          // 深渊集市 ×1.5
   m *= researchMult('dm');                 // 星尘精炼（研究点）+8%/级
@@ -607,11 +607,12 @@ export function vehicleRateMult(st = S) {
   m *= leaderGlobalMult();
   return m;
 }
-export function vehicleDmPerMin(st = S) {
+export function vehicleDmPerMin(st = S, ignoreSwitch = false) {
   // v3.3.4 反馈①：探采开关统一口径——原来这里只读 converterOn.vehicles，而页头开关只写 _probeEnabled，
-  // 两轨不同步 → 页头显示「探采中」但 rate=0（永不采集）、关掉也不影响消耗
-  if (!converterEnabled('vehicles')) return 0;
-  return vehicleBaseDmPerMin(st) * vehicleRateMult(st);
+  // 两轨不同步 → 页头显示「探采中」但 rate=0（永不采集）、关掉也不影响消耗。
+  // v5.2.3：ignoreSwitch 仅供「设施卡展示名义速率」使用，结算链路一律保持原口径（不带第二参）。
+  if (!ignoreSwitch && !converterEnabled('vehicles')) return 0;
+  return vehicleBaseDmPerMin(st) * vehicleRateMult(st, ignoreSwitch);
 }
 // 单次采集到账（确定性按速率计算，60s 节拍由 vehicles.tickVehicleCollect 承担；小数累加进 st.dm）
 export function collectVehicleDm(st = S) {

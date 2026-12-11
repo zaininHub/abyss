@@ -106,5 +106,8 @@ test('A6 接线：顶栏 tab 三态 + 深渊商店/探采高级按三态收放',
   const shop = src('src/modules/shop.js');
   assert.match(shop, /const dmStage = accessStage\('dm\.shop', S\);/, '深渊商店先问三态');
   assert.match(shop, /if \(dmStage === 'hidden'\) \{[\s\S]{0,200}?container\.style\.display = 'none';/, '本章不可能解锁 → 整块不显示');
-  assert.match(shop, /accessStage\('vehicle\.advanced', S\) !== 'hidden'/, '探采高级：不可能解锁时不摆 ??? 卡');
+  // v5.2.3：探采平台改为设施区单卡，高级档门禁下沉到 probeNextVehicle 的可购候选筛选。
+  const probeFn = shop.slice(shop.indexOf('function probeNextVehicle'), shop.indexOf('let probeCardEl'));
+  assert.match(probeFn, /accessCheck\(/, '探采候选仍经 accessCheck 门禁');
+  assert.match(probeFn, /'vehicle\.advanced'/, '探采高级档仍按三态门禁筛选可购候选');
 });

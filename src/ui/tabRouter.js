@@ -4,7 +4,7 @@ export function createTabRouter(deps) {
   const {
     dirty, toast, S, petsModuleUnlocked, starChartUnlocked, bindFoldToggle,
     renderRpPanel, renderResearchUpgrades, renderRpFamily, renderFamilyUpgrades,
-    renderVehicles, renderDmShop, renderAchievementPanel,
+    renderDmShop, renderAchievementPanel,
     renderStorylinePanel, renderReligionPanel,
     renderPolicyPanel, renderDelvePanel, renderRiftPanel, renderMirror,
     shapesUnlocked, // v4.1.0：异形例外——组织玩家未过 PT 锚点也放行 pets tab（只开异形分区）
@@ -40,7 +40,7 @@ export function createTabRouter(deps) {
     }
   } // v3.3.1 反馈①：灵感工坊开关并入研究点页 // v2.5 ④ + v2.8.4 ④：研究升级：研究点独立栏目 + v2.7.5 ④：族升级并入 + v2.8.2 ④：RP 加成组并入
   if (abyss) {
-    renderVehicles(document.getElementById('vehicle-shop'));
+    // v5.2.3：探采平台已类灵感工坊化——升级卡在设施区、开关在研究点页，旧载具卡不再渲染。
     renderDmShop(document.getElementById('dm-shop'));
     // v4.2.5 反馈①：「深渊商店」「深渊遗物」纯类目 h3 接入折叠（探采平台带数据行保持页级观感）；
     // 遗物标题同时是深渊商店的折叠边界（foldSiblings 到 h3 即停），防越界收起遗物面板

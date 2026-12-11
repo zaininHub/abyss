@@ -93,8 +93,8 @@ try {
   });
   !d5.hasTitle ? ok('研究点页无「研究点（RP）」标题') : bad('研究点标题残留');
   !d5.hasInfo ? ok('ⓘ 悬浮窗已移除') : bad('rp-info-i 残留');
-  /总计\s+-\d[\d.]*[KMB]? EP\/s\s+\+\d[\d.]*[KMB]? RP\/s/.test(d5.swText)
-    ? ok('自动蒸馏文案为「总计 -X EP/s +Y RP/s」', d5.swText)
+  /-\d[\d.]*[KMB]? EP\/天\s+\+\d[\d.]*[KMB]? RP\/天/.test(d5.swText)
+    ? ok('自动蒸馏文案为「-X EP/天 +Y RP/天」', d5.swText)
     : bad('蒸馏文案不符', d5.swText);
   !/EP 不足自动暂停|回升继续/.test(d5.swText) ? ok('旧括注已移除') : bad('旧括注残留', d5.swText);
 

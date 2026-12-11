@@ -37,7 +37,9 @@ test('v51-M4 router：rift-tab / relics 两入口归一到同一 pane 且两渲�
   assert.match(router, /const abyss = id === 'rift-tab' \|\| id === 'relics'/, '应有 abyss 别名判定');
   assert.match(router, /const key = abyss \? 'rift-tab' : id/, '别名应归一到 rift-tab');
   assert.match(router, /getElementById\('tab-' \+ key\)/, 'pane 应按归一后的 key 取');
-  assert.match(router, /if \(abyss\)[\s\S]*?renderVehicles/, 'DM 资源渲染分支应对 abyss 执行');
+  // v5.2.3：探采平台已类灵感工坊化，abyss 分支只渲染深渊商店；旧载具渲染分支整体撤下。
+  assert.match(router, /if \(abyss\)[\s\S]*?renderDmShop/, 'DM 资源渲染分支应对 abyss 执行');
+  assert.doesNotMatch(router, /renderVehicles/, '旧载具面板不应再由 tab 路由渲染');
   assert.match(router, /if \(abyss\)[\s\S]*?renderRiftPanel/, '裂隙渲染分支应对 abyss 执行');
 });
 

@@ -308,9 +308,10 @@
           <h3 id="abyss-rift-title">深渊裂隙</h3>
           <!-- 子资源余额行：由 renderRiftPanel 同步写入，独立于裂隙面板，供探采平台前插 -->
           <div id="abyss-subres"></div>
-          <h3 class="abyss-cat" style="margin-top:16px" id="vehicle-title">探采平台 <span id="v21-overflow-stat" style="font-size:12px;font-weight:400;color:var(--text-2)"></span></h3>
-          <div id="vehicle-collect" class="vehicle-collect" title=""></div>
-          <div id="vehicle-shop" class="shop-grid"></div>
+          <!-- v5.2.3：探采平台改类灵感工坊形态——升级卡在设施区、开关在研究点页；旧容器留空壳仅为兼容旧 id 守卫。 -->
+          <h3 class="abyss-cat" style="margin-top:16px;display:none" id="vehicle-title">探采平台 <span id="v21-overflow-stat" style="font-size:12px;font-weight:400;color:var(--text-2)"></span></h3>
+          <div id="vehicle-collect" class="vehicle-collect" title="" style="display:none"></div>
+          <div id="vehicle-shop" class="shop-grid" style="display:none"></div>
           <!-- v5.2.1：赛车类目（P房 解锁后显示）。颜色含义只在类目顶部说一次，卡内只有 4 色数字。 -->
           <h3 class="abyss-cat" style="margin-top:16px" id="race-title">赛车</h3>
           <div id="race-panel" class="race-panel"></div>
