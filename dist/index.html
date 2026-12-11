@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>深渊效能工作台 v5.2.0</title>
 <link rel="icon" href="data:,">
-  <script defer src="./assets/index-QIQ4JVmy.js"></script>
+  <script defer src="./assets/index-DASRxxua.js"></script>
   <link rel="stylesheet" href="./assets/style-B_vdRzY7.css">
 </head>
 <body>
@@ -309,7 +309,12 @@
           <h3 id="abyss-rift-title">深渊裂隙</h3>
           <!-- 子资源余额行：由 renderRiftPanel 同步写入，独立于裂隙面板，供探采平台前插 -->
           <div id="abyss-subres"></div>
-          <!-- v5.2.3：探采平台改类灵感工坊形态——升级卡在设施区、开关在研究点页；旧容器留空壳仅为兼容旧 id 守卫。 -->
+          <!-- v5.2.5（用户 12-12）：探采平台回到深渊页——标题 + 开关行（滑块 = 开/关 EP→DM 采集）。
+               买/升级载具仍在设施区（探采平台 ×N 升级卡），此处只承载开关与实时速率；
+               无载具时 renderProbeSwitch 把标题与开关一起隐藏。 -->
+          <h3 class="abyss-cat" style="margin-top:16px;display:none" id="probe-title">探采平台</h3>
+          <div id="probe-switch-host"></div>
+          <!-- v5.2.3：旧载具容器留空壳仅为兼容旧 id 守卫（v523 专项断言其不可见）。 -->
           <h3 class="abyss-cat" style="margin-top:16px;display:none" id="vehicle-title">探采平台 <span id="v21-overflow-stat" style="font-size:12px;font-weight:400;color:var(--text-2)"></span></h3>
           <div id="vehicle-collect" class="vehicle-collect" title="" style="display:none"></div>
           <div id="vehicle-shop" class="shop-grid" style="display:none"></div>

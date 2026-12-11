@@ -595,7 +595,7 @@ export const WIKI_SECTIONS = [
       <li>线程招募：firstCost × 1.25^线程数</li>
       <li>专注：30 × 1.6^级（每级 +8% → +12% → +20% 递增加成；专注优化 -25%、专注心核再 -25% 降价）</li>
       <li>手动蒸馏：用 EP 换 1 RP，成本随灵感蒸馏塔等级下降（每级 -6%）</li>
-      <li>探采平台：载具价 ×1.30^已购数；载具 cps = 0（不产 EP）；EP→DM 汇率 = ${fmt(D.vehicles.epPerDm)} × ${D.vehicles.epPerDmGrowth}^总载具数；载具协议使 DM 采集 ×${D.vehicles.protocolMult}</li>
+      <li>探采平台：载具价 ×1.30^已购数；载具 cps = 0（不产 EP）；每座载具产出 ${D.vehicles.dmRates.map(r => r * 10).join(' / ')} DM 每游戏天（四档递进），换来这些 DM 要付 ${fmt(D.vehicles.epPerDm)} × ${D.vehicles.epPerDmGrowth}^总载具数 EP；载具协议使 DM 采集 ×${D.vehicles.protocolMult}</li>
     </ul>
     <h4>效能建筑 · 全局产出</h4>
     <p>卡面统一写「每级全局产出 +X%」，含义是<b>本级在当前产出基础上带来的增量</b>：加算建筑把 X 个百分点加进全局加法区，乘算建筑按 ×(1+X%) 复利叠进全局乘区，所以同类文案下乘算项的长期收益更高、后期单价也更贵。入门三座（预热节点 / 效能尖塔 / 双倍工坊）按每 +1% 同一基价定价、成本递增同为 ×1.40，同一等级下价格比恒等于加成比；越往后的建筑每 +1% 的单价逐档抬高。</p>

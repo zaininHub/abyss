@@ -99,8 +99,9 @@ export const UPGRADES = [
   // v5.0 反馈：删除「深渊心智」（线程消耗 -40%）——薪资不再有任何减免来源。
   // v1.3 模块 D 第 3 层：载具协议（20 DM 一次性，DM 采集速率 +50%）
   {id:'dmprotocol',name:'载具协议',base:0.0,cps:0.0,dmCost:B.vehicles.protocolDmCost,desc:'DM 采集 +50%',cat:'dm'},
-  // v5.2.1：P房 门禁 + 无限下探（买过赛车后才揭示，见 shop.js 的 dmRevealed）。
-  {id:'pit_garage',name:'P房',base:0.0,cps:0.0,dmCost:RACE.pitDmCost,desc:'开放赛车与自动比赛',cat:'dm'},
+  // v5.2.1：赛车门禁 + 无限下探（买过赛车后才揭示，见 shop.js 的 dmRevealed）。
+  // v5.2.5（用户 12-12）：门禁项原名「P房」与所在分区标题「P房」重名（深渊页出现两个 P房），改名「地下赛事」。
+  {id:'pit_garage',name:'地下赛事',base:0.0,cps:0.0,dmCost:RACE.pitDmCost,desc:'开放赛车与自动比赛',cat:'dm'},
   {id:'infinite_delve',name:'无限下探',base:0.0,cps:0.0,dmCost:RACE.delveDmCost,desc:'消耗 DM 参赛，胜出得余烬',cat:'dm',hidden:true},
   // v2.0 净化节点（矩阵腐化对策，EP 购买、可叠加，速率由 balance.js 配置）
   ...B.corruption.purifiers.map(p => ({

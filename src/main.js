@@ -39,9 +39,8 @@ import { rollProfession, aiSuggestedProfession, tickThreads, autoAssignThreads, 
 // v3.0.0 测试性解耦：侧效工具（日志/toast/脏检查/确认框）下沉到 DOM 无关的 core 模块，
 // 使 shop/expedition/echoShop/rift/tech 可在纯 Node 下单测，浏览器行为不变。
 import { dirty, log, toast, askConfirm, registerConfirmHooks, bindConfirmButtons, paintLogs } from './core/runtime.js';
-import { gateOpen, chapterAtLeast, chapterNumOf, CHAPTER_GATES, SUB_CHAPTERS } from './core/chapterGates.js'; // v4.2.0：章节门禁（一章一新模块） // v2.3.0：提示文案章号取表
+import { gateOpen, chapterAtLeast, CHAPTER_GATES, SUB_CHAPTERS } from './core/chapterGates.js'; // v4.2.0：章节门禁（一章一新模块） // v2.3.0：提示文案章号取表 // v5.2.5：顶栏取消槽位竞争后 chapterNumOf 不再使用
 import { GAMEPLAYS } from './data/gameplays.js'; // 5.3：全局建造队列总览标签
-import { slotCapOf, rhythmOf } from './data/chapterRhythm.js'; // 5.3：顶栏玩法资源随章节槽位动态收放
 import { renderTech, refreshTechState, renderEternal, buyTech, buyEternal } from './modules/tech.js';
 import { ETERNALS } from './data/eternals.js'; // v4.2.6：分章节推演自动玩家购买永恒矩阵（QA 钩子；esCost 走 economy 包装版）
 import { getTechs } from './core/provider.js'; // v3.11.0：30 天推演经产品真实入口购买「自动研究」
@@ -524,6 +523,9 @@ function registerAllPanels() {
   registerPanel({ key: 'riftTab', render: () => {
     const rtEl = document.getElementById('rift-tab-panel');
     if (rtEl) renderRiftPanel(rtEl);
+    // v5.2.5（用户 12-12）：探采开关从研究点页移回深渊页——挂在子资源行与赛车之间，
+    //   「探采平台」分区标题由 renderProbeSwitch 按载具解锁态显隐（无载具时整区不出现）。
+    renderProbeSwitch(document.getElementById('probe-switch-host'));
     renderRacingPanel(document.getElementById('race-panel')); // v5.2.1：赛车类目与裂隙同帧
   } });
   registerPanel({ key: 'expedition', render: () => {
@@ -622,17 +624,15 @@ function renderTop() {
     vsStat.style.display = delveUnlocked() ? '' : 'none';
     hVs.textContent = fmt(S.vs || 0);
   }
-  // 5.3：玩法主资源动态上顶栏——按本章转化槽位开放 + 已发现，最多 3 个；
-  //   featured 玩法优先，其余按门禁章号从新到旧。EP/RP 恒常显，元层/子货币一律不上。
-  const topCh = chapterNumOf(S);
-  const featuredGp = rhythmOf(topCh)?.featured;
+  // v5.2.5（用户 12-12）：「顶部的数值有就展示」——取消 5.3 的「每章最多 3 个玩法资源槽位」竞争。
+  //   旧口径会把 DM 挤出顶栏（ch4 起 star 为 featured、章号更高的 religion/pets 先占位），
+  //   玩家明明拿着 DM 却在顶栏看不到。现在凡是「已发现 / 有余额 / 已解锁」的玩法资源一律常显，
+  //   只保留各自的 on 判定；EP/RP 恒常显，元层与子货币（虔诚）仍不上顶栏。
   const disc = S.resDiscovered || {};
   const starResOn = starChartUnlocked(S) && ((S.starCps || 0) > 0 || !!S.fuelMode
     || (S.expeditionsDone || 0) > 0 || (S.expeditions || []).length > 0 || hasTech('deep_space'));
   const meritOn = !!((S.mirror && ((S.mirror.merit || 0) > 0 || Object.keys(S.mirror.techs || {}).length))
     || (S.mirrorRun && (S.mirrorRun.contract || S.mirrorRun.council)));
-  const topRhythm = rhythmOf(topCh);
-  const topSlotCap = gp => (topRhythm && !topRhythm.legacy ? slotCapOf(gp, topCh) : 3);
   const topCandidates = [
     { gp: 'abyss', el: document.getElementById('h-dm-stat'), on: !!(disc.dm || (S.riftsSealed || 0) > 0 || (S.dm || 0) > 0) },
     { gp: 'pets', el: document.getElementById('h-pt-stat'), on: !!(disc.pt || (S.pt || 0) > 0 || Object.keys(S.pets || {}).length) },
@@ -640,10 +640,8 @@ function renderTop() {
     { gp: 'star', el: document.getElementById('starcps-stat'), on: starResOn },
     { gp: 'mirror', el: document.getElementById('h-merit-stat'), on: meritOn },
     { gp: 'delve', el: document.getElementById('vs-stat'), on: delveUnlocked() },
-  ].filter(c => c.el && topSlotCap(c.gp) > 0 && c.on)
-    .sort((a, b) => ((b.gp === featuredGp) - (a.gp === featuredGp))
-      || ((CHAPTER_GATES[b.gp] || 0) - (CHAPTER_GATES[a.gp] || 0)));
-  const topShown = new Set(topCandidates.slice(0, 3).map(c => c.el));
+  ].filter(c => c.el && c.on);
+  const topShown = new Set(topCandidates.map(c => c.el));
   for (const el of ['h-dm-stat', 'h-pt-stat', 'h-faith-stat', 'starcps-stat', 'h-merit-stat', 'vs-stat']) {
     const node = document.getElementById(el);
     if (node) node.style.display = topShown.has(node) ? '' : 'none';
@@ -1676,7 +1674,7 @@ function policyTickRefresh() {
 const switchTab = createTabRouter({
   dirty, toast, S, petsModuleUnlocked, starChartUnlocked, bindFoldToggle,
   renderRpPanel, renderResearchUpgrades, renderRpFamily, renderFamilyUpgrades,
-  renderDmShop, renderAchievementPanel,
+  renderDmShop, renderAchievementPanel, renderProbeSwitch, // v5.2.5：探采开关随深渊页切换即时渲染
   renderStorylinePanel, renderReligionPanel,
   renderPolicyPanel, renderDelvePanel, renderRiftPanel, renderMirror,
   shapesUnlocked, // v4.1.0：异形例外——组织玩家放行 pets tab（见 tabRouter）
@@ -1860,10 +1858,8 @@ function renderRpPanel() {
     <!-- v4.3.7 反馈④：蒸馏按钮并入灵感工坊开关行尾（shop.js renderAtriumSwitch 内渲染），
          原独立行删除；工坊未购（n=0）时 host 显示一行占位提示，蒸馏按钮仍可用（保留高频操作入口） -->
     <div id="atrium-switch-host"></div>
-    <div id="probe-switch-host"></div>
-  </div>`; // v2.8.7：解释入问号 ⓘ、蒸馏按钮减小 // v3.3.1：工坊开关移入本页 // v4.0.9 反馈②：三行说明压一行 // v4.3.5 反馈⑤：蒸馏下移 // v4.3.7 反馈④：蒸馏并入开关行 // v5.2.3：探采开关并入本页
+  </div>`; // v2.8.7：解释入问号 ⓘ、蒸馏按钮减小 // v3.3.1：工坊开关移入本页 // v4.0.9 反馈②：三行说明压一行 // v4.3.5 反馈⑤：蒸馏下移 // v4.3.7 反馈④：蒸馏并入开关行 // v5.2.3：探采开关并入本页 // v5.2.5（用户 12-12）：探采开关移回「深渊」页，本页只留灵感工坊
   renderAtriumSwitch(document.getElementById('atrium-switch-host'));
-  renderProbeSwitch(document.getElementById('probe-switch-host'));
 }
 
 // v3.7.3 反馈⑤：晋升模块显隐的唯一判定源——与 btn-prestige 的 P3 阶段门控同源。

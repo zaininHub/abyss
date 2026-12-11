@@ -1,7 +1,7 @@
 // v4.6.24：EP 换高级资源的单价阶梯（用户设计约束）rp < dm < pt < fp < 后续新资源。
 //   三个真源必须与 EP_UNIT_COST_LADDER 一致：
 //   rp  ← 灵感工坊（BALANCE.atrium：150 EP/s ÷ 0.15 RP/s）
-//   dm  ← BALANCE.vehicles.epPerDm（车队基价）
+//   dm  ← BALANCE.vehicles.epPerDm（车队基价；v5.2.5 4500→7500，贴着 fp 8000 上限取）
 //   pt  ← BALANCE.hatch.epPerPt（孵化换汇）
 //   fp  ← TEMPLE.faithEpPerUnit（圣所 Lv1 单位成本）
 //   新增转换资源时插入大于上一档的值，防止再次出现 DM(15K)>PT(6K)、FP(2K)<PT(6K) 的错位。

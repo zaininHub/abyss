@@ -582,19 +582,27 @@ export function renderProbeUpgrade(container) {
   probeCardEl = el;
 }
 export function renderProbeSwitch(host) {
+  // v5.2.5（用户 12-12）：开关移回深渊页「探采平台」分区——标题与开关同进同退（无载具即整区隐藏）。
+  const titleEl = typeof document !== 'undefined' ? document.getElementById('probe-title') : null;
   if (!host) return;
-  if (!probeVehicleTotal() || !converterUnlocked('vehicles')) { host.innerHTML = ''; return; }
+  const shown = !!probeVehicleTotal() && converterUnlocked('vehicles');
+  if (titleEl) titleEl.style.display = shown ? '' : 'none';
+  if (!shown) { host.innerHTML = ''; return; }
   const on = converterEnabled('vehicles');
+  // 速率与设施卡同口径（ignoreSwitch 取名义值：关着也显示潜能，结算仍走 probeFlowPerSec）
+  const dmPerSec = vehicleDmPerMin(S, true) / 60;
+  const epPerSec = dmPerSec * vehicleEpPerDm(S);
   // 标签固定为「探采」——开/关只由滑块颜色与 aria 表达，不出现任何状态文字。
   host.innerHTML = `<div class="atrium-row">
     <span style="font-size:12px;color:var(--text-3)">探采</span>
-    ${switchHtml({ on, attrs: 'data-probe-switch="1"', label: '探采', aria: '探采开关' })}
+    <span style="font-size:11px;color:var(--text-3)">-${fmtRateValue(epPerSec)} EP/天  +${fmtRateValue(dmPerSec)} DM/天</span>
+    <span class="atrium-row-act">${switchHtml({ on, attrs: 'data-probe-switch="1"', label: '探采', aria: '探采开关' })}</span>
   </div>`;
   const btn = host.querySelector('[data-probe-switch]');
   if (btn) btn.addEventListener('click', () => {
     setConverterEnabled('vehicles', !converterEnabled('vehicles'));
     save(S);
-    dirty.top = true; dirty.shop = true; dirty.rp = true;
+    dirty.top = true; dirty.shop = true; dirty.rp = true; dirty.rift = true;
     renderProbeSwitch(host);
   });
 }

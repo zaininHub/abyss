@@ -799,10 +799,10 @@ export function playerInit(cfg = {}) {
         const hasVeh = !!(S.upgrades && S.upgrades.scooter);
         // v4.6.25：税率用「静态满额口径」——vehicleDmPerMin 在探采关闭时返回 0，
         // 若直接用它算税，关掉后税=0 → probeAffordable 恒 true → 立刻重开 → 又关……抖动。
-        // nominal perMin = 0.045×载具加成（用 epPerDm 与由 upgrades 反推的载具数还原），
-        // 或简单取「上一帧观测到的税」缓存（首帧用固定 0.045/scooter 近似）。
+        // nominal perMin = 摩托队每分钟 DM 产出 × 载具加成（v5.2.5：0.05→0.1 DM/min）。
+        // 或简单取「上一帧观测到的税」缓存（首帧用固定 0.1/scooter 近似）。
         const scooters = (S.upgrades && S.upgrades.scooter) || 0;
-        const nominalPerMin = q.vehicleRateMult ? 0.045 * q.vehicleRateMult() * scooters : 0.045 * scooters;
+        const nominalPerMin = q.vehicleRateMult ? 0.1 * q.vehicleRateMult() * scooters : 0.1 * scooters;
         const vehTax = q.vehicleEpPerDm ? (nominalPerMin / 60) * q.vehicleEpPerDm() : 0;
         const probeAffordable = q.computeCps() >= vehTax * 2;
         // v5.3-ch1：第 1~2 章的 featured 玩法就是深渊——职守「探采之手」要求 dm>0，
@@ -813,13 +813,13 @@ export function playerInit(cfg = {}) {
         } else if (hasVeh && S._probeEnabled !== false && !probeAffordable && !(S.expeditions || []).length && (S.expeditionsDone || 0) < 1) {
           // 已有载具但养不起：只在前 1 次远征完成前允许关（deep_space 之后远征优先级高于省钱）
           try {
-            q.sim.switchTab('rp'); q.sim.render();
+            q.sim.switchTab('rift-tab'); q.sim.render(); // v5.2.5：探采开关已移入深渊页
             const pb = document.querySelector('[data-probe-switch]');
             if (pb) { pb.click(); st.probeToggles = (st.probeToggles || 0) + 1; }
           } catch (e) { /* 面板未解锁时静默 */ }
         } else if (hasVeh && S._probeEnabled === false && probeAffordable) {
           try {
-            q.sim.switchTab('rp'); q.sim.render();
+            q.sim.switchTab('rift-tab'); q.sim.render(); // v5.2.5：探采开关已移入深渊页
             const pb = document.querySelector('[data-probe-switch]');
             if (pb) { pb.click(); st.probeToggles = (st.probeToggles || 0) + 1; }
           } catch (e) { /* ignore */ }

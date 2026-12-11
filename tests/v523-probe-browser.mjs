@@ -83,10 +83,18 @@ try {
       ? ok('点击后购入一辆并原地更新 ×N', `${before} → ${after.total}`) : bad('购买链路或计数未更新', JSON.stringify(after));
   }
 
-  console.log('\n[C 研究点页探采开关]');
-  await page.evaluate(() => window.__qa.sim.switchTab('rp'));
+  console.log('\n[C 深渊页探采开关（v5.2.5：从研究点页移回深渊）]');
+  await page.evaluate(() => window.__qa.sim.switchTab('rift-tab'));
   await sleep(350);
   {
+    const rpLeft = await page.evaluate(() => {
+      window.__qa.sim.switchTab('rp'); window.__qa.sim.render();
+      const n = document.querySelectorAll('#tab-rp #probe-switch-host [data-probe-switch]').length;
+      window.__qa.sim.switchTab('rift-tab'); window.__qa.sim.render();
+      return n;
+    });
+    rpLeft === 0 ? ok('研究点页已无探采开关') : bad('研究点页仍有探采开关', String(rpLeft));
+    await sleep(200);
     const sw = await page.evaluate(() => {
       const el = document.querySelector('#probe-switch-host [data-probe-switch]');
       if (!el) return null;
@@ -109,7 +117,7 @@ try {
     on === true ? ok('再次点击恢复开启') : bad('开关未恢复', String(on));
   }
 
-  console.log('\n[D 深渊页旧面板撤下]');
+  console.log('\n[D 旧载具面板撤下 / 新探采分区就位]');
   await page.evaluate(() => { window.__qa.sim.switchTab('rift-tab'); window.__qa.sim.render(); });
   await sleep(350);
   {
@@ -125,6 +133,18 @@ try {
     });
     !old.title && !old.collect && !old.shop && old.lines === 0
       ? ok('旧探采标题/页头/载具卡均不可见') : bad('旧面板仍可见', JSON.stringify(old));
+    const sec = await page.evaluate(() => {
+      const t = document.getElementById('probe-title');
+      const row = document.querySelector('#probe-switch-host .atrium-row');
+      return {
+        titleShown: !!t && getComputedStyle(t).display !== 'none',
+        title: t ? t.textContent.trim() : '',
+        rate: row ? row.querySelector('span:nth-child(2)')?.textContent.trim() || '' : '',
+      };
+    });
+    sec.titleShown && /^探采平台$/.test(sec.title) && /^-\S+ EP\/天\s+\+\S+ DM\/天$/.test(sec.rate)
+      ? ok('深渊页出现「探采平台」分区（标题 + 每游戏天速率）', JSON.stringify(sec))
+      : bad('深渊页探采分区缺失或速率行格式不符', JSON.stringify(sec));
   }
 
   console.log('\n[E 零脚本错误]');
