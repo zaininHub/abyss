@@ -1,4 +1,5 @@
 // v2.0 数值配置中心：所有平衡常量集中于此（设计方案 §4.1）
+import { GAME_SECONDS_PER_DAY, rhythmOf } from './chapterRhythm.js';
 
 // ===== v3.7.4 反馈①：组 A「产出与效率」价效统一口径 =====
 // 旧问题：base 与 fx.value 各自手填 → 预热节点 +2% 要 2.5e5、效能尖塔 +10% 也是 2.5e5，
@@ -249,13 +250,13 @@ export const BALANCE = {
     legacy: [
       { id: 'relic_core',   name: '湮灭核心', fx: 0.25, needKey: 'delve', need: 5,   desc: '全局产出 +25%/座' },
       { id: 'relic_vault',  name: '记忆库',   fx: 2.0,  needKey: 'colony', need: 5,  desc: 'EP 存储上限 +100%/座' },
-      { id: 'relic_anchor', name: '虚空锚',   fx: 0.25, needKey: 'rift', need: 10,  desc: '裂隙余烬 +25%/座' },
+      { id: 'relic_anchor', name: '虚空锚',   fx: 0.25, needKey: 'rift', need: 10,  desc: '余烬产出 +25%/座' },
     ],
     legacyCap: 3,
     upgBase: 50, upgGrowth: 1.6,
     upgs: [
       { id: 'echo_global', name: '回响增幅', cap: 5, desc: '回响全局倍率 +30%/级' },
-      { id: 'echo_rift', name: '裂隙共鸣', cap: 3, desc: '裂隙余烬获取 +100%/级' },
+      { id: 'echo_rift', name: '裂隙共鸣', cap: 3, desc: '余烬获取 +100%/级' },
       { id: 'echo_delve', name: '深潜共振', cap: 3, desc: '深潜产出 +50%/级' },
       { id: 'echo_faith', name: '信仰共鸣', cap: 3, desc: 'FP 产出 +50%/级' },
       { id: 'echo_pet', name: '异兽共鸣', cap: 3, desc: '宠物经验获取 +100%/级' },
@@ -398,9 +399,10 @@ export const BALANCE = {
     delveCorruptGrowth: 0.10,       // 裂隙每级 +10%（相对 Lv1）
     delveCorruptRunCap: 50,         // 单次深入腐化上限 %（2 次填满）
     delveBonusDm: 3,                // 完成额外 DM ×级
-    // 裂隙余烬（跨转生保留）
-    emberSeal: 10, emberEmbrace: 8, emberDelve: 5,
-    upgBase: 20, upgGrowth: 1.6,
+    // v5.2.2 反馈③：裂隙只产 DM，不再产余烬——余烬唯一来源是赛车胜出（约 1.2 / 游戏年）。
+    //   旧 emberSeal/emberEmbrace/emberDelve 三键随裂隙余烬奖励一并下线；余烬价同步降到 1~5 量级，
+    //   否则「首级 20 余烬」要等 16 游戏年，前期直接死锁。
+    upgBase: 1, upgGrowth: 1.6,
     // v3.3.9 反馈⑤：裂隙等级改「科技树 · EP+DM 无限升级」——移除余烬探测井的等级上限职能，
     // 裂隙等级 = cps 潜力级（1~5）+ 科技等级（无限），每级提升奖励（DM/RP/余烬）
     levelTech: { baseEp: 2e5, epGrowth: 1.9, baseDm: 10, dmGrowth: 1.7 },
@@ -410,17 +412,17 @@ export const BALANCE = {
       charm:    { name: '裂隙护符', cap: 5, desc: '封印成本 -10%/级' },
       echo:     { name: '余烬共振', cap: 3, desc: '虚空碎片奖励 +50%/级' },
       // v2.8.30：裂隙自动动作（消耗大量余烬，单级；开关互斥最多开一个）
-      auto_seal:    { name: '自动封印仪',   cap: 1, desc: '裂隙出现时自动封印' },
+      auto_seal:    { name: '自动封印仪',   cap: 1, emberBase: 2, desc: '裂隙出现时自动封印' },
       // v4.3.3 反馈⑧：去「（-20% EP 换爆发）」「（消耗 EP/DM）· 开关在左侧自动转化」文案——
       //   三项统一在裂隙树内做互斥开关，细节只留 wiki。
-      auto_embrace: { name: '自动拥抱协议', cap: 1, desc: '裂隙出现时自动拥抱' },
-      auto_descent: { name: '无限深入',     cap: 1, desc: '裂隙出现时自动深入探索' },
+      auto_embrace: { name: '自动拥抱协议', cap: 1, emberBase: 2, desc: '裂隙出现时自动拥抱' },
+      auto_descent: { name: '无限深入',     cap: 1, emberBase: 2, desc: '裂隙出现时自动深入探索' },
       // v3.4.9 反馈②：昂贵的余烬升级——腐化每涨 5% 自动净化 5%（EP 充足时），需先买「无限深入」
-      auto_purify:  { name: '自动净化仪',   cap: 1, emberBase: 1200, desc: '腐化每涨 +5% 自动净化 -5%（内置 CD 20 秒）' },
+      auto_purify:  { name: '自动净化仪',   cap: 1, emberBase: 5, desc: '腐化每涨 +5% 自动净化 -5%（内置 CD 20 秒）' },
       // v3.4.5 反馈②：语音文案改为「???」，动画改为屏幕底部中央一只左右打量你的眼睛（见 modules/abyssGaze.js）
       gaze: { name: '深渊凝视', cap: 1, desc: '???', egg: true },
       // v3.6.0 方向④：裂隙余烬升级树扩充
-      wellspring: { name: '余烬井喷', cap: 8, desc: '裂隙余烬产出 +12%/级' },
+      wellspring: { name: '余烬井喷', cap: 8, desc: '余烬产出 +12%/级' },
       voidheart:  { name: '虚空之心', cap: 5, desc: '虚空碎片(VS)奖励 +30%/级' },
     },
   },
@@ -517,7 +519,7 @@ export const BALANCE = {
     // v3.12.12 反馈⑧：AI 助手「购买（扩编）」从 EP 直接购买按钮迁至研究点单独类目——
     // 每级 +1 名助手（绑定动作后自动执行），需先研究科技树「AI 管理核心」（解锁仍留在升级商店）。
     { id: 'rp_ai_unit',     name: '助手扩编协议', cap: 20, base: 1200, growth: 1.20, fx: null, requiresTech: 'ai_core', desc: '每级 +1 名 AI 助手' },
-    { id: 'rp_sync',        name: '星际同调',   cap: 1,  base: 3000, growth: 1.5,  fx: { key: 'sync', v: 1 }, requiresTech: 'deep_space', desc: '研究点与异兽饼干的储备上限，随 EP 上限一起抬高' },
+    { id: 'rp_sync',        name: '星际同调',   cap: 1,  base: 3000, growth: 1.5,  fx: { key: 'sync', v: 1 }, requiresTech: 'deep_space', desc: 'RP / PT 上限跟随 EP 上限提高' },
   ],
   corruption: {
     accumulateRate: 0.1,       // 每秒按溢出比例累积
@@ -544,3 +546,33 @@ export const BALANCE = {
 // v4.8.10：PT 作为 RP 之后的资源，单价必须高于 RP（且高于 FP）——阶梯顺序调整为 rp < dm < fp < pt。
 // v4.8.14：圣所 EP 单价基准 7200→8000（购买降价、持续消耗提价），阶梯仍保持 rp < dm < fp < pt。
 export const EP_UNIT_COST_LADDER = { rp: 3000, dm: 4500, fp: 8000, pt: 120000 };
+
+/**
+ * 异兽孵化换汇（v5.2.0：按本章节奏自适应，替代裸读 BALANCE.hatch）。
+ *
+ * 问题：BALANCE.hatch 是按中后期标定的（6000 EP/s → 0.05 PT/s，隐含单价 120000 EP/PT），
+ *   而第 2 章的 featured 玩法就是「异兽孵化」，该章预算 cps 只有 ~222/s（实测峰值 382）。
+ *   6000 EP/s 等于收入的 20 余倍 → pt:hatch 流恒欠供（v4.6.52 的「pay affordable, produce 0」）
+ *   → 第一只异兽永远孵不出 → ch2 引导链断在第一步。
+ *
+ * 规则（等比折算，PT 速率恒定）：
+ *   scale = min(1, 本章预算 cps / (base.epPerSec × 2))
+ *   · 预算 cps = epTarget / (budgetDays × 600)，与四闸同源，不引入新常量；
+ *   · EP/s 与 epPerPt 同乘 scale → PT 产出保持 0.05/s，只是「1 PT 更便宜」；
+ *   · 等比折算的妙处在 PT 有上限（ptCap 1000）：整箱 PT 的总 EP 成本 = 1000 × epPerPt × scale
+ *     被钳在「本章 EP 目标的一小部分」，不会因为便宜而抽干经济；
+ *   · ch6 起预算 cps ≥ 2.4e4 → scale = 1，数值与旧版完全一致（中后期零漂移）。
+ * 单价阶梯 EP_UNIT_COST_LADDER.pt 保持不变（它是静态比价守卫的真源，锁定在单测里）。
+ */
+export function hatchCfgFor(chapter) {
+  const base = BALANCE.hatch || { epPerSec: 6000, epPerPt: 120000 };
+  const r = rhythmOf(chapter);
+  if (!r || !r.epTarget || !r.budgetDays) return { ...base };
+  const budgetCps = r.epTarget / (r.budgetDays * GAME_SECONDS_PER_DAY);
+  const scale = Math.min(1, budgetCps / Math.max(1, base.epPerSec * 2));
+  if (!(scale > 0) || scale >= 0.999) return { ...base };
+  return {
+    epPerSec: Math.max(1, base.epPerSec * scale),
+    epPerPt: Math.max(1, base.epPerPt * scale),
+  };
+}

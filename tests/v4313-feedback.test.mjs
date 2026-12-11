@@ -40,10 +40,13 @@ test('R1b sp3 残留补结算静默（帧扫描不打日志）', () => {
 
 // ============ ② 裂隙科技门控 + 文案 ============
 
-test('R2a 裂隙升级树在余烬获取前不渲染 + 类目标题改「裂隙强化」', () => {
+test('R2a 裂隙升级树按「已见裂隙 / 余烬 / 已购」显隐 + 类目标题「裂隙强化」', () => {
   const src = stripComments(read('src/modules/rift.js'));
   assert.ok(/emberSeen\s*=\s*\(S\.riftEmber\s*\|\|\s*0\)\s*>\s*0/.test(src), '余烬获取判定缺失');
-  assert.ok(/if\s*\(emberSeen\)\s*\{/.test(src), '科技树未按余烬门控');
+  assert.ok(/if\s*\(showSection\)\s*\{/.test(src), '科技树未按分区门控');
+  // v5.2.2：不再一次性铺开全部 11 项，按类递进揭示。
+  assert.ok(/visibleItems\('rift', S\)/.test(src), '裂隙强化应按类递进揭示');
+  assert.ok(/timedBar\(work\.rec/.test(src), '每个升级项应有游戏天进度条');
   // v5.1.0-alpha 再反馈：标题从面板内 11px 小字升为 index.html 的 h3#abyss-rift-sec-title，并改名「裂隙强化」
   const html = read('index.html');
   assert.ok(/id="abyss-rift-sec-title">裂隙强化</.test(html), '类目标题应为「裂隙强化」（h3）');
@@ -70,7 +73,7 @@ test('R3 两条 .btn:hover 规则都排除 tab-locked', () => {
 
 test('R4a 裂隙开启日志改「入口已开放」', () => {
   const src = stripComments(read('src/modules/rift.js'));
-  assert.ok(/探采平台与科技入口已开放/.test(src), '日志未改入口语义（商店已更名科技）');
+  assert.ok(/探采平台与 P房 入口已开放/.test(src), '日志未改入口语义（商店已更名 P房）');
   assert.ok(!/探采平台与深渊商店已解锁/.test(src), '旧「已解锁」文案残留');
 });
 

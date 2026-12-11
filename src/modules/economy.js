@@ -7,7 +7,7 @@ import { ETERNALS, esCost as _esCost } from '../data/eternals.js';
 import { PETS, petBaseMult, petOwnedBaseMult, PET_OWNED_RATIO, petLevelMilestoneMult, petsStarving, petKindOf, petFedIds } from '../data/pets.js';
 import { moodMultFor, HYPER_CONVERTER_ID } from '../data/threads.js';
 import { crewPush } from './crew.js';
-import { BALANCE } from '../data/balance.js';
+import { BALANCE, hatchCfgFor } from '../data/balance.js';
 import { policyMult, POLICY_KEY_LABEL } from '../data/policies.js';
 import { devotionMult, faithCap } from '../data/religions.js';
 import { faithDrainPerSec } from './religions.js';
@@ -25,7 +25,6 @@ import { prestigeNeedFor, compressCps, cpsCapFor } from '../data/curve.js';
 import { prestigeGainOf, esGainOf } from '../core/prestigeMath.js';
 import { rankOf, rankPassivePoints, protocolEffects } from '../core/meta.js'; // 5.3：职级被动 / PP 开局协议
 import { relicMult } from '../data/relics.js';
-import { rigEpDiscount } from '../data/rig.js'; // v5.2.0（反馈 11）：漂移省油科技折扣
 import { mirrorGlobalMult, mirrorOfflineMult } from './mirror.js';
 import {
   threadBindOutputFactor, threadBindSalaryFactor, converterThreadBoost,
@@ -625,10 +624,7 @@ export function vehicleEpPerDm(st = S) {
   BALANCE.vehicles.ids.forEach(id => { total += (st.upgrades[id] || 0); });
   // v3.6.1：几何单价（不取整）委托 pricing.js
   const raw = geomCostRaw({ base: BALANCE.vehicles.epPerDm, growth: BALANCE.vehicles.epPerDmGrowth || 1, owned: 0, qty: total, mult: 1 });
-  // v5.2.0（反馈 11）：赛车坊「漂移省油」科技把 EP→DM 的单价压下来（-8%/级，最多 6 折）。
-  //   只改单价、不改产量：同一笔 EP 换到更多 DM，但 DM 上限与产出速率不动，EP 需求不会因此上扬。
-  const econLv = (st.upgrades && st.upgrades.rig_econ) || 0;
-  return raw * rigEpDiscount(econLv);
+  return raw;
 }
 // ========== v1.3 L1：科技成本潮汐乘数 ==========
 // v2.8.7：科技树成本多资源（综合产物齐耗，量最大）——cost 为 {rp,ep,dm...} 对象；退潮乘数仅作用于 RP 部分
@@ -1205,7 +1201,7 @@ export function totalDrainPerSec(st = S) {
 export function ptHatchEpPerSec(st = S) {
   if (st.ptAutoHatch !== true || st.ptDistillOn !== true) return 0;
   // v2.8.0 反馈④：单价改读 BALANCE.hatch（此前硬编码 15000，与 balance 两份漂移）
-  return (BALANCE.hatch?.epPerSec || 1500) * (st.ptHatchLv || 1) * converterThreadBoost('hatch');
+  return (hatchCfgFor(st.chapter).epPerSec || 1500) * (st.ptHatchLv || 1) * converterThreadBoost('hatch');
 }
 
 // ========== EP 存储上限 ==========

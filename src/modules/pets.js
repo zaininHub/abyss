@@ -1,9 +1,10 @@
 import { S, save } from '../state.js';
+import { perDay } from '../core/format.js'; // v5.2.0：孵化速率改「/天」一位小数
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块
 import { petBaseMult, petLevelMilestoneMult, petsStarving as _petsStarving, petKindOf, petFedIds, PET_FOOD_GOODS, PET_SNACK, PET_SNACK_SPECIAL_EXP, PET_TREATS, PET_QUEST, petQuestCount, petQuestNeed, petQuestHint, enqueueHiddenPets, hiddenPetLogTick, petGenericSnackExpMult, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost, petGoodsUnlocked, petSpecialUnlocked, petSpecialChain, HUNGER_MAX, HUNGER_EAT_RATE, HUNGER_DECAY_RATE, HUNGER_SLOW_BELOW, HUNGER_SLOW_MULT, STARVE_DEATH_SEC } from '../data/pets.js';
 import { getStorylinePets } from '../core/storylineContent.js'; // v3.7.0：异兽表按当前故事线动态合并
 import { elv, echoLv, fmt, petMult, ptCap, spendRes, buyRes } from './economy.js'; // v3.3.9 反馈⑦：PT 上限（满仓即停） // v5.1.12：回响·异兽共鸣（宠经 +100%/级）
-import { BALANCE } from '../data/balance.js'; // v3.4.0 反馈③：孵化汇率与 tick 同源
+import { BALANCE, hatchCfgFor } from '../data/balance.js'; // v3.4.0 反馈③：孵化汇率与 tick 同源；v5.2.0 按章折算
 import { accessCheck } from '../core/access.js'; // v2.3.0：异兽购买走访问层（PT 锚点）
 import { petsModuleUnlocked } from './disclosure.js'; // v4.1.0：异形例外——组织玩家未过异兽锚点时引导行渲染
 import { converterThreadBoost, setConverterEnabled } from './threadBinding.js'; // v3.3.3 反馈⑦：孵化产出随绑定线程加成（显示与 tick 同口径） // v4.3.20 反馈②：孵化关闭线程下岗
@@ -308,16 +309,18 @@ export function buySnack() {
 }
 
 // v4.6.38 反馈（m09922）：零食消费唯一入口——异兽卡上的「投喂」按钮。
-// v5.0 反馈：5 级以后投喂任务需求 >5 时，默认一次投喂 5 份（不够 5 份则按钮灰显）。
-// v5.1.0-alpha 反馈：库存凑不满 5 份时不再整颗按钮灰掉——降级为「投喂」（1 份/次），
-//   玩家可以一份一份把剩下的零食喂完（此前 3 份专用零食也点不动，只能先去囤货）。
+// v5.2.1 定稿：投喂×5 的三条件见 petFeedBatch；不满足时一律「投喂」（1 份/次），
+//   不再出现灰掉的批量按钮。两种投喂都先消耗该异兽的专属零食。
 export function petFeedBatch(p, id) {
-  // v5.2.0（用户 12-11 反馈 3）：批量投喂只认「专属零食 > 5 且等级 > 5」这一条——
-  //   其余情况（等级不够、专属零食不足 6 份、只剩通用零食）一律单份投喂。
-  //   通用零食不再参与凑数：专用才是这只异兽的心头好，也是批量投喂的代价。
-  if (!p || p.level <= 5) return 1;
+  // 三个条件同时满足才给「投喂×5」：① Lv>=5；② 专属零食存量 >=5；
+  // ③ 当前隐藏任务剩余需求 >=5。任一不满足就是单份「投喂」。
+  if (!p || (Number(p.level) || 0) < 5) return 1;
   const spec = Math.floor((id && S.petSnackSpecial && S.petSnackSpecial[id]) || 0);
-  return spec > 5 ? 5 : 1;
+  if (spec < 5) return 1;
+  const q = p.quest;
+  const remain = q && Number.isFinite(q.need) && q.need > 0
+    ? q.need - (Number(q.prog) || 0) : 0;
+  return remain >= 5 ? 5 : 1;
 }
 
 // 先吃该异兽的专用零食（+240，效果好），没有再用通用零食（+60，效果平平）；都没有则失败。
@@ -712,14 +715,14 @@ export function renderPetGrid(container) {
   html += `<div style="grid-column:1/-1;font-size:11px;color:var(--text-2);margin-bottom:4px">出战位 ${actives.length}/3${starving ? ' —— <b style="color:var(--bad)">粮食不足，全部休战中</b>' : ''}${resCount > 0 ? ` · <span style="color:var(--purple,#b18cff)">常驻 ${resCount}</span>` : ''}</div>`;
   for (const id of ownedIds) html += petCardHtml(id, S.pets[id], actives, starving);
 
-  const hatchCfg = BALANCE.hatch || { epPerSec: 12000, epPerPt: 120000 };
+  const hatchCfg = hatchCfgFor(S.chapter); // v5.2.0：与 pt:hatch 流同源
   const hatchBoost = converterThreadBoost('hatch');
   const hatchPtPerSec = (hatchCfg.epPerSec / Math.max(hatchCfg.epPerPt, 1)) * hatchLv * hatchBoost * flowMultiplier('pt', { S });
   const hatchEpPerSec = hatchCfg.epPerSec * hatchLv * hatchBoost;
   // v2.8.0 反馈③：未解锁时不再显示「孵化未解锁——到商店购买」提示（纯噪音，商店里自然看得到）
   // v3.12.17 用户反馈：PT 已满不在孵化条显示任何提示（先撤长文案，后连「· 已满」状态词一并去掉；语义见 title / 消耗明细）
   const hatchCtl = autoHatch
-    ? `<span style="font-size:12px;color:var(--text-2)" title="消耗 ${fmt(hatchEpPerSec)} EP/s（${fmt(hatchCfg.epPerPt)} EP/PT）">异兽孵化 ×${hatchLv}：<b style="color:var(--pink)">+${fmt(hatchPtPerSec)} PT/s</b>${S._hatchStalled ? ' <b style="color:var(--warn)">· EP 不足，暂停</b>' : ''}</span>
+    ? `<span style="font-size:12px;color:var(--text-2)" title="消耗 ${perDay(hatchEpPerSec).toFixed(1)} EP/天（${fmt(hatchCfg.epPerPt)} EP/PT）">异兽孵化 ×${hatchLv}：<b style="color:var(--pink)">+${perDay(hatchPtPerSec).toFixed(1)} PT/天</b>${S._hatchStalled ? ' <b style="color:var(--warn)">· EP 不足，暂停</b>' : ''}</span>
       ${switchHtml({ on: ptOn, attrs: 'data-pt-distill-toggle="1" style="margin-left:auto"', label: ptOn ? '孵化开' : '孵化关', aria: '孵化开关' })}`
     : '';
   if (hatchCtl) html += `<div style="grid-column:1/-1;display:flex;align-items:center;gap:10px;margin:4px 0;padding:8px 10px;border:1px solid var(--border);border-radius:6px;background:var(--bg-2,#141821)">${hatchCtl}</div>`;

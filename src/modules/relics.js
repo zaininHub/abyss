@@ -5,6 +5,8 @@ import { fmt, spendRes, buyRes } from './economy.js'; // v4.6.37：购买必须�
 import { RELICS, PURIFIER_DEFS, relicLevel, relicCost, relicEmberCost, relicMult, relicsUnlocked } from '../data/relics.js'; // v2.8.0：净化节点定义下沉 data 层（AI 也要读价）
 import { accessCheck } from '../core/access.js';
 import { relicsTabOpen } from '../core/unlocks.js'; // v2.4.0：tab 可见性（章节 ∧ 裂隙）与购买权限分离
+import { timedBar } from '../core/timed.js'; // v5.2.2：每件遗物的每次升级各自消耗游戏天
+import { visibleItems, workState, beginWork } from '../data/abyssTracks.js'; // v5.2.2：按类递进揭示
 
 let toastFn = null;
 // v5.0 反馈：手动点击类操作全部静默——保留 setter 供装配层调用，但不再写系统日志。
@@ -19,22 +21,32 @@ export function buyRelic(id) {
   const gate = accessCheck('relic.buy', S);
   if (!gate.ok) return { ok: false, reason: gate.reason };
   if (!r.gate()) return { ok: false, reason: '该遗物尚未苏醒（进度不足）' };
+  // v5.2.2：按类递进——未揭示的类别直调也买不到；每次升级各自起一段游戏天工期。
+  if (!visibleItems('relic', S).includes(id)) return { ok: false, reason: '这一类尚未解锁' };
+  if (workState('relic', id, S).rec) return { ok: false, reason: '正在解锁' };
   const lv = relicLevel(id);
   if (lv >= r.cap) return { ok: false, reason: '已达遗物上限' };
-  // v5.2.0（反馈 11）：遗物双价——DM（深渊物质）+ 余烬（赛车坊把 DM 烧出来的产物）。
+  // v5.2.2：遗物双价——DM（深渊物质，探采平台）+ 余烬（赛车胜出，长线稀缺）。
   //   两种都先按「够不够」明说缺口，不做静默兜底。
   const cost = relicCost(id);
   const emberCost = relicEmberCost(id);
   if ((S.dm || 0) < cost) return { ok: false, reason: `深渊物质不足（需 ${fmt(cost)} DM，当前 ${fmt(S.dm || 0)}）` };
-  if (Math.floor(S.riftEmber || 0) < emberCost) return { ok: false, reason: `裂隙余烬不足（需 ${fmt(emberCost)}，当前 ${fmt(Math.floor(S.riftEmber || 0))}）` };
+  if ((Number(S.riftEmber) || 0) < emberCost) return { ok: false, reason: `裂隙余烬不足（需 ${fmt(emberCost)}，当前 ${fmt(Number(S.riftEmber) || 0)}）` };
   S.dm -= cost;
   spendRes('dm', cost); buyRes('dm'); // v4.6.37：遗物也是 DM 消费口——不记账会让「遗物锻造/遗物收藏」任务进度永远不动
-  S.riftEmber = Math.floor(S.riftEmber || 0) - emberCost; // 余烬整数口径（与余烬树/显示一致）
-  S.relics = S.relics || {};
-  S.relics[id] = lv + 1;
+  S.riftEmber = (Number(S.riftEmber) || 0) - emberCost; // v5.2.2：赛车每胜可产 0.1 余烬，扣费保留小数不吞零头
+  const rec = beginWork('relic', id, lv, S);
   save(S);
-  if (toastFn) toastFn(`🌀 遗物「${r.name}」苏醒 Lv.${lv + 1}`);
-  return { ok: true, level: lv + 1 };
+  return { ok: true, pending: true, days: rec.durDays };
+}
+
+/** v5.2.2：工期到点后由 abyssWork.stepAbyssWork 调用——等级在这里才真正生效。 */
+export function applyRelicLevel(id, st = S) {
+  if (!st.relics || typeof st.relics !== 'object') st.relics = {};
+  st.relics[id] = (Number(st.relics[id]) || 0) + 1;
+  save(st);
+  const r = RELICS.find(x => x.id === id);
+  if (toastFn) toastFn(`🌀 遗物「${r ? r.name : id}」苏醒 Lv.${st.relics[id]}`);
 }
 
 // v2.8.22 ⑥：净化节点购买（DM，限 3 级）——定义已下沉 data 层（v2.8.0）
@@ -113,15 +125,19 @@ export function renderRelics(container) {
       </div>`;
     }
   }
+  // v5.2.2：只渲染已揭示的遗物类别——完成本类任一件（工期到点生效）才揭示下一类。
+  const allowed = new Set(visibleItems('relic', S));
   for (const r of RELICS) {
+    if (!allowed.has(r.id)) continue;
     const lv = relicLevel(r.id);
     const gateOk = r.gate();
     const maxed = lv >= r.cap;
     const cost = relicCost(r.id);
     const emberCost = relicEmberCost(r.id);
     const dmEnough = (S.dm || 0) >= cost;
-    const emberEnough = Math.floor(S.riftEmber || 0) >= emberCost;
-    const canBuy = gateOk && !maxed && dmEnough && emberEnough;
+    const emberEnough = (Number(S.riftEmber) || 0) >= emberCost;
+    const work = workState('relic', r.id, S);
+    const canBuy = gateOk && !maxed && !work.rec && dmEnough && emberEnough;
     const priceText = `${fmt(cost)} DM + ${fmt(emberCost)} 🔥`;
     const lackText = !dmEnough ? `DM 不足（需 ${fmt(cost)}）` : `余烬不足（需 ${fmt(emberCost)}）`;
     // v2.8：负向效果（混沌触须 = AI 决策间隔缩短）按 ×(1-effect·lv) 展示，避免「-10% 却显示 ×1.10 增益」语义矛盾
@@ -133,8 +149,9 @@ export function renderRelics(container) {
         <div style="font-weight:600;color:${gateOk ? 'var(--purple)' : 'var(--text-3)'}">${r.name} <span style="font-size:11px;color:var(--text-2)">Lv.${lv}/${r.cap}</span></div>
         <div style="font-size:12px;color:var(--text-2);margin-top:2px">${r.desc}（当前 ${fmtMultDelta(effNow)}${effNext ? ` → ${fmtMultDelta(effNext)}` : ''}）</div>
         ${gateOk ? '' : `<div style="font-size:11px;color:var(--text-3);margin-top:2px">未苏醒：需 ${r.gateHint || '更深层深渊进度'}</div>`}
+        ${work.rec ? timedBar(work.rec, S, 'gd-bar-compact', `data-abyss-bar="relic:${r.id}"`) : ''}
       </div>
-      <button class="btn ${canBuy ? '' : 'disabled'}" data-relic-buy="${r.id}" ${canBuy ? '' : 'disabled'} title="${canBuy ? `唤醒：-${priceText}` : maxed ? '已达上限' : !gateOk ? '进度不足' : lackText}">${maxed ? '已圆满' : priceText}</button>
+      <button class="btn ${canBuy ? '' : 'disabled'}" data-relic-buy="${r.id}" ${canBuy ? '' : 'disabled'} title="${work.rec ? '解锁中' : canBuy ? `唤醒：-${priceText}` : maxed ? '已达上限' : !gateOk ? '进度不足' : lackText}">${work.rec ? '解锁中' : maxed ? '已圆满' : priceText}</button>
     </div>`;
   }
   container.innerHTML = html;
@@ -164,7 +181,8 @@ export function refreshRelicAffordability() {
       const maxed = lv >= r.cap;
       const cost = relicCost(id);
       canBuy = gateOk && !maxed && (S.dm || 0) >= cost
-        && Math.floor(S.riftEmber || 0) >= relicEmberCost(id);
+        && (Number(S.riftEmber) || 0) >= relicEmberCost(id)
+        && !workState('relic', id, S).rec; // v5.2.2：工期中不可重复购买
     }
     card.classList.toggle('relic-gated', !canBuy);
     const btn = card.querySelector('[data-purifier-buy], [data-relic-buy]');

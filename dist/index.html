@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>深渊效能工作台 v5.2.0</title>
 <link rel="icon" href="data:,">
-  <script defer src="./assets/index-CFjfdsVl.js"></script>
-  <link rel="stylesheet" href="./assets/style-CCQqHK7s.css">
+  <script defer src="./assets/index-DvKUlldh.js"></script>
+  <link rel="stylesheet" href="./assets/style-B_vdRzY7.css">
 </head>
 <body>
 <div id="app">
@@ -251,7 +251,7 @@
           <!-- v3.3.1 反馈①②：灵感工坊 / 异兽孵化升级并入「设施」区（卡内只有购买与升级；开关分别在研究点/异兽页） -->
           <!-- v3.4.7 反馈⑥：升级商店中所有不能无限购买的（线程强化 7 件全部限购、效能建筑全部族内封顶）整体并入「设施」区——
                两个原标题仅当区内存在可无限购买的项时才显示（当前均为空 → 恒隐藏），有限项在设施区尾部继续按原分组渲染 -->
-          <h3 style="margin-top:12px" id="bld-title">设施</h3>
+          <h3 style="margin-top:12px" id="bld-title"><b>设施</b></h3>
           <div id="building-list" class="shop-grid"></div>
           <h3 style="margin-top:12px" id="thread-title" hidden>线程强化</h3>
           <div id="thread-shop" class="shop-grid"></div>
@@ -303,7 +303,7 @@
         <div class="tab-pane" id="tab-delve">
           <div id="delve-panel"></div>
         </div>
-        <!-- 深渊 tab：子资源余额 → 探采平台 → 裂隙强化 → 科技 → 遗物。
+        <!-- 深渊 tab：子资源余额 → 探采平台 → 赛车 → 裂隙强化 → P房 → 遗物。
              保留所有内部 id 与事件委托宿主；#btn-relics / #tab-relics 仍是隐藏别名以兼容旧脚本。 -->
         <div class="tab-pane" id="tab-rift-tab">
           <h3 id="abyss-rift-title">深渊裂隙</h3>
@@ -312,11 +312,14 @@
           <h3 class="abyss-cat" style="margin-top:16px" id="vehicle-title">探采平台 <span id="v21-overflow-stat" style="font-size:12px;font-weight:400;color:var(--text-2)"></span></h3>
           <div id="vehicle-collect" class="vehicle-collect" title=""></div>
           <div id="vehicle-shop" class="shop-grid"></div>
+          <!-- v5.2.1：赛车类目（P房 解锁后显示）。颜色含义只在类目顶部说一次，卡内只有 4 色数字。 -->
+          <h3 class="abyss-cat" style="margin-top:16px" id="race-title">赛车</h3>
+          <div id="race-panel" class="race-panel"></div>
           <!-- v5.1.0-alpha 再反馈：裂隙类目补正式 h3 标题（原为面板内 11px 小字，与其余类目字号不一致）；
                门控由 renderRiftPanel 按「见过裂隙 / 尝过余烬」实时显隐。 -->
           <h3 class="abyss-cat" style="margin-top:16px" id="abyss-rift-sec-title">裂隙强化</h3>
           <div id="rift-tab-panel"></div>
-          <h3 class="abyss-cat" style="margin-top:16px" id="dm-shop-title">科技</h3>
+          <h3 class="abyss-cat" style="margin-top:16px" id="dm-shop-title">P房</h3>
           <div id="dm-shop" class="shop-grid"></div>
           <!-- h3#relic-title 是 h3#dm-shop-title 折叠的边界：foldSiblings 到此即停，不误收遗物。 -->
           <h3 class="abyss-cat" style="margin-top:16px" id="relic-title">遗物</h3>

@@ -19,6 +19,8 @@ const { ACHIEVEMENTS } = await import('../src/data/achievements.js'); // v3.10.0
 const { BALANCE } = await import('../src/data/balance.js');
 const { researchMult } = await import('../src/modules/economy.js');
 const { buyRiftUpgrade, riftUpgradeCost, riftUpgradeLevel } = await import('../src/modules/rift.js');
+const { stepAbyssWork } = await import('../src/modules/abyssWork.js'); // v5.2.2：逐项工期结算
+const { MS_PER_DAY } = await import('../src/core/time.js');
 const abyssGaze = await import('../src/modules/abyssGaze.js');
 
 // 轻量 document 垫片，用于验证 abyssGaze 真实创建 DOM
@@ -106,26 +108,39 @@ test('researchMult：ep 线性 + global 复利（v5.0 减半）', () => {
 });
 
 // ============ ③ 裂隙凝视深渊升级购买链路 ============
-test('裂隙凝视升级：购买置位 abyssGazeUnlocked、扣 20 余烬、达 cap 后拦截', () => {
+test('裂隙凝视升级：起游戏天工期，到点结算置位 abyssGazeUnlocked、扣 1 余烬、达 cap 后拦截', () => {
   S._riftSeen = true; // v2.3.0：裂隙购买加了「裂隙已触发」门禁，种子需先见裂隙
-  S.riftEmber = 100; S.riftUpgrades = {}; S.abyssGazeUnlocked = false;
-  assert.equal(riftUpgradeCost('gaze'), 20, '凝视升级成本应为 20（取全局 upgBase）');
+  S.gameMs = 1 + MS_PER_DAY;
+  S.riftEmber = 100;
+  // v5.2.2：凝视在最后一类，夹具先把前三类各买一项以揭示到最后一类。
+  S.riftUpgrades = { sentinel: 1, auto_seal: 1, echo: 1, wellspring: 1 };
+  S.abyssWork = { rift: {}, relic: {} };
+  S.abyssGazeUnlocked = false;
+  assert.equal(riftUpgradeCost('gaze'), 1, 'v5.2.2：余烬价降到 1 量级');
   const r = buyRiftUpgrade('gaze');
   assert.equal(r.ok, true, `购买应成功，实际 ${JSON.stringify(r)}`);
+  assert.equal(r.pending, true, '购买只起工期，等级不即时生效');
+  assert.equal(r.days, 1.0, '首级工期 1.0 游戏天');
+  assert.equal(S.riftEmber, 99, '应扣 1 余烬');
+  assert.equal(riftUpgradeLevel('gaze'), 0, '工期未到点，等级仍为 0');
+  assert.equal(buyRiftUpgrade('gaze').ok, false, '同一项工期中不可重复购买');
+  S.gameMs += MS_PER_DAY * r.days;
+  stepAbyssWork(0, S);
+  assert.equal(riftUpgradeLevel('gaze'), 1, '到点后等级生效');
   assert.equal(S.abyssGazeUnlocked, true, '应置位 abyssGazeUnlocked');
-  assert.equal(S.riftEmber, 80, '应扣 20 余烬');
-  assert.equal(S.riftUpgrades.gaze, 1, 'riftUpgrades.gaze 应为 1');
-  const r2 = buyRiftUpgrade('gaze');
-  assert.equal(r2.ok, false, 'cap=1 满级后应拦截');
+  assert.equal(buyRiftUpgrade('gaze').ok, false, 'cap=1 满级后应拦截');
 });
 
 test('裂隙凝视升级：余烬不足时拦截且不改变状态', () => {
   S._riftSeen = true; // v2.3.0：同上
-  S.riftEmber = 5; S.riftUpgrades = {}; S.abyssGazeUnlocked = false;
+  S.riftEmber = 0;
+  S.riftUpgrades = { sentinel: 1, auto_seal: 1, echo: 1, wellspring: 1 };
+  S.abyssWork = { rift: {}, relic: {} };
+  S.abyssGazeUnlocked = false;
   const r = buyRiftUpgrade('gaze');
   assert.equal(r.ok, false, '余烬不足应失败');
   assert.equal(S.abyssGazeUnlocked, false, '不应置位');
-  assert.equal(S.riftUpgrades.gaze || 0, 0, '不应写入升级');
+  assert.equal(riftUpgradeLevel('gaze'), 0, '不应写入升级');
 });
 
 // ============ ④ abyssGaze 视觉层 ============

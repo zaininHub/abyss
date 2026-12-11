@@ -1,0 +1,275 @@
+// v5.2.1：深渊赛车运行时——4 档赛车、比赛 / 冷静 / 维护的游戏天状态机。
+//
+// 状态机（每辆车一个实例，四态守恒：比赛中 + 空闲 + 休息 + 待维护 = 购车数）：
+//   空闲 ──[扣 DM 开赛]──> 比赛中 ──[比赛天到点，判胜负，胜给余烬]──> 休息
+//   休息 ──[冷静天到点]──> 空闲 / 待维护（已赛满 X 场）
+//   待维护 ──[扣内存 + 维护天到点]──> 空闲（场数归零）
+//   待维护期间不能上场；内存不足会一直卡在待维护，直到补足内存。
+//
+// 手动为默认：手动参赛 / 手动维护。自动赛车按挡位逐个解锁，自动维护全局解锁，
+//   两者都以「P房已解锁」为前提。所有计时走 core/timed.js（gameNow 游戏时钟），
+//   暂停与离线随 gameMs 自然冻结，绝不进 ABSOLUTE_CLOCK_PATHS。
+import { S, save } from '../state.js';
+import { startTimed, timedDone, timedPct, timedRemainDays } from '../core/timed.js';
+import { fmt, spendRes, buyRes } from './economy.js';
+import { dirty } from '../core/runtime.js';
+import { RACE, RACE_TIERS, raceTier, raceAutoCost, raceWinRate } from '../data/racing.js';
+import { emberMul } from './rift.js'; // v5.2.2：余烬乘区（回响/政策/井喷/虚空锚）改作用于唯一余烬来源
+
+const STATES = ['idle', 'racing', 'rest', 'maint'];
+
+function validCar(c) {
+  return !!c && typeof c === 'object' && STATES.includes(c.s)
+    && Number.isFinite(c.races) && c.races >= 0
+    && (c.task === null || (c.task && Number.isFinite(c.task.startMs)
+      && Number.isFinite(c.task.durDays) && c.task.durDays > 0));
+}
+
+/** 幂等建账：racing 是本局字段；非法车实例直接丢弃，不静默补工期。 */
+export function ensureRacing(st = S) {
+  let r = st.racing;
+  if (!r || typeof r !== 'object') { r = {}; st.racing = r; }
+  if (!r.cars || typeof r.cars !== 'object') r.cars = {};
+  for (const t of RACE_TIERS) {
+    const arr = r.cars[t.id];
+    r.cars[t.id] = Array.isArray(arr) ? arr.filter(validCar) : [];
+  }
+  if (!Number.isFinite(r.mem) || r.mem < 0) r.mem = 0;
+  if (!Number.isFinite(r.rng)) r.rng = 1;
+  if (!Number.isFinite(r.totalRaces) || r.totalRaces < 0) r.totalRaces = 0;
+  if (!Number.isFinite(r.totalWins) || r.totalWins < 0) r.totalWins = 0;
+  if (!r.auto || typeof r.auto !== 'object') r.auto = {};
+  for (const t of RACE_TIERS) r.auto[t.id] = r.auto[t.id] === true;
+  r.autoMaint = r.autoMaint === true;
+  const rd = r.round;
+  if (!rd || !Number.isFinite(rd.n) || rd.n < 0 || rd.n >= RACE.windowSize
+    || !Number.isFinite(rd.wins) || rd.wins < 0) r.round = { n: 0, wins: 0 };
+  return r;
+}
+
+// ---------- 解锁（P房 = 全局门禁；无限下探 = 买过赛车后揭示的科技） ----------
+export function pitUnlocked(st = S) {
+  return (st.upgrades && (st.upgrades.pit_garage || 0) >= 1) || false;
+}
+export function delveUnlocked(st = S) {
+  return (st.upgrades && (st.upgrades.infinite_delve || 0) >= 1) || false;
+}
+export function racesOpen(st = S) { return pitUnlocked(st) && delveUnlocked(st); }
+export function autoRaceUnlocked(tierId, st = S) {
+  return pitUnlocked(st) && !!(ensureRacing(st).auto[tierId]);
+}
+export function autoMaintUnlocked(st = S) {
+  return pitUnlocked(st) && ensureRacing(st).autoMaint;
+}
+export function raceCarTotal(st = S) {
+  const r = ensureRacing(st);
+  return RACE_TIERS.reduce((n, t) => n + r.cars[t.id].length, 0);
+}
+
+// ---------- 四态计数 / 进度 ----------
+export function raceCounts(tierId, st = S) {
+  const out = { racing: 0, idle: 0, rest: 0, maint: 0, total: 0 };
+  for (const c of (ensureRacing(st).cars[tierId] || [])) { out[c.s] += 1; out.total += 1; }
+  return out;
+}
+
+/** 该档最近一条计时任务（比赛 / 冷静 / 维护）的进度，供卡片进度条使用。 */
+export function raceProgress(tierId, st = S) {
+  for (const c of (ensureRacing(st).cars[tierId] || [])) {
+    if (!c.task) continue;
+    return {
+      state: c.s,
+      pct: timedPct(c.task, st),
+      remainDays: timedRemainDays(c.task, st),
+      done: timedDone(c.task, st),
+    };
+  }
+  return null;
+}
+
+// ---------- 确定性胜负（可存档、可复现；20 把保底 12 胜） ----------
+function nextRand(r) {
+  const v = (Math.imul(1664525, (r.rng | 0) >>> 0) + 1013904223) >>> 0;
+  r.rng = v;
+  return v / 4294967296;
+}
+
+/** 20 场为一组：本场判负后，若后面全胜也凑不到 12 胜，则本场强制改判为胜。 */
+export function rollRaceWin(st = S) {
+  const r = ensureRacing(st);
+  const rd = r.round;
+  const left = RACE.windowSize - rd.n;
+  let win = nextRand(r) < raceWinRate(st);
+  if (!win && rd.wins + (left - 1) < RACE.windowWins) win = true;
+  rd.n += 1;
+  if (win) rd.wins += 1;
+  if (rd.n >= RACE.windowSize) r.round = { n: 0, wins: 0 };
+  return win;
+}
+
+// ---------- 购买与解锁 ----------
+function payDm(n, st) {
+  if (!Number.isFinite(n) || n <= 0 || (Number(st.dm) || 0) < n) return false;
+  st.dm -= n;
+  spendRes('dm', n, st);
+  return true;
+}
+
+export function buyRaceCar(tierId, st = S) {
+  const t = raceTier(tierId);
+  if (!t) return { ok: false, reason: '未知挡位' };
+  if (!pitUnlocked(st)) return { ok: false, reason: 'P房未开放' };
+  if (!payDm(t.carDm, st)) return { ok: false, reason: 'DM 不足' };
+  buyRes('dm', st);
+  const r = ensureRacing(st);
+  r.cars[tierId].push({ s: 'idle', task: null, races: 0 });
+  dirty.shop = true; dirty.riftTab = true;
+  save(S);
+  return { ok: true, total: r.cars[tierId].length };
+}
+
+export function buyRaceMem(n = 1, st = S) {
+  const count = Math.max(1, Math.floor(Number(n) || 1));
+  if (!pitUnlocked(st)) return { ok: false, reason: 'P房未开放' };
+  if (!payDm(RACE.memDmCost * count, st)) return { ok: false, reason: 'DM 不足' };
+  buyRes('dm', st);
+  const r = ensureRacing(st);
+  r.mem += count; // 子玩法独立资源：无上限
+  dirty.riftTab = true;
+  save(S);
+  return { ok: true, mem: r.mem };
+}
+
+export function unlockAutoRace(tierId, st = S) {
+  const t = raceTier(tierId);
+  if (!t) return { ok: false, reason: '未知挡位' };
+  if (!pitUnlocked(st)) return { ok: false, reason: 'P房未开放' };
+  const r = ensureRacing(st);
+  if (r.auto[tierId]) return { ok: false, reason: '已解锁' };
+  if (!payDm(raceAutoCost(tierId), st)) return { ok: false, reason: 'DM 不足' };
+  buyRes('dm', st);
+  r.auto[tierId] = true;
+  dirty.riftTab = true;
+  save(S);
+  return { ok: true };
+}
+
+export function unlockAutoMaint(st = S) {
+  if (!pitUnlocked(st)) return { ok: false, reason: 'P房未开放' };
+  const r = ensureRacing(st);
+  if (r.autoMaint) return { ok: false, reason: '已解锁' };
+  if (!payDm(RACE.autoMaintDmCost, st)) return { ok: false, reason: 'DM 不足' };
+  buyRes('dm', st);
+  r.autoMaint = true;
+  dirty.riftTab = true;
+  save(S);
+  return { ok: true };
+}
+
+// ---------- 手动 / 自动共用的开赛与维护 ----------
+function tryPayMem(t, st) {
+  const r = ensureRacing(st);
+  if (r.mem < t.memPerMaint) return false;
+  r.mem -= t.memPerMaint;
+  return true;
+}
+
+function tryStartCar(t, c, st) {
+  if (!payDm(t.raceDm, st)) return false;
+  c.task = startTimed(st, t.raceDays);
+  c.s = 'racing';
+  return true;
+}
+
+/** 手动参赛：该档找一辆空闲车，扣 DM 起赛。 */
+export function startRace(tierId, st = S) {
+  const t = raceTier(tierId);
+  if (!t) return { ok: false, reason: '未知挡位' };
+  if (!racesOpen(st)) return { ok: false, reason: '尚未开放' };
+  const r = ensureRacing(st);
+  const c = r.cars[tierId].find(x => x.s === 'idle');
+  if (!c) return { ok: false, reason: '没有空闲赛车' };
+  if (!tryStartCar(t, c, st)) return { ok: false, reason: 'DM 不足' };
+  dirty.riftTab = true;
+  save(S);
+  return { ok: true };
+}
+
+/** 手动维护：该档找一辆待维护且未起工的车，扣内存起维护。 */
+export function maintainRace(tierId, st = S) {
+  const t = raceTier(tierId);
+  if (!t) return { ok: false, reason: '未知挡位' };
+  if (!pitUnlocked(st)) return { ok: false, reason: 'P房未开放' };
+  const r = ensureRacing(st);
+  const c = r.cars[tierId].find(x => x.s === 'maint' && !x.task);
+  if (!c) return { ok: false, reason: '没有待维护赛车' };
+  if (!tryPayMem(t, st)) return { ok: false, reason: '内存不足' };
+  c.task = startTimed(st, t.maintDays);
+  dirty.riftTab = true;
+  save(S);
+  return { ok: true };
+}
+
+// ---------- 每帧结算 ----------
+/**
+ * @param {number} dt 本帧在线秒（保留形参以对齐帧系统签名；到点判定只看游戏时钟）
+ * @returns {{races:number,wins:number,ember:number,changed:boolean}}
+ */
+export function stepRacing(dt, st = S) {
+  const out = { races: 0, wins: 0, ember: 0, changed: false };
+  if (!pitUnlocked(st)) return out;
+  const r = ensureRacing(st);
+  const canRace = racesOpen(st);
+  for (const t of RACE_TIERS) {
+    const cars = r.cars[t.id];
+    for (const c of cars) {
+      if (!c.task || !timedDone(c.task, st)) continue;
+      out.changed = true;
+      if (c.s === 'racing') {
+        const win = rollRaceWin(st);
+        out.races += 1; r.totalRaces += 1;
+        if (win) {
+          out.wins += 1; r.totalWins += 1;
+          // v5.2.2：余烬只从这里产出；乘区沿用原裂隙余烬倍率，避免回响/政策/井喷/虚空锚变死数据。
+          const ember = t.emberPerWin * emberMul();
+          st.riftEmber = (Number(st.riftEmber) || 0) + ember;
+          out.ember += ember;
+        }
+        c.races += 1;
+        c.task = startTimed(st, t.coolDays);
+        c.s = 'rest';
+      } else if (c.s === 'rest') {
+        if (c.races >= t.racesPerMaint) {
+          c.s = 'maint';
+          c.task = null;
+          // 自动维护已解锁且内存够 → 立刻起维护工期；否则停在待维护，等玩家手动点。
+          if (autoMaintUnlocked(st) && tryPayMem(t, st)) c.task = startTimed(st, t.maintDays);
+        } else {
+          c.s = 'idle'; c.task = null;
+        }
+      } else if (c.s === 'maint') {
+        c.s = 'idle'; c.task = null; c.races = 0;
+      }
+    }
+    if (canRace && autoRaceUnlocked(t.id, st)) {
+      for (const c of cars) {
+        if (c.s !== 'idle') continue;
+        if (!tryStartCar(t, c, st)) break;
+        out.changed = true;
+      }
+    }
+  }
+  if (out.changed) { dirty.riftTab = true; dirty.top = true; }
+  return out;
+}
+
+/** 供日志 / QA 读取的简明读数（不进 UI 文案）。 */
+export function raceSummary(st = S) {
+  const r = ensureRacing(st);
+  return {
+    cars: raceCarTotal(st), mem: r.mem,
+    races: r.totalRaces, wins: r.totalWins,
+    ember: Number(st.riftEmber) || 0,
+    fmt: fmt(Number(st.riftEmber) || 0),
+  };
+}

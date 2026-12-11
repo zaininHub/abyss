@@ -53,7 +53,8 @@ test('④孵化工坊：v5.0 首级 1e5、EP 消耗 6000/s、120000 EP/PT、卡�
   const shop = stripComments(read('src/modules/shop.js'));
   assert.ok(!/自动孵化：/.test(shop), '卡面不应再有「自动孵化：」前缀');
   const eco = stripComments(read('src/modules/economy.js'));
-  assert.ok(/BALANCE\.hatch\?\.epPerSec \|\| 1500/.test(eco), 'ptHatchEpPerSec 必须读 BALANCE，不再硬编码');
+  // v5.2.0：孵化换汇改按章折算（hatchCfgFor 内部从 BALANCE.hatch 派生），仍禁硬编码
+  assert.ok(/hatchCfgFor\(st\.chapter\)\.epPerSec \|\| 1500/.test(eco), 'ptHatchEpPerSec 必须走 hatchCfgFor 单一真源');
 });
 
 test('⑤数据中心 / 能量食堂 / 维修坞大幅涨价（×10）', () => {

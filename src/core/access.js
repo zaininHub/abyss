@@ -105,12 +105,12 @@ export const ACCESS = Object.freeze({
     requires: [rules.rift('需先触发裂隙'), rules.starChart('高级载具需先开启星际')],
   },
   'dm.shop': {
-    label: '科技',
+    label: 'P房',
     chapter: null,
     stageChapter: 'star',
     // v2.6.1：再叠一层「这个资源到手了没有」——星图开了但 DM 一次没见过时，商店里没有任何
     //   东西买得起（深渊升级全用 DM 计价），三态应停在 gated 而不是 open。
-    requires: [rules.rift('需先触发裂隙'), rules.starChart('科技需先开启星际'), rules.resource('dm', '需先获得深渊物质（DM）')],
+    requires: [rules.rift('需先触发裂隙'), rules.starChart('P房需先开启星际'), rules.resource('dm', '需先获得深渊物质（DM）')],
   },
   // 遗物 tab 自身的可见性：章节 + 裂隙，**不要 DM**（v2.4.0 拆掉「先有 DM 才看得到探采平台」的死锁）。
   'relic.tab': { label: '遗物 / 探采入口', chapter: 'abyss', requires: [rules.rift('需先触发裂隙')] },

@@ -81,7 +81,9 @@ export function defaultState() {
     bazaar: undefined,
     religion: {}, faith: 0,
     // v2.5.0：镜像协议——跨转生层（战功 / 战争科技 / 已坐议席），本局层见 mirrorRun
-    mirror: { merit: 0, techs: {}, seen: {}, allSeen: false },
+    // meritTotal（v5.2.0）：累计入账战功，只增不减。职守/成就用累计口径——旧口径读余额时，
+    // 买一次战争科技就把「战功过千」进度打回 0，章内职守永远凑不满。
+    mirror: { merit: 0, meritTotal: 0, techs: {}, seen: {}, allSeen: false },
     // v2.5.0：镜像本局层（契约 / 议席 / 战功结算基准）——晋升清零，故不在 CROSS_RUN_KEYS
     mirrorRun: { contract: null, base: 0, council: null, meritBasis: 0 },
     // 事件
@@ -107,8 +109,10 @@ export function defaultState() {
     activeRift: null, riftsSealed: 0,
     riftEmber: 0, riftUpgrades: {}, riftExpedition: null,
     riftLevelTech: 0, // v3.3.9 反馈⑤：裂隙等级科技（EP+DM，科技树无限升级；跨转生保留）
-    // v5.2.0：深渊赛车转化器（DM → 余烬）——on=开关，invest=投资档位（每天烧多少 DM）
-    rig: { on: false, invest: 1, state: 'idle' },
+    // v5.2.1：P房 / 深渊赛车（本局制）——每档车实例、内存、自动解锁、20 场胜负窗口
+    racing: { cars: {}, mem: 0, auto: {}, autoMaint: false, rng: 1, round: { n: 0, wins: 0 }, totalRaces: 0, totalWins: 0 },
+    // v5.2.2：裂隙强化 / 遗物「逐项游戏天工期」——每条记录 { startMs, durDays }，按 track:id 索引。
+    abyssWork: { rift: {}, relic: {} },
     starCps: 0, fuelMode: false, // v3.4.6 反馈③：星际燃料 CPS（星图探索产出 · 宇宙探索/殖民升级货币 · 燃料模式持续燃烧加速全局）
     starRes: {}, // v3.6.0 方向⑧：按星系分组的星际专属资源（stardust/voidmite/dmite/plasma/exo）
     colonies: {}, // v3.6.0 方向⑤⑧：已建立的星系殖民地（键=星系 id，值=true → 该星系探索消耗 ×0.1、时间 ÷24）
@@ -420,6 +424,14 @@ export function load() {
     // v4.2.0：版本更新一次性清洗——清掉旧档宗教早解锁残留标记（_religionHintSeen），
     //   使宗教入口回到「章节门禁 + 真实解锁态」判定。独立 _upgradeVer 保证只清一次，
     //   玩家后续自己触发的标记不会被反复误删。
+    // v5.2.2：裂隙不再产余烬，余烬改由深渊赛车独家供给（约 1.2 / 游戏年），价格同步降到 1~5 量级。
+    //   旧档从封印/拥抱/深入攒下的余烬（实测可达 160+）若原样带入，会一次买穿全部强化，
+    //   前期长线节奏直接失效。按 10:1 折算并封顶 5（约 4 游戏年自然产量），一次性幂等迁移。
+    if (!out._emberV522) {
+      const legacy = Number(out.riftEmber) || 0;
+      if (legacy > 5) out.riftEmber = Math.min(5, Math.round(legacy) / 10);
+      out._emberV522 = true;
+    }
     runUpgrades(out);
     return out;
   } catch (err) {

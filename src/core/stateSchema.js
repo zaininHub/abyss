@@ -58,11 +58,12 @@ export const COMPAT_KEYS = Object.freeze([
   // 5.3 晋升层：协议/拾取窗口为旧档补齐（缺省 null/0）
   'ppProtocol', 'memoryPick', 'memoryShards', 'depthNodes',
   'returnGift', // v5.1.8：回归礼包（离线回来的一次性限时产出加成）
-  'rig', // v5.2.0：深渊赛车转化器（开关/投资档位）
+  'racing', // v5.2.1：P房 / 深渊赛车（本局制）
+  'abyssWork', // v5.2.2：裂隙强化 / 遗物逐项工期（跨晋升保留，随游戏时钟结算）
 ]);
 
 // ③ 深兜底：嵌套对象字段部分缺失时逐键补齐（不覆盖已有值）
-export const NESTED_DEFAULT_KEYS = Object.freeze(['wageState', 'ai', 'resDiscovered', 'resonance', 'mirror', 'mirrorRun', '_projOnce', '_purchaseQueues', 'returnGift', 'rig']);
+export const NESTED_DEFAULT_KEYS = Object.freeze(['wageState', 'ai', 'resDiscovered', 'resonance', 'mirror', 'mirrorRun', '_projOnce', '_purchaseQueues', 'returnGift', 'racing', 'abyssWork']);
 
 // ④ 绝对时间戳：弹框暂停恢复时整体顺延，否则 Date.now() 型计时会在弹框期间暗中流逝。
 //    支持 'a.b' 路径；只对有限正数生效（与原 `if (S.x > 0)` 口径一致，且更安全）。
@@ -95,7 +96,7 @@ export const RUN_RESET_KEYS = Object.freeze([
   // v4.8.12 反馈③：FP / PT / DM 改为本局资源——晋升后不携带到下一章节，避免跨章囤积碾压新章节奏。
   //   （faith 同时在 CROSS_RUN_KEYS：读档保留余额；晋升重置由本清单负责，二者语义不冲突。）
   'faith', 'pt', 'dm',
-  'rig', // v5.2.0：转化器开关与投资档位是本局决策
+  'racing', // v5.2.1：赛车实例与解锁是本局决策
   // v4.8.12 反馈①：游戏天基准随晋升归零——顶栏从第 0 天重新计（模块解锁仍走账号级 startedAt）。
   'runStartedAt',
   // v4.0.9 反馈⑫：自动转化开关全套随本局重置——「晋升以后自动转化应该全部初始化」。

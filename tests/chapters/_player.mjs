@@ -425,8 +425,25 @@ export function playerInit(cfg = {}) {
     sampleContent(); // v4.4.0：天末采样本章真实内容覆盖（只读）
     const S2 = window.S;
     const st2 = q.flowStats();
+    // v5.2.2：CH 判定改为「主子资源不溢出 / 不不足 + 产出的子资源能推动本章子玩法」。
+    //   逐日回传余额、上限、累计消耗与子玩法计数，全部只读 S / QA 真源，不伪造玩家进度。
+    const capOf = (fn) => (typeof fn === 'function' ? Number(fn.call(q)) || 0 : 0);
+    const sumObj = (o) => Object.values(o || {}).reduce((a, v) => a + (Number(v) || 0), 0);
     return {
       content: { ...st.content },
+      res: { ep: S2.ep || 0, rp: S2.rp || 0, pt: S2.pt || 0, dm: S2.dm || 0, faith: S2.faith || 0 },
+      resCap: { ep: capOf(q.epStorageCap), rp: capOf(q.rpCap), pt: capOf(q.ptCap),
+        dm: capOf(q.dmCap), faith: capOf(q.faithCap) },
+      spent: { ...(S2._spentRes || {}) },
+      gain: { ...(S2._gainRes || {}) },
+      discovered: { ...(S2.resDiscovered || {}) },
+      subPlay: {
+        tech: Object.keys(S2.tech || {}).length,
+        relics: sumObj(S2.relics), riftUpgrades: sumObj(S2.riftUpgrades),
+        racing: (S2.racing && S2.racing.totalRaces) || 0,
+        purifiers: ['purifier1', 'purifier2', 'purifier3'].reduce((a, k) => a + ((S2.upgrades || {})[k] || 0), 0),
+        pets: Object.keys(S2.pets || {}).length,
+      },
       ep: S2.ep, cps: q.computeCps(), cap: q.epStorageCap(),
       chapter: String(S2.chapter || '1'), corruption: S2.corruption || 0,
       rp: S2.rp || 0, dm: S2.dm || 0, faith: S2.faith || 0, es: S2.es || 0,
@@ -676,6 +693,31 @@ export function playerInit(cfg = {}) {
           q.sim.switchTab('shop');
         }
       } catch (e) { if (st.errors.length < 12) st.errors.push('pet:' + e.message); }
+      // v5.2.0：ch2 daily「喂养三次」+ guide「喂下第一口」需要真点投喂（零食仓有货才可喂）。
+      //   旧玩家只买不喂，ch2 只能凑 guide1+body = 2/7 → 章内永不推进。
+      try {
+        const ownedPetIds = Object.keys(S.pets || {});
+        const feedBase = (S._chTaskBase && S._chTaskBase.petFeed) || 0;
+        const feedNow = (S._petActs && S._petActs.feed) || 0;
+        const needFeed = parseInt(String(S.chapter), 10) >= 2 && ownedPetIds.length > 0 && (feedNow - feedBase) < 3;
+        if (needFeed) {
+          q.sim.switchTab('pets'); q.sim.render();
+          if (((S.petSnack || 0) < 1) && (S.pt || 0) >= 32) {
+            const sb = document.querySelector('[data-pet-snack-buy]:not(.cant)');
+            if (sb) sb.click();
+          }
+          // 投喂按钮只在「本级经验未满」时渲染；连点直到本章增量够 3 次或按钮消失。
+          for (let i = 0; i < 4; i++) {
+            const fb = document.querySelector('[data-pet-feed]:not(.disabled):not(.cant)');
+            if (!fb) break;
+            const b = (S._petActs && S._petActs.feed) || 0;
+            fb.click();
+            if (((S._petActs && S._petActs.feed) || 0) <= b) break;
+            st.chapBuys++;
+          }
+          q.sim.switchTab('shop');
+        }
+      } catch (e) { if (st.errors.length < 12) st.errors.push('petfeed:' + e.message); }
       // v4.6.28：乐园补粮——出战宠物粮食 <30 时买一包（50 PT），保住异兽加成不因断粮休战
       try {
         const needFood = Object.keys(S.pets || {}).length > 0 && (S.activePets || []).length > 0
@@ -827,19 +869,32 @@ export function playerInit(cfg = {}) {
         if (sealBtn && !sealBtn.disabled) { sealBtn.click(); st.riftSeals = (st.riftSeals || 0) + 1; }
         q.sim.switchTab('shop');
       }
-      // ⑤ v5.3 深渊职守链（第 1~2 章 featured = abyss；v5.2 起遗物/裂隙升级吃「DM + 余烬」）：
-      //   载具 → DM → 赛车坊（DM→余烬）→ 裂隙升级（余烬）/ 遗物（DM+余烬）。
+      // ⑤ v5.3 深渊职守链（第 1~2 章 featured = abyss；遗物/裂隙升级吃「DM + 余烬」）：
+      //   载具 → DM → P房 / 赛车（比赛产余烬）→ 裂隙升级（余烬）/ 遗物（DM+余烬）。
       //   旧自动玩家只买载具、从不进深渊面板 → 引导链 3 项 + 日常 2 项永不完成 → 章内不晋升。
       {
         const upNow = S.upgrades || {};
         const hasVeh5 = !!(upNow.scooter);
         const dmSeen5 = !!(S.resDiscovered && S.resDiscovered.dm);
-        // ⑤a 赛车坊开闸：解锁条件 = 有车 + 已发现 DM；关着则不产余烬（遗物/裂隙升级全饿死）。
-        if (hasVeh5 && dmSeen5 && S.rig && S.rig.on !== true) {
+        // ⑤a v5.2.1 P房 / 赛车链：P房 → 买车 → 无限下探 → 自动开赛 / 自动维护 → 内存 → 参赛。
+        //   赛车链只花 DM，不新增 EP 出口；CH 经济审计靠这段把 EP→DM→余烬的转化跑起来。
+        if (hasVeh5 && dmSeen5) {
           try {
-            q.sim.switchTab('shop'); q.sim.render();
-            const tog = document.querySelector('[data-rig-toggle]');
-            if (tog) { tog.click(); st.rigToggles = (st.rigToggles || 0) + 1; }
+            q.sim.switchTab('rift-tab'); q.sim.render();
+            const clickIf = (sel, minDm) => {
+              const el = document.querySelector(sel);
+              if (el && !el.classList.contains('cant') && (S.dm || 0) >= minDm) {
+                el.click(); st.chapBuys++; return true;
+              }
+              return false;
+            };
+            clickIf('#dm-shop [data-buy="pit_garage"]', 0);
+            clickIf('[data-race-buy="f4"]', 200);
+            clickIf('#dm-shop [data-buy="infinite_delve"]', 0);
+            clickIf('[data-race-auto="f4"]', 400);
+            clickIf('[data-race-automaint]', 800);
+            if ((S.racing && S.racing.mem || 0) < 6) clickIf('[data-race-mem-buy]', 300);
+            if (!(S.racing && S.racing.auto && S.racing.auto.f4)) clickIf('[data-race-start="f4"]', 10);
           } catch (e) { /* 面板未解锁时静默 */ }
         }
         // ⑤b 裂隙升级（余烬）：引导日常「裂隙升级」要 2 级——只点产品真实按钮，不写 S。

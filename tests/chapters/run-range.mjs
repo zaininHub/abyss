@@ -2,7 +2,12 @@
 //
 // 职责：顺序执行「第 M 章 → 第 N 章」的逐章推演（每章 = 一次晋升周期），
 //   章间不重启浏览器（省 boot 开销），把每章晋升结算后的跨局资产快照作为下一章输入种子；
-//   逐章比对「预算表预期携带」vs「真实携带」，超差即该章 FAIL 并输出偏差明细。
+//   逐章跑真实浏览器 + 自动玩家（只走产品真实入口），按「主子资源健康度」判定：
+//     每章 EP 及 EP 直接转化的子资源（RP / PT / DM / FP）不溢出、不不足，
+//     产出的子资源至少能推动该章子玩法。见 resource-health.mjs。
+//   v5.2.2：原「必须在 N 游戏天内推进到下一章 + 章内再晋升一次」是节奏竞速口径，
+//     与用户定义的 CH 定位不符，已降级为诊断项（diagnostics），不再决定 PASS/FAIL；
+//     指定 --day-end 的段落采样也写正式报告，不再只落 checkpoint 后判 SEGMENT。
 //
 // 用法（按用户测试纪律：默认不跑；数值测试跑目标章；全量测试跑 1~18）：
 //   node tests/chapters/run-range.mjs --from 1 --to 3      # 试跑前三章（校准）
@@ -32,6 +37,7 @@ import { playerInit } from './_player.mjs';
 import { snapshotFromState, seedFromSnapshot, compareBudget } from './_snapshot.mjs';
 import { BUDGET, MAIN_CHAPTERS } from './budget.mjs';
 import { buildMetrics } from './_metrics.mjs'; // v4.4.0：真实天数 / 可玩性 / 故事线报告口径
+import { evaluateResourceHealth, healthSummary } from './resource-health.mjs'; // v5.2.2：CH 判定真源
 import { CHAPTERS } from '../../src/data/chapters.js'; // v4.3.6：目标章 minDays 单一真源（防 _player 内联漂移）
 
 // ---- CLI 参数 ----
@@ -136,6 +142,9 @@ async function runChapter(page, { n, maxDays, dayStart = 1, dayEnd = 0, checkpoi
       prestige: snap.prestige, es: snap.es, rp: snap.rp, projectsDone: snap.projectsDone,
       cap: snap.cap, upgrades: snap.upgrades || [], runEarned: snap.runEarned || 0, allTimeEp: snap.allTimeEp || 0, chEp: snap.chEp || 0, need: snap.need || 0, progress: snap.need ? +(((snap.runEarned || 0) / snap.need)).toFixed(4) : 0,
       buys: snap.totalBuys, errors: snap.stats.errors.length,
+      // v5.2.2：子资源健康度采样（余额 / 上限 / 累计消耗 / 子玩法计数）。
+      res: snap.res || {}, resCap: snap.resCap || {}, spent: snap.spent || {},
+      gain: snap.gain || {}, discovered: snap.discovered || {}, subPlay: snap.subPlay || {},
       prestigeEsGain: snap.prestigeEsGain || 0, duties: (snap.content && snap.content.duties) || null }); // v4.2.8：超时路径 final=daily 末项也带 ES 奖励累计（修报告口径丢失）
     // 章节推进检测：S.chapter 真实变为 N+1（帧系统 chapter 系统驱动）
     if (!advanced && parseInt(String(snap.chapter), 10) >= n + 1) {
@@ -270,13 +279,12 @@ try {
     const run = await runChapter(page, { n, maxDays, dayStart: runDayStart,
       dayEnd: DAY_END, checkpoint: cp, segPer: SEG_PER });
     const elapsedSec = +((Date.now() - t0) / 1000).toFixed(1);
-    // v4.3.1 反馈①：段落未结束（day-end < maxDays 且本段未达成晋升）→ 只记段进度，不写正式报告、不判 FAIL。
-    //   checkpoint 已由 runChapter 每天落盘，下一次 --resume-chapter 从此处接续。
+    // v5.2.2：段落采样（--day-end 60）同样写正式报告——CH 判定是这段真实游玩里的
+    //   「主子资源不溢出 / 不不足 + 子玩法被推动」，不需要跑满章节推进或章内再晋升。
+    //   checkpoint 保留，--resume-chapter 仍可从此处续跑更长的曲线。
     if (run.segmentEnd) {
       const segDay = run.daily[run.daily.length - 1] ? run.daily[run.daily.length - 1].day : runDayStart - 1;
-      results.push({ n, verdict: 'SEGMENT', reason: `第 ${runDayStart}~${segDay} 天段落完成 / 累计 ${run.daily.length} 天 / 章 ${run.final ? run.final.chapter : '?'}（checkpoint 已落盘，--resume-chapter 续跑）`, elapsedSec });
-      console.log(`  → 第 ${n} 章段落完成（D${runDayStart}~D${segDay}）；用 --resume-chapter --day-start ${segDay + 1} 续跑`);
-      continue;
+      console.log(`  → 第 ${n} 章 D${runDayStart}~D${segDay} 段落采样完成；按子资源健康度出正式报告（checkpoint 保留）`);
     }
     // 终态快照（晋升结算后）
     const endState = await readChapterState(page);
@@ -284,20 +292,25 @@ try {
     // v4.4.0：页面统计器（含 content 采样）——覆盖/健康度口径的数据源
     const finalStats = await page.evaluate(() =>
       (window.__stats ? JSON.parse(JSON.stringify(window.__stats)) : null));
-    // 校验
-    const deviations = [];
-    if (!run.done) deviations.push(`超时：${maxDays} 模拟天内未完成「推进到第 ${n + 1} 章 + 章内晋升」（末章 ${run.final ? run.final.chapter : '?'}，晋升 ${run.final ? run.final.prestige : '?'}）`);
+    // v5.2.2：节奏 / 预算偏差只进诊断，不决定 PASS/FAIL（CH 不是章节竞速测试）。
+    const diagnostics = [];
+    if (!run.done) diagnostics.push(`未在 ${maxDays} 模拟天内完成「推进到第 ${n + 1} 章 + 章内晋升」（末章 ${run.final ? run.final.chapter : '?'}，晋升 ${run.final ? run.final.prestige : '?'}）`);
     else if (parseInt(String(actual.chapter), 10) < n + 1) {
-      deviations.push(`章节未真实推进：S.chapter=${actual.chapter} < ${n + 1}`);
+      diagnostics.push(`章节未真实推进：S.chapter=${actual.chapter} < ${n + 1}`);
     }
     const cmp = compareBudget(budget, carry || zeroInput(), actual,
       { noPrestige: !!run.noReprestige,
         extra: { prestigeEsGain: run.final ? (run.final.prestigeEsGain || 0) : 0 } });
-    deviations.push(...cmp.deviations);
+    diagnostics.push(...cmp.deviations);
     const inputSnapshot = inputSnap.snap; // 每章输入快照都落盘（用户口径：比对预期输入 vs 真实输入）
     // 链式一致性：本章输出快照成为下一章输入
     carry = actual;
-    const verdict = deviations.length === 0 ? 'PASS' : 'FAIL';
+    // v5.2.2 判定真源：EP 与 EP 直接转化的子资源不溢出 / 不不足，且确实推动了本章子玩法。
+    const resourceHealth = evaluateResourceHealth({
+      daily: run.daily, stats: finalStats || {}, pageErrors: errs.length,
+    });
+    const deviations = resourceHealth.issues.slice(); // 报告字段兼容：现在只装健康度问题
+    const verdict = resourceHealth.ok ? 'PASS' : 'FAIL';
     // v4.4.0：体验口径（不参与 PASS/FAIL，只进报告与汇总行）
     // v4.4.7：节奏口径用「推进发生的那一天」——宽限期（无再晋升的 45 天观察窗）不算法定章长。
     const pacingDays = run.advancedDay || run.daysUsed;
@@ -318,7 +331,7 @@ try {
     // v4.6.20：健康度不通过时打 WARN（不直接 FAIL，先让人看到）——必须在 metrics 初始化之后
     if (metrics.health && !metrics.health.ok) console.log(`[ch${n}]   ⚠ 健康度：${metrics.health.issues.join(' · ')}`);
     const report = {
-      chapter: n, verdict, deviations,
+      chapter: n, verdict, deviations, diagnostics, resourceHealth,
       inputSnapshot,
       expectedCarry: budget.carry || null,
       expected: { minPrestige: budget.minPrestige, es: budget.es, pp: budget.pp, rp: budget.rp, maxDays },
@@ -332,11 +345,10 @@ try {
     };
     mkdirSync('tests/chapters/reports', { recursive: true });
     writeFileSync(`tests/chapters/reports/ch${n}-report.json`, JSON.stringify(report, null, 2));
-    // v4.3.1 反馈①：整章完成（PASS/FAIL 均已定稿）——清掉分段 checkpoint，避免下次从零跑误读陈旧续跑点
-    if (existsSync(CHECKPOINT_PATH(n))) { try { unlinkSync(CHECKPOINT_PATH(n)); } catch { /* 忽略 */ } }
-    results.push({ n, verdict, reason: verdict === 'PASS'
-      ? `D${run.advancedDay} 推进 / ${run.daysUsed} 天 / 晋升Δ${cmp.actual.prestigeDelta} / ESΔ${fmtN(cmp.actual.esDelta)}`
-      : deviations[0], elapsedSec, deviations });
+    // v5.2.2：段落采样保留 checkpoint 供 --resume-chapter 续跑；整章跑完才清。
+    if (!run.segmentEnd && existsSync(CHECKPOINT_PATH(n))) { try { unlinkSync(CHECKPOINT_PATH(n)); } catch { /* 忽略 */ } }
+    results.push({ n, verdict, reason: healthSummary(resourceHealth), elapsedSec, deviations,
+      diagnostics, resourceHealth });
     console.log(`  ${verdict === 'PASS' ? '✓' : '✗'} 第 ${n} 章 ${verdict} — ${results[results.length - 1].reason}（${elapsedSec}s）`);
     console.log(`      节奏 ${metrics.pacing.gameDays} 游戏天 ≈ ${metrics.pacing.realHours}h · 6h/天→${metrics.pacing.realDays.light6} 现实天 · 8h/天→${metrics.pacing.realDays.heavy8} 现实天 · 24h挂机→${metrics.pacing.realDays.idle} 现实天（${metrics.pacing.pacing}）`
       + ` · 覆盖 ${metrics.coverage.covered.join('/') || '—'}${metrics.coverage.missing.length ? ` · 缺 ${metrics.coverage.missing.join('/')}` : ''}`

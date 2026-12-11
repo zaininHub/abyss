@@ -18,10 +18,13 @@ import {
 } from '../data/mirror.js';
 
 export function ensureMirror() {
-  if (!S.mirror || typeof S.mirror !== 'object') S.mirror = { merit: 0, techs: {}, seen: {}, allSeen: false };
+  if (!S.mirror || typeof S.mirror !== 'object') S.mirror = { merit: 0, meritTotal: 0, techs: {}, seen: {}, allSeen: false };
   if (!S.mirror.techs || typeof S.mirror.techs !== 'object') S.mirror.techs = {};
   if (!S.mirror.seen || typeof S.mirror.seen !== 'object') S.mirror.seen = {};
   if (typeof S.mirror.merit !== 'number') S.mirror.merit = 0;
+  // v5.2.0：累计战功用「历史最高余额」兜底旧档——旧档没有该字段，无法还原真实累计，
+  //   用当前余额作下界（保证老玩家不因升级背约）。
+  if (typeof S.mirror.meritTotal !== 'number') S.mirror.meritTotal = S.mirror.merit || 0;
   if (typeof S.mirror.allSeen !== 'boolean') S.mirror.allSeen = false;
   if (!S.mirrorRun || typeof S.mirrorRun !== 'object') {
     S.mirrorRun = { contract: null, base: 0, council: null, meritBasis: 0 };
@@ -78,7 +81,9 @@ export function syncMirrorMerit() {
   const basis = typeof S.mirrorRun.meritBasis === 'number' ? S.mirrorRun.meritBasis : (S.runEarned || 0);
   const delta = (S.runEarned || 0) - basis;
   if (delta <= 0) return;
-  S.mirror.merit += delta * MIRROR_MERIT_PER_EP * meritRateMult();
+  const gained = delta * MIRROR_MERIT_PER_EP * meritRateMult();
+  S.mirror.merit += gained;
+  S.mirror.meritTotal += gained; // v5.2.0：累计口径（职守读这个，消费科技不掉进度）
   S.mirrorRun.meritBasis = S.runEarned || 0;
 }
 

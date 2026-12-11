@@ -43,6 +43,7 @@ export const RESOURCE_REGISTRY = Object.freeze({
   vs: r('gameplay', '虚空碎片', '🕳️', 'delve', { bar: true }),
   // L1 子货币（只在所属玩法面板显示）
   ember: r('sub', '余烬', '🔥', 'abyss', { parent: 'dm' }),
+  mem: r('sub', '内存', '🧠', 'abyss', { parent: 'dm' }), // v5.2.1：赛车维护消耗，DM 购买、无上限、不上顶栏
   petFood: r('sub', '口粮', '🥩', 'pets', { parent: 'pt' }),
   petSnack: r('sub', '零食', '🍬', 'pets', { parent: 'pt' }),
   devotion: r('sub', '虔诚', '🕯️', 'religion', { parent: 'faith' }),

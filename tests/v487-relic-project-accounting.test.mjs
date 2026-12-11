@@ -31,7 +31,7 @@ test('R1 buyRelic 记账：_spentRes.dm 与 _buyRes.dm 同步递增', async () =
   const r = relics.buyRelic('tome');
   assert.equal(r.ok, true, '深渊古卷购买成功');
   assert.equal(S.dm, before - 150, 'DM 已扣');
-  assert.equal(S.riftEmber, emberBefore - 15, '余烬已扣（DM 价的 10%）');
+  assert.equal(S.riftEmber, emberBefore - 1, '余烬已扣（v5.2.2：首级 1，赛车年产出量级）');
   assert.equal((S._spentRes && S._spentRes.dm) || 0, 150, 'spendRes 记账（遗物锻造任务口径）');
   assert.equal((S._buyRes && S._buyRes.dm) || 0, 1, 'buyRes 记账（遗物收藏任务口径）');
 });
@@ -63,7 +63,7 @@ test('R4 遗物/净化节点购买路径必须走 spendRes+buyRes（源码守卫
   for (const fn of ['export function buyRelic', 'export function buyPurifier']) {
     const at = src.indexOf(fn);
     assert.ok(at > 0, `${fn} 存在`);
-    const seg = src.slice(at, at + 900);
+    const seg = src.slice(at, at + 1800);
     assert.match(seg, /spendRes\('dm', cost\)/, `${fn} 必须调用 spendRes('dm', cost)`);
     assert.match(seg, /buyRes\('dm'\)/, `${fn} 必须调用 buyRes('dm')`);
   }

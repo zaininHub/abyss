@@ -1,7 +1,7 @@
 // v5.1.0-alpha 反馈（12-10 六补）：
 //   ① 异兽投喂批次：5 级以上任务需求 >5 时默认 ×5；可投喂存量不足 5 份时降级为 ×1，
 //      按钮不再整颗灰掉（此前 3 份专用零食也点不动）。
-//   ② 周期政策面板顶部规则说明整行下线（只说行内冷却倒计时保留）。
+//   ② 周期政策面板顶部规则说明整行下线（v5.2.2 起连「距上次选择还需 N 天」倒计时也一并下线）。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'fs';
@@ -27,8 +27,8 @@ function freshPet({ level = 6, need = 12, spec = 0, gen = 0 } = {}) {
   return S.pets.hamster;
 }
 
-// v5.2.0（反馈 3）：批次口径改为「只看它自己的心头好」——专属零食 > 5 且等级 > 5 才是 ×5，
-//   其余一律 ×1（通用零食再多也不顶替专属，避免玩家囤通用粮时被一次吞掉 5 份）。
+// v5.2.1 定稿：投喂×5 的三条件 = Lv>=5、专属零食>=5、隐藏任务剩余需求>=5；
+//   其余一律 ×1。两种投喂都先吃专属零食。
 test('v520-U1 专属零食 >5 且等级 >5 时，一次投喂 5 份', () => {
   const p = freshPet({ spec: 6 });
   assert.equal(P.petFeedBatch(p, 'hamster'), 5, '6 份专用零食 → ×5');
@@ -44,13 +44,23 @@ test('v515-U2 存量不足 5 份时降级为 ×1（不再整颗按钮不可用�
   assert.equal(S.petSnackSpecial.hamster, 2, '专用零食扣 1');
 });
 
-test('v520-U3 等级不足 5 时仍为 ×1（专属再多也不批量）', () => {
-  const low = freshPet({ level: 4, need: 12, spec: 9 });
-  assert.equal(P.petFeedBatch(low, 'hamster'), 1, 'Lv4 → ×1');
-  const edge = freshPet({ level: 5, spec: 9 });
-  assert.equal(P.petFeedBatch(edge, 'hamster'), 1, 'Lv5 是边界（>5 才批量）→ ×1');
-  const ok = freshPet({ level: 6, spec: 9 });
-  assert.equal(P.petFeedBatch(ok, 'hamster'), 5, 'Lv6 → ×5');
+test('v521 投喂×5 三条件：Lv>=5 且 专属>=5 且 剩余任务需求>=5', () => {
+  assert.equal(P.petFeedBatch(freshPet({ level: 4, need: 12, spec: 9 }), 'hamster'), 1, 'Lv4 → ×1');
+  assert.equal(P.petFeedBatch(freshPet({ level: 5, need: 12, spec: 9 }), 'hamster'), 5, 'Lv5 起可批量');
+  assert.equal(P.petFeedBatch(freshPet({ level: 6, need: 12, spec: 9 }), 'hamster'), 5, 'Lv6 → ×5');
+  assert.equal(P.petFeedBatch(freshPet({ level: 6, need: 12, spec: 4 }), 'hamster'), 1, '专属不足 5 份 → ×1');
+  assert.equal(P.petFeedBatch(freshPet({ level: 6, need: 4, spec: 9 }), 'hamster'), 1, '剩余任务需求 <5 → ×1');
+  assert.equal(P.petFeedBatch(freshPet({ level: 6, need: 0, spec: 9 }), 'hamster'), 1, '任务未激活 → ×1');
+});
+
+test('v521 投喂始终先消耗专属零食（单份 / 批量同口径）', () => {
+  const p = freshPet({ level: 6, need: 12, spec: 6 });
+  S.petSnack = 20;
+  const r = P.feedPet('hamster', P.petFeedBatch(p, 'hamster'));
+  assert.ok(r && r.ok, '批量投喂应成功');
+  assert.equal(r.count, 5, '本次消耗 5 份');
+  assert.equal(S.petSnackSpecial.hamster, 1, '优先扣专属：6 → 1');
+  assert.equal(S.petSnack, 20, '通用零食未被动用');
 });
 
 test('v515-U4 存量 0 时 batch 为 1（由渲染侧灰显，不占用 5 份门槛）', () => {
@@ -58,10 +68,12 @@ test('v515-U4 存量 0 时 batch 为 1（由渲染侧灰显，不占用 5 份门
   assert.equal(P.petFeedBatch(p, 'hamster'), 1);
 });
 
-test('v515-U5 政策面板规则说明整行下线，只留冷却倒计时', () => {
+test('v515-U5 政策面板规则说明与冷却倒计时整行下线', () => {
   const src = read('src/modules/policies.js');
   assert.doesNotMatch(src, /每轮（晋升后）重选/, '顶部重选说明应删除');
   assert.doesNotMatch(src, /逐组选定/, '逐组选定说明应删除');
   assert.doesNotMatch(src, /'中立'/, '立誓/中立状态文案应删除');
-  assert.match(src, /距上次选择还需/, '组间冷却倒计时保留');
+  assert.doesNotMatch(src, /距上次选择还需/, 'v5.2.2：组间冷却倒计时整行应删除');
+  assert.doesNotMatch(src, /约\s*\$\{.*\.toFixed\(1\)\}\s*年/, '不应再拼「约 X 年」换算文案');
+  assert.match(src, /kind === 'wait' \? '冷却中'/, '冷却态只由卡面角标表达');
 });

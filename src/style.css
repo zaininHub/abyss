@@ -1931,6 +1931,8 @@ h3.foldable-h3 {
 }
 h3.foldable-h3:hover { color: var(--cyan-2); }
 h3.foldable-h3 .rp-fold-arrow { display: inline-block; width: 14px; text-align: center; color: var(--text-3); font-size: 10px; }
+/* v5.2.1：设施标题与仓储区组标题同构（仓储区标题文字用 <b> 包一层紫色）。 */
+h3.foldable-h3 b { color: var(--purple); font-weight: 600; }
 /* v5.1.0-alpha 再反馈：深渊页类目字体统一——探采平台 / 裂隙强化 / 科技 / 遗物四类目
    统一到 foldable-h3 的观感（13px / cyan / 0.5px 字距 / 8px 下间距）。
    其中仅「科技」带折叠箭头（可点），其余为纯类目标题；不折叠不影响字号一致性。 */
@@ -2793,57 +2795,32 @@ html.theme-light .gd-bar .gd-bar-label,
 html.theme-mint .gd-bar .gd-bar-label,
 html.theme-autumn .gd-bar .gd-bar-label { color: #10151c; text-shadow: none; }
 
-/* ===== v5.2.0（反馈 11）：深渊赛车坊（DM → 余烬转化器） ===== */
-.rig-box {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 9px 12px;
-  margin: 8px 0 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  background: rgba(255, 255, 255, .02);
-}
-.rig-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.rig-title { font-weight: 600; color: var(--purple); font-size: 13px; }
-.rig-state { font-size: 12px; color: var(--text-2); }
-.rig-head .ui-switch { margin-left: auto; }
-.rig-invest {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--text-2);
-}
-.rig-invest-label b { color: var(--text, #e6edf3); }
-.rig-slider {
-  flex: 1 1 auto;
-  min-width: 80px;
-  height: 16px;
-  accent-color: var(--purple, #a371f7);
-  cursor: pointer;
-}
-.rig-invest-max { font-size: 11px; color: var(--text-3); }
-.rig-io {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--text-2);
-  flex-wrap: wrap;
-}
-.rig-io b { font-variant-numeric: tabular-nums; }
-.rig-arrow { color: var(--text-3); }
-.rig-note { font-size: 11px; color: var(--text-3); line-height: 1.6; }
-.rig-note b { color: var(--text-2); font-variant-numeric: tabular-nums; }
-.item.researching { opacity: .85; }
-html.theme-light .rig-box,
-html.theme-mint .rig-box,
-html.theme-autumn .rig-box { background: rgba(0, 0, 0, .03); }
-html.theme-light .rig-invest-label b,
-html.theme-mint .rig-invest-label b,
-html.theme-autumn .rig-invest-label b { color: #10151c; }
+/* ===== v5.2.1：P房 / 深渊赛车（4 档 F4~F1，四态计数） ===== */
+.race-panel { margin-bottom: 10px; }
+.race-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 11px; color: var(--text-2); margin: 2px 0 8px; }
+.race-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.race-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.race-dot.racing { background: var(--cyan); }
+.race-dot.idle { background: var(--green); }
+.race-dot.rest { background: var(--warn, #c8a24a); }
+.race-dot.maint { background: var(--red, #f85149); }
+.race-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; margin-bottom: 8px; }
+.race-mem { color: var(--text-2); }
+.race-mem b { color: var(--purple); font-variant-numeric: tabular-nums; }
+.race-auto-on { color: var(--green); font-size: 11px; }
+.race-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.race-card { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; background: rgba(255, 255, 255, .02); }
+.race-head { display: flex; align-items: baseline; justify-content: space-between; }
+.race-head b { color: var(--cyan); font-size: 13px; }
+.race-price { font-size: 11px; color: var(--purple); font-variant-numeric: tabular-nums; }
+.race-nums { display: flex; justify-content: space-between; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.race-num.racing { color: var(--cyan); }
+.race-num.idle { color: var(--green); }
+.race-num.rest { color: var(--warn, #c8a24a); }
+.race-num.maint { color: var(--red, #f85149); }
+.race-acts { display: flex; flex-wrap: wrap; gap: 4px; }
+.race-acts .btn.tiny { padding: 2px 6px; font-size: 11px; }
+.race-acts .cant { opacity: .5; }
+html.theme-light .race-card,
+html.theme-mint .race-card,
+html.theme-autumn .race-card { background: rgba(0, 0, 0, .03); }

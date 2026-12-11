@@ -207,7 +207,7 @@ test('C2 系统声明与 FRAME_SYSTEM_IDS 清单双向对齐', () => {
   const listed = [...idBlock.matchAll(/'([a-z0-9-]+)'/g)].map(m => m[1]);
   assert.equal(new Set(declared).size, declared.length, '系统 id 重复注册');
   assert.equal(new Set(listed).size, listed.length, '清单内有重复 id');
-  assert.equal(declared.length, 47); // v5.2.0（反馈 11）：新增赛车坊转化器 rig
+  assert.equal(declared.length, 48); // v5.2.2：新增 abyss-work 帧系统（逐项工期结算）
   assert.deepEqual(new Set(declared), new Set(listed), '声明与清单不一致（漏注册 / 幽灵 id）');
   assert.ok(listed.includes('tide-schedule'), '新玩法「潮汐预案同步」以新增一条系统注册落地');
   assert.ok(listed.includes('render') && listed.includes('affordability'));

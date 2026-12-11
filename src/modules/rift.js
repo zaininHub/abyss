@@ -2,7 +2,7 @@
 // 原版：单事件二选一（封印/拥抱），奖励单一 DM。
 // 扩展：① 裂隙按 cps 分 5 级（浅层/中层/深层/深渊/虚空之隙），等级越高奖励越好；
 //       ② 奖励多元化——DM（既有）+ RP（RP 锚点后）+ VS（深潜解锁后概率）+ 信仰（宗教解锁后概率）；
-//       ③ 裂隙余烬（跨转生保留）：封印/拥抱/深入积累，用于裂隙专属升级树（哨站/透镜/护符/余烬共振）；
+//       ③ 余烬（跨转生保留）：v5.2.2 起只由深渊赛车胜出产出，裂隙本身只产 DM；
 //       ④ 第三选项「深入裂隙」：持续 60s 探索（产出递增 + 腐化累积），结算时腐化超阈值损失 EP，可提前脱出。
 // 既有 sealDmReward / embraceDurMs / 封印与拥抱行为保持（v2.1/v2.4 断言依赖）。
 import { S, save } from '../state.js';
@@ -13,7 +13,8 @@ import { computeCps, fmt, epStorageCap, sealDmReward, embraceDurMs, vehicleTier,
 // 腐化条（含紧急脱出 #abort-rift-ex）已展示同等信息，深渊页签不再重复。progressBar 因此不再使用。
 // v2.7.3 ⑤：回响·裂隙共鸣（余烬 ×2/级）
 // v5.2.0：删除「研究·裂隙」（裂隙数学已下线）——余烬倍率只由回响/政策/余烬井喷/深渊遗存构成。
-function emberMul() { return (1 + (echoLv('echo_rift') || 0)) * policyMult('ember') * (1 + 0.12 * riftUpgradeLevel('wellspring')) * legacyRiftMult(); } // v4.2.0 组织时代：深渊崇拜分支退役（原余烬 ×2） // v2.8.6 B2a：虚无主义 // v5.1.12：深渊遗存「虚空锚：裂隙余烬 +25%/座」实装（原 legacyRiftMult 零调用，死数据）
+// v5.2.2：裂隙不再产余烬，本乘区改为作用于「余烬唯一来源 = 赛车胜出」（由 racing.stepRacing 消费）。
+export function emberMul() { return (1 + (echoLv('echo_rift') || 0)) * policyMult('ember') * (1 + 0.12 * riftUpgradeLevel('wellspring')) * legacyRiftMult(); } // v4.2.0 组织时代：深渊崇拜分支退役（原余烬 ×2） // v2.8.6 B2a：虚无主义 // v5.1.12：深渊遗存「虚空锚：余烬产出 +25%/座」实装（原 legacyRiftMult 零调用，死数据）
 import { BALANCE } from '../data/balance.js';
 import { policyMult } from '../data/policies.js';
 import { researchMult, addDm, addRp, spendRes, gainRes } from './economy.js'; // v3.0.8：RP 上限统一入口
@@ -21,6 +22,8 @@ import { log, toast, dirty } from '../core/runtime.js'; // v3.0.0 测试性解�
 import { showAbyssGaze } from './abyssGaze.js'; // v3.4.2：凝视深渊彩蛋视觉层（独立模块，避免环形引用）
 import { leaderGlobalMult } from './threadBinding.js'; // v4.3.25 反馈④：领导全局加成接入裂隙 DM 产出
 import { accessCheck } from '../core/access.js'; // v2.3.0：裂隙购买走访问层（裂隙已触发）
+import { timedBar } from '../core/timed.js'; // v5.2.2：每个裂隙强化项各自消耗游戏天，卡内显示进度条
+import { visibleItems, workState, beginWork } from '../data/abyssTracks.js'; // v5.2.2：按类递进揭示
 
 // v2.8.3：首次获得 DM 即点亮发现锚点（消除「有 DM 却未解锁」歧义）
 export function discoverDm() {
@@ -160,12 +163,10 @@ export function riftUpgradeLevel(id) {
 }
 export function riftUpgradeCost(id) {
   const u = BALANCE.rift.upgrades[id];
-  // v2.8.30：自动动作升级消耗大量余烬（基础 ×10）
-  // v3.4.9 反馈②：自动净化仪为「昂贵」档——单独 emberBase（1200 起），高于自动动作
-  const base = u && u.emberBase
-    ? u.emberBase
-    : (id === 'auto_seal' || id === 'auto_embrace' || id === 'auto_descent')
-      ? BALANCE.rift.upgBase * 10 : BALANCE.rift.upgBase;
+  if (!u) return Infinity;
+  // v5.2.2：余烬价真源统一收进数据层（upgBase + 各项 emberBase），
+  //   下线旧「自动动作 ×10」隐藏倍数与「1200 起」的旧量级——余烬现按约 1.2/游戏年供给。
+  const base = u.emberBase != null ? u.emberBase : BALANCE.rift.upgBase;
   return Math.round(base * Math.pow(BALANCE.rift.upgGrowth, riftUpgradeLevel(id)));
 }
 export function riftSpawnSecAt(lv) {
@@ -240,6 +241,9 @@ export function buyRiftUpgrade(id) {
   if (!gate.ok) return { ok: false, reason: gate.reason };
   const u = BALANCE.rift.upgrades[id];
   if (!u) return { ok: false, reason: '未知升级' };
+  // v5.2.2：按类递进——未揭示的类别直调也买不到；每个升级项各自起一段游戏天工期。
+  if (!visibleItems('rift', S).includes(id)) return { ok: false, reason: '这一类尚未解锁' };
+  if (workState('rift', id, S).rec) return { ok: false, reason: '正在解锁' };
   const lv = riftUpgradeLevel(id);
   if (lv >= u.cap) return { ok: false, reason: `「${u.name}」已满级` };
   // v3.4.9 反馈②：自动净化仪的前置——必须先购入「无限深入」（只有持续深入才需要自动净化）
@@ -247,13 +251,21 @@ export function buyRiftUpgrade(id) {
     return { ok: false, reason: '需先购入「无限深入」（本树）' };
   }
   const cost = riftUpgradeCost(id);
-  if (Math.floor(S.riftEmber || 0) < cost) return { ok: false, reason: `裂隙余烬不足（需 ${cost}，当前 ${Math.floor(S.riftEmber || 0)}）` };
-  S.riftEmber -= cost;
-  S.riftUpgrades[id] = lv + 1;
-  if (id === 'sentinel') S._riftNextSec = 0; // v3.3.5 反馈③：升级后立即按新间隔重算倒计时
-  if (id === 'gaze') { S.abyssGazeUnlocked = true; showAbyssGaze(); } // v3.4.2：凝视深渊彩蛋——首购常驻 + 触发裂开动画
+  if ((Number(S.riftEmber) || 0) < cost) return { ok: false, reason: `裂隙余烬不足（需 ${cost}，当前 ${Number(S.riftEmber) || 0}）` };
+  S.riftEmber = (Number(S.riftEmber) || 0) - cost;
+  const rec = beginWork('rift', id, lv, S);
   save(S);
-  return { ok: true, level: lv + 1 };
+  dirty.riftTab = true;
+  return { ok: true, pending: true, days: rec.durDays };
+}
+
+/** v5.2.2：工期到点后由 abyssWork.stepAbyssWork 调用——等级在这里才真正生效。 */
+export function applyRiftUpgrade(id, st = S) {
+  if (!st.riftUpgrades || typeof st.riftUpgrades !== 'object') st.riftUpgrades = {};
+  st.riftUpgrades[id] = (Number(st.riftUpgrades[id]) || 0) + 1;
+  if (id === 'sentinel') st._riftNextSec = 0; // v3.3.5 反馈③：升级后立即按新间隔重算倒计时
+  if (id === 'gaze') { st.abyssGazeUnlocked = true; showAbyssGaze(); } // v3.4.2：凝视深渊彩蛋
+  save(st);
 }
 
 // ---- v2.6.1 深入裂隙（第三选项） ----
@@ -304,9 +316,8 @@ function finishRiftExpedition(ex) {
   addDm(dmTotal); // v2.8.27 ②：DM 上限
   if (dmTotal > 0) discoverDm();
   if (ex.gainedVs > 0) S.vs = (S.vs || 0) + ex.gainedVs;
-  const emberGain = Math.round(BALANCE.rift.emberDelve * rewardMul * emberMul()); // v3.3.8 反馈②：整数化
-  S.riftEmber = Math.round((S.riftEmber || 0) + emberGain);
-  log(`[裂隙] 深入完成（${riftLevelName(lv)}）：+${dmTotal.toFixed(1)} DM${ex.gainedVs > 0 ? `、${ex.gainedVs.toFixed(1)} VS` : ''}、+${emberGain} 余烬`, 'good');
+  // v5.2.2：裂隙只产 DM，深入结算不再发余烬（余烬唯一来源是赛车胜出）。
+  log(`[裂隙] 深入完成（${riftLevelName(lv)}）：+${dmTotal.toFixed(1)} DM${ex.gainedVs > 0 ? `、${ex.gainedVs.toFixed(1)} VS` : ''}`, 'good');
   if (toast) toast('🌌 深入完成：裂隙深处之物已带回');
   clearRiftExpedition();
 }
@@ -368,14 +379,16 @@ export function tickRift(dt) {
     return;
   }
   const cps = computeCps();
-  const spawnSec = riftSpawnSec();
+  // v5.2.2 反馈②：禁止裂隙连续出现——旧实现除计时器外还每帧独立掷一次 lucky = rand < sdt/spawnSec，
+  //   正常帧概率极小，但加速/后台补偿/CH 推演（1 帧 = 1 游戏天）时 sdt/spawnSec 可达 0.17~1，
+  //   裂隙几乎每帧都出。现只保留「计时器到点必出」，出现即清零 _riftT，下一只必须从 0 重新攒满间隔。
   // v2.9.0 Bug⑤：腐化满额（100%）时不触发新裂隙——此时走深渊吞噬/崩溃路径，
   // 裂隙若照常出现会与吞噬倒计时叠加（一边吞噬一边领裂隙奖励，机制互相抵消）；吞噬倒计时/抉择/崩溃期间同样封锁
   const abyssDevouring = S.collapsed || S._collapseAt || S._collapseChoicePending
     || (S.corruption || 0) >= (BALANCE.corruption.max || 100);
-  // 深渊裂隙：计时必出（间隔受哨站升级缩短）+ 随机提前
+  // 深渊裂隙：计时到点必出（间隔受哨站升级缩短），不再有随机提前。
   // v3.3.5 反馈③：不再只靠每帧掷骰——计时器到点必出，后台限流/挂起的时间由 _riftCatchup 补偿，
-  // 保证「挂机也会出现」；随机项仅让裂隙有概率提前到来。
+  //   保证「挂机也会出现」；v5.2.2 起连随机提前项也删除，避免大 dt 下连续刷裂隙。
   const sdt = dt + (S._riftCatchup || 0);
   S._riftCatchup = 0;
   if (!S.activeRift && !abyssDevouring) {
@@ -384,8 +397,7 @@ export function tickRift(dt) {
     else {
     S._riftT = (S._riftT || 0) + sdt;
     const need = riftNextSec();
-    const lucky = Math.random() < Math.min(1, sdt / spawnSec);
-    if (S._riftT >= need || lucky) {
+    if (S._riftT >= need) {
       S._riftT = 0;
       S._riftNextSec = 0; // 下一轮重新掷抖动
       // v3.6.4 反馈①：首次与后续裂隙都只按「初始 1 级 + 玩家购入的科技级数」生成，不读 cps
@@ -418,7 +430,7 @@ export function tickRift(dt) {
       if (!S._riftSeen) {
         S._riftSeen = true;
         dirty.shop = true;
-        log('裂隙开启：探采平台与科技入口已开放', 'good');
+        log('裂隙开启：探采平台与 P房 入口已开放', 'good');
       }
       log(`深渊裂隙在代码底层裂开：${riftLevelName(level)}（Lv.${level}）`, 'bad');
     }
@@ -434,8 +446,9 @@ export function tickRift(dt) {
   }
 }
 
-// ---- v2.6.1 奖励结算（封印/拥抱共用：DM + RP + VS + 信仰 + 余烬） ----
-function grantRiftRewards(r, emberGain, embrace) {
+// ---- v2.6.1 奖励结算（封印/拥抱共用：DM + RP + VS + 信仰） ----
+// v5.2.2：裂隙只产 DM，余烬奖励整体下线；余烬由深渊赛车胜出独家供给（见 racing.stepRacing）。
+function grantRiftRewards(r) {
   // v4.3.13 反馈④：首裂不发 DM——首裂（firstRift 标记）结算时 dmReward 视作 0，
   //   不点亮 resDiscovered.dm（发现锚点只能由载具链/后续裂隙点亮）。
   const dmGain = r.firstRift ? 0 : sealDmReward(r) * riftDmMult();
@@ -455,7 +468,6 @@ function grantRiftRewards(r, emberGain, embrace) {
     S.faith = (S.faith || 0) + 1;
     gainRes('fp', 1);
   }
-  S.riftEmber = Math.round((S.riftEmber || 0) + emberGain * emberMul()); // v3.3.8 反馈②：余烬整数化（浮点四舍五入显示与判定不一致）
   return dmGain;
 }
 
@@ -465,7 +477,7 @@ export function sealRift() {
   if (S.ep < r.sealCost) { toast('EP 不足'); return; }
   S.ep -= r.sealCost;
   spendRes('ep', r.sealCost);
-  grantRiftRewards(r, BALANCE.rift.emberSeal, false);
+  grantRiftRewards(r);
   S.riftsSealed++;
   // v4.3.14 反馈⑦：首裂不发 DM；手动封印为点击操作，不再写系统日志。
   S.activeRift = null;
@@ -482,7 +494,7 @@ export function embraceRift() {
   const durMs = embraceDurMs();
   S.buffUntil = gameNow(S) + durMs;
   S.ep = S.ep * 0.8;
-  grantRiftRewards(r, BALANCE.rift.emberEmbrace, true);
+  grantRiftRewards(r);
   S.activeRift = null;
   save(S);
   dirty.rift = true; // v2.1.1 P1-A：置空后立即触发裂隙区重渲染，消除卡片残留
@@ -504,9 +516,12 @@ export function refreshRiftAffordability() {
     // v3.4.1 反馈⑥：只动「购买」按钮——此前 row.querySelector('button') 会命中自动动作的
     // 「开启/已开启」互斥开关，余烬不足时把开关一起置灰（点不动、也不报错，看起来像功能坏了）
     const btn = row.querySelector('button[data-rift-buy]');
-    const ember = Math.floor(S.riftEmber || 0); // v3.3.8 反馈②：与显示/扣费同口径（旧档浮点余烬不再出现「显示够、判定不够」）
-    if (btn) { btn.disabled = cost === null || ember < cost; btn.classList.toggle('disabled', cost !== null && ember < cost); }
-    row.classList.toggle('cant', cost !== null && ember < cost);
+    const ember = Number(S.riftEmber) || 0; // v5.2.1：与扣费同口径（余额含赛车小数）
+    // v5.2.2：工期中的项不可重复购买（300ms 快刷也不能把它点亮）。
+    const busy = !!workState('rift', id, S).rec;
+    const blocked = cost === null || ember < cost || busy;
+    if (btn) { btn.disabled = blocked; btn.classList.toggle('disabled', blocked); }
+    row.classList.toggle('cant', blocked);
   }
   const delve = document.getElementById('delve-rift');
   if (delve) {
@@ -650,11 +665,14 @@ export function renderRiftPanel(container) {
   // v5.1.0-alpha 再反馈：类目标题「裂隙强化」已升为 index.html 里的 h3#abyss-rift-sec-title
   //   （与探采平台/科技/遗物同一套字号），这里只负责按门控显隐，并按需清空面板。
   const titleEl = typeof document !== 'undefined' ? document.getElementById('abyss-rift-sec-title') : null;
-  const showSection = emberSeen || !!levelRow;
+  const showSection = !!levelRow || emberSeen || Object.keys(S.riftUpgrades || {}).length > 0;
   if (titleEl) titleEl.style.display = showSection ? '' : 'none';
   let html = levelRow;
-  if (emberSeen) {
+  if (showSection) {
+    // v5.2.2：只渲染已揭示的类别——完成本类任一项（工期到点生效）才揭示下一类。
+    const allowed = new Set(visibleItems('rift', S));
     for (const [id, u] of Object.entries(BALANCE.rift.upgrades)) {
+      if (!allowed.has(id)) continue;
       // v4.3.13 反馈②：VS 升级门——vs 为 0 时两张 VS 卡不渲染
       if (!vsSeen && (id === 'echo' || id === 'voidheart')) continue;
       const lv = riftUpgradeLevel(id);
@@ -685,7 +703,8 @@ export function renderRiftPanel(container) {
       //   玩家嫌这是把解锁条件写在面板上）。买入无限深入后自动解锁，无需任何提示文案。
       if (id === 'auto_purify' && lv === 0 && riftUpgradeLevel('auto_descent') < 1) continue;
       const maxed = cost === null;
-      const afford = !maxed && (S.riftEmber || 0) >= cost;
+      const work = workState('rift', id, S);
+      const afford = !maxed && !work.rec && (S.riftEmber || 0) >= cost;
       // v2.8.30 review：余烬升级价格 pill 化（灰满级/绿可购/红不足）——与回响商店卡统一
       const pricePill = `<span style="flex-shrink:0;font-size:11px;font-weight:600;padding:3px 8px;border-radius:5px;background:${maxed ? 'rgba(139,148,158,.15)' : afford ? 'rgba(63,185,80,.15)' : 'rgba(248,81,73,.12)'};color:${maxed ? 'var(--text-3)' : afford ? 'var(--green,#3fb950)' : 'var(--red,#f85149)'}">${maxed ? '已满级' : cost + ' 余烬'}</span>`;
       html += `
@@ -693,9 +712,10 @@ export function renderRiftPanel(container) {
         <div style="flex:1">
           <div style="font-size:13px;color:var(--text-1)">${u.name}${isAuto ? '' : ` <span style="color:var(--text-3);font-size:11px">Lv.${lv}/${u.cap}</span>`}</div>
           <div style="font-size:11px;color:var(--text-3)">${desc}</div>
+          ${work.rec ? timedBar(work.rec, S, 'gd-bar-compact', `data-abyss-bar="rift:${id}"`) : ''}
         </div>
         ${autoToggle}
-        ${maxed ? pricePill : `<button class="btn ${afford ? '' : 'disabled'}" data-rift-buy="${id}" ${afford ? '' : 'disabled'}>${cost} 余烬</button>`}
+        ${maxed ? pricePill : `<button class="btn ${afford ? '' : 'disabled'}" data-rift-buy="${id}" ${afford ? '' : 'disabled'}>${work.rec ? '解锁中' : `${cost} 余烬`}</button>`}
       </div>`;
     }
   }

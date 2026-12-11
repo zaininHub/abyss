@@ -8,7 +8,7 @@ import {
   POLICY_GROUPS, groupByName, groupPolicyId, selectedPolicy,
   policyOpenGroups, policyLv, nextPolicyInGroup,
   policyDeadKeys, policyLockedHint, POLICY_KEY_LABEL, // v2.9.0：死键标注 + 空态提示（不再硬编码三条）
-  POLICY_PICK_GAP_DAYS, policyGameDay, policyPickCooldown, // v4.8.12：组间选择间隔 1 游戏年
+  policyGameDay, policyPickCooldown, // v4.8.12：组间选择间隔 1 游戏年（只做门禁，不展示倒计时）
 } from '../data/policies.js';
 
 let toastFn = null;
@@ -74,13 +74,10 @@ export function renderPolicyPanel(container) {
       <div style="font-size:12px;color:var(--text-2);line-height:1.9">${head}${readyHtml}${nextHtml}</div>`;
     return;
   }
-  const pickCd = policyPickCooldown(); // v4.8.12：组间选择间隔
-  // v5.1.0-alpha 反馈：面板顶部规则说明整行下线（每轮重选/组数/间隔 1 年/中立 立誓 均可从卡面状态与门禁看出），
-  //   只保留「距上次选择还需 N 天」这条实时倒计时——它是操作反馈，不是静态说明。
-  const cdNote = pickCd.active
-    ? `<span style="color:var(--warn)">距上次选择还需 ${pickCd.remain} 天（约 ${(pickCd.remain / POLICY_PICK_GAP_DAYS).toFixed(1)} 年）</span>`
-    : '';
-  let html = cdNote ? `<div class="religion-desc" style="font-size:12px">${cdNote}</div>` : '';
+  // v5.2.2 反馈：组间冷却的整行倒计时文案下线（冷却机制本身保留）——
+  //   冷却仍由 policyPickCooldown() 门禁 + 卡面「冷却中」角标表达，不再单列一条倒计时文案。
+  const pickCd = policyPickCooldown();
+  let html = '';
   const stateBadge = (kind) => {
     const M = {
       on:   ['policy-state-on', '✓ 当前生效'],
@@ -117,7 +114,7 @@ export function renderPolicyPanel(container) {
       : '';
     const foot = kind === 'on' ? '已选定 · 本周期不可改选'
       : kind === 'done' ? '本组已选定其它政策'
-      : kind === 'wait' ? `距上次政策选择还需 ${pickCd.remain} 天`
+      : kind === 'wait' ? '冷却中'
       : kind === 'lock' ? (p.lockText || '未满足前置')
       : '点击选定（本局锁定，晋升后重选）';
     return `<div class="item ${kind === 'on' ? 'policy-on' : kind === 'lock' || kind === 'wait' ? 'cant' : kind === 'done' ? 'policy-done' : ''}" data-policy-group="${g.id}" data-policy="${p.id}" data-tip="${p.name}：${p.desc}" style="cursor:pointer;${hueStyle}">

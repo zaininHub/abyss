@@ -55,8 +55,9 @@ test('A1 清单内无孤儿键，defaultState 字段全集稳定', () => {
   // 5.3：晋升层新增 ppProtocol / memoryShards / memoryPick / depthNodes → 168；删除 moduleUnlocks → 167
   // 5.3 章节世界指标：_epRate5d / _rpRate5d / _chTaskBase → 170；游戏时钟 gameMs → 171
   // v5.1.8：回归礼包 returnGift（离线升级下线，改一次性限时加成）→ 172
-  // v5.2.0（反馈 11）：赛车坊转化器 `rig` → 173
-  assert.equal(keys.length, 173, 'v5.2.0：新增赛车坊转化器字段');
+  // v5.2.1：旧转化器下线、赛车状态改挂 racing（顶层键数不变）→ 173
+  // v5.2.2：裂隙强化 / 遗物逐项工期 abyssWork → 174
+  assert.equal(keys.length, 174, 'v5.2.2：深渊逐项工期状态字段');
   assert.equal(d.moduleUnlocks, undefined, 'v5.3：模块买断下线');
 });
 

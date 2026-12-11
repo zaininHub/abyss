@@ -173,8 +173,9 @@ function grantReward(r, s = S) {
       s.starCps = (Number(s.starCps) || 0) + n;
       gainRes('starCps', n, s);
     } else if (r.res === 'merit') {
-      if (!s.mirror) s.mirror = { merit: 0, techs: {}, seen: {}, allSeen: false };
+      if (!s.mirror) s.mirror = { merit: 0, meritTotal: 0, techs: {}, seen: {}, allSeen: false };
       s.mirror.merit = (Number(s.mirror.merit) || 0) + n;
+      s.mirror.meritTotal = (Number(s.mirror.meritTotal) || 0) + n; // v5.2.0：累计口径同步
       gainRes('merit', n, s);
     } else if (r.res === 'vs') {
       s.vs = (Number(s.vs) || 0) + n;

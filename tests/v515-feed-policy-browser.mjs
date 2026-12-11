@@ -110,8 +110,9 @@ try {
     const txt = await page.evaluate(() => document.getElementById('policy-panel')?.textContent || '');
     const hasDesc = /逐组选定|每轮（晋升后）重选/.test(txt);
     hasDesc ? bad('顶部规则说明仍存在') : ok('顶部规则说明已下线');
-    /距上次选择还需/.test(txt) || txt.includes('当前生效') || txt.includes('可选用')
-      ? ok('政策卡与冷却提示仍正常渲染', `${txt.length} 字`)
+    !/距上次选择还需|约 1\.0 年/.test(txt) ? ok('冷却倒计时文案已下线') : bad('仍残留组间冷却倒计时');
+    txt.includes('当前生效') || txt.includes('可选用') || txt.includes('冷却中')
+      ? ok('政策卡仍正常渲染', `${txt.length} 字`)
       : bad('政策面板疑似空渲染', txt.slice(0, 120));
     errors.length === 0 ? ok('C 场景零脚本错误') : bad('C 场景脚本错误', errors.join(' | '));
     await page.close();

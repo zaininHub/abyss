@@ -31,7 +31,7 @@ test('深渊只在第 1 章作为教学 featured，其它章不占名额', () =>
 
 test('源闸：第 1 章 cpsSoftCap 由 EP 目标与预算天数反推', () => {
   const cap = cpsSoftCapOf(1);
-  assert.ok(Math.abs(cap - 2.5e7 / (180 * 600)) < 1e-6);
+  assert.ok(Math.abs(cap - 2e6 / (180 * 600)) < 1e-6); // v5.2.0：ch1 epTarget 2.5e7→2e6（实测 2.7e6 重标定）
   assert.equal(Number.isFinite(cap), true);
 });
 

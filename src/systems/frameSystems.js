@@ -24,7 +24,8 @@ import { tickDelve, delveUnlocked } from '../modules/delve.js';
 import { tickRift, riftUpgradeLevel,
   riftPurgeCostMult, refreshRiftAffordability } from '../modules/rift.js'; // v4.3.14 反馈③：renderRiftLevelTech 移除（裂隙等级迁入裂隙模块）
 import { tickVehicleCollect } from '../modules/vehicles.js';
-import { stepRig, noteRigState } from '../modules/rig.js'; // v5.2.0（反馈 11）：深渊赛车坊 DM→余烬
+import { stepRacing } from '../modules/racing.js'; // v5.2.1：P房 / 深渊赛车游戏天状态机
+import { stepAbyssWork, refreshAbyssWorkBars } from '../modules/abyssWork.js'; // v5.2.2：裂隙强化 / 遗物逐项工期结算
 import { tickProjects } from '../modules/projects.js';
 import { tickExpeditions, tickColonies, refreshExpeditionAffordability, updateExpeditionProgress } from '../modules/expedition.js';
 // v5.0 星际线程 / 战争线帧推进
@@ -193,19 +194,21 @@ export function registerFrameSystems(deps = {}) {
     },
   });
 
-  // v5.2.0（反馈 11）：赛车坊紧接探采——同一批 DM 的下一道工序（DM → 余烬）。
-  //   研发结算也挂在这个系统里（与开关无关，到点即生效）。
+  // v5.2.1：P房 / 深渊赛车——比赛、冷静、维护全部按游戏时钟到点结算。
   registerSystem({
-    id: 'rig', phase: FRAME, order: 55,
+    id: 'racing', phase: FRAME, order: 55,
     run: (ctx) => {
-      const out = stepRig(ctx.dt);
-      if (out.dm > 0) ctx.dirty.top = true;
-      if (out.done) {
-        ctx.dirty.shop = true;
-        ctx.dirty.riftTab = true;
-        noteRigState();
-      }
-      noteRigState();
+      const out = stepRacing(ctx.dt);
+      if (out.changed) { ctx.dirty.top = true; ctx.dirty.riftTab = true; }
+    },
+  });
+
+  // v5.2.2：裂隙强化 / 遗物——每个升级项各自的游戏天工期，到点由本系统结算升级。
+  registerSystem({
+    id: 'abyss-work', phase: FRAME, order: 56,
+    run: (ctx) => {
+      const out = stepAbyssWork(ctx.dt);
+      if (out.changed) { ctx.dirty.riftTab = true; ctx.dirty.relics = true; }
     },
   });
 
@@ -514,6 +517,7 @@ export function registerFrameSystems(deps = {}) {
       refreshPetsAffordability();
       refreshReligionAffordability();
       refreshRiftAffordability();
+      refreshAbyssWorkBars(); // v5.2.2：逐项工期进度条原地刷新
       refreshExpeditionAffordability();
       refreshAssistantAffordability();
       // v4.3.14 反馈③：科技树「裂隙等级」挂载点已删（迁入裂隙模块）——renderRiftLevelTech 调用下线
@@ -658,7 +662,7 @@ export const FRAME_SYSTEM_IDS = Object.freeze([
   'purchase-queue',
   'wages', 'threads', 'crew-earned',
   'religion', 'policy-refresh', 'delve', 'mirror',
-  'tab-visibility', 'panel-check', 'rift', 'auto-purify', 'vehicle', 'rig', 'projects',
+  'tab-visibility', 'panel-check', 'rift', 'auto-purify', 'vehicle', 'racing', 'abyss-work', 'projects',
   'project-progress', 'expeditions', 'expedition-progress', 'interstellar', 'chapter', 'gates', 'tide', 'corruption',
   'code-rain', 'tide-schedule', 'crossroad', 'events', 'prophecy', 'pet-exp', 'pet-ui',
   'special-tasks', 'easter-eggs', 'idle', 'milestones', 'achievements',

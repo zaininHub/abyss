@@ -13,7 +13,7 @@
 //
 // 新增玩法若要影响资源，只需在 core 注册修饰器并给流声明 modKey —— 不必改这里、也不必改主循环。
 import { registerFlow, flowMultiplier, registerModifier, bookFlow, FLOW_PHASES as P } from '../core/flowEngine.js';
-import { BALANCE } from '../data/balance.js';
+import { BALANCE, hatchCfgFor } from '../data/balance.js';
 import { UPGRADES } from '../data/upgrades.js';
 import {
   computeCps, epStorageCap, addEp, addRp, addPt, settleEpFlow, clickMult, isLazy,
@@ -240,7 +240,7 @@ registerFlow({
       return;
     }
     const hatchLv = S.ptHatchLv || 1;
-    const hatchCfg = BALANCE.hatch || { epPerSec: 15000, epPerPt: 150000 };
+    const hatchCfg = hatchCfgFor(S.chapter); // v5.2.0：按本章节奏折算，早期章节不再永久欠供
     const ptRoom = Math.max(0, ptCap() - (S.pt || 0));
 
     if (ptRoom < 0.02) { // 已贴满仓：无空间可填，暂停（等异兽维持腾位），EMA 平滑回落

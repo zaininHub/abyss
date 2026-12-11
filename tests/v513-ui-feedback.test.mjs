@@ -23,16 +23,16 @@ test('v513-U1 深入探索状态块已从裂隙面板下线', () => {
   assert.match(html, /id="abort-rift-ex"/, '紧急脱出按钮应保留');
 });
 
-test('v513-U2 玩家可见「深渊科技」统一改「科技」', () => {
+test('v513-U2 玩家可见「深渊科技」统一改「P房」', () => {
   const pane = stripHtml(read('index.html')).match(/<div class="tab-pane" id="tab-rift-tab">([\s\S]*?)\n {8}<\/div>/)?.[1] ?? '';
-  assert.match(pane, /id="dm-shop-title">科技</, '分区标题应为「科技」');
+  assert.match(pane, /id="dm-shop-title">P房</, '分区标题应为「P房」');
   const access = stripJs(read('src/core/access.js'));
-  assert.match(access, /'dm\.shop':\s*\{\s*label: '科技'/, 'dm.shop 标签应为科技');
-  assert.match(access, /starChart\('科技需先开启星际'\)/, '门禁理由应改科技');
+  assert.match(access, /'dm\.shop':\s*\{\s*label: 'P房'/, 'dm.shop 标签应为 P房');
+  assert.match(access, /starChart\('P房需先开启星际'\)/, '门禁理由应改 P房');
   const wiki = read('src/data/wiki.js');
   assert.ok(!/深渊科技/.test(wiki), 'Wiki 不应残留「深渊科技」');
   const rift = stripJs(read('src/modules/rift.js'));
-  assert.match(rift, /探采平台与科技入口已开放/, '首裂日志应改科技');
+  assert.match(rift, /探采平台与 P房 入口已开放/, '首裂日志应改 P房');
   const mirror = read('src/data/mirror.js');
   assert.ok(!/深渊科技/.test(mirror), '镜像契约文案应改科技');
 });

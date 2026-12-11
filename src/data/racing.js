@@ -1,0 +1,47 @@
+// v5.2.1：P房 / 深渊赛车数值单一真源（用户 12-11 新设计）。
+//
+// 概念：探采平台把 EP 变成 DM；P房 开放赛车；买赛车后解锁「无限下探」，赛车消耗 DM
+//   与深渊怪物比赛，胜出得余烬。超车就是超线程——绑定在超线程岗位上的线程会抬高胜率。
+// 挡位：F4 / F3 / F2 / F1，越高级购车价、每场耗 DM、每胜余烬、比赛天、冷静天、
+//   维护所需内存与维护天全部越高。自动开赛与自动维护都要单独解锁，否则只能手动。
+//
+// 数值锚：T1 单车 6 天比赛 + 12 天冷静 = 18 天一轮 ≈ 20 场 / 游戏年（365 天）；
+//   20 把保底 12 胜 × 0.1 余烬 = 1.2 余烬 / 游戏年，贴合「前期 1 余烬参考游戏年」。
+// 红线：赛车链只花 DM（内存也用 DM 买），不产 EP、不新增 EP 出口。
+import { HYPER_CONVERTER_ID } from './threads.js';
+
+export const RACE_TIERS = Object.freeze([
+  Object.freeze({ id: 'f4', name: 'F4', carDm: 60,   raceDm: 2,   emberPerWin: 0.1, raceDays: 6,  coolDays: 12, racesPerMaint: 10, memPerMaint: 1, maintDays: 2 }),
+  Object.freeze({ id: 'f3', name: 'F3', carDm: 300,  raceDm: 8,   emberPerWin: 0.3, raceDays: 8,  coolDays: 15, racesPerMaint: 12, memPerMaint: 2, maintDays: 3 }),
+  Object.freeze({ id: 'f2', name: 'F2', carDm: 1500, raceDm: 30,  emberPerWin: 1.0, raceDays: 10, coolDays: 20, racesPerMaint: 15, memPerMaint: 4, maintDays: 5 }),
+  Object.freeze({ id: 'f1', name: 'F1', carDm: 8000, raceDm: 120, emberPerWin: 3.0, raceDays: 14, coolDays: 26, racesPerMaint: 20, memPerMaint: 8, maintDays: 8 }),
+]);
+
+export function raceTier(id) {
+  return RACE_TIERS.find(t => t.id === id) || null;
+}
+
+export const RACE = Object.freeze({
+  pitDmCost: 200,          // P房（科技，DM 购买）
+  delveDmCost: 120,        // 无限下探（买过赛车后揭示）
+  memDmCost: 40,           // 1 内存 = 40 DM
+  autoMaintDmCost: 300,    // 自动维护解锁
+  winRate: 0.5,            // 前期基础胜率
+  hyperWinBonus: 0.02,     // 每条超线程 +2% 胜率
+  winRateMax: 0.7,
+  windowSize: 20,
+  windowWins: 12,          // 20 把保底 12 胜
+});
+
+/** 自动赛车解锁价 = 该档购车价 ×1.5。 */
+export function raceAutoCost(tierId) {
+  const t = raceTier(tierId);
+  return t ? Math.ceil(t.carDm * 1.5) : Infinity;
+}
+
+/** 胜率：基础 50% + 超线程岗位数 ×2%，封顶 70%。 */
+export function raceWinRate(st) {
+  const hyper = (st && Array.isArray(st.cultists) ? st.cultists : [])
+    .filter(c => c && c.boundTo === HYPER_CONVERTER_ID).length;
+  return Math.min(RACE.winRateMax, RACE.winRate + RACE.hyperWinBonus * hyper);
+}

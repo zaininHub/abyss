@@ -168,7 +168,7 @@ test('A7 旧档兼容：缺 mirror / mirrorRun 时 ensureMirror 补默认值且�
   S.mirror = undefined;
   S.mirrorRun = undefined;
   const m = ensureMirror();
-  assert.deepEqual(m, { merit: 0, techs: {}, seen: {}, allSeen: false });
+  assert.deepEqual(m, { merit: 0, meritTotal: 0, techs: {}, seen: {}, allSeen: false });
   assert.equal(S.mirrorRun.contract, null);
   assert.equal(typeof S.mirrorRun.meritBasis, 'number');
 });

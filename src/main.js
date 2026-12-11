@@ -56,6 +56,9 @@ import { tickAI, renderAiPanel, setAiLogFn, setAiUiRefreshFn, aiUnlocked, aiHire
 import { AI_ACTIONS, AI_ACTION_IDS, AI_ACTION_SWITCH_KEYS, AI_CREW_REQUIRED_IDS,
   ALL_OFF_SWITCH_KEYS, AI_ACTION_GROUPS, maxCycleCrewDemand, crewSizeOf, groupRankOf } from './core/aiActionRegistry.js'; // v3.11.0：自动化动作声明层 QA 钩子；v3.11.2：消耗→常驻班组，重命名派生清单
 import { renderRelics, buyRelic, buyPurifier, setRelicsLogFn, setRelicsToastFn, refreshRelicAffordability } from './modules/relics.js';
+import { renderRacingPanel, racePanelActions } from './modules/racingPanel.js'; // v5.2.1：深渊赛车类目
+import { stepRacing } from './modules/racing.js';
+import { stepAbyssWork } from './modules/abyssWork.js'; // v5.2.2：逐项工期结算 QA 钩子
 import { renderMirror, handleMirrorClick, mirrorVisible } from './modules/mirror.js'; // v2.5.0：镜像协议（契约 / 算力战争 / 三方议会） // v2.7.0：深渊遗物；v2.8.22 ⑥：净化节点；v2.8.26：DM 灰态每秒刷新
 import { relicsUnlocked, RELICS, relicLevel, relicMult } from './data/relics.js'; // v2.7.0：遗物入口门控；v3.3.7 反馈①：结构签名 // v4.6.51 反馈②：VS 气泡烙印乘区行
 import { relicsTabOpen } from './core/unlocks.js'; // v2.4.0：遗物/探采 tab 只按「章节 ∧ 裂隙」开放（DM 不再是入口前置）
@@ -82,7 +85,7 @@ import { CHAPTERS } from './data/chapters.js'; // v2.8.15：Wiki 章节讲解
 import { WIKI_SECTIONS, WIKI_GROUPS, wikiUnlocked } from './data/wiki.js'; // v2.9.0：体系化百科（KG 风格）；v3.12.6 ⑨：玩法索引分组
 import { PETS } from './data/pets.js';
 import { MOOD_MULT, CONVERTERS } from './data/threads.js'; // v3.6.5 ⑤：招募自动安置的岗位名
-import { BALANCE } from './data/balance.js';
+import { BALANCE, hatchCfgFor } from './data/balance.js';
 // v3.8.0 核心玩法抽象：资源流引擎（声明 → 求值 → 消费），主循环不再内联任何结算公式
 import { runFlows, flowStats, flowLedger, flowErrors, FLOW_PHASES, flowMultiplier } from './core/flowEngine.js';
 import './systems/resourceFlows.js'; // 副作用：注册全部资源流（必须在 tick 之前完成）
@@ -513,6 +516,7 @@ function registerAllPanels() {
   registerPanel({ key: 'riftTab', render: () => {
     const rtEl = document.getElementById('rift-tab-panel');
     if (rtEl) renderRiftPanel(rtEl);
+    renderRacingPanel(document.getElementById('race-panel')); // v5.2.1：赛车类目与裂隙同帧
   } });
   registerPanel({ key: 'expedition', render: () => {
     const expEl = document.getElementById('expedition-panel');
@@ -1180,7 +1184,8 @@ function resourceTipHtml(kind) {
       const lv = S.ptHatchLv || 1;
       const stall = S._hatchStalled ? '（EP 不足，暂停）' : ''; // v4.6.52 反馈①：欠供定性标注
       // v4.8.8：PT 气泡与孵化卡/真实结算同源（班组绑定 + 编排/领导）
-      const ptRate = (BALANCE.hatch.epPerSec / BALANCE.hatch.epPerPt) * lv * converterThreadBoost('hatch') * flowMultiplier('pt', { S });
+      const hatchCfg = hatchCfgFor(S.chapter); // v5.2.0：按章折算，与 pt:hatch 实扣同源
+      const ptRate = (hatchCfg.epPerSec / hatchCfg.epPerPt) * lv * converterThreadBoost('hatch') * flowMultiplier('pt', { S });
       produce.push(`异兽孵化 +${fmtRatePerDay(ptRate)}${stall}`);
     }
   } else if (kind === 'dm') {
@@ -2781,9 +2786,11 @@ function updatePausePreview() {
   if (!info || !modal || modal.style.display !== 'flex') return;
   const dt = (Date.now() - (S.pausedAt || Date.now())) / 1000;
   const gift = returnGiftOf(dt);
-  info.innerHTML = `回归礼包：${gift
-    ? `<b style="color:var(--cyan)">产出 ×${gift.mult.toFixed(1)} · 持续 ${fmtGameDaySpan(gift.days)}</b>`
-    : '<span style="color:var(--text-3)">离线满 1 游戏天可领取</span>'}`;
+  // v5.2.1（用户 12-11 反馈 3）：未满 1 游戏天整行不渲染（连占位灰字也不出现），
+  //   满 1 天后自然出现；门槛的唯一真源仍是 returnGiftOf(dt)。
+  info.innerHTML = gift
+    ? `回归礼包：<b style="color:var(--cyan)">产出 ×${gift.mult.toFixed(1)} · 持续 ${fmtGameDaySpan(gift.days)}</b>`
+    : '';
 }
 
 // v3.10.0 review：暂停结算与离线回程严格同口径——只结算 EP + 小时 RP 加成。
@@ -3285,6 +3292,9 @@ if (typeof window !== 'undefined') {
     WAKE_LOCK_SUPPORTED, doClick, prestigePanelVisible, render, switchTab,
     getWakeLock: () => keepAwake.sentinel,
   });
+  window.__qa.racing = racePanelActions; // v5.2.1：CH 自动玩家 / 浏览器专项走产品真实入口
+  window.__qa.stepRacing = stepRacing;
+  window.__qa.stepAbyssWork = stepAbyssWork; // v5.2.2：浏览器专项推进逐项工期
 }
 
 

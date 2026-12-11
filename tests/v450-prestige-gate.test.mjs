@@ -5,14 +5,15 @@ import assert from 'node:assert/strict';
 import { PRESTIGE_GATES, prestigeGate, chapterEp, chapterTasks } from '../src/data/tasks.js';
 import { prestigeGateOpen } from '../src/modules/tasks.js';
 
-test('v4.6.0 经济准入门槛：前两章 = 本章 EP 职守的一半；3~5 章按半程自然产量单列', () => {
-  for (const ch of [1, 2]) {
-    const body = chapterTasks(ch).find(t => t.id === `ch${ch}_body`);
-    assert.ok(body, `第 ${ch} 章应有 EP 体量职守`);
-    assert.equal(prestigeGate(ch), body.goal / 2, `第 ${ch} 章门槛应为 body 目标的一半`);
+// v5.2.1：本章累计产出 EP 只作为晋升面板 / 晋升的解锁条件（prestigeGateOpen），不再是职守。
+test('v4.6.0 经济准入门槛：体量职守下线，门槛仍由 epTarget 派生', () => {
+  for (const ch of [1, 2, 3, 4, 5]) {
+    assert.ok(!chapterTasks(ch).some(t => t.id === `ch${ch}_body`), `第 ${ch} 章不应再有 EP 体量职守`);
+    assert.ok(prestigeGate(ch) > 0, `第 ${ch} 章仍应有晋升解锁门槛`);
   }
-  // 3~5 章改为玩法体量职守，门槛不再由 body 推导，按「半程自然产量」单独标定
-  for (const ch of [3, 4, 5]) assert.ok(prestigeGate(ch) > 0, `第 ${ch} 章应有经济准入门槛`);
+  for (const ch of [13, 14, 15, 16, 17, 18]) {
+    assert.ok(!chapterTasks(ch).some(t => t.id === `ch${ch}_body` || t.id === 'ch18_ascend'), `第 ${ch} 章不应残留 EP 体量职守`);
+  }
 });
 
 test('v4.6.0 无门槛章节直接开放', () => {
@@ -39,7 +40,9 @@ test('v4.6.0 门槛覆盖前五章且与各章产量同量级', () => {
   assert.equal(gs.length, 5);
   for (const g of gs) assert.ok(g > 0, '前五章都应有经济准入门槛');
   // 门槛只与本章产量同量级比较（第 2 章产量低于第 1 章，不做跨章单调假设）
-  assert.ok(gs[0] >= 1e7 && gs[0] < 1e8, '第 1 章：千万级');
+  // v5.2.0：章节 epTarget 按实测重标定（ch1 2.5e7→2e6、ch5 2e10→6e8），门槛 = epTarget/2 同源下移。
+  //   量级断言保留「不跨章单调」的语义，只放宽档位。
+  assert.ok(gs[0] >= 1e5 && gs[0] < 1e8, '第 1 章：百万级');
   assert.ok(gs[2] >= 1e8 && gs[2] < 1e10, '第 3 章：亿级');
-  assert.ok(gs[4] >= 1e10 && gs[4] < 1e12, '第 5 章：百亿级（改为玩法体量后，不再到亿亿级）');
+  assert.ok(gs[4] >= 1e7 && gs[4] < 1e10, '第 5 章：亿级（改为玩法体量后，不再到百亿级）');
 });

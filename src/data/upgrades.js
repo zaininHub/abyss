@@ -1,5 +1,6 @@
 // 升级模块（v2.0：前期数值与资源建筑改由 balance.js 驱动；新增数据熔炉与净化节点）
 import { BALANCE, FP_BALANCE } from './balance.js';
+import { RACE } from './racing.js'; // v5.2.1：P房 / 无限下探的 DM 价单一真源
 
 const B = BALANCE;
 
@@ -97,14 +98,10 @@ export const UPGRADES = [
   {id:'dmfeed',name:'深渊供能',base:0.0,cps:0.0,dmCost:20,desc:'事件奖励 +100%',cat:'dm'},
   // v5.0 反馈：删除「深渊心智」（线程消耗 -40%）——薪资不再有任何减免来源。
   // v1.3 模块 D 第 3 层：载具协议（20 DM 一次性，DM 采集速率 +50%）
-  {id:'dmprotocol',name:'载具协议',base:0.0,cps:0.0,dmCost:B.vehicles.protocolDmCost,desc:'所有赛车出车量 +50%',cat:'dm'},
-  // v5.2.0（用户 12-11 反馈 11）：赛车坊科技——多级 DM 科技，数值公式见 data/rig.js。
-  //   · 赛车引擎抬「车速」（1 DM 换更多余烬），不抬 DM 产出，所以不会拉高 EP 需求；
-  //   · 漂移省油降 EP→DM 的单价（-8%/级，最多 6 折）；
-  //   · 遗物强化不直接摆出：遗物总等级 ≥ 3 才出现（间接解锁），效果作用于全部遗物倍率。
-  {id:'rig_engine',name:'赛车引擎',base:0.0,cps:0.0,dmCost:30,levelGrowth:1.8,maxLevel:5,desc:'深渊赛车车速 +15%/级（余烬产出）',cat:'dm'},
-  {id:'rig_econ',name:'漂移省油',base:0.0,cps:0.0,dmCost:40,levelGrowth:1.8,maxLevel:5,desc:'深渊物质的漂移费 -8%/级',cat:'dm'},
-  {id:'relic_forge',name:'遗物强化',base:0.0,cps:0.0,dmCost:120,levelGrowth:2.0,maxLevel:3,desc:'全部遗物效果 +8%/级',cat:'dm',hidden:true},
+  {id:'dmprotocol',name:'载具协议',base:0.0,cps:0.0,dmCost:B.vehicles.protocolDmCost,desc:'DM 采集 +50%',cat:'dm'},
+  // v5.2.1：P房 门禁 + 无限下探（买过赛车后才揭示，见 shop.js 的 dmRevealed）。
+  {id:'pit_garage',name:'P房',base:0.0,cps:0.0,dmCost:RACE.pitDmCost,desc:'开放赛车与自动比赛',cat:'dm'},
+  {id:'infinite_delve',name:'无限下探',base:0.0,cps:0.0,dmCost:RACE.delveDmCost,desc:'消耗 DM 参赛，胜出得余烬',cat:'dm',hidden:true},
   // v2.0 净化节点（矩阵腐化对策，EP 购买、可叠加，速率由 balance.js 配置）
   ...B.corruption.purifiers.map(p => ({
     id: p.id, name: p.name, base: p.base, cps: 0, cat: 'purifier', maxLevel: 3, dmCost: p.dmCost || false, desc: p.desc, // v2.8.21 ⑥：净化节点限购 3 级、DM 消耗（不耗 EP）

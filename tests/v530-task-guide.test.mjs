@@ -12,13 +12,14 @@ const MAIN = CHAPTER_RHYTHM.filter(c => !c.legacy);
 const PRIMARY = { abyss: 'dm', pets: 'pt', religion: 'faith', star: 'starCps', mirror: 'merit', delve: 'vs' };
 const TABS = new Set(['shop', 'tech', 'relics', 'pets', 'religion', 'expedition', 'mirror', 'delve']);
 
-test('每章固定 7 项：引导 3 + 日常 2 + 基础 1 + 隐藏 1', () => {
+// v5.2.1：ch{N}_body 下线，本章 EP 体量只作晋升解锁条件；每章 6 项。
+test('每章固定 6 项：引导 3 + 日常 2 + 隐藏 1（EP 体量不再入职守）', () => {
   for (const c of MAIN) {
     const list = chapterTasks(c.chapter);
-    assert.equal(list.length, 7, `第 ${c.chapter} 章应有 7 项`);
+    assert.equal(list.length, 6, `第 ${c.chapter} 章应有 6 项`);
     const kinds = list.reduce((m, t) => ((m[t.kind] = (m[t.kind] || 0) + 1), m), {});
-    assert.deepEqual(kinds, { guide: 3, daily: 2, base: 1, hidden: 1 }, `第 ${c.chapter} 章类型配比`);
-    assert.equal(list.find(t => t.kind === 'base').goal, c.epTarget, '基础职守目标 = 本章 EP 目标');
+    assert.deepEqual(kinds, { guide: 3, daily: 2, hidden: 1 }, `第 ${c.chapter} 章类型配比`);
+    assert.ok(!list.some(t => t.kind === 'base' || t.id.endsWith('_body')), `第 ${c.chapter} 章不应残留体量职守`);
   }
 });
 

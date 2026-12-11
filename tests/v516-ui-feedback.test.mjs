@@ -28,7 +28,7 @@ test('v516-U2 星际同调文案去术语，一次性解锁项不拼百分比', 
   const u = (BALANCE.researchUpgs || []).find(x => x.id === 'rp_sync');
   assert.ok(u, '星际同调研究项缺失');
   // v5.2.0（反馈 6）：改为结果句，不再写「25% / 18%」这种需要玩家自己换算的系数
-  assert.equal(u.desc, '研究点与异兽饼干的储备上限，随 EP 上限一起抬高');
+  assert.equal(u.desc, 'RP / PT 上限跟随 EP 上限提高');
   assert.ok(!/产出基座|联动/.test(u.desc), '不应再出现「产出基座 / 联动」等内部术语');
   const shop = stripJs(read('src/modules/shop.js'));
   assert.match(shop, /maxed \|\| !u\.fx \|\| u\.cap === 1/, 'cap=1 的一次性解锁项应直接展示 data desc，不再拼 +100%');

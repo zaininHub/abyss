@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 const { S } = await import('../src/state.js');
 const { hatchDrainPerSec, ptHatchEpPerSec, ptCap, totalDrainPerSec, drainBreakdown } = await import('../src/modules/economy.js');
+const { hatchCfgFor } = await import('../src/data/balance.js');
 
 function base() {
   S.ep = 2_000_000;
@@ -79,5 +80,6 @@ test('H6 名义速率仍由 ptHatchEpPerSec 暴露（升级提示/说明用）',
   base();
   const nominal = ptHatchEpPerSec();
   assert.ok(nominal > 0, '孵化开着应有名义务率');
-  assert.equal(nominal, 6000, 'lv1 × 6000 EP/s（BALANCE.hatch.epPerSec，v5.0 持续消耗再提高）');
+  // v5.2.0：名义速率按本章节奏折算（ch1 预算 cps 极低 → 折算到 ~9 EP/s），基数仍是 BALANCE.hatch.epPerSec
+  assert.equal(nominal, hatchCfgFor(S.chapter).epPerSec, 'lv1 × hatchCfgFor(chapter).epPerSec（按章折算）');
 });

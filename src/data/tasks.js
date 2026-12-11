@@ -30,6 +30,8 @@ const faithOrigins = s => Object.entries((s.religion && s.religion.buildings) ||
   .filter(([id, b]) => ORG_BUILDING_IDS.has(id) && b && b.lv >= 1).length;
 const pilgrimCount = s => (s.cultists || []).filter(c => c.org).length;
 const colonies = s => Object.keys(s.colonies || {}).filter(k => s.colonies[k]).length;
+// v5.2.0：战功职守改「累计入账」口径——读余额时买一次战争科技就把进度打回 0（章内职守凑不满）。
+const meritTotal = s => Number((s.mirror && (s.mirror.meritTotal != null ? s.mirror.meritTotal : s.mirror.merit)) || 0);
 const sectorsHeld = s => Object.values((s.galactic && s.galactic.sectors) || {}).filter(x => x && x.controlled).length;
 
 // 玩法引导元数据：tab 与主资源。
@@ -162,11 +164,11 @@ const BLUEPRINTS = Object.freeze({
       guide: [
         { name: '签下契约', desc: '接受另一条时间线的第一次通讯。', goal: 1, progress: s => (s.mirrorRun && s.mirrorRun.contract ? 1 : 0), anchor: '[data-mirror-contract]' },
         { name: '战争科技一级', desc: '研究一级算力战争科技。', goal: 1, progress: s => sumObj(s.mirror && s.mirror.techs), anchor: '[data-mirror-war]' },
-        { name: '第一笔战功', desc: '让镜像截取到第一笔战功。', goal: 1, progress: s => ((s.mirror && s.mirror.merit) || 0), anchor: '[data-mirror-war]' },
+        { name: '第一笔战功', desc: '让镜像截取到第一笔战功。', goal: 1, progress: meritTotal, anchor: '[data-mirror-war]' },
       ],
       daily: [
         { name: '战争科技两级', desc: '把战争科技点到 2 级。', goal: 2, progress: s => sumObj(s.mirror && s.mirror.techs), anchor: '[data-mirror-war]' },
-        { name: '战功过千', desc: '攒下 1,000 战功。', goal: 1000, progress: s => ((s.mirror && s.mirror.merit) || 0), anchor: '[data-mirror-war]' },
+        { name: '战功入账', desc: '累计入账 10 点战功。', goal: 10, progress: meritTotal, anchor: '[data-mirror-war]' },
       ],
       hidden: { name: '窥见输出', desc: '让镜像看见你的第一项输出。', goal: 1, progress: s => countObj(s.mirror && s.mirror.seen), anchor: '[data-mirror-contract]' },
     },
@@ -177,7 +179,7 @@ const BLUEPRINTS = Object.freeze({
         { name: '所有席位', desc: '把三席都坐过一遍。', goal: 1, progress: s => (s.mirror && s.mirror.allSeen ? 1 : 0), anchor: '[data-mirror-council]' },
       ],
       daily: [
-        { name: '战功过万', desc: '攒下 10,000 战功。', goal: 10000, progress: s => ((s.mirror && s.mirror.merit) || 0), anchor: '[data-mirror-war]' },
+        { name: '战功累积', desc: '累计入账 30 点战功。', goal: 30, progress: meritTotal, anchor: '[data-mirror-war]' },
         { name: '战争科技五级', desc: '把战争科技点到 5 级。', goal: 5, progress: s => sumObj(s.mirror && s.mirror.techs), anchor: '[data-mirror-war]' },
       ],
       hidden: { name: '全图鉴', desc: '让镜像看见你的全部输出。', goal: 1, progress: s => (s.mirror && s.mirror.allSeen ? 1 : 0), anchor: '[data-mirror-council]' },
@@ -241,12 +243,9 @@ function buildChapterTasks(chapter) {
       guide: { tab: meta.tab, anchor: d.anchor },
     });
   });
-  out.push({
-    id: `ch${chapter}_body`, chapter, kind: 'base', name: rhythm.name + '的底账', desc: '本章累计产出 EP',
-    goal: rhythm.epTarget, progress: chEp, requires: [],
-    reward: { res: 'ep', amount: Math.max(1, Math.round(rhythm.epTarget * 0.001)) },
-    guide: { tab: 'shop', anchor: '#shop-panel' },
-  });
+  // v5.2.1（用户 12-11 反馈 2）：本章累计产出 EP 只作为晋升面板 / 晋升的解锁条件
+  //   （prestigeGateOpen → prestigePanelVisible / canPrestige），不再生成 ch{N}_body 职守，
+  //   不参与 ceil(总数 × 5/7) 的晋升任务计数。
   out.push({
     id: `ch${chapter}_hidden`, chapter, kind: 'hidden', name: bp.hidden.name, desc: bp.hidden.desc,
     goal: bp.hidden.goal, progress: bp.hidden.progress, requires: [], hidden: true,
@@ -258,14 +257,13 @@ function buildChapterTasks(chapter) {
 
 // 13~18 章 legacy 职守（5.3 不重排；保留原内容抓手）。
 const LEGACY_TASKS = [
-  { id: 'ch13_body', chapter: 13, name: '契约的重量', goal: 4.0e19, progress: chEp, desc: '累计产出 EP' },
-  { id: 'ch14_body', chapter: 14, name: '战争的账', goal: 1.5e20, progress: chEp, desc: '累计产出 EP' },
+  // v5.2.1：ch13 的「累计产出 EP」职守下线后补一条真实内容抓手，保持每章都有晋升前置职守。
+  { id: 'ch13_pact', chapter: 13, name: '落座', goal: 1, progress: s => sumObj(s.mirror && s.mirror.seen), desc: '在镜像议会里坐上一次' },
   { id: 'ch14_war', chapter: 14, name: '战争的算法', goal: 1, progress: s => sumObj(s.mirror && s.mirror.techs), desc: '研究算力战争' },
   { id: 'ch15_peace', chapter: 15, name: '不存在的咖啡', goal: 60, progress: s => s.faith || 0, desc: '积累信仰' },
   { id: 'ch16_newborn', chapter: 16, name: '新生', goal: 60, progress: s => s.faith || 0, desc: '积累信仰' },
   { id: 'ch17_omniscient', chapter: 17, name: '全知', goal: 90, progress: s => s.faith || 0, desc: '积累信仰' },
   { id: 'ch17_sync_h', chapter: 17, hidden: true, name: '封存的回响', goal: 1, progress: s => (faithSyncedAny(s) ? 1 : 0), desc: '把一整纪的故事封存、同步、再看一遍。', reward: { kind: 'pp', amount: 4 } },
-  { id: 'ch18_ascend', chapter: 18, name: '最后的产出', goal: 1e21, progress: chEp, desc: '累计产出 EP' },
   { id: 'ch18_beyond', chapter: 18, name: '超越', goal: 1, progress: s => (((s.buildings || {}).end_shrine || 0) >= 1 || (s.tech && s.tech.true_end) || (s.prestige || 0) >= 300) ? 1 : 0, desc: '立起终焉圣所或研究真实结局' },
 ];
 

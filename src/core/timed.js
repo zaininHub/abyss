@@ -63,6 +63,6 @@ export function gdBar(pct, label = '', cls = '', attrs = '') {
 }
 
 /** 任务记录 → 进度条 HTML（剩余天数文案统一口径）。 */
-export function timedBar(rec, st, cls = '') {
-  return gdBar(timedPct(rec, st), `剩余 ${fmtRemainDays(timedRemainDays(rec, st))}`, cls);
+export function timedBar(rec, st, cls = '', attrs = '') {
+  return gdBar(timedPct(rec, st), `剩余 ${fmtRemainDays(timedRemainDays(rec, st))}`, cls, attrs);
 }
