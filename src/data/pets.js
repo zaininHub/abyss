@@ -58,7 +58,13 @@ export function snackSpecialPrice(tier) { return 60 * Math.max(1, tier || 1); } 
 //   计数持久化在 S._petBuys（跨晋升保留，避免每次重开都要重新解锁）。
 // v4.8.12 反馈①：专用零食也按档位「一只一只」解锁——先买够上一只（低档）的专用零食，
 //   下一只（更高档）的专用零食才会出现；专供货架逐格放出，压住高级异兽的速升节奏。
+// v5.2.5（用户 12-12）：解锁份数改成递增——第 n 只 = specialStep × n（5/10/15/20/25…），
+//   越往后的心头好要囤得越多，不再一律 5 份。
 export const PET_GOODS_GATE = { meat: 30, brew: 15, special: 30, specialStep: 5 };
+/** 解锁「档序 idx（0 起）」这只专用零食所需的上一只份数：第一只免费，之后 5、10、15… */
+export function petSpecialStep(idx) {
+  return PET_GOODS_GATE.specialStep * Math.max(0, Math.floor(Number(idx) || 0));
+}
 export function petBuyCount(st, id) {
   return ((st && st._petBuys && st._petBuys[id]) || 0);
 }
@@ -97,7 +103,7 @@ export function petSpecialUnlocked(st, id) {
   if (idx < 0) return false;
   if (idx === 0) return true; // 第一只默认开放
   const prev = chain[idx - 1];
-  return petBuyCount(st, 'sp_' + prev) >= PET_GOODS_GATE.specialStep;
+  return petBuyCount(st, 'sp_' + prev) >= petSpecialStep(idx);
 }
 
 // v4.6.31 反馈③：专用零食「风味化」——不点名适合谁（玩家自己发现），名字走经典联想：

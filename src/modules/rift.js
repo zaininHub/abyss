@@ -22,7 +22,7 @@ import { log, toast, dirty } from '../core/runtime.js'; // v3.0.0 测试性解�
 import { showAbyssGaze } from './abyssGaze.js'; // v3.4.2：凝视深渊彩蛋视觉层（独立模块，避免环形引用）
 import { leaderGlobalMult } from './threadBinding.js'; // v4.3.25 反馈④：领导全局加成接入裂隙 DM 产出
 import { accessCheck } from '../core/access.js'; // v2.3.0：裂隙购买走访问层（裂隙已触发）
-import { timedBar } from '../core/timed.js'; // v5.2.2：每个裂隙强化项各自消耗游戏天，卡内显示进度条
+import { gdBar, fmtRemainDays } from '../core/timed.js'; // v5.2.2：每个裂隙强化项各自消耗游戏天 // v5.2.5：条全宽 + 剩余天数进按钮（星际范本）
 import { visibleItems, workState, beginWork } from '../data/abyssTracks.js'; // v5.2.2：按类递进揭示
 
 // v2.8.3：首次获得 DM 即点亮发现锚点（消除「有 DM 却未解锁」歧义）
@@ -712,10 +712,10 @@ export function renderRiftPanel(container) {
         <div style="flex:1">
           <div style="font-size:13px;color:var(--text-1)">${u.name}${isAuto ? '' : ` <span style="color:var(--text-3);font-size:11px">Lv.${lv}/${u.cap}</span>`}</div>
           <div style="font-size:11px;color:var(--text-3)">${desc}</div>
-          ${work.rec ? timedBar(work.rec, S, 'gd-bar-compact', `data-abyss-bar="rift:${id}"`) : ''}
+          ${work.rec ? gdBar(work.pct, '', 'gd-bar-row', `data-abyss-bar="rift:${id}"`) : ''}
         </div>
         ${autoToggle}
-        ${maxed ? pricePill : `<button class="btn ${afford ? '' : 'disabled'}" data-rift-buy="${id}" ${afford ? '' : 'disabled'}>${work.rec ? '解锁中' : `${cost} 余烬`}</button>`}
+        ${maxed ? pricePill : `<button class="btn ${afford ? '' : 'disabled'}" data-rift-buy="${id}" ${afford ? '' : 'disabled'}>${work.rec ? `<span data-abyss-eta="rift:${id}">剩余 ${fmtRemainDays(work.remain)}</span>` : `${cost} 余烬`}</button>`}
       </div>`;
     }
   }

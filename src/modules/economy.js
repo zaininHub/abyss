@@ -1226,8 +1226,14 @@ function capBasisSignature(st = S) {
 //   所以允许回落不会让线程数量 / 薪资四态的实时波动造成上限抖动。
 function epCapBasisCps(st = S) {
   const sig = capBasisSignature(st);
-  if (st._epCapBasisSig !== sig) {
+  const now = gameNow(st);
+  // v5.2.7：除结构性签名外，另有「强制刷新周期」——见 BALANCE.capBasisRefreshSec 注释。
+  const refreshMs = (B.capBasisRefreshSec || 60) * 1000;
+  const stale = !(st._epCapBasisAt > 0) || (now - st._epCapBasisAt) >= refreshMs;
+  if (st._epCapBasisSig !== sig || stale) {
+    const sigChanged = st._epCapBasisSig !== sig;
     st._epCapBasisSig = sig;
+    st._epCapBasisAt = now;
     if (!capBasisBusy) {
       capBasisBusy = true;
       let cps = 0;
@@ -1241,7 +1247,10 @@ function epCapBasisCps(st = S) {
         st.buffUntil = svBU; st.buffMult = svBM; st.restBonusUntil = svRU; st.restBonusMult = svRM;
         capBasisBusy = false;
       }
-      st._epCapBasisCps = isFinite(cps) && cps > 0 ? cps : 0;
+      const next = isFinite(cps) && cps > 0 ? cps : 0;
+      // 签名变化（买了升级/建筑/科技/晋升）→ 以当前产能为新基准，允许回落（v3.12.0 口径）；
+      //   仅因时间过期 → 只上调，防止怠工 ×0.25 / 薪资四态把上限压出抖动。
+      st._epCapBasisCps = sigChanged ? next : Math.max(st._epCapBasisCps || 0, next);
     }
   }
   return st._epCapBasisCps || 0;

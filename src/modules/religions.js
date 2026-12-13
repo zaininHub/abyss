@@ -29,12 +29,12 @@ import {
   recapCost, recapEra, recapThreadGate, campaignStepCost
 } from './faithChronicle.js'; // v3.15.0 编年史 + v4.4.0 P2~P4 宗教线程/建筑组织对抗/大世界产线+回忆
 import { FAITH_LINES, FAITH_ORGS, pageState, chainComplete, DUTY, dutyTierOf } from '../data/faithCampaigns.js';
-import { timedPct, timedRemainDays, fmtRemainDays, gdBar } from '../core/timed.js'; // v5.2.0：游戏天任务进度条 // v3.15.0：编年史纯状态机（零副作用）
+import { timedPct, timedRemainDays, timedDone, startTimed, fmtRemainDays, gdBar } from '../core/timed.js'; // v5.2.0：游戏天任务进度条 // v5.2.5：宗教施工同源单一计时 // v3.15.0：编年史纯状态机（零副作用）
+import { gameNow, MS_PER_DAY } from '../core/time.js'; // v5.2.5：旧队列 → 单项工地的剩余天数折算
 import { BUILDINGS, buildingCost, buildingDays, ORG_UPG, RIVALRY, CORE_BUILDINGS, coreBuildingCost, coreBuildingDays, coreBuildingsByLine, coreBuildingUnlocked, splitChapterOf, coreTraitMult, orgsOfLine } from '../data/faithBuildings.js'; // v4.4.0 P3：发源地建筑；v4.8.7：通用建筑
 import { moodMultFor } from '../data/threads.js'; // v4.6.65：宗室线程卡心境口径
 import { tickShapes } from './shapes.js'; // v4.1.0：异形（组织常驻）维持节拍
-import { canEnqueue, enqueue, purchaseDays, queueSummary } from '../core/purchaseQueue.js'; // 5.3：建造队列
-import { registerQueueHandler } from '../core/purchaseQueueRuntime.js'; // 5.3：队列完成结算
+import { purchaseDays } from '../core/purchaseQueue.js'; // v5.2.5：只保留「单价 → 工期」的纯公式，宗教不再排队
 
 let logFn = null;
 let toastFn = null;
@@ -73,49 +73,89 @@ export function religionWakeCost() {
   return 120000; // v2.8.30：唤醒价格大幅上涨（50K→200K，固定值）；v4.8.10 反馈⑥：EP 获取削减后回落至 12 万
 }
 
-// ===== 5.3：宗教购买统一走建造队列（入队即扣费，完成时生效）=====
-const RELIGION_QUEUE_SIZE = 1;
-
-export function religionQueue() {
-  return queueSummary(S, 'religion');
+// ===== v5.2.5（用户 12-12）：宗教不再排队——一处工地 + 进度条 =====
+// 语义沿用 5.3（付资源立刻扣、完工才生效），但对外不再是「建造队列」：同一时间只有一件在施工，
+// 面板直接给星际探索同款进度条 + 「剩余 X 天」按钮。计时统一走 core/timed.js
+// （S.gameMs 游戏时钟，暂停/离线冻结），与残页寻访、遗物升级、裂隙强化同源。
+export function religionWork() {
+  const w = S.religion && S.religion.work;
+  return w && w.durDays > 0 ? w : null;
 }
-
-function enqueueReligion(action, { cost = null, days, payload = {} } = {}) {
-  if (!canEnqueue(S, 'religion', RELIGION_QUEUE_SIZE)) return { ok: false, reason: '队列已满' };
-  const r = enqueue(S, 'religion', {
-    itemId: action,
-    days: Math.max(0.1, Number(days) || 0.5),
-    payload: { kind: 'religion', action, ...payload },
-  }, { size: RELIGION_QUEUE_SIZE });
-  if (!r.ok) return r;
-  save(S);
-  return { ok: true, queued: true, days: r.days, cost };
+/** 是否有工地在施工；给 action/id 时判断「是不是这一项在施工」。 */
+export function religionBusy(action = null, id = null) {
+  const w = religionWork();
+  if (!w) return false;
+  if (!action) return true;
+  if (w.action !== action) return false;
+  return id === null || (w.id || null) === id;
 }
-
-function completeReligionPurchase(item) {
-  const p = item.payload || {};
+/** 施工中那一行的进度条（非本行返回空串）。条内不带文字——剩余天数交给按钮。 */
+export function religionWorkBar(action, id = null) {
+  if (!religionBusy(action, id)) return '';
+  const w = religionWork();
+  return gdBar(timedPct(w, S), '', 'gd-bar-row', `data-rel-work-bar="${action}${id ? ':' + id : ''}"`);
+}
+/** 施工中那一行的按钮文案；其余行原样返回 fallback。 */
+export function religionWorkLabel(action, id = null, fallback = '') {
+  if (!religionBusy(action, id)) return fallback;
+  return `剩余 ${fmtRemainDays(timedRemainDays(religionWork(), S))}`;
+}
+function startReligionWork(action, { cost = null, days, payload = {} } = {}) {
   if (!S.religion) S.religion = {};
-  switch (p.action) {
+  if (religionWork()) return { ok: false, reason: '另一处仍在施工' };
+  const rec = startTimed(S, days);
+  if (!rec) return { ok: false, reason: '工期配置异常' };
+  S.religion.work = { action, id: payload.id || null, ...rec };
+  save(S);
+  return { ok: true, queued: true, days: rec.durDays, cost };
+}
+
+/** 旧 5.3 队列（S._purchaseQueues.religion）→ 单项工地。剩余天数按已推进量反推起点，不白送进度。 */
+export function migrateReligionWork(st = S) {
+  const q = st._purchaseQueues && st._purchaseQueues.religion;
+  const items = q && Array.isArray(q.items) ? q.items : null;
+  if (!items || !items.length) return false;
+  if (!st.religion) st.religion = {};
+  if (!st.religion.work) {
+    const it = items[0] || {};
+    const p = it.payload || {};
+    const durDays = Math.max(0.1, Number(it.days) || 0.5);
+    const elapsed = Math.max(0, durDays - (Number(it.remaining) || 0));
+    st.religion.work = {
+      action: p.action || 'unlock',
+      id: p.id || null,
+      startMs: gameNow(st) - elapsed * MS_PER_DAY,
+      durDays,
+    };
+  }
+  items.length = 0; // 队列随本次改版彻底退役（宗教是唯一使用者）
+  return true;
+}
+
+function applyReligionPurchase(action, id) {
+  if (!S.religion) S.religion = {};
+  const rel = S.religion;
+  switch (action) {
     case 'unlock':
-      S.religion.unlocked = true;
+      rel.unlocked = true;
       if (S.resDiscovered) S.resDiscovered.faith = true;
       S.faith = Math.max(S.faith || 0, faithCap());
       if (toastFn) toastFn(`🙏 信仰觉醒：宗教系统已解锁，初誓赠礼 +${fmt(FP_BALANCE.vowGrant)} FP`);
       break;
     case 'seal':
-      S.religion.seal = (S.religion.seal || 0) + 1;
+      rel.seal = (rel.seal || 0) + 1;
       break;
     case 'vault':
       S.upgrades = S.upgrades || {};
       S.upgrades.faith_vault = (S.upgrades.faith_vault || 0) + 1;
       break;
     case 'temple':
-      S.religion.temple = (S.religion.temple || 0) + 1;
+      rel.temple = (rel.temple || 0) + 1;
       break;
     case 'sanctum':
-      if (p.id) {
+      if (id) {
         S.secretSanctums = S.secretSanctums || {};
-        S.secretSanctums[p.id] = (S.secretSanctums[p.id] || 0) + 1;
+        S.secretSanctums[id] = (S.secretSanctums[id] || 0) + 1;
       }
       break;
     default:
@@ -124,7 +164,18 @@ function completeReligionPurchase(item) {
   return true;
 }
 
-registerQueueHandler('religion', completeReligionPurchase);
+/** 帧推进：到点结算（唤醒在宗教尚未解锁时也要能完工，故调用点在解锁早退之前）。 */
+export function stepReligionWork(st = S) {
+  const w = st.religion && st.religion.work;
+  if (!w) return false;
+  if (!timedDone(w, st)) return false;
+  const { action, id } = w;
+  st.religion.work = null;
+  applyReligionPurchase(action, id);
+  save(st);
+  dirty.religion = true; dirty.top = true;
+  return true;
+}
 
 export function unlockReligion() {
   if (religionUnlocked()) return { ok: false, reason: '已解锁' };
@@ -133,8 +184,8 @@ export function unlockReligion() {
   const cost = religionWakeCost();
   if ((S.ep || 0) < cost) return { ok: false, reason: `EP 不足：唤醒需 ${fmt(cost)} EP` };
   S.ep -= cost;
-  // 5.3：唤醒是建造项，需 0.5 游戏天；完成时才发放初誓赠礼并开放面板
-  const q = enqueueReligion('unlock', { cost, days: 0.5 });
+  // 5.3：唤醒是建造项，需 0.5 游戏天；完成时才发放初誓赠礼并开放面板（v5.2.5：单项工地 + 进度条）
+  const q = startReligionWork('unlock', { cost, days: 0.5 });
   if (!q.ok) { S.ep += cost; return q; }
   return q;
 }
@@ -148,10 +199,10 @@ export function upgradeSeal() {
   if (lv >= sealMaxLevel()) return { ok: false, reason: `圣印已达当前进度上限（Lv.${sealMaxLevel()}，解锁更多资源点可提升）` };
   const cost = sealUpgradeCost(lv);
   if ((S.faith || 0) < cost) return { ok: false, reason: `FP 不足（需 ${fmt(cost)}，当前 ${fmt(S.faith || 0)}）` };
-  if (!canEnqueue(S, 'religion', RELIGION_QUEUE_SIZE)) return { ok: false, reason: '队列已满' };
+  if (religionWork()) return { ok: false, reason: '另一处仍在施工' };
   S.faith -= cost;
   spendRes('fp', cost); buyRes('fp');
-  const q = enqueueReligion('seal', { cost, days: purchaseDays({ baseDays: 0.2, growth: 1.15, level: lv }) });
+  const q = startReligionWork('seal', { cost, days: purchaseDays({ baseDays: 0.2, growth: 1.15, level: lv }) });
   if (!q.ok) { S.faith += cost; return q; }
   return q;
 }
@@ -168,9 +219,9 @@ export function buyFaithVault() {
   const cost = faithVaultNextCost();
   if (!isFinite(cost)) return { ok: false, reason: '圣龛定义缺失' };
   if ((S.ep || 0) < cost) return { ok: false, reason: `EP 不足（需 ${fmt(cost)}）` };
-  if (!canEnqueue(S, 'religion', RELIGION_QUEUE_SIZE)) return { ok: false, reason: '队列已满' };
+  if (religionWork()) return { ok: false, reason: '另一处仍在施工' };
   S.ep -= cost;
-  const q = enqueueReligion('vault', { cost, days: 0.3 });
+  const q = startReligionWork('vault', { cost, days: 0.3 });
   if (!q.ok) { S.ep += cost; return q; }
   return q;
 }
@@ -182,9 +233,9 @@ export function buyTemple() {
   // v3.4.7 反馈③：圣所不设等级上限（cost ×1.35/级 + 单位 EP 消耗随级递增，天然限速）
   const cost = templeCost();
   if (S.ep < cost) return { ok: false, reason: `EP 不足（需 ${fmt(cost)}）` };
-  if (!canEnqueue(S, 'religion', RELIGION_QUEUE_SIZE)) return { ok: false, reason: '队列已满' };
+  if (religionWork()) return { ok: false, reason: '另一处仍在施工' };
   S.ep -= cost;
-  const q = enqueueReligion('temple', { cost, days: purchaseDays({ baseDays: 0.5, growth: 1.08, level: lv }) });
+  const q = startReligionWork('temple', { cost, days: purchaseDays({ baseDays: 0.5, growth: 1.08, level: lv }) });
   if (!q.ok) { S.ep += cost; return q; }
   return q;
 }
@@ -213,7 +264,13 @@ export function toggleTemple() {
     if (toastFn) toastFn(`圣所已关闭${parts.length ? '（损失 ' + parts.join('，') + '）' : ''}`);
   } else {
     // 重启：无代价，恢复产出；v3.0.2：清除自动暂停标记
-    S.religion.templeOff = false;
+    // v5.2.11（12-13 ch6 实锤）：必须走 setConverterEnabled(true) 而不是只手写 templeOff=false。
+    //   关→攒够→再开 是玩家预期的回路，但 converterEnabled('temple') 的第一行是
+    //   `if (st.converterOn[temple] === false) return false` —— 关闭时写进 converterOn 的 false
+    //   没人清除，重启后圣所表面「运行中」、tickReligion 却因闸门 false 直接 early-return，
+    //   信仰永久不涨（实测 ch6 晋升内关一次后 faith 钉死 204、整章不推进）。
+    //   单入口双写：templeOff 与 converterOn.temple 永远同源。
+    setConverterEnabled('temple', true);
     S.religion._templeAutoPaused = false;
     S._templeEpShortSec = 0;
     save(S);
@@ -260,10 +317,10 @@ export function buySecretSanctum(id) {
   const cost = secretSanctumCost(id);
   if ((S.devotion || 0) < d.devGate) return { ok: false, reason: `需虔诚 ≥${d.devGate}（当前 ${S.devotion || 0}）` };
   if ((S.faith || 0) < cost) return { ok: false, reason: `FP 不足（需 ${fmt(cost)}，当前 ${fmt(S.faith || 0)}）` };
-  if (!canEnqueue(S, 'religion', RELIGION_QUEUE_SIZE)) return { ok: false, reason: '队列已满' };
+  if (religionWork()) return { ok: false, reason: '另一处仍在施工' };
   S.faith -= cost;
   spendRes('fp', cost); buyRes('fp');
-  const q = enqueueReligion('sanctum', { cost, days: 0.5, payload: { id } });
+  const q = startReligionWork('sanctum', { cost, days: 0.5, payload: { id } });
   if (!q.ok) { S.faith += cost; return q; }
   return q;
 }
@@ -304,6 +361,22 @@ export function templeMarginalNext() {
   rel.temple = savedLv;
   return { fp: fpAfter - fpNow, ep: dAfter - dNow };
 }
+// v5.2.11（12-13 ch6 实锤）：给定等级「假设开着」时的实付 EP 消耗（纯读探针，同步还原）。
+//   为什么需要它：faithDrainPerSec() 在 templeOff 时恒返回 0（templeFaithPerSec 首行早退），
+//   于是「EP 够就升圣所」的判定在**关态下永远为真**——ch6 实测被升到 Lv8（≈5.3K EP/s），
+//   一开就欠供、一关就停滞，整章信仰产不出来。真人看的是「开起来养不养得起」，不是「现在是关的所以免费」。
+export function templeDrainAtLevel(lv) {
+  const rel = S.religion;
+  if (!rel || !(lv > 0) || !religionUnlocked()) return 0;
+  const savedLv = rel.temple || 0;
+  const savedOff = !!rel.templeOff;
+  rel.temple = lv;
+  rel.templeOff = false;
+  const d = faithDrainPerSec();
+  rel.temple = savedLv;
+  rel.templeOff = savedOff;
+  return d;
+}
 // v3.0.2：自动暂停统一口径（与探采同）——EP 不足持续 AUTO_PAUSE_GRACE 秒才暂停；暂停后不自动恢复（需手动重启）
 const AUTO_PAUSE_GRACE = 5; // 秒
 export function tickReligion(dt) {
@@ -315,6 +388,10 @@ export function tickReligion(dt) {
     dirty.top = true; dirty.religion = true; // 面板/顶栏必须跟着刷新，否则会停在旧的越界数值上
   }
   if (S.paused) return; // v2.6.5 ④：暂停期间信仰不产出，恢复结算时按同口径离线结算
+  // v5.2.5：施工到点结算——放在「宗教未解锁」早退之前，唤醒那 0.5 天才能走完。
+  //   计时读 gameNow（S.gameMs），暂停/离线自然冻结，所以放在 paused 之后也不影响口径。
+  migrateReligionWork();
+  stepReligionWork();
   if (!religionUnlocked()) return;
   ensureChronNotify(); // v3.15.0：编年史日志/toast 注入（惰性，规避模块循环 TDZ）
   stepChronicle(dt); // v3.15.0：斋志编年史（在线游戏天节拍钟；paused 已排除、后台 dt 钳 10s 天然排除挂起；
@@ -387,13 +464,50 @@ export function capHint(cost) {
 }
 
 // v2.8.26 ④：宗教面板按钮可购判定每秒同步（信仰/EP/虔诚/余烬变化即时灰显/点亮）——此前仅渲染时判定
+/** v5.2.5：宗教施工条原地刷新（纯 width/textContent，不动 DOM 结构，不吞点击）。
+ *  ① 购买类工地读 core/timed（游戏时钟）；② 建筑/组织升级读在线节拍钟 dutyDays，
+ *  百分比由渲染时写进 data-rel-site-start / data-rel-site-total，这里只做纯计算。 */
+function refreshReligionWorkBars(work = religionWork()) {
+  if (typeof document === 'undefined') return;
+  if (work) {
+    const pct = timedPct(work, S);
+    const etaText = `剩余 ${fmtRemainDays(timedRemainDays(work, S))}`;
+    for (const bar of document.querySelectorAll('[data-rel-work-bar]')) {
+      const i = bar.querySelector('i');
+      if (i) i.style.width = `${pct.toFixed(1)}%`;
+      bar.setAttribute('aria-valuenow', pct.toFixed(1));
+    }
+    for (const eta of document.querySelectorAll('[data-rel-work-eta]')) eta.textContent = etaText;
+  }
+  const days = dutyDays();
+  for (const bar of document.querySelectorAll('[data-rel-site-bar]')) {
+    const start = Number(bar.dataset.relSiteStart) || 0;
+    const total = Number(bar.dataset.relSiteTotal) || 0;
+    const p = total > 0 ? Math.min(100, Math.max(0, ((days - start) / total) * 100)) : 0;
+    const i = bar.querySelector('i');
+    if (i) i.style.width = `${p.toFixed(1)}%`;
+    bar.setAttribute('aria-valuenow', p.toFixed(1));
+  }
+  for (const eta of document.querySelectorAll('[data-rel-site-eta]')) {
+    const start = Number(eta.dataset.relSiteStart) || 0;
+    const total = Number(eta.dataset.relSiteTotal) || 0;
+    eta.textContent = `剩余 ${fmtRemainDays(Math.max(0, total - (days - start)))}`;
+  }
+}
+
 export function refreshReligionAffordability() {
+  // v5.2.5：宗教施工从「队列」改成「一处工地」——所有购买按钮只按 busy 判定，
+  //   施工中那一行由 data-rel-work-bar / data-rel-work-eta 原地刷新条与剩余天数。
+  const work = religionWork();
+  const busy = !!work;
   // v2.8.30 ⑦：唤醒按钮（未解锁态）EP 不足实时灰显
   const w = document.querySelector('[data-religion-unlock]');
-  if (w) { const q = religionQueue(); const qFull = q.length >= q.size; w.disabled = !canUnlockReligion() || (S.ep || 0) < religionWakeCost() || qFull; w.classList.toggle('disabled', w.disabled); }
-  if (!religionUnlocked()) return;
-  const q = religionQueue();
-  const qFull = q.length >= q.size;
+  if (w) { w.disabled = !canUnlockReligion() || (S.ep || 0) < religionWakeCost() || busy; w.classList.toggle('disabled', w.disabled); }
+  if (!religionUnlocked()) {
+    refreshReligionWorkBars(work);
+    return;
+  }
+  const qFull = busy;
   const seal = sealLevel(), sealMax = sealMaxLevel();
   const sealCost = seal >= sealMax ? null : sealUpgradeCost(seal);
   const setD = (b, x) => { b.disabled = x; b.classList.toggle('disabled', x); };
@@ -418,8 +532,7 @@ export function refreshReligionAffordability() {
     const vCost = faithVaultNextCost();
     setD(bV, (S.ep || 0) < vCost || qFull);
   }
-  const qEl = document.querySelector('[data-religion-queue]');
-  if (qEl) qEl.textContent = `${q.length}/${q.size} · 剩余 ${q.etaDays.toFixed(2)} 天`;
+  refreshReligionWorkBars(work);
   // v5.2.0：编年史任务进度条每秒原地刷新（不重建 DOM：只写 width 与剩余天数文本），
   //   到点由 stepChronicle 落账并置脏重渲。
   const chron = ensureChron();
@@ -432,6 +545,9 @@ export function refreshReligionAffordability() {
     if (i) i.style.width = `${timedPct(rec, S).toFixed(1)}%`;
     const lbl = bar.querySelector('.gd-bar-label');
     if (lbl) lbl.textContent = `剩余 ${fmtRemainDays(timedRemainDays(rec, S))}`;
+    // v5.2.5：剩余天数挂在按钮上（星际范本的按钮口径），条内不再重复写一遍。
+    const eta = document.querySelector(`[data-chron-eta="${bar.dataset.chronBar}"]`);
+    if (eta) eta.textContent = `剩余 ${fmtRemainDays(timedRemainDays(rec, S))}`;
   }
   for (const b of document.querySelectorAll('[data-chron-relic]')) {
     const line = chron.lines[b.dataset.chronRelic];
@@ -535,12 +651,15 @@ function chronicleHtml(lineId) {
         if (st === 'done') return `<div class="off-stat"><span>✓ ${relic.title}</span><b style="color:var(--text-3)">已寻访</b></div>`;
         if (st === 'avail') return `<div class="religion-seal-row"><span>📖 ${relic.title}（${fmt(relic.cost)} FP）</span><button class="btn" data-chron-relic="${def.id}" data-chron-idx="${i}">开始寻访</button></div>`;
         // v5.2.0：寻访中只给进度条（剩余天数在条上），不再把「还需 N 天」写成行内文案。
+        // v5.2.5（用户 12-12）：按星际探索范本——右侧按钮显示「剩余 X 天」（禁用），条在下方全宽；
+        //   三页（含第三页）同一模板，逐字一致。刷新由 refreshReligionAffordability 原地做。
         if (st === 'searching') {
           const rec = line.search;
-          return `<div class="religion-seal-row" style="flex-direction:column;align-items:stretch;gap:2px">
+          return `<div class="religion-seal-row">
             <span>🔎 ${relic.title}——寻访中</span>
-            ${gdBar(timedPct(rec, S), `剩余 ${fmtRemainDays(timedRemainDays(rec, S))}`, 'gd-bar-row', `data-chron-bar="${def.id}" data-chron-bar-kind="search"`)}
-          </div>`;
+            <button class="btn disabled" disabled data-chron-eta="${def.id}">剩余 ${fmtRemainDays(timedRemainDays(rec, S))}</button>
+          </div>
+          ${gdBar(timedPct(rec, S), '', 'gd-bar-row', `data-chron-bar="${def.id}" data-chron-bar-kind="search"`)}`;
         }
         if (st === 'locked') return `<div class="religion-seal-row" style="opacity:.45"><span>🔒 ${relic.title}</span><span class="count">需先寻访前一页</span></div>`;
         return '';
@@ -573,12 +692,15 @@ function chronicleHtml(lineId) {
           if (chapterNumOf(S) < step.chapter) return ''; // 章节未解锁的拍点不展示
           if (stNow === 'sealed') return `<div class="religion-seal-row" style="opacity:.6"><span>▸ ${step.title}（${fmt(campaignStepCost(step))} FP）</span><span class="count">封存 · 待同步</span></div>`;
           // v5.2.0：推进中只给进度条；待推进只给「推进」按钮（工期不写进按钮文案）。
+          // v5.2.5（用户 12-12）：与寻访/星际探索同模板——剩余天数进按钮，条全宽；
+          //   修正 data-chron-bar-kind 误写为 search（刷新会去读 line.search，永远空 → 条不动）。
           if (line.stepTask && line.stepTask.eraId === eraDef.id && line.stepTask.stepId === step.id) {
             const rec = line.stepTask;
-            return `<div class="religion-seal-row" style="flex-direction:column;align-items:stretch;gap:2px">
+            return `<div class="religion-seal-row">
               <span>▸ ${step.title}——推进中</span>
-              ${gdBar(timedPct(rec, S), `剩余 ${fmtRemainDays(timedRemainDays(rec, S))}`, 'gd-bar-row', `data-chron-bar="${def.id}" data-chron-bar-kind="search"`)}
-            </div>`;
+              <button class="btn disabled" disabled data-chron-eta="${def.id}">剩余 ${fmtRemainDays(timedRemainDays(rec, S))}</button>
+            </div>
+            ${gdBar(timedPct(rec, S), '', 'gd-bar-row', `data-chron-bar="${def.id}" data-chron-bar-kind="step"`)}`;
           }
           return `<div class="religion-seal-row"><span>▸ ${step.title}（${fmt(campaignStepCost(step))} FP）</span><button class="btn" data-chron-step="${def.id}" data-chron-stepid="${step.id}">推进</button></div>`;
         }).join('');
@@ -660,16 +782,20 @@ function dutyHtml(lineId) {
       : upgDef ? `扩充（需 ${upgDef.needDuty} 线程 · ${upgDef.days} 天）`
       : '扩充（已满级）';
     const upgTip = live ? `${nextUpg} · 效率+10%/级 · 寻访折扣-5%/级 · 筹码+25%/级` : '发源地尚未落成';
+    const upgDays = upgDef ? upgDef.days : 0;
+    const upgPct = upgBuilding && upgDays > 0
+      ? Math.min(100, Math.max(0, ((dutyDays() - oRec2.startedAt) / upgDays) * 100)) : 0;
     // v4.6.67（用户 12-05 第 3 条）：同一个 .religion-seal-row 罩子内用纵向布局包住名字行/信息行/操作行，
     //   此前罩子只包名字行，编制/投喂等悬在框外。
     return `<div class="religion-seal-row" style="flex-direction:column;align-items:stretch;gap:4px">
       <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px">
-        <b>${o.icon} ${o.name}</b>${off ? ' · <span class="religion-sec-off">已停用</span>' : ''}${!live ? ' · <span class="religion-sec-off">发源地未落成</span>' : ''}${upgBuilding ? ` · <span style="color:var(--warn,#e0a800)">整肃中（约 ${upgRemain} 天）</span>` : ''}
+        <b>${o.icon} ${o.name}</b>${off ? ' · <span class="religion-sec-off">已停用</span>' : ''}${!live ? ' · <span class="religion-sec-off">发源地未落成</span>' : ''}${upgBuilding ? ` · <span style="color:var(--warn,#e0a800)">整肃中 · <span data-rel-site-eta data-rel-site-start="${oRec2.startedAt}" data-rel-site-total="${upgDays}">剩余 ${upgRemain} 天</span></span>` : ''}
         <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end">
           <button class="btn ${live && !upgBuilding && upgDef ? '' : 'disabled'}" data-org-upg="${o.id}" title="${upgTip}">${upgLabel}</button>
           ${switchHtml({ on: !off, attrs: `data-org-toggle="${o.id}"`, label: off ? '已停用' : '运行中', title: '宗室运行开关：停用后不吃 FP、不产忠诚度', aria: `${o.name}运行开关` })}
         </span>
       </div>
+      ${upgBuilding ? gdBar(upgPct, '', 'gd-bar-row', `data-rel-site-bar="org:${o.id}" data-rel-site-start="${oRec2.startedAt}" data-rel-site-total="${upgDays}"`) : ''}
       <div style="font-size:12px;color:var(--text-2)">编制 <b>${n}/${slots}</b> · 堂口 Lv.${oRec2.lv} · 忠诚 <b>${Math.floor(loy)}</b> · 团结 <b>${unity}</b> · 对抗 <b>${chips.toFixed(2)}</b></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px">
         <button class="btn ${feedOn ? '' : 'disabled'}" data-org-feed="${o.id}" title="供奉全部 ${Math.floor(loy)} 忠诚 → +${(Math.floor(loy) * chipMult(o.id)).toFixed(2)} 对抗值（一次性供完）">供奉（忠诚 ${Math.floor(loy)}）</button>
@@ -716,18 +842,21 @@ function fpEconomyHtml() {
   const tCost = templeCost();
   const vLv = (S.upgrades && S.upgrades.faith_vault) || 0;
   const vCost = faithVaultNextCost();
-  // 5.3：建造队列——队列满时所有购买按钮禁用，行内显示剩余游戏天
-  const q = religionQueue();
-  const qFull = q.length >= q.size;
-  const qHint = q.length > 0 ? `<div class="religion-sec-head"><span>建造队列</span><span class="religion-sec-total" data-religion-queue>${q.length}/${q.size} · 剩余 ${q.etaDays.toFixed(2)} 天</span></div>` : '';
+  // v5.2.5（用户 12-12）：不再有「建造队列」——同一时间一处工地，施工行给进度条 + 剩余天数按钮。
+  const work = religionWork();
+  const qFull = !!work;
+  const busyLabel = (action, id, fallback) => {
+    if (!religionBusy(action, id)) return fallback;
+    return `<span data-rel-work-eta>${religionWorkLabel(action, id, fallback)}</span>`;
+  };
   return `
-    ${qHint}
     <div class="religion-sec-head"><span>圣龛</span><span class="religion-sec-total">FP上限 +${fmt(faithCapNextDelta())}</span></div>
     <div class="religion-seal-row">
       <span>Lv.${vLv}</span>
       <button class="btn ${S.ep < vCost || qFull ? 'disabled' : ''}" data-religion-vault="1"
-        title="EP 扩容 FP 上限（自商店资源仓库区收拢至此）">${`扩容（${fmt(vCost)} EP）`}</button>
+        title="EP 扩容 FP 上限（自商店资源仓库区收拢至此）">${busyLabel('vault', null, `扩容（${fmt(vCost)} EP）`)}</button>
     </div>
+    ${religionWorkBar('vault')}
     ${(() => {
       const s2 = SECRET_SANCTUMS.find(x => x.id === 'void_altar');
       if (!s2 || transcendLevel() < s2.needTranscend) return '';
@@ -737,8 +866,8 @@ function fpEconomyHtml() {
       return `<div class="religion-seal-row">
         <span>🌀 虚空祭坛 ×${vaLv}（容量 ×1.5/座；${s2.desc}）</span>
         <button class="btn ${vaOk ? '' : 'disabled'}" data-religion-sanctum="void_altar"
-          title="${s2.desc}">${vaLv > 0 ? `扩建（${fmt(vaCost)} FP）` : `建造（${fmt(vaCost)} FP）`}</button>
-      </div>`;
+          title="${s2.desc}">${busyLabel('sanctum', 'void_altar', vaLv > 0 ? `扩建（${fmt(vaCost)} FP）` : `建造（${fmt(vaCost)} FP）`)}</button>
+      </div>${religionWorkBar('sanctum', 'void_altar')}`;
     })()}
     ${(() => {
       // v4.8.7：未解锁的产线（含圣座）不显示条件；解锁但 EP 还买不起时也不展示，避免前期出现不可能完成的目标
@@ -763,8 +892,9 @@ function fpEconomyHtml() {
     <div class="religion-seal-row">
       <span>Lv.${seal}/${sealMax} · 全局产出 +8%/级</span>
       <button class="btn ${cost === null || (S.faith || 0) < cost || qFull ? 'disabled' : ''}" data-religion-seal="1"
-        title="消耗 FP 升级；等级上限随资源点解锁提升">${cost === null ? `已达上限（解锁更多资源点）` : `升级（${fmt(cost)} FP）`}</button>
+        title="消耗 FP 升级；等级上限随资源点解锁提升">${busyLabel('seal', null, cost === null ? `已达上限（解锁更多资源点）` : `升级（${fmt(cost)} FP）`)}</button>
     </div>
+    ${religionWorkBar('seal')}
     <div class="religion-sec-head">
       <span>圣所</span>
       <span class="religion-sec-total" data-religion-total>总计 +${templeFaithPerSec().toFixed(3)} FP/s -${fmt(faithDrainPerSec())} EP/s</span>
@@ -779,8 +909,9 @@ function fpEconomyHtml() {
     <div class="religion-seal-row">
       <span>Lv.${templeLv} · 下一级 +${templeMarginalNext().fp.toFixed(3)} FP/s -${fmt(templeMarginalNext().ep)} EP/s</span>
       <button class="btn ${S.ep < tCost || qFull ? 'disabled' : ''}" data-religion-temple="1"
-        title="EP 购买，持续产出信仰；等级不设上限，消耗随等级递增">${`建造 / 升级（${fmt(tCost)} EP）`}</button>
+        title="EP 购买，持续产出信仰；等级不设上限，消耗随等级递增">${busyLabel('temple', null, `建造 / 升级（${fmt(tCost)} EP）`)}</button>
     </div>
+    ${religionWorkBar('temple')}
     ${seal >= 1 && transcendUnlocked() ? `
     <div class="religion-sec-head"><span>赞颂与超验</span></div>
     <div class="off-stat"><span>虔诚（永久）</span><b style="color:var(--purple)">${S.devotion || 0}</b></div>
@@ -809,8 +940,8 @@ function fpEconomyHtml() {
       return `<div class="religion-seal-row">
         <span>${s2.name} ×${lv}（需超验 Lv.${s2.needTranscend} + 虔诚 ≥${s2.devGate}；${s2.desc}）</span>
         <button class="btn ${canBuy ? '' : 'disabled'}" data-religion-sanctum="${s2.id}"
-          title="${s2.desc}">${lv > 0 ? `升级（${fmt(cost)} FP）` : `建造（${fmt(cost)} FP）`}</button>
-      </div>`;
+          title="${s2.desc}">${busyLabel('sanctum', s2.id, lv > 0 ? `升级（${fmt(cost)} FP）` : `建造（${fmt(cost)} FP）`)}</button>
+      </div>${religionWorkBar('sanctum', s2.id)}`;
     }).join('')}
     ` : ''}
   `;
@@ -818,12 +949,13 @@ function fpEconomyHtml() {
 
 export function renderReligionPanel(container) {
   if (!container) return;
+  migrateReligionWork(); // v5.2.5：旧队列首项在首帧渲染前先迁成单项工地
   if (!religionUnlocked()) {
     const ok = canUnlockReligion();
     // v3.4.6 反馈⑫：前置文案「存储节点」→「备用粮仓」（曲线对调后粮仓是前期关键件）
     const granaryLv = Math.max(S.upgrades.reserve_bin || 0, S.upgrades.storage || 0);
-    const q = religionQueue();
-    const qFull = q.length >= q.size;
+    const waking = religionBusy('unlock');
+    const wakeOk = ok && (S.ep || 0) >= religionWakeCost() && !waking;
     container.innerHTML = `
       <div class="religion-desc">矩阵底层潜伏着更古老的信仰……备用粮仓 ≥3 级且 RP 已觉醒后，需消耗大量 EP 唤醒。</div>
       <div style="font-size:12px;line-height:1.9;color:var(--text-2)">
@@ -831,8 +963,8 @@ export function renderReligionPanel(container) {
         RP 觉醒：${(S.resDiscovered && S.resDiscovered.rp) ? '✓' : '（未觉醒）'}<br>
         唤醒消耗：${fmt(religionWakeCost())} EP
       </div>
-      ${q.length ? `<div style="font-size:11px;color:var(--text-2);margin-top:4px" data-religion-queue>建造队列 ${q.length}/${q.size} · 剩余 ${q.etaDays.toFixed(2)} 天</div>` : ''}
-      <button class="btn ${ok && (S.ep || 0) >= religionWakeCost() && !qFull ? '' : 'disabled'}" data-religion-unlock="1" ${ok && (S.ep || 0) >= religionWakeCost() && !qFull ? '' : 'disabled'} title="${ok ? (S.ep || 0) >= religionWakeCost() ? '唤醒信仰（消耗大量 EP）' : 'EP 不足' : '前置未达标'}">唤醒信仰</button>
+      <button class="btn ${wakeOk ? '' : 'disabled'}" data-religion-unlock="1" ${wakeOk ? '' : 'disabled'} title="${ok ? (S.ep || 0) >= religionWakeCost() ? '唤醒信仰（消耗大量 EP）' : 'EP 不足' : '前置未达标'}">${waking ? `<span data-rel-work-eta>${religionWorkLabel('unlock', null, '唤醒信仰')}</span>` : '唤醒信仰'}</button>
+      ${religionWorkBar('unlock')}
       <div style="font-size:11px;color:var(--text-2);margin-top:6px">唤醒前提：备用粮仓 ≥3 级、RP 已觉醒、EP ≥ 唤醒消耗。条件未达成时入口保持可见。</div>`;
     return;
   }
@@ -889,13 +1021,18 @@ function buildingsHtml(lineId) {
     // v4.8.14：香火建筑的效果行显示当前等级的实际总产出（含路线祝祷），而非「+0.01/s/级」名义值
     const fpTotal = b.slot === 'fp' ? 0.01 * rec.lv * coreTraitMult(b.line, b.slot, S) : null;
     const fxText = fpTotal === null ? b.fx : `+${Number(fpTotal.toFixed(3))}/s FP（总加成）`;
+    // v5.2.5（用户 12-12）：营建中也给进度条——百分比 =（在线游戏天 - 开工天）/ 本项工期，
+    //   由 refreshReligionWorkBars 每帧原地刷新；按钮仍是星际范本的「剩余 X 天」。
+    const siteTotal = coreBuildingDays(b, rec.startLv + 1);
+    const sitePct = building ? Math.min(100, Math.max(0, ((dutyDays() - rec.startedAt) / siteTotal) * 100)) : 0;
     return `<div class="religion-seal-row">
       <span>${b.icon} ${b.name} <span style="font-size:11px;color:var(--text-2)">· ${slotName} Lv.${rec.lv}/${b.maxLv}</span>
         <div style="font-size:11px;color:var(--text-2)">${b.desc}<br>${fxText}${blessed ? ` · <span style="color:var(--warn,#e0a800)">路线祝祷 +${Math.round((coreTraitMult(b.line, b.slot, S) - 1) * 100)}%</span>` : ''}</div>
       </span>
       <button class="btn ${building || maxed ? 'disabled' : ''}" data-core-build="${b.id}"
-        title="${maxed ? '已达最高规模' : building ? '已在营建中' : `支付 ${fmt(cost)} FP 开工，${days} 天完工`}">${maxed ? '满级' : building ? `<span class="b-remain">剩余 ${remain} 天</span>` : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
-    </div>`;
+        title="${maxed ? '已达最高规模' : building ? '已在营建中' : `支付 ${fmt(cost)} FP 开工，${days} 天完工`}">${maxed ? '满级' : building ? `<span class="b-remain" data-rel-site-eta data-rel-site-start="${rec.startedAt}" data-rel-site-total="${siteTotal}">剩余 ${remain} 天</span>` : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
+    </div>
+    ${building ? gdBar(sitePct, '', 'gd-bar-row', `data-rel-site-bar="${b.id}" data-rel-site-start="${rec.startedAt}" data-rel-site-total="${siteTotal}"`) : ''}`;
   }).join('');
 
   // ── 分宗：一次性二选一 ──
@@ -930,14 +1067,16 @@ function buildingsHtml(lineId) {
     const maxed = rec.lv >= b.maxLv;
     const locked = !!splitOrg && splitOrg !== b.org;
     const org = FAITH_ORGS[b.org] || { name: b.org, icon: '' };
+    const sitePct = building ? Math.min(100, Math.max(0, ((dutyDays() - rec.startedAt) / days) * 100)) : 0;
     return `<div class="religion-seal-row${locked ? ' locked' : ''}">
       <span>${b.icon} ${b.name} · ${org.name} Lv.${rec.lv}/${b.maxLv}
         <div style="font-size:11px;color:var(--text-2)">${b.desc}<br>团结 +${b.unityPerLv}/级 · 对抗筹码 +${b.chipsPerLv}/级</div>
         ${locked ? `<div style="font-size:11px;color:var(--text-2)">已封存——本线已归 ${splitName}</div>` : ''}
       </span>
       <button class="btn ${locked || building || maxed ? 'disabled' : ''}" data-building-build="${b.id}"
-        title="${locked ? `本线已归 ${splitName}，另一路线不可营建` : maxed ? '已达最高规模' : building ? '已在营建中' : `支付 ${fmt(cost)} FP 开工，${days} 天完工`}">${locked ? '已封存' : maxed ? '满级' : building ? `<span class="b-remain">剩余 ${remain} 天</span>` : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
-    </div>`;
+        title="${locked ? `本线已归 ${splitName}，另一路线不可营建` : maxed ? '已达最高规模' : building ? '已在营建中' : `支付 ${fmt(cost)} FP 开工，${days} 天完工`}">${locked ? '已封存' : maxed ? '满级' : building ? `<span class="b-remain" data-rel-site-eta data-rel-site-start="${rec.startedAt}" data-rel-site-total="${days}">剩余 ${remain} 天</span>` : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
+    </div>
+    ${building ? gdBar(sitePct, '', 'gd-bar-row', `data-rel-site-bar="${b.id}" data-rel-site-start="${rec.startedAt}" data-rel-site-total="${days}"`) : ''}`;
   }).join('') : '';
 
   return `<div class="religion-sec-head"><span>通用建筑</span></div>${coreRows}

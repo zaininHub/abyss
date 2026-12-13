@@ -122,6 +122,10 @@ export function syncTasks(s = S) {
       jumpUses: Number(s.jumpUses) || 0,
       petFeed: Number((s._petActs && s._petActs.feed) || 0),
       petCare: Number((s._petActs && s._petActs.care) || 0),
+      // v5.2.10（12-13 ch6）：宗教章「本章首次赞颂 / 超验」需要章内增量口径——
+      //   devotion / transcend 都是跨周期资产，绝对值和会带上之前章节的进度（ch6 开头就完成）。
+      devotion: Number(s.devotion) || 0,
+      transcend: Number(s.transcend) || 0,
     };
   }
   if (!s._chTaskBase || typeof s._chTaskBase !== 'object') {
@@ -130,6 +134,10 @@ export function syncTasks(s = S) {
       jumpUses: Number(s.jumpUses) || 0,
       petFeed: Number((s._petActs && s._petActs.feed) || 0),
       petCare: Number((s._petActs && s._petActs.care) || 0),
+      // v5.2.10（12-13 ch6）：宗教章「本章首次赞颂 / 超验」需要章内增量口径——
+      //   devotion / transcend 都是跨周期资产，绝对值和会带上之前章节的进度（ch6 开头就完成）。
+      devotion: Number(s.devotion) || 0,
+      transcend: Number(s.transcend) || 0,
     };
   }
   if (typeof s.chEpStart !== 'number') s.chEpStart = 0;

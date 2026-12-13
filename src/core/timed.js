@@ -62,7 +62,5 @@ export function gdBar(pct, label = '', cls = '', attrs = '') {
   </div>`;
 }
 
-/** 任务记录 → 进度条 HTML（剩余天数文案统一口径）。 */
-export function timedBar(rec, st, cls = '', attrs = '') {
-  return gdBar(timedPct(rec, st), `剩余 ${fmtRemainDays(timedRemainDays(rec, st))}`, cls, attrs);
-}
+/** 任务记录 → 进度条 HTML（v5.2.5：剩余天数按星际探索范本挂到按钮上，条内不再写字）。
+ *  调用方用 gdBar(timedPct(rec, st), '', cls, attrs) + 自己的「剩余 X 天」按钮。 */

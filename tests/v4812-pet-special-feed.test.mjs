@@ -44,6 +44,21 @@ test('S1 专用零食按档位排队：第一只默认解锁，其余需先买�
   assert.equal(D.petSpecialUnlocked(S, 'robot'), false, '再下一只仍锁定');
 });
 
+test('S1b v5.2.5：解锁下一只的份数递增（5/10/15…），不再是固定 5 份', () => {
+  fresh(['hamster', 'cat', 'robot']);
+  assert.equal(D.petSpecialStep(0), 0, '第一只免费');
+  assert.equal(D.petSpecialStep(1), 5, '第二只 5 份');
+  assert.equal(D.petSpecialStep(2), 10, '第三只 10 份');
+  assert.equal(D.petSpecialStep(3), 15, '第四只 15 份');
+  // 买够 5 份 hamster 只解锁 cat；robot 还需要 10 份 cat
+  for (let i = 0; i < 5; i++) assert.ok(P.buySnackSpecial('hamster'));
+  assert.equal(D.petSpecialUnlocked(S, 'cat'), true);
+  for (let i = 0; i < 9; i++) assert.ok(P.buySnackSpecial('cat'));
+  assert.equal(D.petSpecialUnlocked(S, 'robot'), false, '9 份还不够（需 10）');
+  assert.ok(P.buySnackSpecial('cat'));
+  assert.equal(D.petSpecialUnlocked(S, 'robot'), true, '补齐 10 份才解锁下一只');
+});
+
 test('S2 未解锁的专用零食不可购买（不扣 PT、不入仓）', () => {
   fresh(['hamster', 'cat']);
   const pt0 = S.pt;

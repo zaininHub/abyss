@@ -5,7 +5,7 @@ import { fmt, spendRes, buyRes } from './economy.js'; // v4.6.37：购买必须�
 import { RELICS, PURIFIER_DEFS, relicLevel, relicCost, relicEmberCost, relicMult, relicsUnlocked } from '../data/relics.js'; // v2.8.0：净化节点定义下沉 data 层（AI 也要读价）
 import { accessCheck } from '../core/access.js';
 import { relicsTabOpen } from '../core/unlocks.js'; // v2.4.0：tab 可见性（章节 ∧ 裂隙）与购买权限分离
-import { timedBar } from '../core/timed.js'; // v5.2.2：每件遗物的每次升级各自消耗游戏天
+import { gdBar, fmtRemainDays } from '../core/timed.js'; // v5.2.2：每件遗物的每次升级各自消耗游戏天 // v5.2.5：按星际范本——条全宽、剩余天数进按钮
 import { visibleItems, workState, beginWork } from '../data/abyssTracks.js'; // v5.2.2：按类递进揭示
 
 let toastFn = null;
@@ -149,9 +149,9 @@ export function renderRelics(container) {
         <div style="font-weight:600;color:${gateOk ? 'var(--purple)' : 'var(--text-3)'}">${r.name} <span style="font-size:11px;color:var(--text-2)">Lv.${lv}/${r.cap}</span></div>
         <div style="font-size:12px;color:var(--text-2);margin-top:2px">${r.desc}（当前 ${fmtMultDelta(effNow)}${effNext ? ` → ${fmtMultDelta(effNext)}` : ''}）</div>
         ${gateOk ? '' : `<div style="font-size:11px;color:var(--text-3);margin-top:2px">未苏醒：需 ${r.gateHint || '更深层深渊进度'}</div>`}
-        ${work.rec ? timedBar(work.rec, S, 'gd-bar-compact', `data-abyss-bar="relic:${r.id}"`) : ''}
+        ${work.rec ? gdBar(work.pct, '', 'gd-bar-row', `data-abyss-bar="relic:${r.id}"`) : ''}
       </div>
-      <button class="btn ${canBuy ? '' : 'disabled'}" data-relic-buy="${r.id}" ${canBuy ? '' : 'disabled'} title="${work.rec ? '解锁中' : canBuy ? `唤醒：-${priceText}` : maxed ? '已达上限' : !gateOk ? '进度不足' : lackText}">${work.rec ? '解锁中' : maxed ? '已圆满' : priceText}</button>
+      <button class="btn ${canBuy ? '' : 'disabled'}" data-relic-buy="${r.id}" ${canBuy ? '' : 'disabled'} title="${work.rec ? '解锁中' : canBuy ? `唤醒：-${priceText}` : maxed ? '已达上限' : !gateOk ? '进度不足' : lackText}">${work.rec ? `<span data-abyss-eta="relic:${r.id}">剩余 ${fmtRemainDays(work.remain)}</span>` : maxed ? '已圆满' : priceText}</button>
     </div>`;
   }
   container.innerHTML = html;

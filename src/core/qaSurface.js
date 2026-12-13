@@ -19,24 +19,37 @@ import { FRAME_PHASES, runSystems, systemErrors, systemStats } from '../core/sys
 import { ACHIEVEMENTS } from '../data/achievements.js';
 import { BALANCE } from '../data/balance.js';
 import { CHAPTERS } from '../data/chapters.js';
+// v5.2.10（12-12 ch6）：本章 featured 玩法只读钩子——自动玩家要知道「这章主角是谁」，
+//   才能像真人一样把主线资源放在经济之前（宗教章不能为了省 EP 把圣所永久关掉，
+//   否则 faith / devotion / 朝圣者 / 编年史 / 超验全部停摆，本章 4 项职守永远清不掉）。
+import { rhythmOf as chapterRhythmOf } from '../data/chapterRhythm.js';
 import { ETERNALS } from '../data/eternals.js';
 import { PETS } from '../data/pets.js';
 import { POLICY_GROUPS, policyMult } from '../data/policies.js';
-import { faithCap } from '../data/religions.js';
+import { faithCap, templeCost } from '../data/religions.js';
 import { chapterTasks } from '../data/tasks.js';
 import { UPGRADES } from '../data/upgrades.js';
 import { AI_CREW_REQUIRED_IDS, actionAvailable, actionCounts, activateAutoBuild, activateAutoFeed, autoFeedActivable, allOffActions, assistantBuyState, assistantCost, assistantCount, autoBuildActivable, buyAssistant, crewBoundTotal, crewIdle, crewOf, crewSizeOf, groupRankOf, maxCycleCrewDemand, recordAction, setAiSwitch, setCrew, stalledActions, totalActionCount } from '../modules/ai.js';
 import { crewStateMeta } from '../modules/crew.js';
 import { anchorDone, petsModuleUnlocked, starChartUnlocked } from '../modules/disclosure.js';
-import { addEp, bulkCostCalc, esCost, clampRunResourceBalances, clickMult, computeCps, corruptionCap, cpsBreakdown, dmCap, epStorageCap, esGain, prestigeGain, prestigeNeed, probeFlowPerSec, ptCap, rpCap, rpProdPerSec, staffOutputPerSec, staffSalaryPerSec, totalDrainPerSec, unitCost, vehicleEpPerDm, vehicleRateMult } from '../modules/economy.js';
+import { addEp, atriumDrainPerSec, bulkCostCalc, esCost, clampRunResourceBalances, clickMult, computeCps, corruptionCap, cpsBreakdown, dmCap, epStorageCap, esGain, prestigeGain, prestigeNeed, probeFlowPerSec, ptCap, rpCap, rpProdPerSec, staffOutputPerSec, staffSalaryPerSec, totalDrainPerSec, unitCost, vehicleEpPerDm, vehicleRateMult } from '../modules/economy.js';
 import { eventPool } from '../modules/events.js';
 import { GALAXIES, galaxyUnlocked } from '../modules/expedition.js';
 import { applyOffline } from '../modules/offline.js';
 import { ptHatchUpgCost } from '../modules/pets.js';
+// v5.2.9（12-12 ch4 死锁取证）：圣所 EP 消耗只读钩子——自动玩家要像真人一样判断
+//   「养不养得起圣所」（收入 vs 消耗），测试侧不能复制折算公式，必须读产品真源。
+import { faithDrainPerSec, templeEpPerUnit, templeDrainAtLevel } from '../modules/religions.js';
+import { relicGateRate, dutyFpDrainPerSec } from '../modules/faithChronicle.js';
+// v5.2.11（12-13 ch8 实锤）：船坞 6 个「建造」按钮**永远不带 disabled**（产品只在 buildShip 里校验），
+//   自动玩家无法从 DOM 判断哪艘买得起 → 只能读产品真源 shipCost + SHIPS 的 power 来挑「付得起的最强舰」。
+import { shipCost } from '../modules/galacticWar.js';
+import { delveActive, startDelve, stopDelve } from '../modules/delve.js';
+import { SHIPS } from '../data/galacticWar.js';
 import { canPrestige, doPrestige } from '../modules/prestige.js';
 import { claimProject, maxProjects } from '../modules/projects.js';
 import { buyRiftLevelTech, riftEtaSec, riftLevelOf, riftLevelTech, riftNextSec } from '../modules/rift.js';
-import { RESEARCH_RES_ANCHORS, RP_GROUPS, buyUpgrade, researchResourceUnlocked, researchUpgCost } from '../modules/shop.js';
+import { RESEARCH_RES_ANCHORS, RP_GROUPS, buyResearchUpgrade, buyUpgrade, researchResourceUnlocked, researchUpgCost } from '../modules/shop.js';
 import { chapterTasksReady, prestigeTasksReady, taskProgress } from '../modules/tasks.js';
 import { currentChapter as storyCurrentChapter } from '../modules/story.js';
 import { buyEternal, buyTech } from '../modules/tech.js';
@@ -50,6 +63,15 @@ export function buildQaSurface(local) {
  applyOffline, doPrestige, canPrestige, prestigeTasksReady, chapterTasksReady, chapterTasks, taskProgress, storyCurrentChapter, computeCps, cpsBreakdown, epStorageCap, prestigeNeed, prestigeGain, totalDrainPerSec, staffSalaryPerSec, staffOutputPerSec,
     rpCap, dmCap, ptCap, // v3.4.4 反馈①：三仓库上限（逐级扩容）测试钩子
     faithCap, // v3.5.0 ②：FP 上限（已从圣所搬到誓约圣龛）测试钩子
+    faithDrainPerSec, templeEpPerUnit, // v5.2.9：圣所 EP 消耗 / 单位 FP 折算（自动玩家判断养不养得起）
+    templeDrainAtLevel, // v5.2.11：关态下「假设开着」的实付 EP 消耗（关着不等于免费）
+    templeCost, // v5.2.9：圣所下一级实价（自动玩家「想买的东西比上限贵 → 先扩容」的真源）
+    // v5.2.10（12-13 ch6）：FP 经济两条只读钩子——自动玩家判断「招得起朝圣者吗」。
+    //   relicGateRate = 圣所+香火的潜在 FP 产率（残页显形门就是拿它比 gateRate）；
+    //   dutyFpDrainPerSec = 现有宗室线程每秒吃的 FP（每名朝圣者 0.1/s，见 data/faithCampaigns DUTY）。
+    relicGateRate, dutyFpDrainPerSec, shipCost, SHIPS,
+    chapterFeatured: (ch) => (chapterRhythmOf(ch) || {}).featured || null, // v5.2.10：本章主角玩法（节奏表同源）
+    atriumDrainPerSec, // v5.2.9：灵感工坊 EP 消耗（同口径：判断 RP 产能养不养得起）
     crewStateMeta, // v4.0.0 ④：全局薪资状态真源转为只读 QA 钩子（面板不再展示状态行，但机制仍可查询）
     rpProdPerSec,
     riftEtaSec, riftNextSec, // v3.3.5 反馈③：裂隙倒计时/下次间隔（测试钩子）
@@ -102,6 +124,12 @@ export function buildQaSurface(local) {
     // v3.7.0 30 天 mock 推演：自动玩家只调用产品真实入口，禁止直接写 S 伪造进度
     sim: { doClick, buyUpgrade, switchTab, render, clickMult, addEp, canPrestige, doPrestige,
       claimProject,
+      // v5.2.11（12-13 ch11 实锤）：深潜「下潜 / 上浮」的产品真实入口。
+      //   深潜每周期按产出比例吃 EP（0.12+0.03×层深），并每周期 +0.6%×层深的腐化；
+      //   自动玩家如果一直开着下潜，经济会被腐化罚则 + 反复主动净化拖死（实测 ch11
+      //   750 天 cps 卡在 6K、chEp≈0）。真人会「够钱才下潜、腐化高了就上浮」。
+      delveToggle: () => (delveActive() ? stopDelve() : startDelve()),
+      buyResearchUpgrade, // v5.2.9：研究点升级的产品真实入口（RP 满仓时的正常出口，自动玩家要用）
       // v3.11.0：AI 自动化的产品真实入口（推演不直接写 S 伪造进度）
       buyAssistant, setAiSwitch, allOffActions, recordAction, activateAutoBuild, activateAutoFeed, autoFeedActivable }, // v3.8.0：30 天推演自动玩家经产品真实入口领取任务，验证任务链路可达
   

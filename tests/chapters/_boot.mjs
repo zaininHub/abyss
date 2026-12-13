@@ -70,7 +70,19 @@ export async function prepPage(browser, { save, vt = 0, seed = 0x9E3779B9 }) {
   page.setDefaultTimeout(300000);
   await page.setViewport({ width: 1600, height: 1000 });
   const errs = [];
+  const dialogs = [];
   page.on('pageerror', e => errs.push(String(e).slice(0, 300)));
+  // v5.2.10（12-13 ch6 实锤致命）：产品在「分宗」等不可逆二选一处用 window.confirm 二次确认
+  //   （religions.js:1105 `window.confirm(ask)`）。自动化玩家没有 dialog 处理器时，页面 JS 线程
+  //   会被 confirm 直接阻塞 → 后续任何 page.evaluate 都超时（实测 30 tick 卡到 ProtocolError
+  //   180s，整章跑不动/只能靠超时中断）。真人遇到这个 confirm 是点「确定」的（分宗是本章主线
+  //   唯一入口），所以这里统一 accept，并把文本记进 dialogs 供报告核对「到底确认了什么」。
+  page.on('dialog', async d => {
+    try {
+      dialogs.push(d.message().slice(0, 120));
+      await d.accept();
+    } catch (e) { /* 对话框已消失则忽略 */ }
+  });
   // v4.3.1 反馈①：vt 可选——章内分段续跑时恢复虚拟时间偏移（Date.now 虚拟化须与落盘点连续，
   //   否则 chapterEnteredAt/裂隙计时等绝对时间戳错位）。默认 0 与旧调用逐字一致。
   await page.evaluateOnNewDocument(({ raw, vt: vt0, seed: seed0 }) => {
@@ -104,7 +116,7 @@ export async function prepPage(browser, { save, vt = 0, seed = 0x9E3779B9 }) {
     const origSI = window.setInterval.bind(window);
     window.setInterval = (fn, ms, ...a) => { const id = origSI(fn, ms, ...a); window.__timerIds.push(id); return id; };
   }, { raw: save, vt, seed });
-  return { page, errs };
+  return { page, errs, dialogs };
 }
 
 /** 加载游戏并完成帧驱动准备：清页面自身 interval、初始化 __simT（与 v3110 原逻辑一致）。 */

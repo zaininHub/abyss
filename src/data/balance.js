@@ -357,13 +357,25 @@ export const BALANCE = {
   //   「上限不随线程数量/状态抖动」。做法是时间基座不读「实时 cps」，改读
   //   「结构性投入快照产能」：只在玩家买了升级/建筑（签名变化）时刷新一次产能，
   //   且单调不回落；线程招募、心情、薪资四态、懒惰、吞噬都不触发刷新。
-  capHoursFloor: 1,   // 时间基座 = 快照产能 × 1 小时（v3.10.5 ④ 由 2 小时放缓，抑制上限过快增长）
+  capHoursFloor: 3,   // 时间基座 = 快照产能 × 3 小时（v5.2.7：由 1 恢复 3，回到 v3.6.4 注释的「1~3 小时存满」设计带；
+                      //   实测 ch4 仓储只有 2340s≈40 分钟产量 → 整章溢出 3.99e6=5.47% 产量被截断，
+                      //   玩家一天挂机都会顶满并触发怠工。注意：该基座只在 _rpOverflowSeen（首次溢出）后生效，
+                      //   所以「首次溢出解锁矩阵存储库」的早期节奏不受影响）
   capOverflowMult: 1.5, // 基座下限 = 结构性上限 ×1.5（v3.10.5 ④ 由 3 放缓）
   // v3.12.0 反馈③：时间基座的「相对硬顶」——过去 cap = cps×3600h + 结构性值，
   //   而 cps 快照单调不回落，后期产能 1e17 时上限被撑到 1e20 量级，备用粮仓 +4,000/级
   //   完全无感（玩家永不购买）。现在基座最多把结构性上限放大 capOverflowHardRatio 倍，
   //   且改用 max() 而非相加：买扩容会等比抬高最终上限，扩容件重新成为唯一成长来源。
-  capOverflowHardRatio: 6,
+  capOverflowHardRatio: 20, // v5.2.7：由 6 放宽到 20——3 小时基座在中期会被 6× 结构性上限卡住
+                            //   （ch4 结构性约 3.2e5，6×=1.9e6 只够 40 分钟），时间基座等于没生效。
+                            //   仍保留硬顶，防止 v3.12.0 那类「上限被一次高 cps 永久钉到 1e20」。
+  // v5.2.7（用户 12-12 ch4/5 产量校准）：结构性快照的「强制刷新周期」（游戏秒）。
+  //   旧实现只在结构性签名变化（买升级/建筑/科技）时刷新 basis —— 产能靠线程/全局乘区
+  //   增长、或玩家几十天不买东西时，basis 会长期停在早期低值，时间基座随之失效，
+  //   上限退回「结构性 ×1.5」= 只够 2~3 游戏天产量，于是满仓→怠工→溢出被截断。
+  //   现在每 capBasisRefreshSec 游戏秒重算一次，且只允许上调（下滑仍只由签名变化触发，
+  //   避免怠工 ×0.25 的瞬时低产能把上限压低）。
+  capBasisRefreshSec: 60,
   // v2.0.2：数据中心每级额外增加 EP 存储上限（映射现有建筑，不造新概念）
   datacenterCapBonus: [0, 10000, 25000, 50000],
   // v2.0.2：防死锁硬约束——扩容项价格 ≤ 当前 EP 上限 ×30%（KG 谷仓模式：扩容永远只是存量的一小部分）
@@ -570,12 +582,23 @@ export const EP_UNIT_COST_LADDER = { rp: 3000, dm: 7500, fp: 8000, pt: 120000 };
  *   · ch6 起预算 cps ≥ 2.4e4 → scale = 1，数值与旧版完全一致（中后期零漂移）。
  * 单价阶梯 EP_UNIT_COST_LADDER.pt 保持不变（它是静态比价守卫的真源，锁定在单测里）。
  */
-export function hatchCfgFor(chapter) {
+/** 实测 CPS / 预算 CPS 的经验比（ch1~ch5 实测 0.23~0.82，取保守下界防早期章开不起孵化）。 */
+export const HATCH_CPS_REAL_RATIO = 0.25;
+
+export function hatchCfgFor(chapter, cpsRef) {
   const base = BALANCE.hatch || { epPerSec: 6000, epPerPt: 120000 };
   const r = rhythmOf(chapter);
   if (!r || !r.epTarget || !r.budgetDays) return { ...base };
   const budgetCps = r.epTarget / (r.budgetDays * GAME_SECONDS_PER_DAY);
-  const scale = Math.min(1, budgetCps / Math.max(1, base.epPerSec * 2));
+  // v5.2.8 修正（用户 12-12「按实测 CPS 标定」）：budgetCps 是「预算平均 CPS」，
+  //   不是玩家真实 CPS —— 实测 ch1~ch5 的实测/预算比只有 0.23~0.82（ch2 实测 130~160 vs
+  //   预算 648）。直接按 budgetCps 标定会让孵化成本高于总产出：ch2 算出 324 EP/s，
+  //   而 cps 只有 ~150 → 孵化开一秒亏一秒，EP 余额永远到不了开工门槛，
+  //   PT 全年只产出 586（一只干粮袋要 30 PT）→ 宠物断粮饿死 → 异兽章职守不可达。
+  //   这里按「实测 ≈ 预算 × 0.25」标定（取最低实测比，保证早期章一定开得起）；
+  //   调用方可传第二参 cpsRef（真实 computeCps）覆盖该默认比例。
+  const realCps = Number(cpsRef) > 0 ? Number(cpsRef) : budgetCps * HATCH_CPS_REAL_RATIO;
+  const scale = Math.min(1, realCps / Math.max(1, base.epPerSec * 2));
   if (!(scale > 0) || scale >= 0.999) return { ...base };
   return {
     epPerSec: Math.max(1, base.epPerSec * scale),

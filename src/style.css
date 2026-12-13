@@ -2786,7 +2786,10 @@ html.theme-autumn body {
   pointer-events: none;
 }
 .gd-bar.gd-bar-compact { height: 6px; margin: 3px 0 1px; }
-.gd-bar.gd-bar-row { flex: 1 1 100%; }
+/* v5.2.5（用户 12-12）：纵向 flex 容器里 `flex:1 1 100%` 的基数解析为父容器高度，
+   父高 auto 时塌成 0——残页/战线的条与「剩余 X 天」因此整条不可见。
+   改成不参与 flex 分配 + 横向拉满，高度仍由上面的 8px 给定。 */
+.gd-bar.gd-bar-row { flex: 0 0 auto; align-self: stretch; width: 100%; }
 /* 浅色主题：条底与文字反向取值，避免白底白字 */
 html.theme-light .gd-bar,
 html.theme-mint .gd-bar,

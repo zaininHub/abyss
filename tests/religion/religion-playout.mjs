@@ -115,7 +115,19 @@ await step(page, '2 残页链 3/3：节拍等待 + 顺序购买 + 组织指派�
         el.click();
         return { found: true, clicked: true };
       }, idx).catch(() => ({ found: false }));
-      if (r && r.found) { ok = true; bought.push(idx); }
+      if (r && r.found) {
+        ok = true; bought.push(idx);
+        // v5.2.0 起寻访是「付 FP 起任务 + 游戏天推进」：点完要等它到点，页面数才 +1。
+        //   旧脚本在点击后立刻跳出，第三页（3 天）永远停在 2 → 后续组织/建筑全部懒在那。
+        for (let w = 0; w < 30; w++) {
+          const done = await page.evaluate(i => {
+            const line = window.S.religion.chron.lines.zhongtu;
+            return (line.pages || 0) > i;
+          }, idx);
+          if (done) break;
+          await page.evaluate(() => window.__R.tick(1));
+        }
+      }
       await page.evaluate(() => window.__R.tick(1));
     }
     if (!ok) throw new Error(`第 ${idx + 1} 页 260 天内不可寻访（节拍/资源卡死）`);

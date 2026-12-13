@@ -46,7 +46,7 @@ test('R2a 裂隙升级树按「已见裂隙 / 余烬 / 已购」显隐 + 类目�
   assert.ok(/if\s*\(showSection\)\s*\{/.test(src), '科技树未按分区门控');
   // v5.2.2：不再一次性铺开全部 11 项，按类递进揭示。
   assert.ok(/visibleItems\('rift', S\)/.test(src), '裂隙强化应按类递进揭示');
-  assert.ok(/timedBar\(work\.rec/.test(src), '每个升级项应有游戏天进度条');
+  assert.ok(/gdBar\(work\.pct/.test(src), '每个升级项应有游戏天进度条');
   // v5.1.0-alpha 再反馈：标题从面板内 11px 小字升为 index.html 的 h3#abyss-rift-sec-title，并改名「裂隙强化」
   const html = read('index.html');
   assert.ok(/id="abyss-rift-sec-title">裂隙强化</.test(html), '类目标题应为「裂隙强化」（h3）');

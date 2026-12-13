@@ -25,7 +25,11 @@
 //   es / pp 下界固定 0（晋升奖励存在配额与取整断点，不作为 FAIL 依据），上界按实测 ×3 留观察。
 //   minPrestige 保持 1（「推进 + 章内至少再晋升一次」是完成判据，与进度条无关）。
 //
-// 实测基线（2026-12-11，5 并发，单章墙钟 33~680s）：
+// v5.2.6（用户 12-12 章长校准）：目标带改 360~384 游戏天，ch1~5 的 maxDays 一律 560
+//   （= 目标 372 × 1.5），旧值 200/1300/1500/1350 是按「长章实测」外推的，已作废——超时上限
+//   不应跟着错误基线一起膨胀，否则 FAIL 章白跑一倍墙钟时间。
+//
+// 实测基线（2026-12-11，5 并发，单章墙钟 33~680s；v5.2.6 前的旧口径，仅供追溯）：
 //   ch1 D58 推进/D103 收尾 · ch2 385 天 · ch3 860 · ch4 975 · ch5 890 · ch6 770 · ch7 555 ·
 //   ch8 495 · ch9 530 · ch10 495 · ch11 495 · ch12 525 · ch13 565 · ch14 540 · ch15~17 57 ·
 //   ch18 555。ch15~17 的 13 天连跳属「跨周期携带资源加速本章前期」（用户口径，合理）。
@@ -34,7 +38,7 @@ export const BUDGET = {
   //   实测（修好自动玩家的深渊链后）：D58 推进 / D103 收尾；单跑 D125 推进 / D170 收尾。
   //   budgetDays 180 → 取 200 而不是 360：推进后的 45 天宽限窗才是耗时来源，360 会让 FAIL 章
   //   白跑一倍时间（18 章 5 并发的墙钟成本由最长章决定）。
-  1: { minPrestige: 1, es: [0, 200], pp: [0, 40], rp: [0, 200], maxDays: 200,
+  1: { minPrestige: 1, es: [0, 200], pp: [0, 40], rp: [0, 200], maxDays: 560,
     carry: { prestige: 0, es: 0, prestigePoints: 0 } },
   // 第 2 章：pets featured（引出玩法章）。进章 prestige≈1（carry 链保底 2）。
   //   实测 385 天未推进（旧玩家不孵兽、body 目标不可达）→ v5.2.0 已下调 epTarget 1.55e7→1.2e7、
@@ -42,13 +46,13 @@ export const BUDGET = {
   2: { minPrestige: 1, es: [0, 200], pp: [0, 40], rp: [0, 400], maxDays: 580,
     carry: { prestige: 2, es: 32, prestigePoints: 2 } },
   // 第 3 章：religion featured（信仰唤醒）。实测 860 天，legacy 职守 faith 门槛即时满足。
-  3: { minPrestige: 1, es: [0, 200], pp: [0, 40], rp: [0, 400], maxDays: 1300,
+  3: { minPrestige: 1, es: [0, 200], pp: [0, 40], rp: [0, 400], maxDays: 560,
     carry: { prestige: 8, es: 320, prestigePoints: 8 } },
   // 第 4 章：star featured（月球首航）。实测 975 天（远征/载具起步慢）。
-  4: { minPrestige: 1, es: [0, 200], pp: [0, 40], rp: [0, 400], maxDays: 1500,
+  4: { minPrestige: 1, es: [0, 200], pp: [0, 40], rp: [0, 400], maxDays: 560,
     carry: { prestige: 10, es: 120, prestigePoints: 10 } },
   // 第 5 章：star featured（星际征召）。实测 890 天。
-  5: { minPrestige: 1, es: [0, 200], pp: [0, 40], rp: [0, 400], maxDays: 1350,
+  5: { minPrestige: 1, es: [0, 200], pp: [0, 40], rp: [0, 400], maxDays: 560,
     carry: { prestige: 17, es: 900, prestigePoints: 17 } },
   // 第 6 章：religion featured（首座圣所满级）。实测 770 天。
   6: { minPrestige: 1, es: [0, 500], pp: [0, 500], rp: [0, 5000], maxDays: 1200,

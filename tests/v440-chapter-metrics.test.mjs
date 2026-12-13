@@ -19,7 +19,8 @@ test('v4.4.0 真实天数换算与游戏时钟同源（1 游戏天 = 10 分钟�
   // v4.4.6 用户口径：一天 6~8 小时 → 36~48 游戏天/现实天
   assert.equal(REAL_DAY_CADENCES.light6.gameDaysPerRealDay, 36);
   assert.equal(REAL_DAY_CADENCES.heavy8.gameDaysPerRealDay, 48);
-  assert.deepEqual(TARGET_GAME_DAYS, [330, 400]);
+  // v5.2.6（用户 12-12）：对角口径 8天×8h / 10天×6h → 360~384
+  assert.deepEqual(TARGET_GAME_DAYS, [360, 384]);
 });
 
 test('v4.4.6 realTimeMetrics：6~8h/天口径 + 第 1 章放宽', () => {
@@ -32,14 +33,14 @@ test('v4.4.6 realTimeMetrics：6~8h/天口径 + 第 1 章放宽', () => {
   assert.equal(m.realDays.idle, 2.5);     // 24h 挂机
   assert.equal(m.pacing, 'ok');
 
-  assert.equal(realTimeMetrics(329).pacing, 'fast');   // 低于 8 天（6h 口径约 9.1）
-  assert.equal(realTimeMetrics(401).pacing, 'slow');   // 高于目标带
-  assert.equal(realTimeMetrics(330).pacing, 'ok');
-  assert.equal(realTimeMetrics(400).pacing, 'ok');
-  // 第 1 章口径放宽：330~460 游戏天
-  assert.equal(realTimeMetrics(400, 1).pacing, 'ok');
-  assert.equal(realTimeMetrics(401, 2).pacing, 'slow');
-  assert.equal(realTimeMetrics(100, 1).pacing, 'fast');
+  assert.equal(realTimeMetrics(359).pacing, 'fast');   // 低于目标带下界
+  assert.equal(realTimeMetrics(385).pacing, 'slow');   // 高于目标带上界
+  assert.equal(realTimeMetrics(360).pacing, 'ok');
+  assert.equal(realTimeMetrics(384).pacing, 'ok');
+  // 第 1 章看解锁量（新手内容最多），下界放宽到 300 天
+  assert.equal(realTimeMetrics(300, 1).pacing, 'ok');
+  assert.equal(realTimeMetrics(299, 1).pacing, 'fast');
+  assert.equal(realTimeMetrics(385, 1).pacing, 'slow');
   // 非法输入归零，不产生 NaN 报告
   assert.deepEqual(realTimeMetrics(undefined).gameDays, 0);
   assert.equal(realTimeMetrics(-5).realMinutes, 0);

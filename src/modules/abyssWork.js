@@ -31,7 +31,8 @@ export function stepAbyssWork(_dt, st = S) {
   return { changed };
 }
 
-/** 300ms 原地刷新进度条（纯 width/textContent，不动 DOM 结构，不吞点击）。 */
+/** 300ms 原地刷新进度条（纯 width/textContent，不动 DOM 结构，不吞点击）。
+ *  v5.2.5：剩余天数按星际探索范本挂在按钮上（data-abyss-eta），条内不再重复写字。 */
 export function refreshAbyssWorkBars(st = S) {
   if (typeof document === 'undefined') return;
   for (const el of document.querySelectorAll('[data-abyss-bar]')) {
@@ -40,7 +41,8 @@ export function refreshAbyssWorkBars(st = S) {
     const s = workState(track, id, st);
     const bar = el.querySelector('i');
     if (bar) bar.style.width = `${s.pct.toFixed(1)}%`;
-    const label = el.querySelector('.gd-bar-label');
-    if (label) label.textContent = s.active ? `剩余 ${fmtRemainDays(s.remain)}` : '即将完成';
+    el.setAttribute('aria-valuenow', s.pct.toFixed(1));
+    const eta = document.querySelector(`[data-abyss-eta="${track}:${id}"]`);
+    if (eta) eta.textContent = s.active ? `剩余 ${fmtRemainDays(s.remain)}` : '即将完成';
   }
 }

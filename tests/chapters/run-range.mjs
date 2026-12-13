@@ -34,11 +34,13 @@
 import { writeFileSync, mkdirSync, readFileSync, existsSync, unlinkSync } from 'node:fs';
 import { launchBrowser, prepPage, gotoAndSettle, sleep, TICKS_PER_DAY } from './_boot.mjs';
 import { playerInit } from './_player.mjs';
+import { subPlayerInit } from './_subplayer.mjs'; // v5.2.7：六玩法子玩家（与主玩家同帧推进）
 import { snapshotFromState, seedFromSnapshot, compareBudget } from './_snapshot.mjs';
 import { BUDGET, MAIN_CHAPTERS } from './budget.mjs';
 import { buildMetrics } from './_metrics.mjs'; // v4.4.0：真实天数 / 可玩性 / 故事线报告口径
 import { evaluateResourceHealth, healthSummary } from './resource-health.mjs'; // v5.2.2：CH 判定真源
 import { CHAPTERS } from '../../src/data/chapters.js'; // v4.3.6：目标章 minDays 单一真源（防 _player 内联漂移）
+import { rhythmOf } from '../../src/data/chapterRhythm.js'; // v5.2.7：本章 featured 玩法（子玩家优先级同源）
 
 // ---- CLI 参数 ----
 const args = process.argv.slice(2);
@@ -136,16 +138,39 @@ async function runChapter(page, { n, maxDays, dayStart = 1, dayEnd = 0, checkpoi
         try { q.applyOffline(); } catch (e) { /* 未解锁离线科技时收益为 0 */ }
       });
     }
-    const snap = await page.evaluate(t => window.__runBatch(t), TICKS_PER_DAY);
+    // v5.2.7：子玩家（_subplayer.mjs）随主玩家一起跑——六个玩法的按钮由它逐项推动。
+    //   否则「子资源健康」判定永远在看一个没人玩的玩法：ch4/5 的 FP 有产出、零消耗、
+    //   spent/gain=0，被误判成「产出过多」，其实是自动玩家从不打开宗教面板。
+    //   SUB=0 可关闭（只想看纯主玩家节奏时用）。
+    if (process.env.SUB !== '0') {
+      // v5.2.7：把本章 featured 玩法传给子玩家——真人会优先玩本章的主角玩法，
+      //   而不是按固定顺序把六玩法平均点一遍（ch4 的 featured 是星际，旧顺序却先花深渊/宗教）。
+      const feat = (rhythmOf(n) || {}).featured || null;
+      await page.evaluate(subPlayerInit, { maxPerTick: 2, featured: feat });
+    }
+    // 逐 tick 推进：主玩家 1 tick + 子玩家（内部 %6 节流），决策频率与 __runBatch(60) 逐字一致。
+    const snap = await page.evaluate(({ ticks }) => {
+      let last = null;
+      for (let i = 0; i < ticks; i++) {
+        // v5.2.7（用户 12-12「自动玩家要像真人」）：主玩家先跑（它要保证产能与章节推进），
+        //   子玩法紧随其后——主玩家已按 subReserveRatio 留出 20% 上限的预算，子玩法拿这笔钱
+        //   推进本章 featured 玩法，而不是像旧版那样永远差一点钱（ch4 实测 expeditionsDone=0）。
+        last = window.__runBatch(1);
+        if (window.__subTick) window.__subTick();
+      }
+      return last;
+    }, { ticks: TICKS_PER_DAY });
     snap.day = d;
     daily.push({ day: d, ep: snap.ep, cps: snap.cps, chapter: snap.chapter,
       prestige: snap.prestige, es: snap.es, rp: snap.rp, projectsDone: snap.projectsDone,
-      cap: snap.cap, upgrades: snap.upgrades || [], runEarned: snap.runEarned || 0, allTimeEp: snap.allTimeEp || 0, chEp: snap.chEp || 0, need: snap.need || 0, progress: snap.need ? +(((snap.runEarned || 0) / snap.need)).toFixed(4) : 0,
+      cap: snap.cap, upgrades: snap.upgrades || [], runEarned: snap.runEarned || 0, allTimeEp: snap.allTimeEp || 0, chEp: snap.chEp || 0, ovf: snap.ovf || 0, need: snap.need || 0, progress: snap.need ? +(((snap.runEarned || 0) / snap.need)).toFixed(4) : 0,
       buys: snap.totalBuys, errors: snap.stats.errors.length,
       // v5.2.2：子资源健康度采样（余额 / 上限 / 累计消耗 / 子玩法计数）。
       res: snap.res || {}, resCap: snap.resCap || {}, spent: snap.spent || {},
       gain: snap.gain || {}, discovered: snap.discovered || {}, subPlay: snap.subPlay || {},
-      prestigeEsGain: snap.prestigeEsGain || 0, duties: (snap.content && snap.content.duties) || null }); // v4.2.8：超时路径 final=daily 末项也带 ES 奖励累计（修报告口径丢失）
+      prestigeEsGain: snap.prestigeEsGain || 0, duties: (snap.content && snap.content.duties) || null,
+      // v5.2.9：章节推进自检（职守 5/7 判定 vs 采样进度是否自洽）
+      tasksReady: snap.tasksReady, tasksDone: snap.tasksDone, chEpStart: snap.chEpStart }); // v4.2.8：超时路径 final=daily 末项也带 ES 奖励累计（修报告口径丢失）
     // 章节推进检测：S.chapter 真实变为 N+1（帧系统 chapter 系统驱动）
     if (!advanced && parseInt(String(snap.chapter), 10) >= n + 1) {
       advanced = true;
@@ -255,6 +280,11 @@ try {
     const nextMinDays = typeof nextGate.minDays === 'number' ? nextGate.minDays : 3;
     await page.evaluate(playerInit, { prestigeGapTicks: 20, goalChapter: n + 1, maxDays,
       holdPrestigeUntilAdvanced: true, rushCfg: rush, nextMinDays, label: 'ch' + n,
+      // v5.2.7：给子玩法留 20% 上限的 EP——真人会把「本章要推进的那件事」的钱单独留出来，
+      //   否则主玩家把 EP 压到 5% 底仓，星际/宗教/异兽按钮永远点不动（ch4 实测 expeditionsDone=0）。
+      //   ch1/ch2 是新手期，产能基数小、上限也小，预留会直接压死产能（实测 ch2 末 cps 掉到 3、
+      //   晋升清空后重建不起来），所以只对第 3 章及以后生效。
+      subReserveRatio: (n >= 3 && process.env.SUB !== '0') ? 0.15 : 0,
       skipChapterTick: process.env.SKIP_CH === '1' }); // v4.2.6 校准③：未推进前憋晋升（真人冲章节策略）
     if (cp) {
       // 恢复玩家游标 / 统计器 / 配置——否则续跑后决策节拍重置，预算失真

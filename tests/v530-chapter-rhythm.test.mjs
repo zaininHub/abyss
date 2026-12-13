@@ -31,7 +31,7 @@ test('深渊只在第 1 章作为教学 featured，其它章不占名额', () =>
 
 test('源闸：第 1 章 cpsSoftCap 由 EP 目标与预算天数反推', () => {
   const cap = cpsSoftCapOf(1);
-  assert.ok(Math.abs(cap - 2e6 / (180 * 600)) < 1e-6); // v5.2.0：ch1 epTarget 2.5e7→2e6（实测 2.7e6 重标定）
+  assert.ok(Math.abs(cap - 4.1e7 / (180 * 600)) < 1e-6); // v5.2.6：ch1 epTarget 2e6→4.1e7（= 2 × 实测 chEp@372 2.04e7）
   assert.equal(Number.isFinite(cap), true);
 });
 
@@ -48,7 +48,11 @@ test('仓储与转化：软/硬上限为正，槽位上限随章节单调不减'
 test('章节门：EP 速率、RP 速率、世界模块/升级数、任务 5/7', () => {
   const gate = chapterGateOf(5);
   assert.ok(gate.epRate > 0);
-  assert.equal(gate.rpRate, gate.epRate * rpRatioOf(5));
+  // v5.2.6：EP 速率门读每章实测 gateCps，不再由软闸 cap 反推（旧式是 4×cap，比曲线高 8.8~25 倍）
+  assert.equal(gate.epRate, CHAPTER_RHYTHM.find(c => c.chapter === 5).gateCps);
+  // RP 速率门已退出章门：按抽象 rpRatio 设门比真实转化率高 300 倍，任何早期章都不可达
+  assert.equal(gate.rpRate, 0);
+  assert.ok(rpRatioOf(5) > 0); // rpRatio 仍保留给 resourceBudget 的预算推演
   assert.ok(gate.worldModules > 0);
   assert.ok(gate.worldUpgrades > 0);
   assert.equal(gate.tasks, '5/7');

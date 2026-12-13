@@ -23,6 +23,7 @@ export function prestigePanelVisible(st = S) {
   return isStageUnlocked('P3', st) && prestigeGateOpen(st);
 }
 import { clearLogs } from '../core/runtime.js'; // v4.8.12 反馈②：晋升后清空日志，新章节从干净面板开始
+import { setConverterEnabled } from './threadBinding.js'; // v5.2.11：圣所开关单入口（templeOff/converterOn 双写一致）
 
 export function canPrestige() {
   // v2.9.0 优化③：深渊吞噬锁定——倒计时/抉择/崩溃期间晋升不可脱离深渊（仅命运抉择可终结；
@@ -95,8 +96,10 @@ export function doPrestige(talentId) {
   S.upgrades = keepUpgrades;
   // v4.8.12 反馈③：晋升后宗教圣所（EP→FP 转化）默认关闭，玩家需要手动重启；
   //   与 FP/PT/DM 本局化配套，避免带着上一章的信仰产线直接开跑。
+  // v5.2.11：改走 setConverterEnabled —— 开关有两个读取口径（templeOff / converterOn.temple），
+  //   只写一个会让「晋升关掉 → 玩家重启」的回路在半路卡住（详见 religions.toggleTemple 注释）。
   S.religion = S.religion || {};
-  S.religion.templeOff = true;
+  setConverterEnabled('temple', false);
   // v4.2.X：回响与遗物跨晋升保留（原轮回专属收益并入）——发放放在重置后，避免被清零。
   S.abyssEcho = (S.abyssEcho || 0) + echo;
   // 5.3：记忆碎片跨晋升累计，并开启 3 游戏天的「拾取记忆」窗口。

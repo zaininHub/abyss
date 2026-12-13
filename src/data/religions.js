@@ -20,8 +20,16 @@ export function sealMaxLevel() {
 }
 
 // v3.12.12 反馈②：圣印 FP 消耗大幅提高——起步 500 → 4000（×2.9/级不变），压低早期连点、拔高终局门槛
+// v5.2.7（用户 12-12「先处理消耗端」）：第 2 级起成本封顶在「当前 FP 上限 × 0.85」。
+//   旧式 4000×2.9^lv 在 ch4/5 是 11,600 / 33,640，而 FP 上限只有 4,745——要装下得把圣龛升到
+//   15 级（8.4e8 EP，而 ch5 整章 EP 产量才 7.3e7）。结果圣印从第 2 级起结构性不可达：
+//   ch3 的 FP 消耗是 0、ch4/ch5 各只花掉 4,000，其余全部贴顶。FP 成了没有出口的死资源。
+//   首级仍固定 4,000：vowGrant 赠礼恰好买断首枚（v3.12.18 契约，不新增数值膨胀）。
+//   上限被圣龛/虚空祭坛拉到足够大之后，成本自动回到 2.9^lv 曲线，终局门槛不受影响。
 export function sealUpgradeCost(level) {
-  return Math.round(4000 * Math.pow(2.9, level));
+  const raw = Math.round(4000 * Math.pow(2.9, level));
+  if (level <= 0) return raw;
+  return Math.min(raw, Math.max(2000, Math.round(faithCap() * 0.85)));
 }
 
 // 圣所（信仰产出建筑）：EP 购买，每级 +0.01 信仰/s，无等级上限（v3.12.10 ③ 由 0.05 下调）
