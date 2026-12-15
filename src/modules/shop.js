@@ -50,7 +50,8 @@ function dmRevealed(u) {
   if (!dmHidden(u)) return true;
   // 无限下探：先开 P房、再买过任意赛车才揭示。
   if (u.id === 'infinite_delve') return pitUnlocked() && raceCarTotal() > 0;
-  if (u.id === 'race_auto_maint') return pitUnlocked(); // v5.3.1：P房开张后才摆出自动维护
+  // v5.3.1 / v5.2.21：P房开张后才摆出自动维护 / 自动参赛（两项均为升级项）
+  if (u.id === 'race_auto_maint' || u.id === 'race_auto') return pitUnlocked();
   return true;
 }
 // 渲染与购买同源的 Gate：隐藏项未揭示不能买。
@@ -61,7 +62,7 @@ function dmUpgradeGate(u) {
 }
 function dmLevel(u) { return (S.upgrades && S.upgrades[u.id]) || 0; }
 function dmMaxed(u) { return dmLevel(u) >= dmUpgradeMax(u); }
-const DM_SKIP = ['race_auto_maint']; // v5.3.1：P房项只在 #dm-shop 出现，不混进主商店
+const DM_SKIP = ['race_auto_maint', 'race_auto']; // v5.3.1/v5.2.21：P房项只在 #dm-shop 出现，不混进主商店
 // v3.4.8 反馈⑦：「消耗优化」整组（subsist1/2/3、mem、cache）已删除，线程强化只剩产出强化两项
 const THREAD_IDS = ['cpu', 'gpu'];
 

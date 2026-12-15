@@ -136,6 +136,20 @@ export function chosenOrgOf(lineId, st) {
   const line = st && st.religion && st.religion.chron && st.religion.chron.lines && st.religion.chron.lines[lineId];
   return (line && line.splitOrg) || null;
 }
+// v5.2.21（用户 12-15 第 5 轮反馈）：路线祝祷效果口径——把「+20%」说清是哪些通用建筑、加成什么。
+export const CORE_SLOT_NAMES = Object.freeze({ fp: '香火', relic: '残页', loyal: '宗室' });
+export const ORG_TRAIT_NAMES = Object.freeze({ unity: '团结', siege: '对抗' });
+const SLOT_BLESS_FX = Object.freeze({ fp: '香火产出', relic: '残页减免', loyal: '宗室产出' });
+/** 路线祝祷作用于哪些通用建筑位（团结：香火/宗室；对抗：残页/宗室）。 */
+export function traitBlessSlots(trait) {
+  return trait === 'unity' ? ['fp', 'loyal'] : trait === 'siege' ? ['relic', 'loyal'] : [];
+}
+/** 路线祝祷可读效果：如「团结祝祷：香火产出、宗室产出 +20%」。 */
+export function traitBlessLabel(trait) {
+  const slots = traitBlessSlots(trait).map(s => SLOT_BLESS_FX[s]).join('、');
+  const name = ORG_TRAIT_NAMES[trait] || trait;
+  return `${name}祝祷：${slots} +${Math.round(CORE_BLESSING * 100)}%`;
+}
 export function coreTraitMult(lineId, slot, st) {
   const orgId = chosenOrgOf(lineId, st);
   if (!orgId) return 1;

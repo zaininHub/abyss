@@ -101,6 +101,8 @@ export const UPGRADES = [
   {id:'infinite_delve',name:'无限下探',base:0.0,cps:0.0,dmCost:RACE.delveDmCost,desc:'消耗 DM 参赛，胜出得余烬',cat:'dm',hidden:true},
   // v5.3.1：自动维护从赛车面板移到 P房购买；买下后赛车面板顶栏才出现开/关滑块。
   {id:'race_auto_maint',name:'自动维护',base:0.0,cps:0.0,dmCost:RACE.autoMaintDmCost,desc:'解锁赛车自动维护开关',cat:'dm',hidden:true},
+  // v5.2.21（用户 12-15 第 5 轮反馈）：自动参赛与自动维护同构——P房升级项解锁顶栏开关，不再按挡位单独买。
+  {id:'race_auto',name:'自动参赛',base:0.0,cps:0.0,dmCost:RACE.autoRaceDmCost,desc:'解锁赛车自动参赛开关',cat:'dm',hidden:true},
   // v2.0 净化节点（矩阵腐化对策，EP 购买、可叠加，速率由 balance.js 配置）
   ...B.corruption.purifiers.map(p => ({
     id: p.id, name: p.name, base: p.base, cps: 0, cat: 'purifier', maxLevel: 3, dmCost: p.dmCost || false, desc: p.desc, // v2.8.21 ⑥：净化节点限购 3 级、DM 消耗（不耗 EP）

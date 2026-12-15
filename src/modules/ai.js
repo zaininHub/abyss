@@ -52,7 +52,7 @@ function aiUiRefresh(pick) { if (uiRefreshFn) uiRefreshFn(pick); }
 function ailog(msg, cls) { if (logFn) logFn(`[AI] ${msg}`, cls); }
 
 const VEHICLE_IDS = BALANCE.vehicles.ids;
-const DM_SKIP = ['race_auto_maint']; // v5.3.1：P房项由玩家/自动玩家在 P房单独处理
+const DM_SKIP = ['race_auto_maint', 'race_auto']; // v5.3.1/v5.2.21：P房项由玩家/自动玩家在 P房单独处理
 const THREAD_IDS = ['cpu', 'gpu']; // v3.4.8 反馈⑦：消耗优化整组已删除，AI 只再买产出强化
 
 export function aiUnlocked() { return hasTech('ai_core'); }

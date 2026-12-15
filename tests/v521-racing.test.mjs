@@ -100,7 +100,7 @@ test('R5 P房 是全局门禁：未开时不能购车、不能参赛、赛车面
   assert.equal(R.racesOpen(st), false, '还需「无限下探」');
 });
 
-test('R6 购车 / 买内存 / 解锁自动均扣 DM；内存无上限、自动按挡位独立', () => {
+test('R6 购车 / 买内存 / 解锁自动均扣 DM；内存无上限、自动参赛为全局升级', () => {
   const st = base({ dm: 1000 });
   st.upgrades.pit_garage = 1;
   const t = DATA.RACE_TIERS[0];
@@ -113,7 +113,7 @@ test('R6 购车 / 买内存 / 解锁自动均扣 DM；内存无上限、自动�
   assert.equal(R.ensureRacing(st).mem, 3, '子玩法独立资源不钳到上限');
   assert.equal(R.unlockAutoRace('f4', st).ok, true);
   assert.equal(R.autoRaceUnlocked('f4', st), true);
-  assert.equal(R.autoRaceUnlocked('f3', st), false, 'F3 自动未解锁');
+  assert.equal(R.autoRaceUnlocked('f3', st), true, 'v5.2.21：自动参赛是 P房升级项（全局），不再按挡位单独买');
   assert.equal(R.unlockAutoMaint(st).ok, true);
   assert.equal(R.autoMaintUnlocked(st), true);
 });
@@ -258,6 +258,7 @@ test('R12 赛车链不产 EP、不新增 EP 出口：开赛与结算前后 S.ep 
   st.upgrades.pit_garage = 1; st.upgrades.infinite_delve = 1;
   R.buyRaceCar('f4', st);
   R.unlockAutoRace('f4', st);
+  R.setAutoRaceOn(true, st); // v5.2.21：解锁 ≠ 自动执行，需开启顶栏滑块
   R.buyRaceMem(20, st);
   R.unlockAutoMaint(st);
   const t = DATA.RACE_TIERS[0];

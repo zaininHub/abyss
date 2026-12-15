@@ -1,6 +1,6 @@
-// v5.2.20（用户 12-15 第 4 轮反馈）：
-//   ① 自动参赛：滑块无文字、P房升级后才出现，开启后「参赛」隐藏；自动维护：滑块无文字，开启后「维护」隐藏；
-//      参赛 / 维护只保留图标，含义走悬浮提示（data-tip）。
+// v5.2.20（用户 12-15 第 4 轮反馈，v5.2.21 升级为「自动参赛也是升级项」）：
+//   ① 自动参赛 / 自动维护同构：都是 P房升级项（#dm-shop 的 race_auto / race_auto_maint），
+//      买下后赛车面板顶栏出现无文字滑块，开启后对应动作图标隐藏；参赛 / 维护只保留图标。
 //   ② 星际探索按钮不可点：可购态快刷只切 cant/cursor、从不回写 disabled 与文案 →
 //      资源涨够后按钮仍 disabled；现渲染与快刷共用「原因」口径，写明队列已满 / EP 不足 / RP 不足 / 资源不足。
 import test from 'node:test';
@@ -36,70 +36,67 @@ function base(extra = {}) {
   return S;
 }
 
-test('v5220-1 自动参赛拆成解锁 / 滑块：解锁默认开，关掉后不再自动上场', () => {
+test('v5220-1 自动参赛 = P房升级项 + 全局滑块：解锁默认关，开启后自动上场，关掉回手动', () => {
   const st = base();
   R.buyRaceCar('f4', st);
-  assert.equal(R.autoRaceUnlocked('f4', st), false);
-  assert.equal(R.autoRaceOn('f4', st), false, '未解锁时滑块不可用/不生效');
-  assert.equal(R.setAutoRaceOn('f4', true, st), false, '未解锁不能开滑块');
-  // 解锁（P房升级）：默认开启，等价旧档「解锁即自动」
-  assert.equal(R.unlockAutoRace('f4', st).ok, true);
-  assert.equal(R.autoRaceUnlocked('f4', st), true);
-  assert.equal(R.autoRaceOn('f4', st), true, '买下默认开启滑块');
-  assert.equal(R.ensureRacing(st).cars.f4[0].s, 'idle');
+  assert.equal(R.autoRaceUnlocked(st), false);
+  assert.equal(R.autoRaceOn(st), false, '未解锁时滑块不可用/不生效');
+  assert.equal(R.setAutoRaceOn(true, st), false, '未解锁不能开滑块');
+  // 解锁（P房升级项）：解锁 ≠ 自动执行（与自动维护同构）
+  assert.equal(R.unlockAutoRace(st).ok, true);
+  assert.equal(st.upgrades.race_auto, 1, '解锁写入 P房升级项 race_auto');
+  assert.equal(R.autoRaceUnlocked(st), true);
+  assert.equal(R.autoRaceOn(st), false, '买下只是解锁，滑块默认关');
+  R.stepRacing(0, st);
+  assert.equal(R.raceCounts('f4', st).idle, 1, '滑块未开 → 空闲车不自动上场');
+  // 开启滑块 → 自动上场
+  assert.equal(R.setAutoRaceOn(true, st), true);
+  assert.equal(R.autoRaceOn(st), true);
   R.stepRacing(0, st);
   assert.equal(R.raceCounts('f4', st).racing, 1, '滑块开启 → 空闲车自动上场');
-  // 关滑块：手动模式，空闲车不再自动起赛
+  // 关滑块：手动模式，空闲车不再自动起赛，手动仍可点
   const st2 = base();
   R.buyRaceCar('f4', st2);
-  R.unlockAutoRace('f4', st2);
-  assert.equal(R.setAutoRaceOn('f4', false, st2), true);
-  assert.equal(R.autoRaceOn('f4', st2), false);
+  R.unlockAutoRace(st2);
+  R.setAutoRaceOn(true, st2);
+  R.setAutoRaceOn(false, st2);
   R.stepRacing(0, st2);
   assert.equal(R.raceCounts('f4', st2).idle, 1, '滑块关闭 → 不自动上场，留给手动「参赛」');
   assert.equal(R.startRace('f4', st2).ok, true, '关闭滑块后仍可手动参赛');
-  // 旧档迁移：只有 r.auto（旧语义）无 autoOn → 补成开启态
+  // 旧档迁移：只有按档 r.auto（旧语义）无全局开关 → 补升级项 + 开启态
   const st3 = base();
-  st3.racing.auto = { f4: true };
+  st3.racing.auto = { f4: true, f3: false };
   delete st3.racing.autoOn;
   const r3 = R.ensureRacing(st3);
-  assert.equal(r3.autoOn.f4, true, '旧档已解锁自动的档位保持自动开启');
-  assert.equal(r3.autoOn.f3, false, '未解锁档位滑块为关');
+  assert.equal(st3.upgrades.race_auto, 1, '旧档按档自动迁到 P房升级项');
+  assert.equal(r3.autoOn, true, '旧档已解锁自动的保持开启');
 });
 
-test('v5220-2 比赛面板：动作只留图标 + 悬浮说明；两个自动都是无文字滑块，开启后对应按钮隐藏', () => {
+test('v5220-2 比赛面板：动作图标在右上角，自动参赛/维护都在顶栏（无文字滑块），P房不再卖按档解锁', () => {
   const src = stripJs(read('src/modules/racingPanel.js'));
   const card = src.slice(src.indexOf('function cardHtml'), src.indexOf('function visibleTiers'));
   const build = src.slice(src.indexOf('function buildHtml'), src.indexOf('function pitShopHtml'));
-  // 参赛 / 维护：只有图标按钮（aria-label + data-tip），无可见文字
-  assert.match(card, /aria-label="参赛">🏁<\/button>/, '参赛只保留 🏁 图标');
-  assert.match(card, /aria-label="维护">🔧<\/button>/, '维护只保留 🔧 图标');
-  assert.ok(!/>参赛</.test(card) && !/>维护</.test(card), '动作按钮不带文字');
-  assert.match(card, /data-tip="参赛：/, '参赛悬浮说明保留');
-  assert.match(card, /data-tip="维护：/, '维护悬浮说明保留');
-  // 自动参赛滑块：仅解锁后出现；无 label；开启后参赛按钮不渲染
-  assert.match(card, /const autoOpen = autoRaceUnlocked\(t\.id, st\)/, '滑块随 P房升级解锁才出现');
-  assert.match(card, /const startBtn = canRace && !autoOn/, '滑块开启后「参赛」隐藏');
-  assert.match(card, /const autoSwitch = autoOpen\s*\n?\s*\? switchHtml\(\{\s*\n?\s*on: autoOn,/, '自动参赛滑块只在解锁后渲染');
-  assert.ok(!/label:/.test(card), '自动参赛滑块不带文字标签');
-  assert.match(card, /data-race-auto-toggle="\$\{t\.id\}"/, '滑块带独立开关属性');
-  // 自动维护：开启后「维护」隐藏；顶栏滑块无文字标签
-  assert.match(card, /const maintBtn = !amOn/, '自动维护开启后「维护」隐藏');
-  assert.ok(!/label:/.test(build), '自动维护滑块不带文字标签');
-  assert.match(build, /class="race-top-switch" data-tip="自动维护开关/, '自动维护滑块有悬浮说明');
-  // P房：自动参赛解锁按钮（升级项）与已解锁标记
   const pit = src.slice(src.indexOf('function pitShopHtml'), src.indexOf('function pitSig'));
-  assert.match(pit, /data-race-auto="\$\{t\.id\}" data-race-cost="\$\{autoCost\}"/, 'P房提供自动参赛解锁按钮');
-  assert.match(pit, />解锁自动参赛 \$\{fmt\(autoCost\)\} DM<\/button>/, '按钮写明解锁与价格');
-  assert.match(pit, /class="race-pit-auto-done">自动参赛已解锁</, '解锁后 P房显示已解锁');
+  // 参赛 / 维护：只有图标按钮（aria-label + data-tip），无可见文字，且放进卡片头 .race-head
+  assert.match(card, /aria-label="参赛"[^>]*>🏁<\/button>/, '参赛只保留 🏁 图标');
+  assert.match(card, /aria-label="维护"[^>]*>🔧<\/button>/, '维护只保留 🔧 图标');
+  assert.ok(!/>参赛</.test(card) && !/>维护</.test(card), '动作按钮不带文字');
+  assert.match(card, /<div class="race-head"><b>\$\{t\.name\}<\/b>\$\{acts\}<\/div>/, '动作图标放卡片右上角（档位名同一行）');
+  // 自动参赛 / 自动维护：都在顶栏，无文字标签，开启后对应动作图标不渲染
+  assert.match(card, /const arOn = autoRaceOn\(st\)/, '卡片读取全局自动参赛滑块');
+  assert.match(card, /const amOn = autoMaintOn\(st\)/, '卡片读取全局自动维护滑块');
+  assert.match(card, /const startBtn = !arOn/, '自动参赛开启后「参赛」隐藏');
+  assert.match(card, /const maintBtn = !amOn/, '自动维护开启后「维护」隐藏');
+  assert.match(build, /const arU = autoRaceUnlocked\(st\)/, '自动参赛滑块随 P房升级解锁才出现');
+  assert.match(build, /data-race-auto-toggle="1"', aria: '自动参赛开关'/, '顶栏自动参赛滑块无文字标签');
+  assert.match(build, /data-race-automaint-toggle="1"', aria: '自动维护开关'/, '顶栏自动维护滑块无文字标签');
+  assert.ok(!/label:/.test(build), '顶栏两个滑块都不带文字标签');
+  assert.ok(!/data-race-auto="/.test(pit), 'P房购车列表不再放按档自动参赛解锁按钮');
   // 签名 / 绑定 / 步进
-  assert.match(src, /autoRaceOn\(t\.id, st\) \? 1 : 0/, '结构签名包含滑块开合（切换即重建）');
-  assert.match(src, /d\.raceAutoToggle\) res = \{ ok: setAutoRaceOn\(d\.raceAutoToggle, !autoRaceOn\(d\.raceAutoToggle, S\)\) \}/,
-    '滑块点击走 setAutoRaceOn');
+  assert.match(src, /autoRaceOn\(st\) \? 1 : 0/, '结构签名包含自动参赛滑块开合');
+  assert.match(src, /d\.raceAutoToggle\) res = \{ ok: setAutoRaceOn\(!autoRaceOn\(S\), S\)/, '滑块点击走 setAutoRaceOn');
   const racing = stripJs(read('src/modules/racing.js'));
-  assert.match(racing, /if \(canRace && autoRaceOn\(t\.id, st\)\) \{/, '自动上场按滑块开合判定');
-  const css = read('src/style.css');
-  assert.match(css, /\.race-acts \.race-ico-btn \{[^}]*font-size: 13px;/, '图标按钮样式存在');
+  assert.match(racing, /if \(canRace && autoRaceOn\(st\)\) \{/, '自动上场按全局滑块开合判定');
 });
 
 test('v5220-3 星际探索：不可派遣写明原因，且资源涨够后快刷恢复可点（回写 disabled）', () => {

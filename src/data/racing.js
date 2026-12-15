@@ -35,7 +35,8 @@ export const RACE = Object.freeze({
   pitDmCost: 200,          // P房（科技，DM 购买）
   delveDmCost: 120,        // 无限下探（买过赛车后揭示）
   memDmCost: 40,           // 1 内存 = 40 DM
-  autoMaintDmCost: 300,    // 自动维护解锁
+  autoMaintDmCost: 300,    // 自动维护解锁（P房升级项）
+  autoRaceDmCost: 360,     // v5.2.21：自动参赛解锁（P房升级项，与自动维护同构；全局一个开关）
   winRate: 0.5,            // 前期基础胜率
   hyperWinBonus: 0.02,     // 每条超线程 +2% 胜率
   winRateMax: 0.7,

@@ -31,7 +31,7 @@ import {
 import { FAITH_LINES, FAITH_ORGS, pageState, chainComplete, DUTY, dutyTierOf } from '../data/faithCampaigns.js';
 import { timedPct, timedRemainDays, timedDone, startTimed, fmtRemainDays, gdBar } from '../core/timed.js'; // v5.2.0：游戏天任务进度条 // v5.2.5：宗教施工同源单一计时 // v3.15.0：编年史纯状态机（零副作用）
 import { gameNow, MS_PER_DAY } from '../core/time.js'; // v5.2.5：旧队列 → 单项工地的剩余天数折算
-import { BUILDINGS, buildingCost, buildingDays, ORG_UPG, RIVALRY, CORE_BUILDINGS, coreBuildingCost, coreBuildingDays, coreBuildingsByLine, coreBuildingUnlocked, splitChapterOf, coreTraitMult, orgsOfLine } from '../data/faithBuildings.js'; // v4.4.0 P3：发源地建筑；v4.8.7：通用建筑
+import { BUILDINGS, buildingCost, buildingDays, ORG_UPG, RIVALRY, CORE_BUILDINGS, coreBuildingCost, coreBuildingDays, coreBuildingsByLine, coreBuildingUnlocked, splitChapterOf, coreTraitMult, orgsOfLine, coreRelicDiscount, coreLoyalBonus, CORE_SLOT_NAMES, ORG_TRAIT_NAMES, traitBlessLabel } from '../data/faithBuildings.js'; // v4.4.0 P3：发源地建筑；v4.8.7：通用建筑；v5.2.21：路线祝祷可读说明
 import { moodMultFor } from '../data/threads.js'; // v4.6.65：宗室线程卡心境口径
 import { tickShapes } from './shapes.js'; // v4.1.0：异形（组织常驻）维持节拍
 import { purchaseDays } from '../core/purchaseQueue.js'; // v5.2.5：只保留「单价 → 工期」的纯公式，宗教不再排队
@@ -1025,18 +1025,31 @@ function buildingsHtml(lineId) {
     const remain = building ? Math.max(1, Math.ceil(rec.startedAt + coreBuildingDays(b, rec.startLv + 1) - dutyDays())) : 0;
     const cost = coreBuildingCost(b, nextLv);
     const maxed = rec.lv >= b.maxLv;
-    const blessed = coreTraitMult(b.line, b.slot, S) > 1;
-    const slotName = { fp: '香火', relic: '残页', loyal: '宗室' }[b.slot] || '';
-    // v4.8.14：香火建筑的效果行显示当前等级的实际总产出（含路线祝祷），而非「+0.01/s/级」名义值
-    const fpTotal = b.slot === 'fp' ? 0.01 * rec.lv * coreTraitMult(b.line, b.slot, S) : null;
-    const fxText = fpTotal === null ? b.fx : `+${Number(fpTotal.toFixed(3))}/s FP（总加成）`;
+    // v5.2.21（用户 12-15 第 5 轮反馈）：「路线祝祷 +20%」不再不明所以——
+    //   每一行直接写出实际效果（含祝祷后的当前值）、是哪条路线、倍率多少。
+    const splitDef = splitOrg ? BUILDINGS.find(x => x.org === splitOrg) : null;
+    const traitName = splitDef ? (ORG_TRAIT_NAMES[splitDef.trait] || splitDef.trait) : '';
+    const mult = coreTraitMult(b.line, b.slot, S);
+    const blessed = mult > 1;
+    const blessNote = blessed ? `，含${traitName}祝祷 ×${mult.toFixed(1)}` : '';
+    const slotName = CORE_SLOT_NAMES[b.slot] || '';
+    let fxText = b.fx;
+    if (b.slot === 'fp') {
+      const base = 0.01 * rec.lv;
+      const fpTotal = base * mult;
+      fxText = `+${Number(fpTotal.toFixed(3))}/s FP${blessed ? `（基础 ${Number(base.toFixed(3))}，含${traitName}祝祷 ×${mult.toFixed(1)}）` : ''}`;
+    } else if (b.slot === 'relic') {
+      fxText = `${b.fx}（当前共 -${Math.round(coreRelicDiscount(b.line, S) * 100)}%${blessNote}，上限 20%）`;
+    } else if (b.slot === 'loyal') {
+      fxText = `${b.fx}（当前共 +${Math.round(coreLoyalBonus(b.line, S) * 100)}%${blessNote}）`;
+    }
     // v5.2.5（用户 12-12）：营建中也给进度条——百分比 =（在线游戏天 - 开工天）/ 本项工期，
     //   由 refreshReligionWorkBars 每帧原地刷新；按钮仍是星际范本的「剩余 X 天」。
     const siteTotal = coreBuildingDays(b, rec.startLv + 1);
     const sitePct = building ? Math.min(100, Math.max(0, ((dutyDays() - rec.startedAt) / siteTotal) * 100)) : 0;
     return `<div class="religion-seal-row">
       <span>${b.icon} ${b.name} <span style="font-size:11px;color:var(--text-2)">· ${slotName} Lv.${rec.lv}/${b.maxLv}</span>
-        <div style="font-size:11px;color:var(--text-2)">${b.desc}<br>${fxText}${blessed ? ` · <span style="color:var(--warn,#e0a800)">路线祝祷 +${Math.round((coreTraitMult(b.line, b.slot, S) - 1) * 100)}%</span>` : ''}</div>
+        <div style="font-size:11px;color:var(--text-2)">${b.desc}<br>${fxText}</div>
       </span>
       <button class="btn ${building || maxed ? 'disabled' : ''}" data-core-build="${b.id}"
         title="${maxed ? '已达最高规模' : building ? '已在营建中' : `支付 ${fmt(cost)} FP 开工，${days} 天完工`}">${maxed ? '满级' : building ? `<span class="b-remain" data-rel-site-eta data-rel-site-start="${rec.startedAt}" data-rel-site-total="${siteTotal}">剩余 ${remain} 天</span>` : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
@@ -1048,21 +1061,23 @@ function buildingsHtml(lineId) {
   let splitHtml = '';
   if (!splitOrg) {
     if (ch >= splitCh) {
+      const orgPicks = orgsOfLine(lineId).map(oid => {
+        const o = FAITH_ORGS[oid] || { name: oid, icon: '' };
+        const bd = BUILDINGS.find(x => x.org === oid);
+        return { oid, o, bd, label: bd ? traitBlessLabel(bd.trait) : '' };
+      });
       splitHtml = `<div class="religion-sec-head"><span>分宗</span></div>
-        <div style="font-size:11px;color:var(--text-2);line-height:1.7;margin:2px 0 6px">本线已到分宗节点。择定一条路线后，另一条发源地将永久封存；通用建筑会获得对应路线祝祷。</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">${orgsOfLine(lineId).map(oid => {
-          const o = FAITH_ORGS[oid] || { name: oid, icon: '' };
-          const bd = BUILDINGS.find(x => x.org === oid);
-          return `<button class="btn" data-split-org="${lineId}:${oid}" style="flex:1;min-width:130px" title="择定后另一路线永久封存">${o.icon} ${o.name}<br><span style="font-size:10px;color:var(--text-2)">${bd ? bd.name : ''}</span></button>`;
-        }).join('')}</div>`;
+        <div style="font-size:11px;color:var(--text-2);line-height:1.7;margin:2px 0 6px">本线已到分宗节点。择定一条路线后，另一条发源地将永久封存。<br>通用建筑按路线获得祝祷：${orgPicks.map(p => `${p.o.name}「${p.label}」`).join('；')}。</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">${orgPicks.map(p => `<button class="btn" data-split-org="${lineId}:${p.oid}" style="flex:1;min-width:130px" title="择定后另一路线永久封存">${p.o.icon} ${p.o.name}<br><span style="font-size:10px;color:var(--text-2)">${p.bd ? p.bd.name : ''}<br>${p.label}</span></button>`).join('')}</div>`;
     } else {
       // 分宗未开启：整段不显示，避免前期出现无法操作的入口
       splitHtml = '';
     }
   } else {
     const o = FAITH_ORGS[splitOrg] || { name: splitOrg, icon: '' };
+    const splitDef = BUILDINGS.find(x => x.org === splitOrg);
     splitHtml = `<div class="religion-sec-head"><span>分宗</span><span class="religion-sec-total">${o.icon} ${o.name}</span></div>
-      <div style="font-size:11px;color:var(--text-2)">本线已归 ${o.name}。通用建筑享受该路线祝祷；另一路线发源地已封存。</div>`;
+      <div style="font-size:11px;color:var(--text-2);line-height:1.7">本线已归 ${o.name}：${splitDef ? traitBlessLabel(splitDef.trait) : ''}（已生效）；另一路线发源地已封存。</div>`;
   }
 
   // ── 组织发源地：只在分宗后显示（旧档未分宗时先隐藏，已建等级保留） ──
@@ -1132,7 +1147,8 @@ export function bindReligionPanel(container) {
       const lineId = raw[0];
       const orgId = raw[1];
       const o = FAITH_ORGS[orgId] || { name: orgId };
-      const ask = `确认让「${o.name}」成为本线正统？\n\n另一条路线将永久封存，通用建筑会转入该路线祝祷。`;
+      const bd = BUILDINGS.find(x => x.org === orgId);
+      const ask = `确认让「${o.name}」成为本线正统？\n\n${bd ? traitBlessLabel(bd.trait) : ''}\n另一条路线将永久封存。`;
       if (typeof window === 'undefined' || typeof window.confirm !== 'function' || window.confirm(ask)) {
         const r = splitLine(lineId, orgId);
         if (!r.ok && toastFn) toastFn(r.reason);

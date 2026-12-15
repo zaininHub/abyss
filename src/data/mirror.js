@@ -28,7 +28,7 @@ export const MIRROR_CONTRACTS = Object.freeze([
     desc: '本局不购入任何载具与科技项',
     test: (s) => {
       const veh = (BALANCE.vehicles && BALANCE.vehicles.ids) || [];
-      const dm = ['race_auto_maint']; // v5.3.1：旧三项 P房加成科技整组删除，契约改盯自动维护解锁项
+      const dm = ['race_auto_maint', 'race_auto']; // v5.3.1/v5.2.21：旧三项 P房加成科技整组删除，契约盯 P房解锁项（自动维护/自动参赛）
       const up = s.upgrades || {};
       return [...veh, ...dm].every((id) => !up[id]);
     },

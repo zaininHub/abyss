@@ -90,11 +90,10 @@ body {
 }
 /* v5.2.19（用户 12-15 反馈）：赛车面板悬浮说明——🧠 内存 / 自动滑块 / 图标按钮 / P房解锁
    共用 [data-tip] 气泡；基础气泡是 nowrap，长说明拉成超宽条会顶出面板，这里允许换行并限宽。 */
-.race-top [data-tip], .race-top-switch[data-tip], .race-acts [data-tip], .race-pit-acts [data-tip] { position: relative; }
+.race-top [data-tip], .race-top-switch[data-tip], .race-acts [data-tip] { position: relative; }
 .race-top [data-tip]:hover::after,
 .race-top-switch[data-tip]:hover::after,
-.race-acts [data-tip]:hover::after,
-.race-pit-acts [data-tip]:hover::after {
+.race-acts [data-tip]:hover::after {
   content: attr(data-tip);
   position: absolute; top: 100%; left: 0; z-index: 999;
   width: max-content; max-width: min(240px, 60vw); white-space: normal; line-height: 1.55;
@@ -102,6 +101,8 @@ body {
   padding: 6px 8px; font-size: 11px; color: var(--tip-fg);
   pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,.4);
 }
+/* v5.2.21：卡片右上角动作图标的气泡向左展开（靠右锚点，不顶出面板） */
+.race-head .race-acts [data-tip]:hover::after { left: auto; right: 0; }
 /* v3.12.0 反馈⑯：线程薪资说明整块触发。整行都是命中区（.hero-row 本身即块），
    悬浮显示含换行的四态说明，点击任意空白处也会弹完整说明；刻意不用原生 title 免双弹窗。
    v4.0.3 反馈③：气泡改 position:fixed，坐标由 main.js 按本行 rect 实时写入
@@ -2817,7 +2818,8 @@ html.theme-autumn body {
   text-shadow: 0 1px 2px rgba(0, 0, 0, .55);
   pointer-events: none;
 }
-.gd-bar.gd-bar-compact { height: 6px; margin: 3px 0 1px; }
+/* v5.2.21（用户 12-15 第 5 轮反馈）：compact 条旧高 6px 会把条内 10px「剩余 X 天」裁掉 → 加高到 15px */
+.gd-bar.gd-bar-compact { height: 15px; margin: 4px 0 0; }
 /* v5.2.5（用户 12-12）：纵向 flex 容器里 `flex:1 1 100%` 的基数解析为父容器高度，
    父高 auto 时塌成 0——残页/战线的条与「剩余 X 天」因此整条不可见。
    改成不参与 flex 分配 + 横向拉满，高度仍由上面的 8px 给定。 */
@@ -2845,26 +2847,34 @@ html.theme-autumn .gd-bar .gd-bar-label { color: #10151c; text-shadow: none; }
 .race-top-switch { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); font-size: 12px; }
 .race-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .race-card { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; background: rgba(255, 255, 255, .02); }
-.race-head { display: flex; align-items: baseline; justify-content: space-between; }
+.race-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 20px; }
 .race-head b { color: var(--cyan); font-size: 13px; }
-/* v5.2.18：购车卡在 P房 #race-car-shop（卡片不可点，仅「购车」/自动参赛解锁按钮可点） */
+/* v5.2.18：购车卡在 P房 #race-car-shop（卡片不可点，仅「购车」按钮可点） */
 #race-car-shop .item { cursor: default; display: flex; flex-direction: column; gap: 6px; }
 #race-car-shop .item .name { margin-bottom: 0; }
 #race-car-shop .item .btn.tiny { align-self: flex-start; padding: 2px 10px; font-size: 11px; cursor: pointer; }
 #race-car-shop .item .btn.tiny:disabled { cursor: not-allowed; }
 #race-car-shop .item.cant { cursor: not-allowed; }
-.race-pit-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.race-pit-auto-done { font-size: 11px; color: var(--green); }
 .race-nums { display: flex; justify-content: space-between; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .race-num.racing { color: var(--cyan); }
 .race-num.idle { color: var(--green); }
 .race-num.rest { color: var(--warn, #c8a24a); }
 .race-num.maint { color: var(--red, #f85149); }
-.race-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 22px; }
-.race-acts .btn.tiny { padding: 2px 6px; font-size: 11px; }
-/* v5.2.20：参赛 / 维护只留图标（悬浮说明走 data-tip）；自动参赛 / 自动维护为无文字滑块 */
-.race-acts .race-ico-btn { padding: 2px 7px; font-size: 13px; line-height: 1; }
-.race-acts .cant { opacity: .5; }
+/* v5.2.21：动作图标移到卡片右上角（与档位名同一行），放大到 17px；
+   可点 = 亮边框 + hover 高亮，不可点 = disabled + .cant 置灰去色 + not-allowed 光标（差异一眼可辨） */
+.race-acts { display: inline-flex; align-items: center; gap: 4px; }
+.race-ico-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; padding: 0; border-radius: 6px;
+  border: 1px solid var(--border); background: rgba(255, 255, 255, .05);
+  font-size: 17px; line-height: 1; cursor: pointer;
+  transition: border-color .15s, background .15s, opacity .15s;
+}
+.race-ico-btn:hover:not(:disabled) { border-color: var(--accent, #58a6ff); background: rgba(88, 166, 255, .16); }
+.race-ico-btn:active:not(:disabled) { transform: translateY(1px); }
+.race-ico-btn:disabled, .race-ico-btn.cant { opacity: .28; filter: grayscale(1); cursor: not-allowed; }
+/* 顶栏自动开关：图标放大 + 滑块（无文字标签，说明走悬浮气泡） */
+.race-top-ico { font-size: 16px; line-height: 1; }
 html.theme-light .race-card,
 html.theme-mint .race-card,
 html.theme-autumn .race-card { background: rgba(0, 0, 0, .03); }

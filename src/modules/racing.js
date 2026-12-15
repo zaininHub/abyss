@@ -13,7 +13,7 @@ import { S, save } from '../state.js';
 import { startTimed, timedDone, timedPct, timedRemainDays } from '../core/timed.js';
 import { fmt, spendRes, buyRes } from './economy.js';
 import { dirty } from '../core/runtime.js';
-import { RACE, RACE_TIERS, raceTier, raceAutoCost, raceWinRate, raceTierUnlockRaces } from '../data/racing.js';
+import { RACE, RACE_TIERS, raceTier, raceWinRate, raceTierUnlockRaces } from '../data/racing.js';
 import { emberMul } from './rift.js'; // v5.2.2：余烬乘区（回响/政策/井喷/虚空锚）改作用于唯一余烬来源
 
 const STATES = ['idle', 'racing', 'rest', 'maint'];
@@ -39,13 +39,21 @@ export function ensureRacing(st = S) {
   if (!Number.isFinite(r.totalRaces) || r.totalRaces < 0) r.totalRaces = 0;
   if (!Number.isFinite(r.totalWins) || r.totalWins < 0) r.totalWins = 0;
   if (!r.auto || typeof r.auto !== 'object') r.auto = {};
-  // v5.2.20：自动参赛拆成「P房解锁（r.auto）」与「滑块开关（r.autoOn）」——
-  //   旧档只有 r.auto（解锁即自动执行），这里把缺省 autoOn 补成解锁态，保持旧档行为不变。
-  if (!r.autoOn || typeof r.autoOn !== 'object') r.autoOn = {};
-  for (const t of RACE_TIERS) {
-    r.auto[t.id] = r.auto[t.id] === true;
-    if (typeof r.autoOn[t.id] !== 'boolean') r.autoOn[t.id] = r.auto[t.id];
+  // v5.2.21（用户 12-15 第 5 轮反馈）：自动参赛改为 P房升级项（upgrades.race_auto）+ 全局滑块（r.autoOn 布尔），
+  //   与自动维护完全同构。旧档只有按档 r.auto（解锁即自动）或按档 autoOn 对象：
+  //   任一档曾开启 → 补升级项，滑块沿用（开了就保持开）。
+  const legacyOn = typeof r.autoOn === 'boolean'
+    ? r.autoOn
+    : (r.autoOn && typeof r.autoOn === 'object'
+      ? Object.values(r.autoOn).some(v => v === true)
+      : Object.values(r.auto).some(v => v === true));
+  if (Object.values(r.auto).some(v => v === true) && !((st.upgrades && st.upgrades.race_auto) || 0)) {
+    st.upgrades = st.upgrades || {};
+    st.upgrades.race_auto = 1;
   }
+  r.autoOn = legacyOn;
+  const autoU = pitUnlocked(st) && ((st.upgrades && st.upgrades.race_auto) || 0) >= 1;
+  for (const t of RACE_TIERS) r.auto[t.id] = autoU; // 旧字段保持与解锁态同步（兼容旧读数），真实判定走 upgrades.race_auto
   r.autoMaint = r.autoMaint === true;
   // v5.3.1：旧档 autoMaint 同时兼「已解锁 / 已开启」——把解锁迁到 P房升级项，
   //   原子弹状态保留为「开启」，此后 r.autoMaint 只表示滑块开关。
@@ -67,18 +75,31 @@ export function delveUnlocked(st = S) {
   return (st.upgrades && (st.upgrades.infinite_delve || 0) >= 1) || false;
 }
 export function racesOpen(st = S) { return pitUnlocked(st) && delveUnlocked(st); }
-export function autoRaceUnlocked(tierId, st = S) {
-  return pitUnlocked(st) && !!(ensureRacing(st).auto[tierId]);
+function stOf(a, b) {
+  if (a && typeof a === 'object') return a;
+  if (b && typeof b === 'object') return b;
+  return S;
 }
-/** v5.2.20：滑块是否开启——解锁（P房买下）≠ 自动执行，需滑块开启（解锁默认开启）。 */
-export function autoRaceOn(tierId, st = S) {
-  return autoRaceUnlocked(tierId, st) && ensureRacing(st).autoOn[tierId] === true;
+/** v5.2.21：自动参赛是 P房升级项（与自动维护同构）——全局解锁，不再按挡位单独购买。
+ *  兼容旧调用签名 (tierIdOrSt, st)。 */
+export function autoRaceUnlocked(a = S, b = S) {
+  const st = stOf(a, b);
+  return pitUnlocked(st) && ((st.upgrades && st.upgrades.race_auto) || 0) >= 1;
 }
-export function setAutoRaceOn(tierId, on, st = S) {
-  if (!autoRaceUnlocked(tierId, st)) return false;
+/** 全局滑块是否开启（解锁 ≠ 自动执行）。兼容旧签名 (tierIdOrSt, st)。 */
+export function autoRaceOn(a = S, b = S) {
+  const st = stOf(a, b);
+  return autoRaceUnlocked(st) && ensureRacing(st).autoOn === true;
+}
+/** 兼容 (on, st) 与旧签名 (tierId, on, st)：自动参赛全局一个开关。 */
+export function setAutoRaceOn(a, b, c = S) {
+  let on, st;
+  if (typeof a === 'boolean') { on = a; st = stOf(b, c); }
+  else { on = !!b; st = stOf(c, S); }
+  if (!autoRaceUnlocked(st)) return false;
   const r = ensureRacing(st);
-  if (r.autoOn[tierId] === !!on) return true;
-  r.autoOn[tierId] = !!on;
+  if (r.autoOn === !!on) return true;
+  r.autoOn = !!on;
   dirty.riftTab = true;
   save(S);
   return true;
@@ -203,16 +224,18 @@ export function buyRaceMem(n = 1, st = S) {
   return { ok: true, mem: r.mem };
 }
 
-export function unlockAutoRace(tierId, st = S) {
-  const t = raceTier(tierId);
-  if (!t) return { ok: false, reason: '未知挡位' };
+/** v5.2.21：解锁自动参赛 = 买下 P房升级项 race_auto（一次性）。
+ *  与自动维护同构：解锁 ≠ 自动执行，需顶栏滑块开启（默认关），买下后自己打开。
+ *  兼容旧调用签名：unlockAutoRace(st) 或 unlockAutoRace(tierId, st)。 */
+export function unlockAutoRace(tierIdOrSt = S, stArg = S) {
+  const st = stOf(tierIdOrSt, stArg);
   if (!pitUnlocked(st)) return { ok: false, reason: 'P房未开放' };
-  const r = ensureRacing(st);
-  if (r.auto[tierId]) return { ok: false, reason: '已解锁' };
-  if (!payDm(raceAutoCost(tierId), st)) return { ok: false, reason: 'DM 不足' };
+  if (autoRaceUnlocked(st)) return { ok: false, reason: '已解锁' };
+  if (!payDm(RACE.autoRaceDmCost, st)) return { ok: false, reason: 'DM 不足' };
   buyRes('dm', st);
-  r.auto[tierId] = true;
-  r.autoOn[tierId] = true; // v5.2.20：买下即默认开启滑块（可随时关）
+  st.upgrades = st.upgrades || {};
+  st.upgrades.race_auto = 1;
+  ensureRacing(st);
   dirty.shop = true; dirty.riftTab = true;
   save(S);
   return { ok: true };
@@ -275,6 +298,30 @@ export function maintainRace(tierId, st = S) {
   return { ok: true };
 }
 
+/**
+ * v5.2.21（用户 12-15 第 5 轮反馈）：手动动作可用性唯一口径——面板置灰与点击判定同源。
+ *   canStart：有可上场的空闲车 + DM 足够 + 赛事已开放；canMaint：有待维护车（未起工）+ 内存足够。
+ */
+export function raceActState(tierId, st = S) {
+  const t = raceTier(tierId);
+  if (!t) return { canStart: false, canMaint: false, startReason: '未知挡位', maintReason: '未知挡位', idle: false, waitingMaint: false };
+  const r = ensureRacing(st);
+  const cars = r.cars[tierId] || [];
+  const canRace = racesOpen(st);
+  const idle = cars.some(c => c && c.s === 'idle' && !c.task);
+  const dmOk = (Number(st.dm) || 0) >= t.raceDm;
+  const startReason = !canRace ? '未开放' : !idle ? '无空闲车' : !dmOk ? 'DM 不足' : '';
+  const waitingMaint = cars.some(c => c && c.s === 'maint' && !c.task);
+  const memOk = r.mem >= t.memPerMaint;
+  const pitOk = pitUnlocked(st);
+  const maintReason = !pitOk ? '未开放' : !waitingMaint ? '无待维护车' : !memOk ? '内存不足' : '';
+  return {
+    canStart: canRace && idle && dmOk,
+    canMaint: pitOk && waitingMaint && memOk,
+    startReason, maintReason, idle, waitingMaint,
+  };
+}
+
 // ---------- 每帧结算 ----------
 /**
  * @param {number} dt 本帧在线秒（保留形参以对齐帧系统签名；到点判定只看游戏时钟）
@@ -316,7 +363,7 @@ export function stepRacing(dt, st = S) {
         c.s = 'idle'; c.task = null; c.races = 0;
       }
     }
-    if (canRace && autoRaceOn(t.id, st)) {
+    if (canRace && autoRaceOn(st)) {
       for (const c of cars) {
         if (c.s !== 'idle') continue;
         if (!tryStartCar(t, c, st)) break;

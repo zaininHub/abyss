@@ -1313,17 +1313,19 @@ export function playerInit(cfg = {}) {
             // ② 车队：余烬产出 = 车数 × 场次，单车撑不起职守；每决策点最多补 1 辆（防一次抽干 DM）
             clickIf('[data-race-buy="f4"]', 60);
             clickIf('#dm-shop [data-buy="infinite_delve"]', 0);
-            // ③ 自动开赛（90 DM 一次性）：产品帧会把所有 idle 车自动上场，比逐辆手点稳
-            clickIf('[data-race-auto="f4"]', 90);
-            // ④ 内存：每 racesPerMaint(10) 场耗 1，不足会永久卡在待维护
+            // ③ 内存：每 racesPerMaint(10) 场耗 1，不足会永久卡在待维护
             if (((S.racing && S.racing.mem) || 0) < 6) clickIf('[data-race-mem-buy]', 40);
-            // ⑤ 手动兜底（未买自动开赛时）：参赛 / 维护各点一次
-            if (!(S.racing && S.racing.auto && S.racing.auto.f4)) clickIf('[data-race-start="f4"]', 2);
+            // ④ 手动兜底（未开自动参赛滑块时）：参赛 / 维护各点一次（不可用时按钮 disabled，clickIf 自动跳过）
+            if (!(S.racing && S.racing.autoOn === true)) clickIf('[data-race-start="f4"]', 2);
             clickIf('[data-race-maint="f4"]', 0);
-            // ⑥ 自动维护（P房 300 DM）只在 DM 明显富余时才买；买下后还要打开滑块才是真自动
+            // ⑤ P房自动升级（v5.2.21 自动参赛 = P房升级项，与自动维护同构）：
+            //   自动维护 300 DM 先摆上货架，买下并打开滑块 → 下一项自动参赛 360 DM 才揭示。
             const amBought = !!((S.upgrades || {}).race_auto_maint);
-            if ((S.dm || 0) > 900 && !amBought) clickIf('#dm-shop [data-buy="race_auto_maint"]', 300);
+            const arBought = !!((S.upgrades || {}).race_auto);
+            if ((S.dm || 0) > 600 && !amBought) clickIf('#dm-shop [data-buy="race_auto_maint"]', 300);
             else if (amBought && !(S.racing && S.racing.autoMaint)) clickIf('[data-race-automaint-toggle]', 0);
+            else if (amBought && (S.dm || 0) > 600 && !arBought) clickIf('#dm-shop [data-buy="race_auto"]', 360);
+            else if (arBought && !(S.racing && S.racing.autoOn === true)) clickIf('[data-race-auto-toggle]', 0);
           } catch (e) { /* 面板未解锁时静默 */ }
         }
         // ⑤a′ v5.2.8：裂隙等级（EP 2e5 + DM 10 起）——第 1 章职守「裂隙等级 1 级」的唯一入口。
