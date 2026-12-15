@@ -37,9 +37,10 @@ function cardHtml(t, st) {
   const bar = pr
     ? gdBar(pr.pct, `剩余 ${fmtRemainDays(pr.remainDays)}`, 'gd-bar-compact', `data-race-bar="${t.id}"`)
     : '';
+  // v5.2.19（用户 12-15 反馈）：🧠 / 自动 / 参赛 / 维护 全部补悬浮说明——明确「是什么、点了会怎样」。
   const autoBtn = auto
-    ? `<span class="race-auto-on">自动</span>`
-    : `<button class="btn tiny" data-race-auto="${t.id}" data-race-cost="${raceAutoCost(t.id)}">自动 ${fmt(raceAutoCost(t.id))} DM</button>`;
+    ? `<span class="race-auto-on" data-tip="自动开赛已开启：该档空闲赛车会自动上场参赛（每场照常扣 DM）">自动开赛</span>`
+    : `<button class="btn tiny" data-race-auto="${t.id}" data-race-cost="${raceAutoCost(t.id)}" data-tip="开启该档自动开赛：开启后该档空闲赛车会自动上场参赛（每场照常扣 DM）；未开启需手动点「参赛」">自动开赛 ${fmt(raceAutoCost(t.id))} DM</button>`;
   // v5.2.18（用户 12-15）：解锁条件不再写在卡片里，购车按钮移入 P房（#race-car-shop）；
   //   卡片只保留已有赛车的状态、进度与参赛/维护/自动动作。
   return `<div class="race-card" data-race-tier="${t.id}">
@@ -48,8 +49,8 @@ function cardHtml(t, st) {
       `<span class="race-num ${k}" data-race-n="${t.id}:${k}">${c[k]}</span>`).join('')}</div>
     ${bar}
     <div class="race-acts">
-      ${canRace ? `<button class="btn tiny" data-race-start="${t.id}" data-race-cost="${t.raceDm}">参赛</button>` : ''}
-      <button class="btn tiny" data-race-maint="${t.id}" data-race-cost="0">维护</button>
+      ${canRace ? `<button class="btn tiny" data-race-start="${t.id}" data-race-cost="${t.raceDm}" data-tip="派 1 辆空闲赛车上场：${t.raceDays} 游戏天后出结果，每场耗 ${fmt(t.raceDm)} DM，胜出得 ${t.emberPerWin} 余烬">参赛</button>` : ''}
+      <button class="btn tiny" data-race-maint="${t.id}" data-race-cost="0" data-tip="让 1 辆待维护赛车进场维护：耗 1 份内存，${t.maintDays} 游戏天后恢复空闲">维护</button>
       ${c.total > 0 ? autoBtn : ''}
     </div>
   </div>`;
@@ -57,6 +58,12 @@ function cardHtml(t, st) {
 
 function visibleTiers(st) {
   return RACE_TIERS.filter(t => raceTierVisible(t.id, st));
+}
+
+/** v5.2.19：内存说明——档位消耗从 RACE_TIERS 现算，避免口径漂移。 */
+function memTip() {
+  const per = RACE_TIERS.map(t => `${t.name} 每 ${t.racesPerMaint} 场 ${t.memPerMaint} 份`).join('、');
+  return `内存：赛车每跑满额定场次进入待维护，维护消耗内存（${per}）；不足时会停在「待维护」`;
 }
 
 function buildHtml(st) {
@@ -67,9 +74,9 @@ function buildHtml(st) {
   return `<div class="race-wrap">
     ${legendHtml()}
     <div class="race-top">
-      <span class="race-mem">🧠 <b data-race-mem>${r.mem}</b></span>
-      <button class="btn tiny" data-race-mem-buy="1" data-race-cost="${RACE.memDmCost}">+1 · ${fmt(RACE.memDmCost)} DM</button>
-      ${am ? switchHtml({ on: amOn, attrs: 'data-race-automaint-toggle="1"', label: '自动维护', aria: '自动维护开关' }) : ''}
+      <span class="race-mem" data-tip="${memTip()}">🧠 内存 <b data-race-mem>${r.mem}</b></span>
+      <button class="btn tiny" data-race-mem-buy="1" data-race-cost="${RACE.memDmCost}" data-tip="花 ${fmt(RACE.memDmCost)} DM 买 1 份内存，维护赛车时消耗">+1 内存 · ${fmt(RACE.memDmCost)} DM</button>
+      ${am ? switchHtml({ on: amOn, attrs: 'data-race-automaint-toggle="1" data-tip="开启后：赛车跑满场次进入「待维护」会自动开始维护并扣内存，无需手动点「维护」"', label: '自动维护', aria: '自动维护开关' }) : ''}
     </div>
     <div class="race-grid">${visibleTiers(st).map(t => cardHtml(t, st)).join('')}</div>
   </div>`;

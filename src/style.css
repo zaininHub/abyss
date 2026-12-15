@@ -88,7 +88,19 @@ body {
   padding: 6px 8px; font-size: 11px; color: var(--tip-fg); white-space: nowrap;
   pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,.4);
 }
-
+/* v5.2.19（用户 12-15 反馈）：赛车面板悬浮说明——🧠 内存 / 自动开赛 / 参赛 / 维护 / 自动维护滑块
+   共用 [data-tip] 气泡；基础气泡是 nowrap，长说明拉成超宽条会顶出面板，这里允许换行并限宽。 */
+.race-top [data-tip], .race-acts [data-tip], .race-auto-on[data-tip] { position: relative; }
+.race-top [data-tip]:hover::after,
+.race-acts [data-tip]:hover::after,
+.race-auto-on[data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute; top: 100%; left: 0; z-index: 999;
+  width: max-content; max-width: min(240px, 60vw); white-space: normal; line-height: 1.55;
+  background: var(--tip-bg); border: 1px solid var(--border); border-radius: 4px;
+  padding: 6px 8px; font-size: 11px; color: var(--tip-fg);
+  pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,.4);
+}
 /* v3.12.0 反馈⑯：线程薪资说明整块触发。整行都是命中区（.hero-row 本身即块），
    悬浮显示含换行的四态说明，点击任意空白处也会弹完整说明；刻意不用原生 title 免双弹窗。
    v4.0.3 反馈③：气泡改 position:fixed，坐标由 main.js 按本行 rect 实时写入
