@@ -74,7 +74,7 @@ try {
   panes.allInAbyss ? ok('四分区全部迁入唯一深渊 pane') : bad('分区缺失');
   panes.oldEmpty ? ok('旧 #tab-relics 为空别名 pane') : bad('旧 pane 仍有内容');
 
-  // 3. 两个入口 id 都能打开同一 pane；v5.2.11 起 pane 内是五个子页签，
+  // 3. 两个入口 id 都能打开同一 pane；v5.2.18 起 pane 内是四个子页签，
   //    每个子页只显示自己的分区（旧断言按「全部同页可见」取元素，子页签上线后会假红）。
   for (const [id, sub] of [['rift-tab', 'rift'], ['relics', 'relics']]) {
     await page.evaluate(x => window.__qa.sim.switchTab(x), id);

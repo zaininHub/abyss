@@ -48,29 +48,32 @@ try {
   const r = await page.evaluate(() => {
     const pane = document.getElementById('tab-rift-tab');
     const el = id => document.getElementById(id);
-    // v5.2.16：v5.2.11 起深渊页拆成五个子页签，旧的「单页线性顺序」断言已不成立，
-    //   改为：子页签顺序 + 每个分区落在正确子页 + 子页内部顺序。
+    // v5.2.18：撤掉「探采」并入总览、P房移入赛车 → 四个子页签；
+    //   校验：子页签顺序 + 每个分区落在正确子页 + 子页内部顺序。
     const subTabIds = [...document.querySelectorAll('#abyss-subtabs [data-abyss-subtab]')].map(b => b.dataset.abyssSubtab);
     const paneOf = id => {
       const node = el(id);
       return node && pane.contains(node) ? (node.closest('.abyss-subpane')?.dataset.abyssSubtab || '') : '';
     };
     const expectPane = {
-      'abyss-subres': 'overview',
-      'vehicle-title': 'probe', 'dm-shop-title': 'probe', 'dm-shop': 'probe',
+      'abyss-subres': 'overview', 'probe-title': 'overview', 'probe-switch-host': 'overview', 'vehicle-title': 'overview',
       'race-title': 'race', 'race-panel': 'race',
+      'dm-shop-title': 'race', 'race-car-shop': 'race', 'dm-shop': 'race',
       'abyss-rift-sec-title': 'rift', 'rift-tab-panel': 'rift',
       'relic-title': 'relics', 'relics-panel': 'relics',
     };
-    const subOrderOk = subTabIds.join(',') === 'overview,probe,race,rift,relics';
+    const subOrderOk = subTabIds.join(',') === 'overview,race,rift,relics';
     const subMapOk = Object.keys(expectPane).every(id => paneOf(id) === expectPane[id]);
     const idxInPane = id => {
       const node = el(id);
       const sp = node?.closest('.abyss-subpane');
       return sp ? [...sp.querySelectorAll('*')].indexOf(node) : -1;
     };
-    const innerOrder = idxInPane('vehicle-title') < idxInPane('dm-shop-title')
-      && idxInPane('dm-shop-title') < idxInPane('dm-shop')
+    const innerOrder = idxInPane('abyss-subres') < idxInPane('probe-title')
+      && idxInPane('race-title') < idxInPane('race-panel')
+      && idxInPane('race-panel') < idxInPane('dm-shop-title')
+      && idxInPane('dm-shop-title') < idxInPane('race-car-shop')
+      && idxInPane('race-car-shop') < idxInPane('dm-shop')
       && idxInPane('abyss-rift-sec-title') < idxInPane('rift-tab-panel')
       && idxInPane('relic-title') < idxInPane('relics-panel');
     const order = subOrderOk && subMapOk && innerOrder;
@@ -98,7 +101,7 @@ try {
     };
   });
 
-  r.order ? ok('五个子页签顺序正确，各分区落在对应子页且页内有序', JSON.stringify(r.subTabIds)) : bad('子页签/分区归属异常', JSON.stringify({ subOrderOk: r.subOrderOk, subMapOk: r.subMapOk, innerOrder: r.innerOrder }));
+  r.order ? ok('四个子页签顺序正确，各分区落在对应子页且页内有序', JSON.stringify(r.subTabIds)) : bad('子页签/分区归属异常', JSON.stringify({ subOrderOk: r.subOrderOk, subMapOk: r.subMapOk, innerOrder: r.innerOrder }));
   r.subRes && r.subResText.includes('DM') && r.subResText.includes('余烬')
     ? ok('子资源余额行独立常显', r.subResText) : bad('子资源行缺失', r.subResText);
   /^▼?P房$/.test(r.dmTitle) ? ok('商店标题为 P房', r.dmTitle) : bad('商店标题异常', r.dmTitle);

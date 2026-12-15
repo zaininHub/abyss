@@ -144,6 +144,17 @@ export function raceTierUnlockProgress(tierId, st = S) {
   return { need, have: need ? Math.min(need, ensureRacing(st).totalRaces) : need };
 }
 
+/**
+ * v5.2.18（用户 12-15）：赛车档位渐进显示——前一个档位解锁后才显示下一个档位。
+ *   首个档位（F4）随 P房开放即可见；F3 需累计参赛 8 场解锁；F2/F1 本身无数值门槛，
+ *   但要等前一个档位解锁后才摆上货架。卡片与 P房购车列表共用此判定。
+ */
+export function raceTierVisible(tierId, st = S) {
+  const i = RACE_TIERS.findIndex(t => t.id === tierId);
+  if (i < 0 || !raceTierUnlocked(tierId, st)) return false;
+  return i === 0 || raceTierVisible(RACE_TIERS[i - 1].id, st);
+}
+
 export function buyRaceCar(tierId, st = S) {
   const t = raceTier(tierId);
   if (!t) return { ok: false, reason: '未知挡位' };

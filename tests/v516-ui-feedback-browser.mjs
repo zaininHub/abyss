@@ -90,10 +90,10 @@ try {
   await page.evaluate(() => window.__qa.sim.switchTab('rift-tab'));
   await sleep(900);
   const abyss = await page.evaluate(() => {
-    // v5.2.16：四个类目标题现在分属不同子页（探采 / 裂隙 / 遗物），逐个切子页确认真的可见。
+    // v5.2.18：类目标题分属子页——探采平台在总览、P房在赛车、裂隙/遗物各自子页，逐个切子页确认可见。
     const subBtn = id => [...document.querySelectorAll('#abyss-subtabs [data-abyss-subtab]')].find(b => b.dataset.abyssSubtab === id);
     const ids = ['vehicle-title', 'abyss-rift-sec-title', 'dm-shop-title', 'relic-title'];
-    const subOf = { 'vehicle-title': 'probe', 'dm-shop-title': 'probe', 'abyss-rift-sec-title': 'rift', 'relic-title': 'relics' };
+    const subOf = { 'vehicle-title': 'overview', 'dm-shop-title': 'race', 'abyss-rift-sec-title': 'rift', 'relic-title': 'relics' };
     const cats = ids.map(id => {
       const el = document.getElementById(id);
       if (!el) return { id, missing: true };

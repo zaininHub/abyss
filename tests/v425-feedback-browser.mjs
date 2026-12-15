@@ -37,8 +37,8 @@ try {
   await page.waitForSelector('#app', { timeout: 30000 });
   await sleep(800);
 
-  // v5.2.16：深渊页 v5.2.11 起拆成五个子页签（总揽/探采/赛车/裂隙/遗物），
-  //   P房（#dm-shop-title）在「探采」子页、遗物标题在「遗物」子页——点击前必须先把对应子页切出来。
+  // v5.2.18：深渊页为四个子页签（总览/赛车/裂隙/遗物）——P房（#dm-shop-title）在「赛车」子页、
+  //   遗物标题在「遗物」子页，点击前必须先把对应子页切出来。
   const abyssSub = async (id) => {
     await page.evaluate(sub => {
       const btn = [...document.querySelectorAll('#abyss-subtabs [data-abyss-subtab]')].find(b => b.dataset.abyssSubtab === sub);
@@ -130,7 +130,7 @@ try {
   await sleep(1300);
   await page.evaluate(() => document.getElementById('btn-relics')?.click());
   await sleep(600);
-  await abyssSub('probe'); // v5.2.16：P房标题在「探采」子页，先切子页才能真实点击/可见
+  await abyssSub('race'); // v5.2.18：P房标题在「赛车」子页，先切子页才能真实点击/可见
   const dmState = await page.evaluate(() => {
     const out = {};
     for (const id of ['dm-shop-title', 'relic-title']) {

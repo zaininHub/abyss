@@ -35,9 +35,9 @@ let riftSig = null;      // v2.1 R2：当前已渲染裂隙签名，避免 100ms
 let delegateBound = false; // v2.1 R2：容器级事件委托只绑一次
 
 // v5.2.11：深渊页局部子页签（星际范式）。只切显示层，各分区原有渲染入口与 id 全部不动。
+// v5.2.18（用户 12-15）：撤掉「探采」小分类并入总览；P房移入赛车子页 → 四个子页签。
 const ABYSS_SUBTABS = [
   { id: 'overview', name: '总揽' },
-  { id: 'probe', name: '探采' },
   { id: 'race', name: '赛车' },
   { id: 'rift', name: '裂隙' },
   { id: 'relics', name: '遗物' },

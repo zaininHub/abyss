@@ -12,7 +12,7 @@ import { switchHtml } from '../core/uiSwitch.js'; // v5.3.1：自动维护解锁
 import { RACE, RACE_TIERS, raceAutoCost } from '../data/racing.js';
 import {
   ensureRacing, pitUnlocked, delveUnlocked, racesOpen, autoRaceUnlocked, autoMaintUnlocked,
-  autoMaintOn, setAutoMaint, raceTierUnlocked, raceTierUnlockProgress,
+  autoMaintOn, setAutoMaint, raceTierUnlocked, raceTierUnlockProgress, raceTierVisible,
   raceCounts, raceProgress, buyRaceCar, buyRaceMem, unlockAutoRace,
   startRace, maintainRace,
 } from './racing.js';
@@ -22,6 +22,7 @@ const LEGEND = Object.freeze([
 ]);
 
 let _sig = '';
+let _pitSig = '';
 
 function legendHtml() {
   return `<div class="race-legend">${LEGEND.map(([k, label]) =>
@@ -39,24 +40,23 @@ function cardHtml(t, st) {
   const autoBtn = auto
     ? `<span class="race-auto-on">自动</span>`
     : `<button class="btn tiny" data-race-auto="${t.id}" data-race-cost="${raceAutoCost(t.id)}">自动 ${fmt(raceAutoCost(t.id))} DM</button>`;
-  const unlocked = raceTierUnlocked(t.id, st);
-  const lock = unlocked ? '' : (() => {
-    const { need, have } = raceTierUnlockProgress(t.id, st);
-    return `<div class="race-lock" data-race-lock="${t.id}" style="font-size:10.5px;color:var(--text-3);margin-bottom:4px">参赛 ${have}/${need} 场解锁</div>`;
-  })();
+  // v5.2.18（用户 12-15）：解锁条件不再写在卡片里，购车按钮移入 P房（#race-car-shop）；
+  //   卡片只保留已有赛车的状态、进度与参赛/维护/自动动作。
   return `<div class="race-card" data-race-tier="${t.id}">
-    <div class="race-head"><b>${t.name}</b><span class="race-price">${fmt(t.carDm)} DM</span></div>
-    ${lock}
+    <div class="race-head"><b>${t.name}</b></div>
     <div class="race-nums">${LEGEND.map(([k]) =>
       `<span class="race-num ${k}" data-race-n="${t.id}:${k}">${c[k]}</span>`).join('')}</div>
     ${bar}
     <div class="race-acts">
-      <button class="btn tiny${unlocked ? '' : ' cant'}" data-race-buy="${t.id}" data-race-cost="${t.carDm}"${unlocked ? '' : ' disabled'}>购车</button>
       ${canRace ? `<button class="btn tiny" data-race-start="${t.id}" data-race-cost="${t.raceDm}">参赛</button>` : ''}
       <button class="btn tiny" data-race-maint="${t.id}" data-race-cost="0">维护</button>
       ${c.total > 0 ? autoBtn : ''}
     </div>
   </div>`;
+}
+
+function visibleTiers(st) {
+  return RACE_TIERS.filter(t => raceTierVisible(t.id, st));
 }
 
 function buildHtml(st) {
@@ -71,8 +71,39 @@ function buildHtml(st) {
       <button class="btn tiny" data-race-mem-buy="1" data-race-cost="${RACE.memDmCost}">+1 · ${fmt(RACE.memDmCost)} DM</button>
       ${am ? switchHtml({ on: amOn, attrs: 'data-race-automaint-toggle="1"', label: '自动维护', aria: '自动维护开关' }) : ''}
     </div>
-    <div class="race-grid">${RACE_TIERS.map(t => cardHtml(t, st)).join('')}</div>
+    <div class="race-grid">${visibleTiers(st).map(t => cardHtml(t, st)).join('')}</div>
   </div>`;
+}
+
+// ---- v5.2.18：P房购车列表（原赛车卡片内的「购车」按钮移到这里） ----
+function pitShopHtml(st) {
+  const r = ensureRacing(st);
+  return visibleTiers(st).map(t => {
+    const owned = r.cars[t.id].length;
+    const cant = (Number(st.dm) || 0) < t.carDm;
+    return `<div class="item race-pit-car${cant ? ' cant' : ''}" data-pit-car="${t.id}">
+      <div class="name"><span>${t.name}</span><span class="count mono">已有 ×${owned}</span></div>
+      <div class="cost mono" style="color:var(--purple)">${fmt(t.carDm)} DM</div>
+      <button class="btn tiny${cant ? ' cant' : ''}" data-race-buy="${t.id}" data-race-cost="${t.carDm}"${cant ? ' disabled' : ''}>购车</button>
+    </div>`;
+  }).join('');
+}
+
+/** P房购车列表结构签名：显示档位 + 各档已购数量（DM 可负担性走原地刷新）。 */
+function pitSig(st) {
+  const r = ensureRacing(st);
+  return RACE_TIERS.map(t => `${t.id}:${raceTierVisible(t.id, st) ? 1 : 0}:${r.cars[t.id].length}`).join('|');
+}
+
+function refreshPitShop(host, st) {
+  const dm = Number(st.dm) || 0;
+  host.querySelectorAll('[data-race-buy]').forEach(btn => {
+    const cant = dm < Number(btn.dataset.raceCost);
+    btn.classList.toggle('cant', cant);
+    btn.disabled = cant;
+    const card = btn.closest('.race-pit-car');
+    if (card) card.classList.toggle('cant', cant);
+  });
 }
 
 /** 结构签名：只含会改变 HTML 结构的量；计时进度不计入（单独原地刷新）。 */
@@ -83,7 +114,7 @@ function signature(st) {
   for (const t of RACE_TIERS) {
     const c = raceCounts(t.id, st);
     parts.push(c.racing, c.idle, c.rest, c.maint, r.auto[t.id] ? 1 : 0, raceProgress(t.id, st) ? 1 : 0,
-      raceTierUnlocked(t.id, st) ? 1 : 0);
+      raceTierVisible(t.id, st) ? 1 : 0);
   }
   return parts.join('|');
 }
@@ -97,12 +128,6 @@ function refreshInPlace(st, container) {
     for (const [k] of LEGEND) {
       const el = container.querySelector(`[data-race-n="${t.id}:${k}"]`);
       if (el && el.textContent !== String(c[k])) el.textContent = String(c[k]);
-    }
-    const lockEl = container.querySelector(`[data-race-lock="${t.id}"]`);
-    if (lockEl && !raceTierUnlocked(t.id, st)) {
-      const { need, have } = raceTierUnlockProgress(t.id, st);
-      const txt = `参赛 ${have}/${need} 场解锁`;
-      if (lockEl.textContent !== txt) lockEl.textContent = txt;
     }
     const pr = raceProgress(t.id, st);
     const bar = container.querySelector(`[data-race-bar="${t.id}"]`);
@@ -138,7 +163,9 @@ function bind(container) {
     if (res && !res.ok) toast(res.reason);
     dirty.riftTab = true;
     _sig = '';
-    renderRacingPanel(container);
+    _pitSig = '';
+    // 赛车面板与 P房购车列表同帧重绘（事件源可能来自 P房 #race-car-shop）
+    renderRacingPanel(document.getElementById('race-panel') || container);
   });
 }
 
@@ -148,7 +175,14 @@ export function renderRacingPanel(container) {
   const shown = pitUnlocked(S);
   if (title) title.style.display = shown ? '' : 'none';
   container.style.display = shown ? '' : 'none';
-  if (!shown) { if (container.innerHTML) container.innerHTML = ''; _sig = ''; return; }
+  const pitHost = document.getElementById('race-car-shop');
+  if (!shown) {
+    if (container.innerHTML) container.innerHTML = '';
+    _sig = '';
+    if (pitHost && pitHost.innerHTML) pitHost.innerHTML = '';
+    _pitSig = '';
+    return;
+  }
   bind(container);
   const sig = signature(S);
   if (sig !== _sig || !container.firstElementChild) {
@@ -156,10 +190,20 @@ export function renderRacingPanel(container) {
     _sig = sig;
   }
   refreshInPlace(S, container);
+  // v5.2.18：P房购车列表（原卡片内购车按钮迁入）；随 P房折叠显隐，不在此改写 host 的 display。
+  if (pitHost) {
+    bind(pitHost);
+    const psig = pitSig(S);
+    if (psig !== _pitSig || !pitHost.firstElementChild) {
+      pitHost.innerHTML = pitShopHtml(S);
+      _pitSig = psig;
+    }
+    refreshPitShop(pitHost, S);
+  }
 }
 
 /** QA / 自动玩家：不依赖 DOM 的点击等效入口。 */
 export const racePanelActions = Object.freeze({
   buyRaceCar, buyRaceMem, unlockAutoRace, setAutoMaint, startRace, maintainRace, raceCounts,
-  raceTierUnlocked, raceTierUnlockProgress, autoMaintUnlocked, autoMaintOn,
+  raceTierUnlocked, raceTierUnlockProgress, raceTierVisible, autoMaintUnlocked, autoMaintOn,
 });

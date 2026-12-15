@@ -226,7 +226,13 @@ html.theme-light .wage-tip-pop .w-bad, html.theme-mint .wage-tip-pop .w-bad, htm
 .side-col > .log-panel { flex: 0 0 auto; min-height: 96px; display: flex; flex-direction: column; } /* v4.0.2 反馈②：高度由 inline style 控制（bindLogResize 拖拽），故 flex-grow:0 让拖拽高度生效 */
 .side-col > .log-panel .log-content { flex: 1 1 auto; height: auto; min-height: 0; }
 .side-col > #tab-storyline > #crossroad-list { max-height: clamp(112px, 15vh, 190px); overflow-y: auto; }
-.side-col > #tab-prestige { flex: 1 0 auto; margin-top: auto; }
+/* v5.2.18：晋升面板把回响/职级/深度/记忆拆去「档案」后内容变短——面板仍吃满右列剩余高度，
+   改为弹性列：任务区自适应伸缩并在内部滚动，状态 / 晋升按钮 / 提示贴底，消除面板底部大片空白。 */
+.side-col > #tab-prestige { flex: 1 0 auto; margin-top: auto; display: flex; flex-direction: column; min-height: 0; }
+.side-col > #tab-prestige > h3 { flex: 0 0 auto; }
+.side-col > #tab-prestige > #prestige-panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.side-col > #tab-prestige #prg-tasks { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.side-col > #tab-prestige > #prestige-panel > :not(#prg-tasks) { flex: 0 0 auto; }
 
 /* v3.3.9 反馈①：中列标签内容独立滚动，页面本身不动 */
 .right-col { overflow: hidden; }
@@ -234,7 +240,7 @@ html.theme-light .wage-tip-pop .w-bad, html.theme-mint .wage-tip-pop .w-bad, htm
 
 /* 右列常驻面板：原 tab-pane 从标签页迁出，脱离 .on 显隐机制 */
 .side-col .panel { margin: 0; }
-.side-col #tab-prestige, .side-col #tab-storyline { display: block; }
+.side-col #tab-storyline { display: block; }
 /* v3.3.3 反馈②：成就常驻第一列（原 .side-col 规则同步） */
 .first-col .panel { margin: 0; }
 .first-col #tab-achievement { display: block; }
@@ -2828,7 +2834,12 @@ html.theme-autumn .gd-bar .gd-bar-label { color: #10151c; text-shadow: none; }
 .race-card { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; background: rgba(255, 255, 255, .02); }
 .race-head { display: flex; align-items: baseline; justify-content: space-between; }
 .race-head b { color: var(--cyan); font-size: 13px; }
-.race-price { font-size: 11px; color: var(--purple); font-variant-numeric: tabular-nums; }
+/* v5.2.18：购车卡在 P房 #race-car-shop（卡片不可点，仅「购车」按钮可点） */
+#race-car-shop .item { cursor: default; display: flex; flex-direction: column; gap: 6px; }
+#race-car-shop .item .name { margin-bottom: 0; }
+#race-car-shop .item .btn.tiny { align-self: flex-start; padding: 2px 10px; font-size: 11px; cursor: pointer; }
+#race-car-shop .item .btn.tiny:disabled { cursor: not-allowed; }
+#race-car-shop .item.cant { cursor: not-allowed; }
 .race-nums { display: flex; justify-content: space-between; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .race-num.racing { color: var(--cyan); }
 .race-num.idle { color: var(--green); }
