@@ -21,8 +21,7 @@ export const CHAPTER_UNLOCKS = Object.freeze([
   // 第 4 章：星图（含探采高级：深渊商店 + 后三档载具）+ 首次晋升留下的跨局货币 ES
   { chapter: 4,  id: 'starchart', name: '星际 / 探采高级',      announce: '星际接入：远征队可以出发，科技与高级载具解锁' },
   { chapter: 4,  id: 'es',        name: '永恒碎片（ES）',      announce: '永恒碎片沉淀——晋升开始留下跨局货币' },
-  // 第 5 章：分支岔路 + 相位共鸣（共鸣前置只是项目/晋升，压到 10 章纯属排期浪费）
-  { chapter: 5,  id: 'crossroad', name: '岔路口',              announce: '命运的岔路口出现——深渊已在低语中显形' },
+  // 第 5 章：相位共鸣（岔路口 v5.2.11 下线；共鸣前置只是项目/晋升，压到 10 章纯属排期浪费）
   { chapter: 5,  id: 'resonance', name: '相位共鸣',            announce: '相位共鸣接入编排卡——另一个你开始共振' },
   { chapter: 6,  id: 'transcend', name: '超验 / 隐密圣学',     announce: '赞颂与超验开启，神格之路铺开' },
   // v2.5.0：永恒矩阵提前到第 6 章与超验同章——「飞升」不再是一个空章，ES 有了当期的去处

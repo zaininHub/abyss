@@ -115,5 +115,7 @@ test('v517-F7 面板展示工期与研读态（结构守卫）', () => {
   assert.match(src, /工期 \$\{p\.days \|\| 1\} 游戏天/, '起研按钮旁应标注工期');
   assert.match(src, /data-paper-eta/, '研读中应有剩余天数挂点');
   assert.match(src, /data-paper-fill/, '研读中应有进度条挂点');
+  assert.doesNotMatch(src, /研读中 · 剩余/, 'v5.3.1：进度条上方不再写倒计时文案');
+  assert.match(src, /<button class="btn disabled" disabled>剩余 <b data-paper-eta>/, '倒计时在按钮内');
   assert.match(src, /正在研读《/, '同时只能研读一篇');
 });

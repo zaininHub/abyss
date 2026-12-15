@@ -10,20 +10,23 @@ const read = p => readFileSync(new URL(p, root), 'utf8');
 const stripHtml = s => s.replace(/<!--[\s\S]*?-->/g, '');
 const stripJs = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
-test('v511-U1 深渊页签顺序：子资源 → 探采平台 → 赛车 → 裂隙强化 → P房 → 遗物', () => {
+test('v511-U1 深渊页子页签结构：总揽 / 探采 / 赛车 / 裂隙 / 遗物，各分区 id 保留', () => {
   const html = stripHtml(read('index.html'));
-  const pane = html.match(/<div class="tab-pane" id="tab-rift-tab">([\s\S]*?)\n {8}<\/div>/)?.[1] ?? '';
-  const ids = ['abyss-subres', 'vehicle-title', 'abyss-rift-sec-title', 'rift-tab-panel', 'dm-shop-title', 'dm-shop', 'relic-title', 'relics-panel'];
+  const pane = html.slice(html.indexOf('id="tab-rift-tab"'), html.indexOf('id="tab-mirror"'));
+  // v5.2.11：参照星际做局部子页签，五个 subpane 顺序固定
+  const subs = ['overview', 'probe', 'race', 'rift', 'relics'];
+  const subPos = subs.map(k => pane.indexOf(`data-abyss-subtab="${k}"`));
+  assert.ok(subPos.every(p => p >= 0), `深渊子页签缺失：${JSON.stringify(subs.map((k, i) => [k, subPos[i]]))}`);
+  for (let i = 1; i < subPos.length; i++) assert.ok(subPos[i] > subPos[i - 1], `${subs[i]} 子页签应在 ${subs[i - 1]} 之后`);
+  assert.ok(pane.includes('id="abyss-subtabs"'), '应有子页签挂载点');
+  // 全部内部 id 保留（分区归属可能变化，但 id 不丢）
+  const ids = ['abyss-subres', 'vehicle-title', 'abyss-rift-sec-title', 'rift-tab-panel', 'dm-shop-title', 'dm-shop', 'relic-title', 'relics-panel', 'race-title', 'race-panel'];
   const pos = ids.map(id => pane.indexOf(`id="${id}"`));
   assert.ok(pos.every(p => p >= 0), `深渊 pane 缺分区：${JSON.stringify(ids.map((id, i) => [id, pos[i]]))}`);
-  for (let i = 1; i < pos.length; i++) assert.ok(pos[i] > pos[i - 1], `${ids[i]} 应在 ${ids[i - 1]} 之后`);
   assert.match(pane, /id="abyss-rift-sec-title">裂隙强化</, '裂隙类目应改「裂隙强化」');
   assert.match(pane, /id="dm-shop-title">P房</, '商店标题应改「P房」');
-  const rp = pane.indexOf('id="race-title"');
-  assert.ok(rp > pane.indexOf('id="vehicle-title"') && rp < pane.indexOf('id="abyss-rift-sec-title"'),
-    '赛车类目应紧跟探采平台、在裂隙强化之前');
-  assert.ok(pane.includes('id="race-panel"'), '赛车类目应有独立挂载点');
   assert.match(pane, /id="relic-title">遗物</, '遗物标题应只写「遗物」');
+  assert.ok(!pane.includes('id="abyss-rift-title"'), '旧标题「深渊裂隙」应删除');
 });
 
 test('v511-U2 裂隙统计三行下线，且帧系统不再原地刷 new 下次裂隙', () => {

@@ -75,8 +75,14 @@ export const ABSOLUTE_CLOCK_PATHS = Object.freeze([
   // 5.3 修复：以下三个字段已改用 gameNow(S)（游戏时钟 S.gameMs）计算，暂停/离线期间随 gameMs 自然冻结，
   //   绝不能再按真实暂停时长顺延——否则「分母冻结、分子被推后」会让剩余时间凭空膨胀（实报：深入剩 103795s）。
   //   riftExpedition.until / activeRift.expiresAt / _collapseAt 已从本清单移除。
-  'buffUntil', 'clickBuffUntil', 'nextEventAt', 'petXpUntil',
-  'fuseLuckUntil', 'restBonusUntil', 'lazySince', 'pausedAt',
+  // v5.2.16 口径校正（此前注释与代码相反）：本清单里剩下的仍是 **Date.now() 墙钟** 字段，
+  //   暂停/弹框时必须随真实暂停时长顺延，否则它们会在弹框期间暗中流逝。
+  //   · nextEventAt —— events.js / state.js 初始化 / frameSystems 全部用 Date.now() 读写；
+  //   · lazySince   —— economy.js 的怠工判定与倒计时全部用 Date.now()；
+  //   · pausedAt    —— 暂停机制自身的起点，由 resume 结算后清零。
+  //   restBonusUntil 已于本轮改走 gameNow(S)（wages.js 写入 / economy.js 读取，此前读写双口径），
+  //   故移出本清单——它和裂隙远征等游戏钟字段一样，暂停时随 gameMs 冻结、绝不顺延。
+  'nextEventAt', 'lazySince', 'pausedAt',
 ]);
 export const PROJECT_CLOCK_FIELDS = Object.freeze(['deadline', 'pendingAt', 'startsAt']);
 

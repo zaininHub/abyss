@@ -47,19 +47,40 @@ try {
   console.log('\n[深渊模块 UI 优化]');
   const r = await page.evaluate(() => {
     const pane = document.getElementById('tab-rift-tab');
-    const ids = ['abyss-subres', 'vehicle-title', 'abyss-rift-sec-title', 'rift-tab-panel', 'dm-shop-title', 'dm-shop', 'relic-title', 'relics-panel'];
     const el = id => document.getElementById(id);
-    const pos = ids.map(id => {
+    // v5.2.16：v5.2.11 起深渊页拆成五个子页签，旧的「单页线性顺序」断言已不成立，
+    //   改为：子页签顺序 + 每个分区落在正确子页 + 子页内部顺序。
+    const subTabIds = [...document.querySelectorAll('#abyss-subtabs [data-abyss-subtab]')].map(b => b.dataset.abyssSubtab);
+    const paneOf = id => {
       const node = el(id);
-      return node && pane.contains(node) ? [...pane.querySelectorAll('*')].indexOf(node) : -1;
-    });
+      return node && pane.contains(node) ? (node.closest('.abyss-subpane')?.dataset.abyssSubtab || '') : '';
+    };
+    const expectPane = {
+      'abyss-subres': 'overview',
+      'vehicle-title': 'probe', 'dm-shop-title': 'probe', 'dm-shop': 'probe',
+      'race-title': 'race', 'race-panel': 'race',
+      'abyss-rift-sec-title': 'rift', 'rift-tab-panel': 'rift',
+      'relic-title': 'relics', 'relics-panel': 'relics',
+    };
+    const subOrderOk = subTabIds.join(',') === 'overview,probe,race,rift,relics';
+    const subMapOk = Object.keys(expectPane).every(id => paneOf(id) === expectPane[id]);
+    const idxInPane = id => {
+      const node = el(id);
+      const sp = node?.closest('.abyss-subpane');
+      return sp ? [...sp.querySelectorAll('*')].indexOf(node) : -1;
+    };
+    const innerOrder = idxInPane('vehicle-title') < idxInPane('dm-shop-title')
+      && idxInPane('dm-shop-title') < idxInPane('dm-shop')
+      && idxInPane('abyss-rift-sec-title') < idxInPane('rift-tab-panel')
+      && idxInPane('relic-title') < idxInPane('relics-panel');
+    const order = subOrderOk && subMapOk && innerOrder;
     const riftPanel = el('rift-tab-panel');
     const relics = el('relics-panel');
     const techHead = [...(riftPanel?.querySelectorAll('div') || [])]
       .find(d => d.textContent.trim() === '裂隙科技' && d.children.length === 0);
     const levelRow = riftPanel?.querySelector('.rift-level-row');
     return {
-      order: pos.every((p, i) => p >= 0 && (i === 0 || p > pos[i - 1])),
+      order, subOrderOk, subMapOk, innerOrder, subTabIds,
       subRes: !!el('abyss-subres')?.querySelector('.sub-res-row'),
       subResText: el('abyss-subres')?.textContent?.trim() || '',
       dmTitle: el('dm-shop-title')?.textContent?.trim() || '',
@@ -77,10 +98,10 @@ try {
     };
   });
 
-  r.order ? ok('分区顺序：子资源 → 探采平台 → 裂隙面板 → 科技 → 遗物') : bad('分区顺序异常');
+  r.order ? ok('五个子页签顺序正确，各分区落在对应子页且页内有序', JSON.stringify(r.subTabIds)) : bad('子页签/分区归属异常', JSON.stringify({ subOrderOk: r.subOrderOk, subMapOk: r.subMapOk, innerOrder: r.innerOrder }));
   r.subRes && r.subResText.includes('DM') && r.subResText.includes('余烬')
     ? ok('子资源余额行独立常显', r.subResText) : bad('子资源行缺失', r.subResText);
-  /^▼?科技$/.test(r.dmTitle) ? ok('商店改名科技', r.dmTitle) : bad('商店标题异常', r.dmTitle);
+  /^▼?P房$/.test(r.dmTitle) ? ok('商店标题为 P房', r.dmTitle) : bad('商店标题异常', r.dmTitle);
   r.relicTitle === '遗物' ? ok('深渊遗物改名遗物', r.relicTitle) : bad('遗物标题异常', r.relicTitle);
   for (const t of ['封印次数', '裂隙间隔', '下次裂隙']) {
     !r.riftText.includes(t) ? ok(`统计行「${t}」已去除`) : bad(`统计行「${t}」仍存在`);

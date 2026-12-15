@@ -125,7 +125,7 @@ test('F2 36 项政策 effect key 全部有 policyMult 消费点，新组 unlock 
   const consumed = new Set([...ALL_SRC.matchAll(/policyMult\(\s*['"]([A-Za-z0-9_]+)['"]\s*\)/g)].map(m => m[1]));
   const ids = [];
   for (const g of POLICY_GROUPS) {
-    assert.ok(g.name && typeof g.unlock === 'function' && g.hint, `政策组 ${g.id} 结构不完整`);
+    assert.ok(g.name && typeof g.unlock === 'function' && !g.hint, `政策组 ${g.id} 结构不完整`);
     assert.doesNotThrow(() => !!g.unlock(S), `政策组 ${g.id} unlock 抛错`);
     for (const p of g.policies) {
       ids.push(p.id);

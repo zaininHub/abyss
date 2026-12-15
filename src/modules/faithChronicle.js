@@ -155,7 +155,6 @@ export function relicGateRate() {
   mult *= (1 + 0.10 * secretSanctumLv('star_hall'));
   mult *= researchMult('faith');
   mult *= leaderGlobalMult();
-  if (S.storyline === 'line_faith') mult *= 2;
   return templeFaithPerSec() * mult;
 }
 
@@ -1077,7 +1076,6 @@ export function stepWorld(dt, st = S) {
   mult *= policyMult('faith');
   mult *= (1 + 0.10 * secretSanctumLv('star_hall'));
   mult *= researchMult('faith');
-  if (S.storyline === 'line_faith') mult *= 2;
   mult *= leaderGlobalMult();
   const cap = faithCap();
   if ((S.faith || 0) >= cap - 1e-9) return;

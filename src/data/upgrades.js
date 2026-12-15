@@ -88,21 +88,19 @@ export const UPGRADES = [
   // v3.4.6 反馈⑫：备用粮仓定义上移至存储节点之前（链序：粮仓先解锁先显示）；深井仓储仍为终局大宗
   {id:'deep_bin',name:'深井仓储',base:B.deepBin.base,growth:B.deepBin.growth,cps:0,cat:'D',desc:'EP 存储上限 +800,000/级（逐级 +15%）'},
   // 探采平台：v3.7.3 反馈⑥——载具只消耗 EP 换取 DM，不再提供 EP 基础产出（cps 恒 0）。
-  // 载具协议（dmprotocol）改为提升 DM 采集速率（见 economy.vehicleRateMult），不再乘 CPS。
+  // v5.3.1：载具协议（dmprotocol）整组删除，载具只负责把 EP 换成 DM。
   {id:'scooter',name:'外勤摩托队',base:1500.0,growth:1.30,cps:0,desc:'地面快速采集'},
   {id:'convoy',name:'装甲车队',base:150000.0,growth:1.30,cps:0,desc:'重装地面采集'},
   {id:'orbital',name:'轨道飞行器',base:15000000.0,growth:1.30,cps:0,desc:'近地轨道采集'},
   {id:'submersible',name:'深渊潜航器',base:1500000000.0,growth:1.30,cps:0,desc:'深海/深空潜航'},
-  // 深渊科技
-  {id:'dmsight',name:'深渊视觉',base:0.0,cps:0.0,dmCost:5,desc:'全局 +25%',cat:'dm'},
-  {id:'dmfeed',name:'深渊供能',base:0.0,cps:0.0,dmCost:20,desc:'事件奖励 +100%',cat:'dm'},
-  // v5.0 反馈：删除「深渊心智」（线程消耗 -40%）——薪资不再有任何减免来源。
-  // v1.3 模块 D 第 3 层：载具协议（20 DM 一次性，DM 采集速率 +50%）
-  {id:'dmprotocol',name:'载具协议',base:0.0,cps:0.0,dmCost:B.vehicles.protocolDmCost,desc:'DM 采集 +50%',cat:'dm'},
+  // v5.3.1（用户 12-13）：P房三项全局/资源加成（深渊视觉 / 深渊供能 / 载具协议）整组删除——
+  //   P房只承载赛车链，不再给全局产出、事件奖励或 DM 采集加成。
   // v5.2.1：赛车门禁 + 无限下探（买过赛车后才揭示，见 shop.js 的 dmRevealed）。
   // v5.2.5（用户 12-12）：门禁项原名「P房」与所在分区标题「P房」重名（深渊页出现两个 P房），改名「地下赛事」。
   {id:'pit_garage',name:'地下赛事',base:0.0,cps:0.0,dmCost:RACE.pitDmCost,desc:'开放赛车与自动比赛',cat:'dm'},
   {id:'infinite_delve',name:'无限下探',base:0.0,cps:0.0,dmCost:RACE.delveDmCost,desc:'消耗 DM 参赛，胜出得余烬',cat:'dm',hidden:true},
+  // v5.3.1：自动维护从赛车面板移到 P房购买；买下后赛车面板顶栏才出现开/关滑块。
+  {id:'race_auto_maint',name:'自动维护',base:0.0,cps:0.0,dmCost:RACE.autoMaintDmCost,desc:'解锁赛车自动维护开关',cat:'dm',hidden:true},
   // v2.0 净化节点（矩阵腐化对策，EP 购买、可叠加，速率由 balance.js 配置）
   ...B.corruption.purifiers.map(p => ({
     id: p.id, name: p.name, base: p.base, cps: 0, cat: 'purifier', maxLevel: 3, dmCost: p.dmCost || false, desc: p.desc, // v2.8.21 ⑥：净化节点限购 3 级、DM 消耗（不耗 EP）

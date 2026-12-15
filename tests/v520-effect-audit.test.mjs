@@ -1,7 +1,7 @@
 // v5.1.12：升级项效果审计——「描述声称的加成必须真有着落」，以及一次购买只结算一次。
 //
 // 背景（本轮全仓审计）：有 6 处「卡面写着加成、代码里没有消费点」或「重复购买白扣资源」：
-//   ① dmfeed「事件奖励 +100%」——events.js 从未读取
+//   ① dmfeed「事件奖励 +100%」——v5.1.12 已实装，v5.3.1 又随 P房加成一并删除
 //   ② 回响·异兽共鸣「宠物经验 +100%/级」——pets.js 从未读取
 //   ③ 深渊遗存「虚空锚·裂隙余烬 +25%/座」——legacyRiftMult 定义了但零调用
 //   ④ 永恒矩阵「永恒暴击·每级暴击率 +0.5%」——doClick 只吃建筑暴击
@@ -31,33 +31,31 @@ function resetState() {
   S.dm = 0;
 }
 
-test('① dmfeed「事件奖励 +100%」实装：同一事件带与不带差 2 倍', () => {
+test('① v5.3.1：P房「深渊供能」删除，事件奖励不再翻倍（旧档残留键也无效）', () => {
   resetState();
   S.upgrades = { scribble: 1 };
-  applyEvent({ type: 'ep', amount: 2 });
-  const base = S.ep;
+  applyEvent({ type: 'rp', amount: 2 });
+  const base = S.rp;
 
   resetState();
   S.upgrades = { scribble: 1, dmfeed: 1 };
-  applyEvent({ type: 'ep', amount: 2 });
-  const boosted = S.ep;
+  applyEvent({ type: 'rp', amount: 2 });
+  const boosted = S.rp;
 
-  assert.ok(base > 0, `基线事件应到账 EP，实际 ${base}`);
-  assert.ok(Math.abs(boosted - base * 2) < 1e-6, `深渊供能应翻倍：${base} → ${boosted}`);
+  assert.ok(base > 0, `基线事件应到账 RP，实际 ${base}`);
+  assert.equal(boosted, base, '旧 dmfeed 键不得再放大事件奖励');
 });
 
-test('① dmfeed 只放大资源奖励，不改 buff 时长', () => {
+test('① 限时事件按游戏时钟落账（旧档 dmfeed 键不改变时长）', () => {
   const durOf = (upgrades) => {
     resetState();
+    S.gameMs = 1000;
     S.upgrades = upgrades;
-    const t0 = Date.now();
     applyEvent({ type: 'buff', mult: 3, dur: 100 }, 1);
-    return S.buffUntil - t0;
+    return S.buffUntil - S.gameMs;
   };
-  const withFeeding = durOf({ dmfeed: 1 });
-  const without = durOf({});
-  // buffUntil 用 Date.now() 落账，两次调用相隔几毫秒——按 100ms 容差比较即可
-  assert.ok(Math.abs(withFeeding - without) < 100, `buff 时长不应受深渊供能影响：${without} vs ${withFeeding}`);
+  assert.equal(durOf({ dmfeed: 1 }), 100000, '剩余时长按 gameMs 口径 = 100 秒');
+  assert.equal(durOf({}), 100000);
 });
 
 test('② 异兽共鸣：宠物经验乘区读 echo_pet（源码 + 消费点双向）', () => {
@@ -89,12 +87,12 @@ test('⑥ buyDmUpgrade：已购项拒绝再次购买，不重复扣 DM', () => {
     bulkCostCalc: () => 0, computeCps: () => 0, totalDrainPerSec: () => 0,
     spendRes: () => {}, buyRes: () => {},
   });
-  const u = { id: 'dmfeed', dmCost: 20 };
+  const u = { id: 'race_auto_maint', dmCost: 20 };
   assert.equal(p.buyDmUpgrade(u), true, '首次购买成功');
   assert.equal(S.dm, 80, '扣 20 DM');
   assert.equal(p.buyDmUpgrade(u), false, '二次购买应被拒绝');
   assert.equal(S.dm, 80, '拒绝时不得再扣 DM');
-  assert.equal(S.upgrades.dmfeed, 1, '等级不被重写');
+  assert.equal(S.upgrades.race_auto_maint, 1, '等级不被重写');
 });
 
 test('⑦ 深渊商店一次性项的价格口径：买一次只记一次等级', () => {
@@ -105,8 +103,8 @@ test('⑦ 深渊商店一次性项的价格口径：买一次只记一次等级'
     VEHICLE_IDS: [], bulkCostCalc: () => 0, computeCps: () => 0, totalDrainPerSec: () => 0,
     spendRes: () => {}, buyRes: () => {},
   });
-  for (const id of ['dmsight', 'dmfeed', 'dmprotocol']) p.buyDmUpgrade({ id, dmCost: 10 });
-  assert.deepEqual(S.upgrades, { dmsight: 1, dmfeed: 1, dmprotocol: 1 }, '三项各记 1 级');
+  for (const id of ['race_auto_maint', 'pit_garage', 'infinite_delve']) p.buyDmUpgrade({ id, dmCost: 10 });
+  assert.deepEqual(S.upgrades, { race_auto_maint: 1, pit_garage: 1, infinite_delve: 1 }, '三项各记 1 级');
   assert.equal(S.dm, 970, '三项共扣 30 DM');
 });
 

@@ -13,7 +13,7 @@ import { S, save } from '../state.js';
 import { startTimed, timedDone, timedPct, timedRemainDays } from '../core/timed.js';
 import { fmt, spendRes, buyRes } from './economy.js';
 import { dirty } from '../core/runtime.js';
-import { RACE, RACE_TIERS, raceTier, raceAutoCost, raceWinRate } from '../data/racing.js';
+import { RACE, RACE_TIERS, raceTier, raceAutoCost, raceWinRate, raceTierUnlockRaces } from '../data/racing.js';
 import { emberMul } from './rift.js'; // v5.2.2：余烬乘区（回响/政策/井喷/虚空锚）改作用于唯一余烬来源
 
 const STATES = ['idle', 'racing', 'rest', 'maint'];
@@ -41,6 +41,12 @@ export function ensureRacing(st = S) {
   if (!r.auto || typeof r.auto !== 'object') r.auto = {};
   for (const t of RACE_TIERS) r.auto[t.id] = r.auto[t.id] === true;
   r.autoMaint = r.autoMaint === true;
+  // v5.3.1：旧档 autoMaint 同时兼「已解锁 / 已开启」——把解锁迁到 P房升级项，
+  //   原子弹状态保留为「开启」，此后 r.autoMaint 只表示滑块开关。
+  if (r.autoMaint && !(st.upgrades && st.upgrades.race_auto_maint)) {
+    st.upgrades = st.upgrades || {};
+    st.upgrades.race_auto_maint = 1;
+  }
   const rd = r.round;
   if (!rd || !Number.isFinite(rd.n) || rd.n < 0 || rd.n >= RACE.windowSize
     || !Number.isFinite(rd.wins) || rd.wins < 0) r.round = { n: 0, wins: 0 };
@@ -59,7 +65,20 @@ export function autoRaceUnlocked(tierId, st = S) {
   return pitUnlocked(st) && !!(ensureRacing(st).auto[tierId]);
 }
 export function autoMaintUnlocked(st = S) {
-  return pitUnlocked(st) && ensureRacing(st).autoMaint;
+  return pitUnlocked(st) && ((st.upgrades && st.upgrades.race_auto_maint) || 0) >= 1;
+}
+/** 滑块当前是否开启（解锁与开启分离：买了不等于自动执行）。 */
+export function autoMaintOn(st = S) {
+  return autoMaintUnlocked(st) && ensureRacing(st).autoMaint === true;
+}
+export function setAutoMaint(on, st = S) {
+  if (!autoMaintUnlocked(st)) return false;
+  const r = ensureRacing(st);
+  if (r.autoMaint === !!on) return true;
+  r.autoMaint = !!on;
+  dirty.riftTab = true;
+  save(S);
+  return true;
 }
 export function raceCarTotal(st = S) {
   const r = ensureRacing(st);
@@ -115,10 +134,24 @@ function payDm(n, st) {
   return true;
 }
 
+/** v5.3.1：F3 由 F4 的累计参赛场次解锁，尚未达标时连购车入口都不放行。 */
+export function raceTierUnlocked(tierId, st = S) {
+  const need = raceTierUnlockRaces(tierId);
+  return !need || ensureRacing(st).totalRaces >= need;
+}
+export function raceTierUnlockProgress(tierId, st = S) {
+  const need = raceTierUnlockRaces(tierId);
+  return { need, have: need ? Math.min(need, ensureRacing(st).totalRaces) : need };
+}
+
 export function buyRaceCar(tierId, st = S) {
   const t = raceTier(tierId);
   if (!t) return { ok: false, reason: '未知挡位' };
   if (!pitUnlocked(st)) return { ok: false, reason: 'P房未开放' };
+  if (!raceTierUnlocked(tierId, st)) {
+    const { need, have } = raceTierUnlockProgress(tierId, st);
+    return { ok: false, reason: `${t.name} 需参赛 ${need} 场解锁（${have}/${need}）` };
+  }
   if (!payDm(t.carDm, st)) return { ok: false, reason: 'DM 不足' };
   buyRes('dm', st);
   const r = ensureRacing(st);
@@ -154,14 +187,15 @@ export function unlockAutoRace(tierId, st = S) {
   return { ok: true };
 }
 
+/** 兼容 QA/旧调用：仍可用 DM 直接买下 P房解锁项；产品 UI 走 P房 [data-buy=race_auto_maint]。 */
 export function unlockAutoMaint(st = S) {
   if (!pitUnlocked(st)) return { ok: false, reason: 'P房未开放' };
-  const r = ensureRacing(st);
-  if (r.autoMaint) return { ok: false, reason: '已解锁' };
+  if (autoMaintUnlocked(st)) return { ok: false, reason: '已解锁' };
   if (!payDm(RACE.autoMaintDmCost, st)) return { ok: false, reason: 'DM 不足' };
   buyRes('dm', st);
-  r.autoMaint = true;
-  dirty.riftTab = true;
+  st.upgrades = st.upgrades || {};
+  st.upgrades.race_auto_maint = 1;
+  dirty.shop = true; dirty.riftTab = true;
   save(S);
   return { ok: true };
 }
@@ -242,8 +276,8 @@ export function stepRacing(dt, st = S) {
         if (c.races >= t.racesPerMaint) {
           c.s = 'maint';
           c.task = null;
-          // 自动维护已解锁且内存够 → 立刻起维护工期；否则停在待维护，等玩家手动点。
-          if (autoMaintUnlocked(st) && tryPayMem(t, st)) c.task = startTimed(st, t.maintDays);
+          // 自动维护「已解锁且滑块开启」且内存够 → 立刻起工期；否则停在待维护等玩家手动点。
+          if (autoMaintOn(st) && tryPayMem(t, st)) c.task = startTimed(st, t.maintDays);
         } else {
           c.s = 'idle'; c.task = null;
         }

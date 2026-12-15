@@ -1936,7 +1936,7 @@ h3.foldable-h3 b { color: var(--purple); font-weight: 600; }
 /* v5.1.0-alpha 再反馈：深渊页类目字体统一——探采平台 / 裂隙强化 / 科技 / 遗物四类目
    统一到 foldable-h3 的观感（13px / cyan / 0.5px 字距 / 8px 下间距）。
    其中仅「科技」带折叠箭头（可点），其余为纯类目标题；不折叠不影响字号一致性。 */
-#tab-rift-tab > h3.abyss-cat {
+#tab-rift-tab .abyss-cat {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1945,6 +1945,10 @@ h3.foldable-h3 b { color: var(--purple); font-weight: 600; }
   letter-spacing: 0.5px;
   margin-bottom: 8px;
 }
+/* v5.2.11：深渊局部子页签（星际范式）——同一时刻只显示一栏。 */
+#abyss-subtabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 10px; }
+.abyss-subpane { display: none; }
+.abyss-subpane.on { display: block; }
 .tech-grid .tech:hover { border-color: var(--purple); box-shadow: 0 0 0 1px var(--glow-purple); }
 .tech-grid .tech .n { letter-spacing: 0.4px; }
 .group-title { color: var(--text-2); letter-spacing: 1px; font-size: 11px; }

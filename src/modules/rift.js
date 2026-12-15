@@ -34,6 +34,52 @@ export function discoverDm() {
 let riftSig = null;      // v2.1 R2：当前已渲染裂隙签名，避免 100ms 全量重建
 let delegateBound = false; // v2.1 R2：容器级事件委托只绑一次
 
+// v5.2.11：深渊页局部子页签（星际范式）。只切显示层，各分区原有渲染入口与 id 全部不动。
+const ABYSS_SUBTABS = [
+  { id: 'overview', name: '总揽' },
+  { id: 'probe', name: '探采' },
+  { id: 'race', name: '赛车' },
+  { id: 'rift', name: '裂隙' },
+  { id: 'relics', name: '遗物' },
+];
+let abyssSubTab = 'overview';
+const ABYSS_SUB_SEL = {
+  background: 'var(--accent, #4a9eff)', color: '#0b0e14',
+  fontWeight: '600', borderColor: 'var(--accent, #4a9eff)',
+};
+function applyAbyssSubTab() {
+  const pane = typeof document !== 'undefined' ? document.getElementById('tab-rift-tab') : null;
+  if (!pane) return;
+  pane.querySelectorAll('.abyss-subpane').forEach(el => {
+    el.classList.toggle('on', el.dataset.abyssSubtab === abyssSubTab);
+  });
+  pane.querySelectorAll('[data-abyss-subtab]').forEach(btn => {
+    const on = btn.dataset.abyssSubtab === abyssSubTab;
+    btn.style.background = on ? ABYSS_SUB_SEL.background : '';
+    btn.style.color = on ? ABYSS_SUB_SEL.color : '';
+    btn.style.fontWeight = on ? ABYSS_SUB_SEL.fontWeight : '';
+    btn.style.borderColor = on ? ABYSS_SUB_SEL.borderColor : '';
+  });
+}
+/** 幂等装配子页签条；由 renderRiftPanel 触发，无需改启动链。 */
+export function setupAbyssSubTabs() {
+  const pane = typeof document !== 'undefined' ? document.getElementById('tab-rift-tab') : null;
+  const bar = pane && document.getElementById('abyss-subtabs');
+  if (!pane || !bar || pane.dataset.abyssSubtabsBound) return;
+  pane.dataset.abyssSubtabsBound = '1';
+  bar.innerHTML = ABYSS_SUBTABS.map(t =>
+    `<button class="btn" data-abyss-subtab="${t.id}" style="padding:2px 12px">${t.name}</button>`
+  ).join('');
+  pane.addEventListener('click', (ev) => {
+    const t = ev.target.closest ? ev.target.closest('[data-abyss-subtab]') : null;
+    if (!t) return;
+    abyssSubTab = t.dataset.abyssSubtab;
+    applyAbyssSubTab();
+    dirty.riftTab = true;
+  });
+  applyAbyssSubTab();
+}
+
 // ---- v2.6.1 裂隙等级 ----
 // v3.6.4 反馈①：等级不再随 cps 自动成长，恒 = 初始 1 级 + 科技树「裂隙等级」级数（EP+DM，可无限叠加）。
 // 余烬探测井的等级上限职能移除；玩家不做购买决策，等级不会自己涨。
@@ -649,6 +695,7 @@ function syncAbyssSubRes() {
 }
 export function renderRiftPanel(container) {
   if (!container) return;
+  setupAbyssSubTabs();
   syncAbyssSubRes();
   // v5.1.0-alpha 三补反馈：深入探索状态块（探索进度/已获 DM/已获 VS/当前腐化 + 紧急脱出提示）已下线。
   //   深入中深渊页签照常显示裂隙科技（等级/余烬树），探索状态只由左列挂卡 #rift-panel

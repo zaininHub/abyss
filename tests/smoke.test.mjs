@@ -689,15 +689,15 @@ t('Progressive：P0 始终解锁，P9 需游玩 4.5 天（按天数而非章节�
   S.startedAt = saved;
 });
 
-t('Special Tasks：定义含 7 个任务（4通用+3线专属）', () => {
-  assert.equal(SPECIAL_TASKS.length, 7, `应含 7 个特殊任务，实际 ${SPECIAL_TASKS.length}`);
+t('Special Tasks：定义含 4 个通用任务（v5.2.11 三条线专属任务随故事线下线）', () => {
+  assert.equal(SPECIAL_TASKS.length, 4, `应含 4 个特殊任务，实际 ${SPECIAL_TASKS.length}`);
   assert.ok(SPECIAL_TASKS.find(t => t.id === 'sp1_museum'), '应含 sp1_museum');
   assert.ok(SPECIAL_TASKS.find(t => t.id === 'sp2_last_thread'), '应含 sp2_last_thread');
   assert.ok(SPECIAL_TASKS.find(t => t.id === 'sp3_farewell'), '应含 sp3_farewell');
   assert.ok(SPECIAL_TASKS.find(t => t.id === 'sp4_hoarder'), '应含 sp4_hoarder（v2.0.0 囤囤鼠认证）');
-  assert.ok(SPECIAL_TASKS.find(t => t.id === 'sp_order_protocol'), '应含 sp_order_protocol');
-  assert.ok(SPECIAL_TASKS.find(t => t.id === 'sp_abyss_gaze'), '应含 sp_abyss_gaze');
-  assert.ok(SPECIAL_TASKS.find(t => t.id === 'sp_faith_mission'), '应含 sp_faith_mission');
+  assert.ok(!SPECIAL_TASKS.find(t => t.id === 'sp_order_protocol'), '线专属任务应已下线');
+  assert.ok(!SPECIAL_TASKS.find(t => t.id === 'sp_abyss_gaze'), '线专属任务应已下线');
+  assert.ok(!SPECIAL_TASKS.find(t => t.id === 'sp_faith_mission'), '线专属任务应已下线');
 });
 
 t('Easter Eggs：定义含 8 个彩蛋（v2.8.9 新增 idle_start 静默开局；thomas 随载具命名彩蛋移除）', () => {
@@ -752,10 +752,15 @@ t('故事线面板：main.js 包含 renderStorylinePanel（源码断言）', () 
   assert.ok(src.includes('btn-storyline'), 'main.js 应绑定 btn-storyline');
 });
 
-t('渐进开放：progressive.js 含 P0~P9 阶段定义', () => {
-  assert.equal(PROGRESSIVE_STAGES.length, 10, '应含 10 个阶段（P0~P9）');
+t('渐进开放：progressive.js 含 P0~P9（缺 P5 死阶段）', () => {
+  // v5.2.16：P5「分叉后」随故事线下线变成恒 false 死阶段，已从表内删除 → 9 个阶段。
+  assert.equal(PROGRESSIVE_STAGES.length, 9, '应含 9 个阶段（P0~P9 去掉 P5）');
   assert.equal(PROGRESSIVE_STAGES[0].id, 'P0', '首阶段应为 P0');
-  assert.equal(PROGRESSIVE_STAGES[9].id, 'P9', '末阶段应为 P9');
+  assert.equal(PROGRESSIVE_STAGES[PROGRESSIVE_STAGES.length - 1].id, 'P9', '末阶段应为 P9');
+  assert.ok(!PROGRESSIVE_STAGES.some(s => s.id === 'P5'), '不应再有恒 false 的 P5 阶段');
+  // 每个阶段的 unlockCond 必须对「新档 + 默认故事线」可判真（防再出现恒 false 死阶段）
+  const fresh = { startedAt: Date.now() - 10 * 86400000, storyline: 'default' };
+  assert.ok(PROGRESSIVE_STAGES.every(s => isStageUnlocked(s.id, fresh)), '满 10 天的新档应能解锁全部阶段');
 });
 
 t('规则引擎：registerRule + evaluate 聚合结果（v3.7.0 起按故事线隔离）', () => {

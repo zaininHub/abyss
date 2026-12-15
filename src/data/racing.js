@@ -21,6 +21,16 @@ export function raceTier(id) {
   return RACE_TIERS.find(t => t.id === id) || null;
 }
 
+// v5.3.1（用户 12-13）：F4 参赛累计到一定场次才把 F3 摆上货架。
+// v5.2.16 修正：`racing` 在 RUN_RESET_KEYS（本局决策，晋升即归零），而单车一轮 = raceDays(6)+coolDays(12)=18 天，
+//   旧值 20 场 = 360 天 = 整个一章 → 每局都要跑满整章才刚够解锁、下一局又从 0 开始，F3 实际不可得。
+//   改为 8 场（= 144 天，约 0.4 个章）：解锁后本局仍有大半章可跑 F3，与 F2 的 DM 价差也不再倒挂。
+export const F3_UNLOCK_RACES = 8;
+/** 该挡位的参赛场次门槛；F4 起跑无门槛，F3 以上仍只走 DM 价（本次只给 F3 加链）。 */
+export function raceTierUnlockRaces(tierId) {
+  return tierId === 'f3' ? F3_UNLOCK_RACES : 0;
+}
+
 export const RACE = Object.freeze({
   pitDmCost: 200,          // P房（科技，DM 购买）
   delveDmCost: 120,        // 无限下探（买过赛车后揭示）

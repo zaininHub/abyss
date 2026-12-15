@@ -128,6 +128,33 @@ test('R7 无限下探：买过赛车后才在 P房 科技区揭示（数据层 h
   assert.ok(!UP.UPGRADES.some(u => ['rig_engine', 'rig_econ', 'relic_forge'].includes(u.id)), '旧转化器科技已下线');
 });
 
+test('R7b v5.3.1/v5.2.16：F3 需本局累计参赛 8 场解锁；自动维护解锁与开关分离', () => {
+  const st = base({ dm: 1e6, upgrades: { pit_garage: 1, infinite_delve: 1 } });
+  assert.equal(R.raceTierUnlocked('f4', st), true, 'F4 无门槛');
+  assert.equal(R.raceTierUnlocked('f3', st), false, 'F3 初始锁定');
+  const locked = R.buyRaceCar('f3', st);
+  assert.equal(locked.ok, false);
+  assert.match(locked.reason, /参赛 8 场解锁（0\/8）/, '锁定原因给出可见进度');
+  // 累计场次到门槛后放行（用总参赛数，不做隐藏计数）
+  R.ensureRacing(st).totalRaces = DATA.F3_UNLOCK_RACES - 1;
+  assert.equal(R.buyRaceCar('f3', st).ok, false);
+  R.ensureRacing(st).totalRaces = DATA.F3_UNLOCK_RACES;
+  assert.equal(R.buyRaceCar('f3', st).ok, true);
+  // v5.2.16：racing 随晋升重置（RUN_RESET_KEYS），门槛必须 < 半章，否则每局都要跑满整章才刚够解锁
+  const gateDays = DATA.F3_UNLOCK_RACES * (DATA.RACE_TIERS[0].raceDays + DATA.RACE_TIERS[0].coolDays);
+  assert.ok(gateDays >= 90 && gateDays < 360, `F3 场次门槛应落在半章内（实际 ${gateDays} 天）`);
+  // 自动维护：P房项解锁 ≠ 自动执行，需滑块开启
+  assert.equal(R.autoMaintUnlocked(st), false);
+  assert.equal(R.setAutoMaint(true, st), false, '未解锁时滑块无效');
+  assert.equal(R.unlockAutoMaint(st).ok, true);
+  assert.equal(R.autoMaintUnlocked(st), true);
+  assert.equal(R.autoMaintOn(st), false, '刚解锁默认不自动执行');
+  assert.equal(R.setAutoMaint(true, st), true);
+  assert.equal(R.autoMaintOn(st), true);
+  assert.equal(R.setAutoMaint(false, st), true);
+  assert.equal(R.autoMaintOn(st), false);
+});
+
 // ---------------------------------------------------------------- ③ 状态机
 test('R8 手动参赛 → 比赛天 → 休息 → 冷静天 → 空闲，四态守恒', () => {
   const st = base({ dm: 1000 });
@@ -214,8 +241,9 @@ test('R11 自动赛车 / 自动维护都要解锁；未解锁时只手动，解�
   assert.equal(R.raceCounts('f4', st).maint, 1);
   assert.equal(r.cars.f4[0].task, null, '未解锁自动维护 → 等玩家手动点');
   assert.equal(R.ensureRacing(st).mem, t.memPerMaint * 2, '内存未被自动扣掉');
-  // 解锁后：自动维护立刻起工期，自动赛车给空闲车补位
+  // 解锁并打开滑块后：自动维护立刻起工期，自动赛车给空闲车补位
   R.unlockAutoMaint(st);
+  assert.equal(R.setAutoMaint(true, st), true, 'P房解锁后滑块可开启');
   R.unlockAutoRace('f4', st);
   const r2 = R.ensureRacing(st);
   r2.cars.f4.push({ s: 'rest', races: t.racesPerMaint, task: startTimed(st, 0.001) });

@@ -444,14 +444,14 @@ function relativityBlockHtml() {
       const cost = relativityPaperCost(p);
       const afford = (S.starCps || 0) >= cost;
       if (cur && cur.paper.id === p.id) {
-        // 研读中：展示剩余游戏天与进度条（每秒由 updateExpeditionProgress 原地刷新）
+        // v5.3.1（用户 12-13）：进度条上方不再重复行内研读状态与倒计时，
+        //   倒计时全部收进按钮；条只承担视觉进度，数字由 updateExpeditionProgress 原地刷新。
         rows += `<div class="off-upg" style="margin-top:6px;align-items:flex-start">
           <span><b style="color:var(--cyan)">《${p.title}》</b>
             <br><span style="color:var(--text-3)">获得：${p.desc}</span>
-            <br><span style="color:var(--text-2)">研读中 · 剩余 <b data-paper-eta>${Math.max(1, Math.ceil(cur.remain))}</b> 游戏天</span>
             <div style="margin-top:5px;height:8px;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden"><div data-paper-fill style="height:100%;width:${cur.pct.toFixed(1)}%;background:linear-gradient(90deg,var(--cyan,#22d3ee),var(--accent,#a855f7))"></div></div>
           </span>
-          <button class="btn disabled" disabled>研读中</button>
+          <button class="btn disabled" disabled>剩余 <b data-paper-eta>${Math.max(0.1, cur.remain).toFixed(1)}</b> 游戏天</button>
         </div>`;
       } else {
         rows += `<div class="off-upg${afford ? '' : ' cant'}" style="margin-top:6px;align-items:flex-start">
@@ -631,7 +631,7 @@ export function updateExpeditionProgress() {
   // v5.1.0-alpha：相对论研读进度原地刷新——不等舰队回港也要走（没有远征时下面会早退）
   const cur = paperResearchState();
   const etaEl = panel.querySelector('[data-paper-eta]');
-  if (cur && etaEl) etaEl.textContent = String(Math.max(1, Math.ceil(cur.remain)));
+  if (cur && etaEl) etaEl.textContent = Math.max(0.1, cur.remain).toFixed(1);
   const curFill = panel.querySelector('[data-paper-fill]');
   if (cur && curFill) curFill.style.width = `${cur.pct.toFixed(1)}%`;
   if (!S.expeditions || !S.expeditions.length) return;

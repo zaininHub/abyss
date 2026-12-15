@@ -24,7 +24,7 @@ import { saveSnapshot, coverOldest, listSnapshots, snapshotData, deleteSnapshot,
 // v3.10.4 ④：导入模式（'current' = 覆盖当前；'snapshot' = 导入为新快照）；模块级声明，供模块级的 importSave 读取
 let importMode = 'current';
 // v2.0：故事线管理器
-import { getCurrentStoryline, loadStoryline, lockStorylineSwitch, getStorylinePackage } from './core/storylineManager.js';
+import { loadStoryline } from './core/storylineManager.js';
 import { tickProjects, claimProject, spawnProject, maxProjects, normalizeProjectGoals, setProjectLogFn, rewardText } from './modules/projects.js';
 import { tickReligion, renderReligionPanel, bindReligionPanel, canUnlockReligion, setReligionLogFn, setReligionToastFn, refreshReligionAffordability } from './modules/religions.js'; // v2.8.26 ④
 import { dutyFpDrainPerSec } from './modules/faithChronicle.js'; // v4.6.64：FP 气泡显示宗室线程消耗
@@ -32,7 +32,7 @@ import { renderPolicyPanel, bindPolicyPanel, setPolicyLogFn, setPolicyToastFn } 
 import { policyOpenGroups, hasPendingPolicy, policyMult, POLICY_GROUPS, POLICY_KEY_LABEL } from './data/policies.js';
 import { tickDelve, renderDelvePanel, bindDelvePanel, canUnlockDelve, delveUnlocked, setDelveLogFn, setDelveToastFn } from './modules/delve.js';
 import { religionUnlocked, faithCap, templeFaithPerSec, praiseRate, secretSanctumLv } from './data/religions.js'; // v3.4.9 反馈⑧：FP 上限进顶栏 // v4.6.51 反馈②：FP/虔诚气泡乘区读侧（星辰回廊/赞颂转化率）
-import { renderShop, renderThreadShop, renderDmShop, renderBuildings, renderV21Buildings, renderCrossroadBuildings, renderFamilyUpgrades, refreshShopAffordability, refreshShopItem, refreshV21Item, refreshShopChain, renderRpFamily, renderResearchUpgrades, renderAtriumDistill, renderAtriumSwitch, renderHatchUpgrade, renderProbeUpgrade, renderProbeSwitch, setToastFn, researchUpgCost, RP_GROUPS, buyUpgrade, researchResourceUnlocked, RESEARCH_RES_ANCHORS, bindFoldToggle } from './modules/shop.js'; // v3.7.0 QA：研究分组 + 自动玩家走真实购买入口 // v2.3.1 ⑥：setBulk/getBulk 移除；v2.8.2 ④：renderRpFamily（RP 加成组） // v4.2.5 ①：bindFoldToggle 导出（研究点/科技树/遗物纯类目 h3 统一折叠）
+import { renderShop, renderThreadShop, renderDmShop, renderBuildings, renderV21Buildings, renderFamilyUpgrades, refreshShopAffordability, refreshShopItem, refreshV21Item, refreshShopChain, renderRpFamily, renderResearchUpgrades, renderAtriumDistill, renderAtriumSwitch, renderHatchUpgrade, renderProbeUpgrade, renderProbeSwitch, setToastFn, researchUpgCost, RP_GROUPS, buyUpgrade, researchResourceUnlocked, RESEARCH_RES_ANCHORS, bindFoldToggle } from './modules/shop.js'; // v3.7.0 QA：研究分组 + 自动玩家走真实购买入口 // v2.3.1 ⑥：setBulk/getBulk 移除；v2.8.2 ④：renderRpFamily（RP 加成组） // v4.2.5 ①：bindFoldToggle 导出（研究点/科技树/遗物纯类目 h3 统一折叠）
 import { EXPAND_KEY, anchorShown, anchorDone, riftShown, petsModuleUnlocked, starChartUnlocked } from './modules/disclosure.js'; // v2.3.1 缺陷④清档回收 + ①锚点判定（rev18 9.1/9.2）；v3.7.2 ①：异兽模块唯一解锁判定源
 import { shapesUnlocked, bindShapeGrid, renderShapeGrid } from './modules/shapes.js'; // v4.1.0：异形——tab 门控放宽谓词 + 分区渲染/点击绑定
 import { rollProfession, aiSuggestedProfession, tickThreads, autoAssignThreads, leaderCount, leaderGlobalMult, leaderLvOf, canBind, bindThread, unbindThread, releaseAllThreads, converterThreadBoost, threadLevelFromXp, converterEnabled, converterUnlocked, unlockedConverterIds, threadBindOutputFactor, threadBindSalaryFactor, setConverterEnabled, converterCapacity, converterLoad } from './modules/threadBinding.js'; // v3.6.5 ①~③：岗位容量 QA 钩子 // v3.3.0 线程绑定系统 // v3.3.1：转化器开关统一口径 // v3.6.3 ③：岗位解锁唯一判定源 // v4.3.23 反馈①：levelUpLeader/leaderSalaryPerSec 下线
@@ -279,81 +279,29 @@ function bindOrchestrationPanel() {
 
 // v3.12.7 ③：故事线正文抽成纯模板函数——右列窄卡与放大弹窗共用同一份树，
 //   避免「弹窗里是另一套渲染」的两头维护。
+// v5.2.11：岔路口立誓玩法与三条故事线分支整体下线——面板只保留主线章节树（与线解耦）。
 function storylineBodyHtml() {
-  const current = getCurrentStoryline();
-  const completed = S.storylinesCompleted || [];
-  const crossById = (BALANCE.crossroadBuildings || []).find(b => b.id === S.crossroadLockedBy);
   // v3.3.1 反馈⑧：面板标题已在 index.html（#storyline-h3）——此处不再重复输出「故事线」行
   let html = '';
-  // v3.12.12 反馈⑨：故事线改为「章节树状结构」——主干按 S.chapter 渲染主线章节
-  //   （第一章（剧情）/ 第二章（剧情）/ …），与具体故事线解耦，为将来岔路做铺垫；
-  //   选定故事线后其变体章节作为分支挂在主干之后（同 .sl-forest 结构）。
   const cur = currentChapter(S, CHAPTERS);              // 主干当前章节（含 S.chapter 权威下限）
-  const curName = getStorylinePackage(current)?.name || current;
   const storedNum = parseInt(S.chapter, 10) || 1;
   const mainIndex = Math.max(
     storedNum,
     typeof cur.id === 'number' ? cur.id : (parseInt(String(cur.id), 10) || storedNum)
   );
-  html += `<div style="color:var(--text-2);font-size:11.5px;margin-bottom:8px">当前剧情：<b style="color:var(--purple)">${cur.name}</b>${current !== 'default' ? ` · 路线：<b>${curName}</b>` : ''}</div>`;
-  if (crossById) {
-    html += `<div style="color:var(--text-2);font-size:11.5px;margin-bottom:8px">立誓建筑：<b>${crossById.name}</b>（本轮锁定该命运线，转生后岔路口重新开放）</div>`;
-  } else if (S.crossroad === 'open') {
-    html += `<div style="color:var(--warn);font-size:11.5px;margin-bottom:8px">命运的岔路口已开放——在下方岔路口立誓锁定走向，或保持中立</div>`; // v3.2.1 反馈③：去除「不买不锁，可一路走到终章」占位说明
-  } else if (S.crossroad === 'inactive') {
-    html += `<div style="color:var(--text-3);font-size:11.5px;margin-bottom:8px">推进主线至第五章后，命运的岔路口将开放</div>`;
-  }
-  // 已完成的故事线（多周目解锁）
-  if (completed.length > 0) {
-    html += `<div style="margin-top:12px;color:var(--text-2);font-size:11px">已完成：${completed.map(id => getStorylinePackage(id)?.name || id).join('、')}</div>`;
-  }
-  // v3.12.12 反馈⑨：先渲染主干（主线章节，与故事线解耦），再挂选定故事线的变体分支。
+  html += `<div style="color:var(--text-2);font-size:11.5px;margin-bottom:8px">当前剧情：<b style="color:var(--purple)">${cur.name}</b></div>`;
   const mainChs = CHAPTERS.filter(ch => typeof ch.id === 'number' && ch.id <= mainIndex).reverse(); // 5.x-alpha 反馈④：故事线倒叙（最新章节在上）
-  const ALL_LINES = ['line_abyss', 'line_order', 'line_faith'];
-  const branchLines = ALL_LINES.filter(id => id === current || completed.includes(id));
-  if (mainChs.length > 0 || branchLines.length > 0) {
-    html += `<div class="sl-forest">`;
-    // —— 主干：主线章节 1..mainIndex ——
-    if (mainChs.length > 0) {
-      html += `<div class="sl-line"><div class="sl-line-name">主线剧情</div><div class="sl-tree">`;
-      mainChs.forEach((ch, i) => {
-        const last = i === mainChs.length - 1;
-        const mark = ch.id === mainIndex ? '<span class="sl-cur">当前</span>' : '';
-        const label = (ch.id >= 1 && ch.id <= 18) ? `第${ch.id}章（剧情）` : ch.name;
-        const theme = ch.name.replace(/^第[^·]*·\s*/, '');
-        html += `<div class="sl-node${last ? ' last' : ''}"><div class="sl-ch-name">${label}${mark}</div>`;
-        html += `<div class="sl-ch-desc">${theme}：${ch.desc}</div></div>`;
-      });
-      html += `</div></div>`;
-    }
-    // —— 分支：选定故事线的变体章节（为岔路铺垫）——
-    for (const id of branchLines) {
-      const pkg = getStorylinePackage(id);
-      if (!pkg) continue;
-      const chs = (pkg.data && pkg.data.chapters && pkg.data.chapters.append) || []; // 章节数据在 pkg.data.chapters 下
-      const seenChs = (S.chaptersUnlocked && S.chaptersUnlocked[id]) || [];
-      const nodes = [];
-      // v3.12.6 ⑦：树只挂「已解锁」的章节（cond 成立 或 写进 chaptersUnlocked），不再顺次外推。
-      for (const ch of chs) {
-        let ok = false;
-        try { ok = !!ch.cond(S); } catch (e) { /* cond 内部异常按未解锁处理 */ }
-        const code = chapterCode(ch.id);
-        if (seenChs.includes(code) || seenChs.includes(chapterSeq(ch.id))) ok = true;
-        if (ok) nodes.push(ch);
-      }
-      if (!nodes.length) continue;
-      html += `<div class="sl-line"><div class="sl-line-name">${pkg.name}${id === current ? '<span class="sl-cur">当前</span>' : ''}</div>`;
-      html += `<div class="sl-tree">`;
-      nodes.reverse(); // 5.x-alpha 反馈④：分支也倒叙（最新在上）
-      nodes.forEach((ch, i) => {
-        const last = i === nodes.length - 1;
-        html += `<div class="sl-node${last ? ' last' : ''}"><div class="sl-ch-name">${ch.name}</div>`;
-        if (ch.desc) html += `<div class="sl-ch-desc">${ch.desc}</div>`;
-        html += `</div>`;
-      });
-      html += `</div></div>`;
-    }
-    html += `</div>`;
+  if (mainChs.length > 0) {
+    html += `<div class="sl-forest"><div class="sl-line"><div class="sl-line-name">主线剧情</div><div class="sl-tree">`;
+    mainChs.forEach((ch, i) => {
+      const last = i === mainChs.length - 1;
+      const mark = ch.id === mainIndex ? '<span class="sl-cur">当前</span>' : '';
+      const label = (ch.id >= 1 && ch.id <= 18) ? `第${ch.id}章（剧情）` : ch.name;
+      const theme = ch.name.replace(/^第[^·]*·\s*/, '');
+      html += `<div class="sl-node${last ? ' last' : ''}"><div class="sl-ch-name">${label}${mark}</div>`;
+      html += `<div class="sl-ch-desc">${theme}：${ch.desc}</div></div>`;
+    });
+    html += `</div></div></div>`;
   }
   return html;
 }
@@ -371,30 +319,6 @@ function renderStorylinePanel() {
   if (!el) return;
   el.innerHTML = storylineBodyHtml();
   renderStorylineModal();
-  // v2.7.5 ⑤：命运的岔路口移入故事线 tab（原在建筑区）——状态/立誓跟随故事线叙事
-  // v3.2.4：岔路口卡改由 dirty.shop 周期渲染（render() 内已有调用点），此处仅状态切换/首空时重建，
-  // 避免 2s 兜底刷新每帧重建立誓按钮（v2.7.5 ① 同款「慢速点击丢失」风险）
-  const crEl = document.getElementById('crossroad-list');
-  if (crEl && (crEl.childElementCount === 0 || lastCrRenderState !== S.crossroad)) {
-    lastCrRenderState = S.crossroad;
-    const crTitle = document.getElementById('crossroad-title');
-    if (crTitle) crTitle.style.display = S.crossroad === 'inactive' ? 'none' : '';
-    renderCrossroadBuildings(crEl);
-  }
-}
-let lastCrRenderState = null; // v3.2.4：岔路口卡重建去重
-
-// ========== v2.2 岔路口状态机（替代 v2.0 弹窗触发：资产持有即走向，open 不买是合法中立路径） ==========
-let lastCrossroadState = null;
-function updateCrossroad() {
-  // v4.2.X：内联 parseInt(chapter)>=5 改走章节门禁真源（与 CHAPTER_GATES / 其它章节判定同口径）。
-  if (S.crossroad === 'inactive' && chapterAtLeast(5, S)) {
-    S.crossroad = 'open'; // inactive → open 单向转移；open → locked 由 buyCrossroadBuilding 购买钩子承担
-  }
-  if (lastCrossroadState !== S.crossroad) {
-    lastCrossroadState = S.crossroad;
-    dirty.shop = true; // 分区可见性结构性切换（inactive 隐藏 / open 可购 / locked 封印灰显）
-  }
 }
 
 // ========== v3.9.0：渲染分发表（声明式，替代原 20 余段手写 if 链） ==========
@@ -449,8 +373,6 @@ function registerAllPanels() {
     // v5.2.3：探采平台改由设施区升级卡承载，深渊页旧载具容器保留空壳仅为兼容旧 id 守卫。
     const dmEl2 = document.getElementById('dm-shop');
     if (dmEl2) renderDmShop(dmEl2);
-    const crEl2 = document.getElementById('crossroad-list');
-    if (crEl2) { renderCrossroadBuildings(crEl2); lastCrRenderState = S.crossroad; }
     const famEl2 = document.getElementById('family-upgrade-list');
     if (famEl2) renderFamilyUpgrades(famEl2);
   } });
@@ -1109,7 +1031,7 @@ function resMultRows(kind) {
   const rows = [];
   const pol = (key) => {
     const v = policyMult(key);
-    if (v !== 1) rows.push(`政策·${POLICY_KEY_LABEL[key] || key} ×${v.toFixed(2)}${S.vowPolicyBoost && v > 1 ? '（含立誓 +5%）' : ''}`);
+    if (v !== 1) rows.push(`政策·${POLICY_KEY_LABEL[key] || key} ×${v.toFixed(2)}`);
   };
   const pct = (x) => `+${((x - 1) * 100).toFixed(0)}%`;
   const mul = (label, x) => { if (Math.abs(x - 1) > 1e-4) rows.push(`${label} ×${x.toFixed(2)}`); };
@@ -1126,7 +1048,6 @@ function resMultRows(kind) {
     const add = fxValue('dmRateAdd') + 0.2 * abyssFishbowlLevel();
     if (add > 0.001) rows.push(`建筑与鱼缸 ${pct(1 + add)}`);
     mul('深渊集市', hasAbyssMarket() ? 1.5 : 1);
-    if ((S.upgrades && S.upgrades.dmprotocol) > 0) mul('载具协议', BALANCE.vehicles.protocolMult);
     mul('星尘精炼', researchMult('dm'));
     mul('效能编排', orchestrationMult('dm', S));
     if (lead !== 1) rows.push(`领导 ${pct(lead)}`);
@@ -1136,7 +1057,6 @@ function resMultRows(kind) {
     const hall = secretSanctumLv('star_hall');
     if (hall > 0) rows.push(`星辰回廊 ${pct(1 + 0.10 * hall)}`);
     mul('信徒训导', researchMult('faith'));
-    if (S.storyline === 'line_faith') rows.push('神权协议 ×2.00');
     mul('圣所班组', converterThreadBoost('temple'));
     if (lead !== 1) rows.push(`领导 ${pct(lead)}`);
   } else if (kind === 'devotion') {
@@ -2171,15 +2091,9 @@ function bindEvents() {
     return m[key] || '推进主线解锁';
   }
   function renderStorylineAppendix() {
-    const LINES = [
-      ['默认线', '标准矩阵发展：不立誓不锁线，可一路推进主线到终章。'],
-      ['秩序重构者', '立誓「秩序之柱」。新编译器路线：全局 ×3 起点、AI 自动科技/自动购买、负面仅减缓、加成稳定。'],
-      ['深渊行者', '立誓「深渊之锚」。混沌路线：混沌之子随机加成、混沌心智接管 AI、裂隙余烬/DM 强化、触手协议自动点击。'],
-      ['信仰传播者', '立誓「信仰圣龛」。精神路线：神权协议全局产出 ×3 且 FP（信仰）获取 ×2、信仰长线升级、异兽/神殿联动。'],
-    ];
-    let h = `<h4 class="wiki-title" style="margin-top:18px">故事线选择区别</h4>` + LINES.map(([n, d]) => `<p class="wiki-line"><b>${n}</b>：${d}</p>`).join('');
-    h += `<h4 class="wiki-title" style="margin-top:14px">主线章节</h4>`;
-    const seen = (S.chaptersUnlocked && S.chaptersUnlocked[S.storyline]) || [];
+    // v5.2.11：故事线选择已下线，附录只保留主线章节
+    let h = `<h4 class="wiki-title" style="margin-top:14px">主线章节</h4>`;
+    const seen = (S.chaptersUnlocked && S.chaptersUnlocked['default']) || [];
     h += CHAPTERS.map(c => {
       let ok = false; try { ok = !!c.cond(S); } catch { /* 章节 cond 容错：旧档缺字段不应中断百科渲染 */ }
       const code = chapterCode(c.id);
@@ -3096,21 +3010,18 @@ function resumeGameClock() { gameLoop.resume(); }
 // v2.0.3：初始化入口加 DOM ready 保护——脚本以经典 <script defer> 加载时按规范在 DOM 解析完成后执行，
 // 但为消除对脚本加载时序的任何依赖（未来加载方式再变也不回归 v2.0.2 的 P0），
 // 统一走 readyState 判断：loading 中则等 DOMContentLoaded，已就绪则立即执行。
-// v2.2 启动幂等链（v2.1.1 hotfix 缺陷A修复块的扩展与合流）：
-// ① 跨版本一致化（防御层，规则与 migrateSave v4→v5 段完全同源）——旧档即使迁移段因异常未落，
-//    启动时按同源规则补齐 crossroad 状态与定向建筑；
-// ② 承自 v2.1.1 hotfix：按存档 S.storyline 恢复线运行态注册（科技/章节/建筑/宠物/规则/门控），
-//    非 default 时锁定单局切换（与购买钩子路径行为一致）。
-// loadStoryline 全库调用点恰 2 处：此处 + shop.buyCrossroadBuilding 购买钩子（PM 定稿断言 2 新口径）。
+// v5.2.11：岔路口立誓玩法与三条故事线分支整体下线——旧档无论选过哪条线，
+// 启动时一律迁移回默认线；三栋定向建筑（fx:null，本无数值）从存档移除；线运行态恒加载 default。
+// loadStoryline 全库调用点现仅此 1 处（购买钩子已下线）。
 function ensureStorylineRuntime() {
-  const sl = S.storyline || 'default';
-  if (sl !== 'default' && S.crossroad !== 'locked') {
-    S.crossroad = 'locked';
-    S.crossroadLockedBy = BALANCE.lineToCrossroad[sl] || null;
-    const bid = S.crossroadLockedBy;
-    if (bid) S.buildings[bid] = Math.max(S.buildings[bid] || 0, 1);
+  S.storyline = 'default';
+  S.crossroad = 'inactive';
+  S.crossroadLockedBy = null;
+  S.vowPolicyBoost = false;
+  for (const bid of ['order_pillar', 'abyss_anchor', 'faith_shrine']) {
+    if (S.buildings && S.buildings[bid]) delete S.buildings[bid];
   }
-  if (loadStoryline(sl) && sl !== 'default') lockStorylineSwitch();
+  loadStoryline('default');
 }
 
 function startApp() {
@@ -3182,7 +3093,7 @@ function startApp() {
 // v3.9.0：声明层一次性注册（函数声明已提升，必须在 startApp 之前完成）。
 // deps 只注入 main.js 内的闭包函数，避免 systems/frameSystems.js 反向 import 主入口造成循环依赖。
 registerFrameSystems({
-  policyTickRefresh, updateProjectProgress, refreshTabVisibility, updateCrossroad,
+  policyTickRefresh, updateProjectProgress, refreshTabVisibility,
   ensureCodeRain, tickTide, checkMiles, checkAch, discoverCheck, renderQuickSwitches, render,
 });
 registerAllPanels();
@@ -3222,8 +3133,7 @@ if (typeof window !== 'undefined') {
           S.chapter = String(r.chapter);
           S.chapterEnteredAt = Date.now(); // 落章即重新计驻留，避免下一帧被顺势连推
           S.chaptersUnlocked = S.chaptersUnlocked || {};
-          const slId = S.storyline && S.storyline !== 'default' ? S.storyline : 'line_order';
-          const seen = S.chaptersUnlocked[slId] || (S.chaptersUnlocked[slId] = []);
+          const seen = S.chaptersUnlocked['default'] || (S.chaptersUnlocked['default'] = []);
           for (let i = 1; i <= r.chapter; i += 1) {
             const code = chapterCode(String(i));
             if (!seen.includes(code)) seen.push(code);

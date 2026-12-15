@@ -40,7 +40,7 @@ test('C2 每条成就必须带合法 cat（无缺、无未知），id 仍唯一'
     assert.ok(!ids.has(a.id), `成就 id 重复：${a.id}`);
     ids.add(a.id);
   }
-  assert.equal(ACHIEVEMENTS.length, 139, 'v5.3：删除 4 条集市成就 143→139');
+  assert.equal(ACHIEVEMENTS.length, 138, 'v5.3 删 4 条集市成就 143→139；v5.2.11 删 crossroad 139→138');
 });
 
 test('C3 每类非空，各类条数守恒（求和 == 总数）', () => {

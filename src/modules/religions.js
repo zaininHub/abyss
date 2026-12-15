@@ -341,7 +341,6 @@ export function faithDrainPerSec() {
   let mult = faithTechMult() * (1 + 0.5 * (echoLv('echo_faith') || 0));
   mult *= policyMult('faith');
   mult *= (1 + 0.10 * secretSanctumLv('star_hall'));
-  if (S.storyline === 'line_faith') mult *= 2; // v2.8.30 ③：神权协议——信仰 ×2（消耗同步）
   return r * mult * templeEpPerUnit();
 }
 // v4.6.23 反馈：圣所头部「下一级 +0.010 FP/s · -2.70K EP」写的是名义值 + 「单位 FP 的 EP 系数」，
@@ -411,7 +410,6 @@ export function tickReligion(dt) {
     mult *= policyMult('faith'); // v2.8.6 B2a：信仰政策（苦行/虚无/实证/富足）
     mult *= (1 + 0.10 * secretSanctumLv('star_hall')); // v2.8.6 B1a：星辰回廊——信仰产出 +10%/座
     mult *= researchMult('faith'); // v3.4.2：信徒训导（RP）——信仰产出 +12%/级
-    if (S.storyline === 'line_faith') mult *= 2; // v2.8.30 ③：神权协议——信仰 ×2（产出与消耗同步）
     // v4.3.25 反馈④：领导全局加成同样作用于圣所 FP 产出（消耗侧不乘，只放大产出）
     mult *= leaderGlobalMult();
     const boost = converterThreadBoost('temple'); // v3.3.3 反馈⑦：绑定线程参与圣所生产（祭司匹配岗位加成更高，增产出不增耗）
@@ -656,7 +654,7 @@ function chronicleHtml(lineId) {
         if (st === 'searching') {
           const rec = line.search;
           return `<div class="religion-seal-row">
-            <span>🔎 ${relic.title}——寻访中</span>
+            <span>🔎 ${relic.title}</span>
             <button class="btn disabled" disabled data-chron-eta="${def.id}">剩余 ${fmtRemainDays(timedRemainDays(rec, S))}</button>
           </div>
           ${gdBar(timedPct(rec, S), '', 'gd-bar-row', `data-chron-bar="${def.id}" data-chron-bar-kind="search"`)}`;
@@ -685,19 +683,30 @@ function chronicleHtml(lineId) {
         if (eraState === 'dormant') continue; // 当前纪未到章节下限：整段不展示
         const dict = (line.steps || {})[eraDef.id] || {};
         const stNow = eraState; // active / sealed / synced
-        const stepsHtml = (eraDef.steps || []).map(step => {
+        // v5.2.11：战线拍点串行展示——同一纪只露出「当前一拍」。
+        //   推进任务本身早已单条（core/faithChronicle.advanceStep），旧版把全部已到章的
+        //   pending 拍一次性列出，玩家会误以为可以同时推进。现在只有前一步落账后才露出下一步。
+        const eraSteps = eraDef.steps || [];
+        const activeTask = line.stepTask && line.stepTask.eraId === eraDef.id ? line.stepTask : null;
+        const nextPending = !activeTask && stNow === 'active'
+          ? eraSteps.find(st => (dict[st.id] || 'pending') === 'pending' && chapterNumOf(S) >= st.chapter)
+          : null;
+        const shownStepId = activeTask ? activeTask.stepId : nextPending && nextPending.id;
+        const stepsHtml = eraSteps.map(step => {
           const st = dict[step.id] || 'pending';
           if (st === 'done') return `<div class="off-stat"><span>✓ ${step.title}</span><b style="color:var(--text-3)">已完成</b></div>`;
           if (stNow === 'synced') return `<div class="off-stat"><span>✓ ${step.title}</span><b style="color:var(--text-3)">已同步 · 回看</b></div>`;
           if (chapterNumOf(S) < step.chapter) return ''; // 章节未解锁的拍点不展示
           if (stNow === 'sealed') return `<div class="religion-seal-row" style="opacity:.6"><span>▸ ${step.title}（${fmt(campaignStepCost(step))} FP）</span><span class="count">封存 · 待同步</span></div>`;
+          // v5.2.11：未轮到的 pending 拍不渲染——前一步落账后才露出下一步。
+          if (st === 'pending' && shownStepId && step.id !== shownStepId) return '';
           // v5.2.0：推进中只给进度条；待推进只给「推进」按钮（工期不写进按钮文案）。
           // v5.2.5（用户 12-12）：与寻访/星际探索同模板——剩余天数进按钮，条全宽；
           //   修正 data-chron-bar-kind 误写为 search（刷新会去读 line.search，永远空 → 条不动）。
-          if (line.stepTask && line.stepTask.eraId === eraDef.id && line.stepTask.stepId === step.id) {
-            const rec = line.stepTask;
+          if (activeTask && activeTask.stepId === step.id) {
+            const rec = activeTask;
             return `<div class="religion-seal-row">
-              <span>▸ ${step.title}——推进中</span>
+              <span>▸ ${step.title}</span>
               <button class="btn disabled" disabled data-chron-eta="${def.id}">剩余 ${fmtRemainDays(timedRemainDays(rec, S))}</button>
             </div>
             ${gdBar(timedPct(rec, S), '', 'gd-bar-row', `data-chron-bar="${def.id}" data-chron-bar-kind="step"`)}`;

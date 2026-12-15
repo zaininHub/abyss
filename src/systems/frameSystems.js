@@ -281,10 +281,9 @@ export function registerFrameSystems(deps = {}) {
         ctx.dirty.story = true;
         ctx.dirty.tech = true; // v4.3.19 反馈⑦：跨章即时显现 minChapter 科技（如 ch3 的「深空探测」），无需等面板切换
         S.chaptersUnlocked = S.chaptersUnlocked || {};
-        const slId = S.storyline && S.storyline !== 'default' ? S.storyline : 'line_order';
-        S.chaptersUnlocked[slId] = S.chaptersUnlocked[slId] || [];
+        S.chaptersUnlocked['default'] = S.chaptersUnlocked['default'] || [];
         const code = chapterCode(chNowStr);
-        if (!S.chaptersUnlocked[slId].includes(code)) S.chaptersUnlocked[slId].push(code);
+        if (!S.chaptersUnlocked['default'].includes(code)) S.chaptersUnlocked['default'].push(code);
         const chId = nNow;
         const gift = Math.max(5, chId * 5);
         addRp(gift);
@@ -349,10 +348,6 @@ export function registerFrameSystems(deps = {}) {
   registerSystem({
     id: 'code-rain', phase: FRAME, order: 130,
     run: () => { if (typeof D.ensureCodeRain === 'function') D.ensureCodeRain(); },
-  });
-  registerSystem({
-    id: 'crossroad', phase: FRAME, order: 140,
-    run: () => { if (typeof D.updateCrossroad === 'function') D.updateCrossroad(); },
   });
   registerSystem({
     id: 'events', phase: FRAME, order: 150,
@@ -593,7 +588,7 @@ export function registerFrameSystems(deps = {}) {
  * 由 tests/v3100-state-schema.test.mjs 双向锁死：注入键 ↔ 本文件 D.<key> 消费点。
  */
 export const FRAME_DEPS_KEYS = Object.freeze([
-  'policyTickRefresh', 'updateProjectProgress', 'refreshTabVisibility', 'updateCrossroad',
+  'policyTickRefresh', 'updateProjectProgress', 'refreshTabVisibility',
   'ensureCodeRain', 'tickTide', 'checkMiles', 'checkAch', 'discoverCheck',
   'renderQuickSwitches', 'render',
 ]);
@@ -664,7 +659,7 @@ export const FRAME_SYSTEM_IDS = Object.freeze([
   'religion', 'policy-refresh', 'delve', 'mirror',
   'tab-visibility', 'panel-check', 'rift', 'auto-purify', 'vehicle', 'racing', 'abyss-work', 'projects',
   'project-progress', 'expeditions', 'expedition-progress', 'interstellar', 'chapter', 'gates', 'tide', 'corruption',
-  'code-rain', 'tide-schedule', 'crossroad', 'events', 'prophecy', 'pet-exp', 'pet-ui',
+  'code-rain', 'tide-schedule', 'events', 'prophecy', 'pet-exp', 'pet-ui',
   'special-tasks', 'easter-eggs', 'idle', 'milestones', 'achievements',
   'discover', 'ai', 'dirty-tide', 'dirty-corruption', 'dirty-wage', 'collapse-ui',
   'dirty-basics', 'dirty-periodic', 'relic-sig', 'affordability', 'shop-unlock', 'render',

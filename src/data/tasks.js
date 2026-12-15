@@ -20,10 +20,8 @@ const faithPages = s => sumObj(
     .map(([k, line]) => [k, line && line.pages])),
 );
 const faithRivalWin = s => Object.values((s.religion && s.religion.orgs) || {}).some(o => o && (o.wins || 0) >= 1);
-const faithEra2 = s => {
-  const l = s.religion && s.religion.chron && s.religion.chron.lines && s.religion.chron.lines.zhongtu;
-  return !!(l && (l.eraIdx || 0) >= 1);
-};
+// v5.2.13：`faithEra2`（中土第二纪）随 ch9 hidden 换成圣所增量一并删除——它的唯一消费者已走，
+//   留着就是「看起来还在用」的死代码（纪开启本身要走残页+守望，波动不可控，也不适合当职守）。
 const faithSyncedAny = s => Object.values((s.religion && s.religion.chron && s.religion.chron.lines) || {}).some(l => l && l.eraState === 'synced');
 const ORG_BUILDING_IDS = new Set(BUILDINGS.map(b => b.id));
 const faithOrigins = s => Object.entries((s.religion && s.religion.buildings) || {})
@@ -120,10 +118,19 @@ const BLUEPRINTS = Object.freeze({
         //   按用户 v5.2.8 口径「改职守、不动门控」：换成宗教章最核心的资源累积（信仰），
         //   chapterRhythm 里 ch3 的 primary 就是宗教线，faith 曲线 D201=1034、D301=2236
         //   → 1500 落在 D250 前后，让节奏锚回到 daily2 的产量闸。
-        { name: '虔诚的回声', desc: '让信仰攒到 1500。', goal: 1500, progress: s => Math.floor(s.faith || 0), anchor: '[data-religion-temple]' },
+        // v5.2.11（12-14 链式实锤）：「当前余额达 1500」是余额口径——圣所止损每次扣 30% 信仰，
+        //   实测 D500 曾到 1500、D560 又掉回 998；而职守锁存只在晋升面板渲染那一帧 syncTasks，
+        //   done 赌的是「那一帧 faith 恰好够」，不是全程峰值 → guideDone 断链、整章卡死。
+        //   没有 faith 终身累计字段，故改用单调的本章累计 EP（与 daily2 同源、更低阈值），
+        //   语义仍是「信仰带来的产出」，且止损/扣余额都打不回进度。
+        { name: '虔诚的回声', desc: '让本章的产出堆到 2600 万。', goal: 2.6e7, progress: s => chEp(s), anchor: '[data-religion-temple]' },
       ],
       daily: [
-        { name: '圣所再升一级', desc: '把圣所升到 2 级。', goal: 2, progress: s => ((s.religion && s.religion.temple) || 0), anchor: '[data-religion-temple]' },
+        // v5.2.11（12-14 链式实锤）：「圣所 2 级」被子玩家升级守卫 next×2.5≤cps 压住——
+        //   ch3 信仰章的 cps 本就吃紧，圣所一路 1 级（全程 p=1/2），同样因 syncTasks 只在晋升帧
+        //   锁存而永远差一级。按「改职守、不动门控」换成单调 chEp 的中间阈值，与 guide3/daily2
+        //   形成 1.6e7 → 2.3e7 → 3.1e7 阶梯，推进日仍由 daily2 的产量闸决定。
+        { name: '香火渐盛', desc: '让本章的产出堆到 3600 万。', goal: 3.6e7, progress: s => chEp(s), anchor: '[data-religion-temple]' },
         // v5.2.8：原 daily2「赞颂一次」要求 FP ≥ 80% 满仓，实测 ch3 的 faith 在 cap 的 1%~57%
         //   之间波动（D350 峰值 3209/4300），且 devotion 全程 0 —— 不可靠。
         //   换成产量闸（epTarget × 0.4 ≈ 6.8e7）：实测 ch3 chEp D300=47.5M、D350=60.8M、
@@ -132,7 +139,7 @@ const BLUEPRINTS = Object.freeze({
         //   旧口径基于「旧自动玩家」的 chEp 曲线（D300=47.5M、D350=60.8M），换成会花 RP、
         //   会止损转化器的新玩家后 chEp 曲线整体下移（D361=4.92e7、D401=5.75e7，≈2.1e5/天），
         //   6.8e7 要拖到 D446。5.1e7 → 落在 D≈370（目标 360~384）。
-        { name: '信仰的产能', desc: '让本章的产出堆到 5400 万。', goal: 5.4e7, progress: s => chEp(s), anchor: '[data-religion-temple]' },
+        { name: '信仰的产能', desc: '让本章的产出堆到 5100 万。', goal: 5.1e7, progress: s => chEp(s), anchor: '[data-religion-temple]' },
       ],
       hidden: { name: '初胜', desc: '在组织的第一次对决里压过对手。', goal: 1, progress: s => (faithRivalWin(s) ? 1 : 0), anchor: '[data-split-org]' },
     },
@@ -157,35 +164,55 @@ const BLUEPRINTS = Object.freeze({
       ],
       daily: [
         { name: '圣所四级', desc: '把圣所升到 4 级。', goal: 4, progress: s => ((s.religion && s.religion.temple) || 0), anchor: '[data-religion-temple]' },
-        { name: '神格的产能', desc: '让本章的产出堆到 3 亿 1000 万。', goal: 3.1e8, progress: s => chEp(s), anchor: '[data-religion-temple]' },
+        // v5.2.14（第 7 轮链式）：2.5e8 实测 D346 清掉（快 20 天）。尾段已过陡升段，
+        //   D340=2.403e8、D345=2.494e8（≈1.8M/天且递减）→ D375 ≈ 2.9e8，取 2.85e8；
+        //   hidden 3.35e8 仍居其上作备胎。
+        { name: '神格的产能', desc: '让本章的产出堆到 2 亿 8500 万。', goal: 2.85e8, progress: s => chEp(s), anchor: '[data-religion-temple]' },
       ],
       hidden: { name: '静默的积累', desc: '让本章的产出堆到 3 亿 3500 万。没有人要求你留下这么久。', goal: 3.35e8, progress: s => chEp(s), anchor: '[data-religion-temple]' },
     },
     {
       guide: [
-        { name: '圣所八级', desc: '把圣所升到 8 级，祈祷声盖过风扇。', goal: 8, progress: s => ((s.religion && s.religion.temple) || 0), anchor: '[data-religion-temple]' },
-        // v5.2.11（12-13 ch9 首跑实锤 · 又一个「职守撞产品结构」）：
-        //   「三座发源地」结构性不可达，两道硬墙叠加：
-        //   ① 发源地行的渲染门是 `showOrg = !!splitOrg`，且**每条线只能营建已归你名下的那一座**
-        //      （`locked = splitOrg !== b.org` → 另一座直接「已封存」）→ 三条线合计上限 3 座，
-        //      且每线必须先分宗到对应组织；
-        //   ② 造价阶梯按线递增：中土 2000 / 欧陆 15000~40000 / 西部 100000~260000 FP，
-        //      而 FP 上限 = capBase(100)+初誓(4000)+圣龛 20 级(≈1.84e4)+圣印 ≈ **2.25e4** ——
-        //      西部发源地比整个 FP 上限还贵一个数量级，永远买不起。
-        //   实测 ch9 跑到 D628：buildings 只有 xuelang（中土 Lv3）一座达标，ak 职守在 5/7 门槛上死掉。
-        //   按既定口径「改职守、不动门控」：换成同一条产线里的圣所阶梯（本章实测已到 Lv19）。
-        { name: '圣所十二级', desc: '把圣所升到 12 级，让祈祷声传得更远。', goal: 12, progress: s => ((s.religion && s.religion.temple) || 0), anchor: '[data-religion-temple]' },
-        { name: '遗物布道', desc: '让组织在对外对决里赢下一次。', goal: 1, progress: s => (faithRivalWin(s) ? 1 : 0), anchor: '[data-split-org]' },
+        // v5.2.12（12-14 全链路链式实锤）：圣所等级与超验层数是**跨章绝对量**——
+        //   ch8（星战线）跑了 300 多天，副线宗教早已把圣所顶到 8/12 级、超验 ≥3 层，
+        //   于是 ch9 一进章就有 4 项达标（guide1/guide2/daily2/hidden），
+        //   D358（进章第 25 天）就推完——5/7 门槛被白送，节奏与投入完全脱钩。
+        //   按既定口径「改职守、不动门控」：三项改成**章内增量**（本章再升几级 / 再超验一次）。
+        // v5.2.13（12-14 第 6 轮链式 · 上一版仍然判死引导链）：改成章内增量后，ch9 实测
+        //   **D405 才买到第一级圣所**（子玩家升级守卫 next×2.5≤cps + EP 水位 gate 同时满足
+        //   要等到 cps 上一个档），随后 D406~D410 一次性连升 5 级 → 引导链把整章钉在 410 天。
+        //   guideDone 是硬条件，圣所又天然晚到，故引导链彻底不碰圣所：换成宗教章真实的
+        //   「赞颂 / 超验 / 本章产出」三环（实测 devotion 在 D100 已累计 2016 次、
+        //   超验 D90 完成），圣所增量降级为 hidden（永不参与推进，只作长线目标）。
+        { name: '祭坛的回声', desc: '本章至少赞颂一次。', goal: 1, progress: delta('devotion', s => s.devotion || 0), anchor: '[data-religion-praise]' },
+        { name: '越过界限', desc: '本章再完成一次超验。', goal: 1, progress: delta('transcend', s => s.transcend || 0), anchor: '[data-religion-transcend]' },
+        // 引导链第三环：本章产出中间档（实测 chEp D300=162G、D340=4.45T）→ 5e11 落在 D310 前后，
+        //   早于节奏锚，只负责「本章确实在跑」而不夺锚。
+        { name: '深渊的呼吸', desc: '让本章的产出堆到 5000 亿。', goal: 5e11, progress: s => chEp(s), anchor: '[data-religion-temple]' },
       ],
       // v5.2.11（12-13 ch9 预校准）：圣所十级（累计 3e5×1.55^lv ≈ 3.8e7 EP）在本章 EP 量级下
       //   是**快项**，6 项里只剩「超验三层」一个慢项 → 推进日由信仰周期/手速决定（同 ch4/ch5 的病）。
       //   把 daily1 换成 chEp 产量闸（节奏锚），超验三层保留为宗教侧的慢项；
       //   hidden 的「镜渊开启」换成第二慢项（纪开启要走残页+守望，波动太大，不适合当锚）。
       daily: [
-        { name: '深渊的胃口', desc: '让本章的产出堆到 170 亿。', goal: 1.7e10, progress: s => chEp(s), anchor: '[data-religion-temple]' },
-        { name: '超验三层', desc: '把超验推到 3 级。', goal: 3, progress: s => (s.transcend || 0), anchor: '[data-religion-transcend]' },
+        // v5.2.12（12-14 全链路链式实测）：ch9 曾 562 天推进（超 178 天）——1.7e10 是按
+        //   单章高产能种子标定的，链式输入（prestige=26 / es=1800）下 chEp 曲线为
+        //   D372=5.57G、D450=9.32G、D500=12.3G、D560=16.9G → 1.7e10 正好落在 D562。
+        //   按 D372 真值下调到 5.6e9（预计 D372~375）；hidden「镜渊开启」D343 完成，
+        //   仍早于闸值，不夺锚。超验三层保留为宗教侧慢项。
+        // v5.2.13（第 6 轮链式，引导链已脱圣所）：实测 chEp D340=4.45T、D360=11.8T、
+        //   D372=18.2T（≈0.6T/天且在加速）→ 节奏锚取 1.85e13（预计 D373）。
+        //   两项日常 + 三项引导 = 5 项（5/7 门槛），推进日由本闸决定；hidden 圣所增量为备胎。
+        // v5.2.15（第 8 轮链式）：3.3e13 实测 D353 清掉（快 7 天）。真值 D340=2.01e13、D349=2.89e13、
+        //   D352=3.28e13（≈1.3e12/天且在加速，日环比 ×1.035）→ D370 ≈ 3.28e13×1.035^18 ≈ 6.1e13。
+        //   取 5.5e13（≈D368，落在 360~384 带内）；第二慢项 4e12 仍在其前，不夺锚。
+        { name: '深渊的产能', desc: '让本章的产出堆到 5 万 5000 亿。', goal: 5.5e13, progress: s => chEp(s), anchor: '[data-religion-temple]' },
+        // v5.2.12：超验层数同样是跨章绝对量（进章即有 3 层）→ 改成章内增量。
+        { name: '深潜的供物', desc: '让本章的产出堆到 4 万亿。', goal: 4e12, progress: s => chEp(s), anchor: '[data-religion-temple]' },
       ],
-      hidden: { name: '镜渊开启', desc: '中土战线翻开第二纪。回声比声音更古老。', goal: 1, progress: s => (faithEra2(s) ? 1 : 0), anchor: '[data-rel-paper]' },
+      // v5.2.13：第二慢项从「镜渊开启」（纪开启要走残页+守望，波动不可控）换成章内圣所增量——
+      //   实测它稳定在 D405 之后才动，永远落在节奏锚之后，等于一个真实的「长线目标」。
+      hidden: { name: '圣所再高', desc: '本章累计把圣所升 5 级。没有人要求你走到这里。', goal: 5, progress: delta('temple', s => (s.religion && s.religion.temple) || 0), anchor: '[data-religion-temple]' },
     },
   ],
   star: [
@@ -206,7 +233,11 @@ const BLUEPRINTS = Object.freeze({
         //   D330=85.2M、D350=97.2M（≈0.48M/天，cps 1307）→ 1.05 亿 落在 D360~366。
         // v5.2.9 重标定（12-12）：新玩家让 ch4 的 chEp 曲线整体提前 ~15%（1.05e8 从 D365 提前到 D304）
         //   → 上调到 1.17e8，实测推进 D386/D~380 区间；hidden 1.38e8 只作第二慢项。
-        { name: '星域的胃口', desc: '让本章的产出堆到 1 亿 1700 万。', goal: 1.17e8, progress: s => chEp(s), anchor: '[data-galaxy]' },
+        // v5.2.12（12-14 全链路链式实测）：链式种子下 ch4 实测推进 390 天（超 384 上界 6 天）。
+        //   该章曲线（链式输入 prestige=10/es=320）：D350=95.1M、D372=105.0M、D384=113.0M、
+        //   D390=117M（≈0.6M/天）→ 旧闸 1.17e8 正好卡在 D390。按 D372 真值下调到 1.05e8，
+        //   预计 D372~375，留 ±10 天链式漂移余量。hidden 1.38e8 保持（第二慢项，不参与推进日）。
+        { name: '星域的胃口', desc: '让本章的产出堆到 1 亿 500 万。', goal: 1.05e8, progress: s => chEp(s), anchor: '[data-galaxy]' },
       ],
       // v5.2.9（12-12 ch4 第二次校准）：hidden（原「星尘初页」= starRes>0，D220 就完成）也改成
       //   产量闸。原因是「5/7」算术：6 项要清 5 项，若只剩 1 项慢项、其余 5 项全是快项，
@@ -217,7 +248,14 @@ const BLUEPRINTS = Object.freeze({
     },
     {
       guide: [
-        { name: '本章远征三次', desc: '本章再派三支探测队。', goal: 3, progress: delta('expeditionsDone', s => s.expeditionsDone || 0), anchor: '[data-galaxy]' },
+        // v5.2.12（12-14 链式实锤 · ch5 437 天不可再压缩）：原 guide1「本章远征三次」+
+        //   guide3「第二颗星（完成两个星系）」把本章锁在**火星票**上——火星 ep:1e7，
+        //   而 ch5 的 EP 上限即便被「门票扩容」守则推到 2.06e7，攒够 1e7 也要到 D435
+        //   （实测余额峰值 9.71e6，D437 才买票→航行 2 天→推进），超 384 上界 53 天。
+        //   按既定口径「改职守、不动门控/定价」：把引导链改成**月球循环**（月球票 3e5，
+        //   逐站链允许重复派已完成的站），三次远征 → 首次征召（月球每趟给 8 星核）→ 再三远征。
+        //   火星留给玩家自愿推进（daily 的远征五次仍算、星图覆盖照旧），但**不再卡章**。
+        { name: '本章远征一次', desc: '派出一支探测队，试试星图的深浅。', goal: 1, progress: delta('expeditionsDone', s => s.expeditionsDone || 0), anchor: '[data-galaxy]' },
         // v5.2.9（12-12 ch5 死锁根因修复）：星核真源是嵌套字段 S.starchart.starCore
         //   （modules/starState.js:88 starCoreCount → starState().starCore），而旧写法读顶层
         //   s.starCore 恒 undefined → 本项永远 0 分 → 引导链第二环永不解锁 → 第三环
@@ -230,7 +268,9 @@ const BLUEPRINTS = Object.freeze({
           const pulled = ((st.gacha && st.gacha.total) || 0) > 0;
           return pulled || (st.starCore || 0) > 0 ? 1 : 0;
         }, anchor: '[data-gacha-pull]' },
-        { name: '第二颗星', desc: '完成两个星系的探索。', goal: 2, progress: s => sumObj(s.galaxyDone), anchor: '[data-galaxy]' },
+        // v5.2.12：原「第二颗星（两个星系）」需要火星（票 1e7）→ 攒票就要 200+ 天。
+        //   换成「本章远征三次」（与 guide1 形成 1 → 3 的递进），月球循环即可完成。
+        { name: '远征成习', desc: '本章累计派出三支探测队。', goal: 3, progress: delta('expeditionsDone', s => s.expeditionsDone || 0), anchor: '[data-galaxy]' },
       ],
       daily: [
         { name: '本章远征五次', desc: '本章派出五支探测队。', goal: 5, progress: delta('expeditionsDone', s => s.expeditionsDone || 0), anchor: '[data-galaxy]' },
@@ -242,7 +282,17 @@ const BLUEPRINTS = Object.freeze({
         //   取 2.2 亿 → 落在 D≈362（目标 360~384）。
         // v5.2.9 重标定（12-12）：2.1e8 在两次全链跑里分别给出 D363 / D384（链式敏感 ±20 天，
         //   ch5 的输入种子来自 ch4 终态）→ 下调到 1.95e8 稳住中段，实测 D376。
-        { name: '星域的胃口', desc: '让本章的产出堆到 1 亿 9500 万。', goal: 1.95e8, progress: s => chEp(s), anchor: '[data-galaxy]' },
+        // v5.2.12（12-14 全链路）：链式实测 ch5 推进 443 天（超 59 天），但**不是本闸的锅**——
+        //   该章 420 天里远征一次都没完成（expTotal 恒 16，D437 才 +3），真正卡点是星图门票：
+        //   火星票 ep:1e7 而 ch5 的 EP 余额峰值仅 3.9M（产出被立即买升级花掉）→ 子玩家攒不到票。
+        //   已补「星图门票攒钱」守则（测试侧）；本闸同步按链式曲线 D372=162.2M 调到 1.62e8，
+        //   使门票一旦买通、远征恢复后节奏回到产量锚（原 1.95e8 对应 D411，偏晚 40 天）。
+        // v5.2.12：链式实测（门票守则生效后）曲线变了——D300=127M、D330=163M、D372=255M、
+        //   D400=327M。要落 D372 需 2.55e8（原 1.62e8 在 D330 就清了，偏早 42 天）。
+        // v5.2.13（12-14 全链路第 6 轮 · 星钟快照修复后重标定）：星线恢复后 ch5 的 chEp 曲线
+        //   （链式输入 prestige=17 / es=900）为 D300=96.9M、D320=108.4M、D340=124.8M
+        //   （≈0.82M/天）→ 原 1.3e8 在 D350 清掉（快 10 天）。按 D372 外推取 1.5e8。
+        { name: '星域的胃口', desc: '让本章的产出堆到 1 亿 5000 万。', goal: 1.5e8, progress: s => chEp(s), anchor: '[data-galaxy]' },
       ],
       // v5.2.9：原 hidden「攒 3 枚星核」也是快项（远征回来就有），一并换成产量闸。
       //   3.0 亿 ≈ D395，作为第二慢项——永远不是推进的必要条件（它只会让「5/7」里
@@ -275,10 +325,24 @@ const BLUEPRINTS = Object.freeze({
       daily: [
         // v5.2.11 实测：ch8 的「本章远征五次」全程不动（远征需要燃料/星尘铺路，星线未通时冻结），
         //   成了 5/6 门槛上的死项。换成同一条战线里**确实在推进**的「星区三控」（实测已控 5 个）。
-        { name: '星区三控', desc: '控制三个星区。', goal: 3, progress: s => sectorsHeld(s), anchor: '[data-sector-attack]' },
+        // v5.2.12（12-14 全链路链式实测）：**「5/7 算术」陷阱复发**——旧 ch8 的 6 项里
+        //   guide1/guide3/daily1 全是 sectorsHeld（1/2/3 同维度递增），加上 guide2 船坞成军，
+        //   4 项快项在 D300 前全清；第 5 项只要 hidden「击退反攻」一达成即放行 →
+        //   D303 就推进（实测 chEp 才 25M / 闸 15.5G），慢项完全没参与，推进日由动作时机决定。
+        //   按既定配比改成 **4 快 + 2 慢**：daily1 从「星区三控」（与 guide 重复的第三档）换成
+        //   chEp 产量闸当节奏锚；daily2 1.55e10 保留为第二慢项（备胎，不夺锚）。
+        //   闸值取 4.5e9：ch9（紧接本章）链式 D372=5.57G，ch8 产能略低于 ch9 → 预计 D≈370~380。
+        { name: '星域的产能', desc: '让本章的产出堆到 45 亿。', goal: 4.5e9, progress: s => chEp(s), anchor: '[data-sector-attack]' },
         // v5.2.11 实测：chEp 在 ch8 是**跨晋升累计**（晋升会清零 runEarned），D406=17.5G、D621=60.5G。
         //   15.5G ≈ D372（目标中段），晋升锯齿轮带来的 ±10% 由 360~384 窗口吸收。
-        { name: '星域的胃口', desc: '让本章的产出堆到 155 亿。', goal: 1.55e10, progress: s => chEp(s), anchor: '[data-galaxy]' },
+        // v5.2.13（第 6 轮链式）：ch8 实测 chEp D360=12.6G、D372=13.8G、D384=15.7G（≈1.6G/天）
+        //   → 原 1.84e10 在 D405 清掉（慢 21 天）。按 D372 真值下调到 1.40e10（预计 D373）。
+        // v5.2.14（第 7 轮链式，星钟修好后的真曲线）：D330=5.46G、D350=6.86G、D370=7.90G
+        //   → 1.40e10 直到 D452 才清（慢 68 天）。1.6G/天 是**被幻觉航程堵住时**的斜率，作废。
+        // v5.2.15（第 8→9 轮：ch7 从 416 收紧到 373 后，ch8 的输入变弱，整条曲线下移）：
+        //   实测 D240=3.33G、D280=6.59G、D291=8.15G（≈1.4e8/天）→ 8.3e9 在 D292 就清（快 80 天）。
+        //   按同斜率外推 D372 ≈ 8.15G + 80×1.4e8 ≈ 1.94e10 → 取 1.95e10（daily1 4.5e9 仍在 D254，是第一档）。
+        { name: '星域的胃口', desc: '让本章的产出堆到 195 亿。', goal: 1.95e10, progress: s => chEp(s), anchor: '[data-galaxy]' },
       ],
       hidden: { name: '击退反攻', desc: '击退一次帝国反攻。星图边缘会安静很久。', goal: 1, progress: s => ((s.galactic && s.galactic.raidsRepelled) || 0), anchor: '[data-sector-attack]' },
     },
@@ -301,7 +365,12 @@ const BLUEPRINTS = Object.freeze({
         //   cps 614M）→ 4.8e13 ≈ D372。
         //   三跑 4.8e13 → D358。尾段 chEp：D345=4.28e13、D355=4.71e13（≈0.043e13/天）
         //   → 5.2e13 ≈ D367（落在 360~384 中段，留链式 ±20 天余量）。
-        { name: '造物的胃口', desc: '让本章的产出堆到 52 万亿。', goal: 5.2e13, progress: s => chEp(s), anchor: '[data-galaxy]' },
+        // v5.2.13（第 6 轮链式）：ch12 实测 chEp D360=24.7T、D372=27.2T、D384=29.9T（≈2.7T/天）
+        //   → 原 5.2e13 在 D458 清掉（慢 74 天）。按 D372 真值下调到 2.75e13。
+        // v5.2.15（第 9 轮 · ch11 定稿 373 后的真实长跑曲线）：ch12 实测 D300=1.19e14、
+        //   D340=2.48e14、**D360=2.97e14、D372=3.29e14**、D384=3.75e14 → 取 3.28e14 落 D372。
+        //   （探测用的 1.2e15 跑到 D500，整章慢 128 天。）
+        { name: '造物的胃口', desc: '让本章的产出堆到 328 万亿。', goal: 3.28e14, progress: s => chEp(s), anchor: '[data-galaxy]' },
       ],
       hidden: { name: '六殖民地', desc: '把六个星系都变成你的服务器。', goal: 6, progress: s => colonies(s), anchor: '[data-galaxy]' },
     },
@@ -327,7 +396,17 @@ const BLUEPRINTS = Object.freeze({
           const base = Math.max(1, m.base || 1);
           return (s.runEarned || 0) >= base * 2 ? 1 : 0;
         }, anchor: '[data-mirror-contract]' },
-        { name: '契约的胃口', desc: '让本章的产出堆到 17 亿。', goal: 1.7e9, progress: s => chEp(s), anchor: '[data-mirror-contract]' },
+        // v5.2.12（12-14 全链路链式实测）：ch7 曾 294 天推进（超快 66 天）——三个 chEp 闸
+        //   全部偏早：guide3 1.7e9 在 D288 清、daily2 1.85e9 在 D290 清。链式曲线（prestige=22 /
+        //   es=1300 输入）为 D200=690M、D250=1231M、D293=1993M（≈17.7M/天，超线性）。
+        //   按 D372 外推 ≈3.39e9 → guide3 设 3.0e9（引导链最晚 D≈355，留解锁余量）、
+        //   daily2 设 3.3e9（节奏锚，预计 D≈368~374）。两档形成阶梯，hidden 3.6e9 作备胎。
+        // v5.2.13（12-14 第 6 轮链式 · 星钟修复后曲线整体下移）：远征真的跑起来后，EP 有一部分
+        //   变成了门票（galaxyCost 含 ×5 的 EP），ch7 的 chEp 曲线比「星线被幻觉航程堵死」时低一档：
+        //   实测 D340=1.217G、D372=1.51G（≈9M/天）。原 3.4e9 直到 D503 才清 → 整章 516 天。
+        // v5.2.14（第 8 轮链式实测复核）：1.40e9 到 D402 才清、1.52e9 到 D416 → 整章 416 天（慢 44）。
+        //   实测真值：D360=1.036G、**D372=1.123G**、D400=1.392G（≈9.6M/天）。按 D372 取 1.10e9。
+        { name: '契约的胃口', desc: '让本章的产出堆到 11 亿。', goal: 1.1e9, progress: s => chEp(s), anchor: '[data-mirror-contract]' },
       ],
       daily: [
         { name: '本章远征三次', desc: '本章派出三支探测队。', goal: 3, progress: delta('expeditionsDone', s => s.expeditionsDone || 0), anchor: '[data-galaxy]' },
@@ -335,9 +414,10 @@ const BLUEPRINTS = Object.freeze({
         //   RP 出口极敏感——修完「RP 满仓仍开蒸馏」之后整条曲线后移（2.45e9 从 D364 拖到 D399）。
         //   实测 chEp：D350=1.60G、D360=1.71G、D365=1.77G、**D372=1.84G**、D380=1.93G、D390=2.28G。
         //   取 1.85e9 → 落 D≈372（目标中段）。第二慢项 hidden 2.0e9 只作备胎、不参与推进日。
-        { name: '镜像的胃口', desc: '让本章的产出堆到 18 亿 5000 万。', goal: 1.85e9, progress: s => chEp(s), anchor: '[data-mirror-war]' },
+        // v5.2.14（第 8 轮链式）：按真值 D372=1.123G 下调节奏锚到 1.13e9（≈D373）；hidden 1.25e9 备胎。
+        { name: '镜像的胃口', desc: '让本章的产出堆到 11 亿 3000 万。', goal: 1.13e9, progress: s => chEp(s), anchor: '[data-mirror-war]' },
       ],
-      hidden: { name: '另一条时间线也在数钱', desc: '让本章的产出堆到 20 亿。没有人要求你走到这里。', goal: 2.0e9, progress: s => chEp(s), anchor: '[data-mirror-contract]' },
+      hidden: { name: '另一条时间线也在数钱', desc: '让本章的产出堆到 12 亿 5000 万。没有人要求你走到这里。', goal: 1.25e9, progress: s => chEp(s), anchor: '[data-mirror-contract]' },
     },
     {
       guide: [
@@ -363,9 +443,32 @@ const BLUEPRINTS = Object.freeze({
       //   推到 D≈372 需 4.5e12。
       daily: [
         { name: '战功累积', desc: '累计入账 30 点战功。', goal: 30, progress: meritTotal, anchor: '[data-mirror-war]' },
-        { name: '镜像的席位', desc: '让本章的产出堆到 4.5 万亿。', goal: 4.5e12, progress: s => chEp(s), anchor: '[data-mirror-council]' },
+        // v5.2.12（12-14 全链路链式实测，**重大标定错误**）：ch10 跑满 750 天预算仍未推进。
+        //   旧闸 4.5e12 是在「单章高产能种子」下标定的（那次 D372 达标），但**链式输入**
+        //   （prestige=26 / es=1800，无 ch9 的指数跃变）产能低一个数量级：实测
+        //   D200=5.4G、D300=14.5G、D372=22.5G、D500=61.2G、D750=456G(4.56e11)——
+        //   4.5e12 要到 D≈1150，远超预算。验收口径是链式，故按链式 D372 真值定 2.3e10
+        //   （预计 D≈375）。hidden 2.5e10 保持高于 daily2，只作备胎不夺锚。
+        //   教训：晚期章闸值必须用**链式**曲线标定，单章种子的指数跃变会给出 10~200 倍的假值。
+        // v5.2.13（12-14 第 6 轮链式 · 推翻上一版「链式真值」结论）：上一版把 4.5e12 砍到 2.3e10，
+        //   依据的「链式低一个数量级」曲线其实是**星钟快照缺键**造成的（在途远征 startDay=391.9
+        //   而新章 starDay 从 0 起算 → 一个槽位被幻觉航程占死 392 天，星线半停摆）。
+        //   修好 starchart 快照后 ch10 的 chEp 回到与 ch9/ch11 同量级（ch9 D372=18.2T、
+        //   ch11 D372=16.9T），2.3e10 进章 40 天内就清掉（第 6 轮链 ch9 的 45 天宽限窗里
+        //   直接把 ch10 也推了过去 → 链式章号错位 FAIL）。按邻居章同量级取 1.6e13（待本轮实测微调）。
+        // v5.2.14（第 7 轮链式实测）：ch10 的 chEp 曲线并不比邻居低——D160=1.67T、D180=3.56T、
+        //   D200=10.5T（≈3.5e11/天且在加速）。1.6e13 在 D216 清掉（快 160 天）。
+        //   按同斜率外推 D375 ≈ 10.5T + 175×3.5e11 ≈ 7.2e13；后期 cps 抬升会更快，取 6.5e13
+        //   （宁可略晚、由 360~384 带宽吸收）。hidden 同步抬到 7.0e13，只作备胎。
+        // v5.2.15（第 9 轮 ch8=376 / ch9=381 定稿后的真实长跑曲线，ch10 跑到 750 天采样）：
+        //   **指数外推再次翻车**——按 cps 日环比外推的 8e14 到 750 天才 2.16e14，整章判 FAIL。
+        //   实测锚点：D300=8.78T、D340=14.2T、**D360=16.2T、D372=17.9T**、D384=20.1T、D400=24.5T
+        //   （≈1.4e11/天，早已脱离指数段、转为近线性）。取 1.79e13 直接落 D372。
+        //   结构隐患记在此：guide1/2/3 + daily1 全是跨章绝对量（进章即绿），推进日 100% 由本闸决定，
+        //   所以这里只能用**实测点**、不能外推。
+        { name: '镜像的席位', desc: '让本章的产出堆到 17 万 9000 亿。', goal: 1.79e13, progress: s => chEp(s), anchor: '[data-mirror-council]' },
       ],
-      hidden: { name: '另一条时间线的账本', desc: '让本章的产出堆到 4.8 万亿。没有人要求你走到这里。', goal: 4.8e12, progress: s => chEp(s), anchor: '[data-mirror-council]' },
+      hidden: { name: '另一条时间线的账本', desc: '让本章的产出堆到 26 万亿。没有人要求你走到这里。', goal: 2.6e13, progress: s => chEp(s), anchor: '[data-mirror-council]' },
     },
   ],
   delve: [{
@@ -382,13 +485,23 @@ const BLUEPRINTS = Object.freeze({
     //   层数真源是 `S.delve.depth`。同时「首次注入」把门槛改成「深度 ≥1 或经验 >0」，
     //   避免只注入了一部分（xp 有值但不足一级）时判死。
     daily: [
-      { name: '深度十层', desc: '把深潜推到第 10 层。', goal: 10, progress: s => ((s.delve && s.delve.depth) || 0), anchor: '[data-delve-inject]' },
+      // v5.2.13（12-14 第 6 轮链式 · ch11 慢 118 天的真因）：原「深度十层」是**跨章绝对量**，
+      //   而深潜深度由 VS 供给驱动（每层 levelNeed 递增），链式实测 D276 时 chEp 闸就清了，
+      //   整章却拖到 D482 —— 卡的就是第 10 层（D1 深度=1，D200=6、D300=7、D400=9）。
+      //   按既定口径「改职守、不动门控」：深度项改成**章内增量**（本章再下潜 2 层，≈D100），
+      //   绝对层数留给 hidden（20 层，永不参与推进）；节奏锚回到 chEp。
+      { name: '再下潜两层', desc: '本章把深潜再推进两层。', goal: 2, progress: delta('delveDepth', s => ((s.delve && s.delve.depth) || 0)), anchor: '[data-delve-inject]' },
       // 闸值标定（v5.2.11 ch11 实测）：1.0e12 在 D≈130 就被清掉，真正决定推进日的是
       //   「深度十层」（D293）；该日 chEp 已达 13.3T。要让天数回到 360~384，闸必须压过深度项：
       //   实测 chEp D250=7.49T、D280=10.92T、D290=13.32T（≈0.15T/天且在加速）→ 2.6e13 ≈ D370。
       // 四跑 2.6e13 → D345（还差 25 天）。尾段 cps 稳定在 5e8 → chEp 近似线性 +3e11/天
       //   （D320=1.85e13、D340=2.46e13）→ 3.4e13 ≈ D372。
-      { name: '虚空的胃口', desc: '让本章的产出堆到 34 万亿。', goal: 3.4e13, progress: s => chEp(s), anchor: '[data-delve-inject]' },
+      // v5.2.13（第 6 轮链式，深度项已改章内增量）：实测 chEp D360=15.6T、D372=16.9T、
+      //   D384=18.5T（≈1.1T/天）→ 取 1.72e13（预计 D373）。
+      // v5.2.15（第 9 轮 · ch10 定稿后的真实长跑曲线）：ch11 实测 D300=1.11e14、D340=2.13e14、
+      //   **D360=2.52e14、D372=2.85e14**、D384=3.24e14（≈2.8e12/天，近线性）→ 取 2.85e14 落 D372。
+      //   （探测用的 1.2e15 一直跑到 D528，整章慢 156 天——再次证明晚期章只能按实测点定，不能外推。）
+      { name: '虚空的胃口', desc: '让本章的产出堆到 285 万亿。', goal: 2.85e14, progress: s => chEp(s), anchor: '[data-delve-inject]' },
     ],
     hidden: { name: '虚空之心', desc: '在深潜里走到 20 层。外面什么都没有，只有你自己的回声。', goal: 20, progress: s => ((s.delve && s.delve.depth) || 0), anchor: '[data-delve-inject]' },
   }],

@@ -136,6 +136,14 @@ test('残页/战线进度条：全宽条 + 剩余天数进按钮（星际范本�
   assert.ok(!/data-chron-bar-kind="search"[\s\S]{0,80}stepTask/.test(relSrc), '不得把 stepTask 标成 search');
 });
 
+test('战线拍点串行展示：只露当前一拍，删「——推进中」', () => {
+  assert.ok(/if \(st === 'pending' && shownStepId && step\.id !== shownStepId\) return ''/.test(relSrc),
+    '未轮到的 pending 拍不应渲染');
+  assert.ok(/const shownStepId = activeTask \? activeTask\.stepId : nextPending && nextPending\.id/.test(relSrc),
+    '推进中/下一拍只能有一条');
+  assert.ok(!/——推进中/.test(relSrc), '推进中字样应删除');
+});
+
 test('gd-bar-row 不再用 flex:1 1 100%（纵向容器里会塌成 0 高）', () => {
   assert.ok(/\.gd-bar\.gd-bar-row\s*\{[^}]*flex:\s*0 0 auto/.test(cssSrc), 'gd-bar-row 应改为不参与 flex 分配');
   assert.ok(!/\.gd-bar\.gd-bar-row\s*\{[^}]*flex:\s*1 1 100%/.test(cssSrc), '旧写法会让条高度归零');

@@ -14,7 +14,7 @@
 //   平时恒「正常」，欠薪及以下照旧死锁（w.state !== 'ok' 分支）。
 import { S } from '../state.js';
 import { BALANCE } from '../data/balance.js';
-import { SEC_PER_GAMEHOUR } from '../core/time.js';
+import { SEC_PER_GAMEHOUR, gameNow } from '../core/time.js';
 import { staffSalaryPerSec, wageDebtMult, wageKeepCostMult, wageLoseChance, fmt } from './economy.js';
 import { crewPush } from './crew.js'; // v3.1.0 反馈③：班组流水（状态切换写入班组事件）
 import { ledgerTake, ledgerPeek } from '../core/flowEngine.js'; // v4.6.25 反馈③：扣薪并入帧内流水，与产出同帧互抵
@@ -126,7 +126,9 @@ export function tickWages(dt, st = S) {
   function grantRestBonus(w, st = S) {
     if ((w.dormantSec || 0) >= W.restCompGh) {
       st.restBonusMult = W.restBonusMult || 1.5;
-      st.restBonusUntil = Date.now() + (W.restBonusGh || 4.8) * SEC_PER_GAMEHOUR * 1000; // 真实秒落地
+      // v5.2.16 单口径收口：economy.js 一直用 gameNow(st) 读这个截止时刻，写入却用 Date.now() →
+      //   暂停/弹框期间 gameMs 冻结而墙上钟照走，剩余时间被真实时间偷走。改为同一个 gameNow 写入。
+      st.restBonusUntil = gameNow(st) + (W.restBonusGh || 4.8) * SEC_PER_GAMEHOUR * 1000;
       wlog(`休眠 ${Math.round(w.dormantSec)} 游戏时后恢复：获得休眠补偿，产出 ×${st.restBonusMult} 持续 ${Math.round((W.restBonusGh || 4.8) * SEC_PER_GAMEHOUR)}s`, 'good');
       if (toastFn) toastFn('😴 休眠补偿：恢复后产出 ×1.5（120s）');
     }

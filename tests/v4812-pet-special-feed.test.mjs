@@ -59,6 +59,24 @@ test('S1b v5.2.5：解锁下一只的份数递增（5/10/15…），不再是固
   assert.equal(D.petSpecialUnlocked(S, 'robot'), true, '补齐 10 份才解锁下一只');
 });
 
+test('S1c v5.3.1：下一只解锁后上一只改买 ×5；未拥有的异兽不解锁', () => {
+  fresh(['hamster', 'cat']);
+  assert.equal(D.petSpecialBatch(S, 'hamster'), 1, '猫未解锁时庭鼠仍单份');
+  for (let i = 0; i < 5; i++) assert.ok(P.buySnackSpecial('hamster'));
+  assert.equal(D.petSpecialUnlocked(S, 'cat'), true);
+  assert.equal(D.petSpecialBatch(S, 'hamster'), 5, '下一只解锁后上一只变 ×5');
+  const bought = S._petBuys['sp_hamster'];
+  const stock = S.petSnackSpecial.hamster;
+  assert.ok(P.buySnackSpecial('hamster'));
+  assert.equal(S._petBuys['sp_hamster'], bought + 5, '一次计入 5 份解锁进度');
+  assert.equal(S.petSnackSpecial.hamster, stock + 5, '一次入仓 5 份');
+  assert.equal(D.petSpecialBatch(S, 'cat'), 1, '链尾没有下一只，仍单份');
+  // 未买入的异兽即使塞了买过计数也不解锁（渲染链不含它）
+  S._petBuys['sp_robot'] = 999;
+  assert.equal(D.petSpecialUnlocked(S, 'robot'), false);
+  assert.equal(P.buySnackSpecial('robot'), false);
+});
+
 test('S2 未解锁的专用零食不可购买（不扣 PT、不入仓）', () => {
   fresh(['hamster', 'cat']);
   const pt0 = S.pt;

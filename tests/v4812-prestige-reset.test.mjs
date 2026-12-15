@@ -39,11 +39,10 @@ function logCount() {
 }
 
 test('v5.3 净化节点按大玩法跨晋升保留，深渊科技同样保留', () => {
-  const keep = crossRunUpgradeSubset({ purifier1: 3, purifier3: 1, dmsight: 2, dmprotocol: 1, storage: 9 });
+  const keep = crossRunUpgradeSubset({ purifier1: 3, purifier3: 1, race_auto_maint: 1, storage: 9 });
   assert.equal(keep.purifier1, 3, '净化节点 I 跨晋升保留');
   assert.equal(keep.purifier3, 1, '净化节点 III 跨晋升保留');
-  assert.equal(keep.dmsight, 2, 'DM 科技跨晋升保留');
-  assert.equal(keep.dmprotocol, 1, 'DM 科技跨晋升保留');
+  assert.equal(keep.race_auto_maint, 1, 'P房科技跨晋升保留');
   assert.equal(keep.storage, undefined, '普通 EP 升级不保留');
 });
 

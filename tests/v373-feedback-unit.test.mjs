@@ -171,29 +171,30 @@ test('F2 买载具不改变 computeCps，也不进 CPS 来源明细', () => {
   assert.ok(!ECON.includes('${fmt(vehicle)}'), '读侧已删除载具明细分支');
 });
 
-test('F3 载具协议 ×1.5 作用于 DM 采集速率（不再乘 CPS）', () => {
+test('F3 v5.3.1：P房三项加成删除，DM 采集与事件奖励不再吃科技乘区', () => {
   reset({ upgrades: { scooter: 3 } });
   const m0 = vehicleRateMult();
   const dm0 = vehicleDmPerMin();
   const cps0 = computeCps();
-  S.upgrades.dmprotocol = 1;
-  const m1 = vehicleRateMult();
-  assert.ok(Math.abs(m1 / m0 - BALANCE.vehicles.protocolMult) < 1e-9, `速率乘区 ×${BALANCE.vehicles.protocolMult}`);
-  assert.ok(Math.abs(vehicleDmPerMin() / dm0 - BALANCE.vehicles.protocolMult) < 1e-9, 'DM/min 同比例提升');
-  assert.ok(Math.abs(computeCps() - cps0) < 1e-9, '协议不再抬高 EP 产出');
-  assert.match(ECON, /if \((?:S|st)\.upgrades\.dmprotocol\) m \*= BALANCE\.vehicles\.protocolMult/, '乘区落在 vehicleRateMult');
-  assert.ok(!ECON.includes('全载具 CPS ×1.5'), 'CPS 侧旧乘区已删');
+  S.upgrades.dmprotocol = 1; // 旧档残留键也不得再生效
+  S.upgrades.dmsight = 1;
+  assert.equal(vehicleRateMult(), m0, '载具协议不再抬高 DM 采集');
+  assert.equal(vehicleDmPerMin(), dm0, 'DM/min 不变');
+  assert.equal(computeCps(), cps0, '深渊视觉不再抬高全局产出');
+  assert.ok(!ECON.includes('dmprotocol'), '经济模块已无协议乘区');
+  assert.ok(!ECON.includes('dmsight'), '经济模块已无视觉乘区');
+  assert.ok(!('protocolMult' in BALANCE.vehicles), '协议常量已删除');
 });
 
-test('F4 探采消耗与产出同倍率缩放（连续结算口径不破坏）', () => {
+test('F4 v5.3.1：探采消耗与产出汇率不再被 P房协议改动', () => {
   reset({ upgrades: { scooter: 1 }, ep: 1e12, dm: 0 });
   const a = probeFlowPerSec();
-  S.upgrades.dmprotocol = 1;
+  S.upgrades.dmprotocol = 1; // 旧档残留键
   const b = probeFlowPerSec();
   assert.ok(a.dmPerSec > 0 && a.epPerSec > 0, '基础态有探采流');
-  assert.ok(Math.abs(b.dmPerSec / a.dmPerSec - 1.5) < 1e-9, 'DM/s ×1.5');
-  assert.ok(Math.abs(b.epPerSec / a.epPerSec - 1.5) < 1e-9, 'EP 消耗 ×1.5（对称）');
-  assert.ok(Math.abs(b.epPerDm - a.epPerDm) < 1e-9, '汇率不因协议改变');
+  assert.equal(b.dmPerSec, a.dmPerSec, 'DM/s 不再被协议放大');
+  assert.equal(b.epPerSec, a.epPerSec, 'EP 消耗不再被协议放大');
+  assert.equal(b.epPerDm, a.epPerDm, '汇率不变');
 });
 
 test('F5 载具仍然真实扣 EP、入账 DM（核心玩法不回归）', () => {
@@ -220,5 +221,5 @@ test('F6 探采平台卡只展示 -X EP/天 +Y DM/天（旧载具卡与 /s 口�
 test('F7 Wiki / 配置注释同步', () => {
   assert.match(WIKI, /载具只消耗 EP 换取 DM、不提供 EP 产出/, 'Wiki 说明新口径');
   assert.match(WIKI, /载具 cps = 0/, '公式附录同步');
-  assert.match(read('src/data/balance.js'), /载具协议 → 全载具 DM 采集速率 ×1\.5/, '配置注释同步');
+  assert.match(read('src/data/balance.js'), /v5\.3\.1：载具协议.*随 P房加成一起删除/, '配置注释同步：P房不再给 DM 采集加成');
 });

@@ -1,7 +1,7 @@
 import { S, save } from '../state.js';
 import { perDay } from '../core/format.js'; // v5.2.0：孵化速率改「/天」一位小数
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块
-import { petBaseMult, petLevelMilestoneMult, petsStarving as _petsStarving, petKindOf, petFedIds, PET_FOOD_GOODS, PET_SNACK, PET_SNACK_SPECIAL_EXP, PET_TREATS, PET_QUEST, petQuestCount, petQuestNeed, petQuestHint, enqueueHiddenPets, hiddenPetLogTick, petGenericSnackExpMult, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost, petGoodsUnlocked, petSpecialUnlocked, petSpecialChain, HUNGER_MAX, HUNGER_EAT_RATE, HUNGER_DECAY_RATE, HUNGER_SLOW_BELOW, HUNGER_SLOW_MULT, STARVE_DEATH_SEC } from '../data/pets.js';
+import { petBaseMult, petLevelMilestoneMult, petsStarving as _petsStarving, petKindOf, petFedIds, PET_FOOD_GOODS, PET_SNACK, PET_SNACK_SPECIAL_EXP, PET_TREATS, PET_QUEST, petQuestCount, petQuestNeed, petQuestHint, enqueueHiddenPets, hiddenPetLogTick, petGenericSnackExpMult, snackSpecialPrice, petSiloFoodCap, petSiloSnackCap, siloFoodCost, siloSnackCost, petGoodsUnlocked, petSpecialUnlocked, petSpecialChain, petSpecialBatch, HUNGER_MAX, HUNGER_EAT_RATE, HUNGER_DECAY_RATE, HUNGER_SLOW_BELOW, HUNGER_SLOW_MULT, STARVE_DEATH_SEC } from '../data/pets.js';
 import { getStorylinePets } from '../core/storylineContent.js'; // v3.7.0：异兽表按当前故事线动态合并
 import { elv, echoLv, fmt, petMult, ptCap, spendRes, buyRes } from './economy.js'; // v3.3.9 反馈⑦：PT 上限（满仓即停） // v5.1.12：回响·异兽共鸣（宠经 +100%/级）
 import { BALANCE, hatchCfgFor } from '../data/balance.js'; // v3.4.0 反馈③：孵化汇率与 tick 同源；v5.2.0 按章折算
@@ -11,7 +11,7 @@ import { converterThreadBoost, setConverterEnabled } from './threadBinding.js'; 
 import { checkEasterEggs } from './progression.js';
 import { log } from '../core/runtime.js';
 import { flowMultiplier } from '../core/flowEngine.js'; // v4.8.8：孵化速率与真实结算同源（效能编排 × 领导）
-import { GAME_SEC_PER_REAL } from '../core/time.js'; // v4.8.14：陪伴任务按游戏秒累计（与 projects.js 目标同口径）
+import { GAME_SEC_PER_REAL, gameNow } from '../core/time.js'; // v4.8.14：陪伴任务按游戏秒累计；v5.3.1：宠物经验事件改游戏时钟
 
 // v4.8.7：隐藏异兽的日志先入队，按游戏天逐条出现（不一次性刷屏）
 function flushHiddenPets() {
@@ -133,7 +133,7 @@ export function gainPetExp(dt) {
   // v3.2.1 反馈⑨：粮食断供时休战（不获得经验、出战份失效）——恢复缓冲：补粮即回
   if (petStarving()) return;
   let mult = 1;
-  if (Date.now() < S.petXpUntil) mult *= 2;
+  if (gameNow(S) < S.petXpUntil) mult *= 2;
   mult *= petMult('exp'); // v4.6.49 窥视者「出战经验 +20%」：petMult 出战口径——休战/未出战不生效
   // v5.1.12：回响·异兽共鸣「宠物经验 +100%/级」实装——原描述在 balance.js 挂着但全仓无消费点（死数据）。
   mult *= 1 + echoLv('echo_pet');
@@ -386,21 +386,31 @@ function feedPetOnce(id) {
 }
 
 // v4.6.29 专用零食：效果好且贵——m09922 后改为买入「零食仓·专用货架」（按宠物类型分格），
-// 在该异兽卡上点「投喂」才消耗（feedPet 先吃专用）；价格按档位 150×tier。
+// 在该异兽卡上点「投喂」才消耗（feedPet 先吃专用）；价格按档位 60×tier。
+// v5.3.1：下一只解锁后本档一次买 5 份；买不起 5 份/仓容不够时自动退回单份。
+export function snackSpecialBuyPlan(id, st = S) {
+  const p = st.pets && st.pets[id];
+  if (!p || p.level >= 100) return null;
+  const unit = snackSpecialPrice(petTierOf(id, p));
+  const full = petSpecialBatch(st, id);
+  const room = petSnackCap() - snackTotalStock();
+  const n = (full > 1 && ((Number(st.pt) || 0) < unit * full || room < full)) ? 1 : full;
+  return { n, unit, cost: unit * n, exp: PET_SNACK_SPECIAL_EXP * n, room, ok: room >= n && (Number(st.pt) || 0) >= unit * n };
+}
+
 export function buySnackSpecial(id) {
   const p = S.pets[id];
   if (!p || p.level >= 100) return false;
   if (!petGoodsUnlocked(S, 'special')) return false; // v4.8.9：先买够通用零食
   if (!petSpecialUnlocked(S, id)) return false;      // v4.8.12：专用货架逐只解锁
-  const price = snackSpecialPrice(petTierOf(id, p));
-  if ((S.pt || 0) < price) return false;
-  if (snackTotalStock() >= petSnackCap()) return false; // v4.6.46：专用零食同样占零食仓容量
-  S.pt -= price;
-  spendRes('pt', price); buyRes('pt');
+  const plan = snackSpecialBuyPlan(id);
+  if (!plan || !plan.ok) return false;
+  S.pt -= plan.cost;
+  spendRes('pt', plan.cost); buyRes('pt');
   S.petSnackSpecial = S.petSnackSpecial || {};
-  S.petSnackSpecial[id] = (S.petSnackSpecial[id] || 0) + 1;
+  S.petSnackSpecial[id] = (S.petSnackSpecial[id] || 0) + plan.n;
   S._petBuys = S._petBuys || {};
-  S._petBuys['sp_' + id] = (S._petBuys['sp_' + id] || 0) + 1; // v4.8.12：解锁下一只的专用货架
+  S._petBuys['sp_' + id] = (S._petBuys['sp_' + id] || 0) + plan.n; // v4.8.12：解锁下一只的专用货架（×5 一次补齐）
   return true;
 }
 
@@ -790,17 +800,18 @@ export function renderPetGrid(container) {
       for (const id of petSpecialChain(S)) {
         if (!petSpecialUnlocked(S, id)) continue;
         const p = S.pets[id];
-        const price = snackSpecialPrice(petTierOf(id, p));
-        const ok = (S.pt || 0) >= price;
+        const plan = snackSpecialBuyPlan(id);
+        if (!plan) continue;
+        // v5.3.1：下一只解锁后卡面直接写 ×5（价格 / 经验同步 ×5），买不起则退回单份口径
         // v4.6.31 反馈③：风味零食——不点名适合谁（「芝士块」而不是「庭鼠零食」），icon 给联想线索
         // v4.6.32 反馈③：描述走拟人短句（flavor）——不提是谁，但一看就知道是谁的心头好
         const tr = PET_TREATS[id] || { icon: p.icon, name: `${p.name}粮`, flavor: '总有一位会惦记的小食。' };
         const ownN = (S.petSnackSpecial && S.petSnackSpecial[id]) || 0;
-        html += `<div class="pet-card${ok ? '' : ' cant'}" data-pet-snack-special="${id}" title="${tr.flavor}（买入零食仓·专用货架${ownN > 0 ? `，存量 ${ownN}` : ''}，在该异兽卡上点「投喂」消耗 +${PET_SNACK_SPECIAL_EXP} 经验）">
+        html += `<div class="pet-card${plan.ok ? '' : ' cant'}" data-pet-snack-special="${id}" title="${tr.flavor}（买入零食仓·专用货架${ownN > 0 ? `，存量 ${ownN}` : ''}，在该异兽卡上点「投喂」消耗 +${PET_SNACK_SPECIAL_EXP} 经验）">
         <span class="pet-stock-badge">${ownN}</span>
-        <div class="icon">${tr.icon}</div><div class="n">${tr.name}</div>
-        <div class="lv">-${price} PT</div>
-        <div class="pet-fx">+${PET_SNACK_SPECIAL_EXP} 经验</div></div>`;
+        <div class="icon">${tr.icon}</div><div class="n">${tr.name}${plan.n > 1 ? ` ×${plan.n}` : ''}</div>
+        <div class="lv">-${plan.cost} PT</div>
+        <div class="pet-fx">+${plan.exp} 经验</div></div>`;
       }
     }
     // —— 仓库（扩容）—— v4.6.39 反馈②（m10193）：粮仓/零食仓的库存升级单独分一类

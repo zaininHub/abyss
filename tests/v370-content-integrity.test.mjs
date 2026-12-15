@@ -169,7 +169,7 @@ test('E2 recordPolicyRun 适配 {id,lv} 对象格式，政策历史可累积', (
   recordPolicyRun();
   assert.equal(S.policyRuns.length, 1, '政策历史应记入一轮');
   assert.equal(S.policyRuns[0].picks.length, 2, '应识别出 2 项已选政策');
-  assert.ok(S.policyRuns[0].picks.some(x => x.includes('秩序指令')));
+  assert.ok(S.policyRuns[0].picks.some(x => x.includes('精简编制'))); // v5.2.11：order_route 更名
   S.policies = {}; S.policyRuns = [];
 });
 

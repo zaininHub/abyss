@@ -43,8 +43,14 @@ test('主循环推进游戏时钟（暂停 / 离线冻结）', () => {
 test('gameNow 口径字段不得进绝对时钟清单（否则暂停时剩余时间凭空膨胀）', () => {
   // 实报 bug：深入剩余 103795s（约 28.8 小时）——until 用 gameNow 算、暂停时 gameMs 冻结，
   //   却仍在 ABSOLUTE_CLOCK_PATHS 里被按真实暂停时长顺延，一进一出剩余时间滚雪球。
-  for (const p of ['riftExpedition.until', 'activeRift.expiresAt', '_collapseAt']) {
+  const gameClockPaths = ['riftExpedition.until', 'activeRift.expiresAt', '_collapseAt',
+    'buffUntil', 'clickBuffUntil', 'petXpUntil', 'fuseLuckUntil'];
+  for (const p of gameClockPaths) {
     assert.ok(!ABSOLUTE_CLOCK_PATHS.includes(p), `${p} 已改 gameNow 口径，不得在 ABSOLUTE_CLOCK_PATHS`);
+  }
+  const events = SRC('src/modules/events.js');
+  for (const p of ['buffUntil', 'clickBuffUntil', 'petXpUntil', 'fuseLuckUntil']) {
+    assert.ok(!new RegExp(`${p} = Date\\.now\\(\\)`).test(events), `${p} 不得用 Date.now 写入`);
   }
   // startedAt / runStartedAt 走 Date.now 算天数，必须保留顺延（v4330 约束）
   assert.ok(ABSOLUTE_CLOCK_PATHS.includes('startedAt'));

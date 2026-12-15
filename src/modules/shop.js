@@ -9,7 +9,7 @@ import { createShopDesc, stripPct } from '../ui/shopDesc.js'; // v4.6.2：卡面
 import { pitUnlocked, raceCarTotal } from './racing.js';
 import { faithCap } from '../data/religions.js'; // v4.2.0：仅顶栏 FP 容量显示；圣龛购买已收拢进宗教面板
 import { UPGRADES, dmUpgradeCost, dmUpgradeMax } from '../data/upgrades.js'; // v5.2.0：多级深渊科技成本单一真源
-import { CROSSROAD_BUILDINGS, buildingCost, buildingLevel, buildingMaxed, V21_BUILDINGS, v21Level, v21Maxed, unlockRpV21, unlockMilestoneV21, capOf, crossroadById, crossroadOwned } from '../data/buildings.js';
+import { buildingCost, buildingLevel, buildingMaxed, V21_BUILDINGS, v21Level, v21Maxed, unlockRpV21, unlockMilestoneV21, capOf } from '../data/buildings.js';
 import { getBuildings, getTechs } from '../core/provider.js';
 import { computeCps, costMult, globalMult, fmt, unitCost, bulkCostCalc, vehicleDmPerMin, vehicleEpPerDm, vehicleRateMult, probeFlowPerSec, CAP_EXPANSION_IDS, hasTech, v21BuildingCost, totalDrainPerSec, epStorageCap, epCapAfterBuy, rpCap, dmCap, ptCap, rpCapParts, ptCapParts, dmCapParts, staffOutputPerSec, staffSalaryPerSec, rpProdPerSec, spendRes, buyRes, rpDistillRate } from './economy.js'; // v2.8.30 ③：禁购检查 // v3.0.8：epCapAfterBuy 存储文案统一口径 // v3.0.9：线程产出/薪资变化量 // v3.1.1 反馈⑤：探采汇率递增 // v3.3.3 反馈③：RP 效率递增 // v3.10.5：rpCapParts/ptCapParts/dmCapParts 上限构成分解 // v3.12.13：资源增减/升级统计（任务进度口径） // v4.3.5 反馈⑤：prestigeBoost 工坊总计口径 // v4.3.7 反馈④：rpDistillRate 蒸馏按钮并入开关行
 import { BALANCE, hatchCfgFor } from '../data/balance.js';
@@ -27,8 +27,6 @@ import { converterEnabled, setConverterEnabled, converterThreadBoost, converterU
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块 // v3.3.1：蒸馏开关与班组/快捷开关同口径 // v4.3.7 反馈③：探采页头开关加载具解锁门
 import { autoBuildUnlocked, autoBuildActivateCost, autoBuildActivable, activateAutoBuild, allResDiscovered, autoFeedUnlocked, autoFeedActivateCost, autoFeedActivable, activateAutoFeed } from './ai.js'; // v4.0.9 反馈⑧：自动购建激活入口迁入研究点「AI 助手」类目；v4.6.33：自动买粮同款激活卡
 // v2.3.2 反馈②：命名彩蛋移除后 checkEasterEggs 在本模块零调用，import 一并清理
-import { loadStoryline, lockStorylineSwitch } from '../core/storylineManager.js';
-import { getStorylinePackage } from '../core/storylineManager.js';
 // v4.8.14：相对论论文链掌握后才开放「跃迁理论」；5.3 已移除该研究项（迁入星际科技线）。
 import { museumStationProgress, hoarderStorageProgress } from './progression.js'; // v2.0.0：囤囤鼠认证实时进度 // v4.3.25 反馈①：馆藏认证按当前工位实时复核
 
@@ -52,6 +50,7 @@ function dmRevealed(u) {
   if (!dmHidden(u)) return true;
   // 无限下探：先开 P房、再买过任意赛车才揭示。
   if (u.id === 'infinite_delve') return pitUnlocked() && raceCarTotal() > 0;
+  if (u.id === 'race_auto_maint') return pitUnlocked(); // v5.3.1：P房开张后才摆出自动维护
   return true;
 }
 // 渲染与购买同源的 Gate：隐藏项未揭示不能买。
@@ -62,7 +61,7 @@ function dmUpgradeGate(u) {
 }
 function dmLevel(u) { return (S.upgrades && S.upgrades[u.id]) || 0; }
 function dmMaxed(u) { return dmLevel(u) >= dmUpgradeMax(u); }
-const DM_SKIP = ['dmsight', 'dmfeed', 'dmprotocol'];
+const DM_SKIP = ['race_auto_maint']; // v5.3.1：P房项只在 #dm-shop 出现，不混进主商店
 // v3.4.8 反馈⑦：「消耗优化」整组（subsist1/2/3、mem、cache）已删除，线程强化只剩产出强化两项
 const THREAD_IDS = ['cpu', 'gpu'];
 
@@ -1119,11 +1118,7 @@ export function refreshShopAffordability() {
     const c = el.querySelector('.cost');
     if (c) c.textContent = `${fmt(cost)} EP`;
   }
-  // v2.2：岔路口三栋 EP 灰态 + 族升级 RP 灰态（1s 快刷，不重建 DOM）
-  for (const [id, el] of crossroadItemEls) {
-    if (crossroadOwned(id, S)) continue;
-    el.classList.toggle('cant', S.ep < 3e5);
-  }
+  // 族升级 RP 灰态（1s 快刷，不重建 DOM）
   for (const [key, el] of familyItemEls) {
     const fam = key.split(':')[0];
     const cfg = BALANCE.familyUpgradeTiers[fam];
@@ -1462,99 +1457,6 @@ function bindV21Delegate(container) {
   });
 }
 
-
-// ========== v2.2 命运的岔路口（三栋互斥定向建筑；open 不买是合法中立路径） ==========
-let crossroadContainer = null;
-let crossroadItemEls = new Map(); // id -> el（open 态可购三栋）
-
-// 购买钩子：loadStoryline 全库调用点之一（另一处 main.ensureStorylineRuntime；PM 定稿断言 2 新口径）。
-// 落账字段集与 migrateSave v4→v5 迁移合成完全同源：buildings[id]=1 + storyline + crossroad='locked' + crossroadLockedBy。
-export function buyCrossroadBuilding(id) {
-  const b = crossroadById(id);
-  if (!b) return false;
-  if (!accessCheck('shop.crossroad', S).ok) return false; // v2.3.0：状态机门控（唯一合法入口；inactive 隐藏 / locked 已立誓）
-  if (crossroadOwned(id, S)) return false;        // 1 级封顶
-  const cost = 3e5;                                // 固定价（PM §2.2：不乘 costMult、不受 30% 钳制）
-  if (S.ep < cost) return false; // v2.8.2 反馈⑪：EP 不足不弹框
-  S.ep -= cost; spendRes('ep', cost);
-  S.buildings[id] = 1;
-  const line = BALANCE.crossroadToLine[id];
-  if (loadStoryline(line)) {
-    lockStorylineSwitch();
-    S.storyline = line;
-    S.crossroad = 'locked';
-    S.crossroadLockedBy = id;
-    S.vowPolicyBoost = true; // v2.8.6 B2a：立誓——本局政策正向幅度 +5%
-    save(S);
-    // v2.2 组长裁定（评论 7698335062311341299 选项③）：立誓 toast 附 5X 章名+文案一次性播报——
-    // 5X 章在剧情条上被 6X 遮蔽（currentChapter 取最后满足章），其叙事由本 toast 承接，随购买路径唯一触发（只播一次）
-    const pkg = getStorylinePackage(line);
-    const ch5 = pkg?.data?.chapters?.append?.find((c) => /^5[ABC]$/.test(c.id));
-    let msg = `已立誓：${pkg?.name || b.name}——本轮锁定该命运线，转生后岔路口将重新开放，可再次选择`;
-    if (ch5) msg += `\n【${ch5.name}】${ch5.desc}`;
-    shopToast(msg);
-    dirty.shop = true; dirty.tech = true; dirty.story = true;
-    return true;
-  }
-  // loadStoryline 失败（理论不可达）：回滚扣款，保持状态机不被污染
-  S.ep += cost;
-  delete S.buildings[id];
-  return false;
-}
-
-export function renderCrossroadBuildings(container) {
-  if (!container) return;
-  crossroadContainer = container;
-  crossroadItemEls.clear();
-  // inactive：第五章前分区整体隐藏（标题+列表，状态机门控，不走 RP/钥匙三重门控）
-  const crTitle = document.getElementById('crossroad-title');
-  if (crTitle) crTitle.style.display = (S.crossroad === 'inactive') ? 'none' : '';
-  if (S.crossroad === 'inactive') { container.innerHTML = ''; return; }
-  container.innerHTML = '';
-  const vowName = S.crossroadLockedBy ? (crossroadById(S.crossroadLockedBy)?.name || S.crossroadLockedBy) : null;
-  for (const b of CROSSROAD_BUILDINGS) {
-    const div = document.createElement('div');
-    div.dataset.crossroad = b.id;
-    if (S.crossroad === 'locked') {
-      if (crossroadOwned(b.id, S)) {
-        div.className = 'item v21 owned-item';
-        div.title = '已立誓：本轮锁定该命运线（转生后可重新选择）';
-        div.innerHTML = `<div class="name"><span>${b.name}</span><span class="count mono">已立誓</span></div>
-          <div class="desc">${v21Desc(b)}</div>
-          <div class="cost mono" style="color:var(--purple)">✦ 命运已定</div>`;
-      } else {
-        div.className = 'item v21 cant';
-        div.title = `已被「${vowName}」封印：本局无法再立其他誓`;
-        div.innerHTML = `<div class="name"><span>${b.name}</span><span class="count mono" style="color:var(--text-3)">封印</span></div>
-          <div class="desc">${v21Desc(b)}</div>
-          <div class="cost mono" style="color:var(--text-3)">已被 ${vowName} 封印</div>`;
-      }
-    } else {
-      // open：三栋同显可购，明示互斥
-      const afford = S.ep >= 3e5;
-      div.className = 'item v21' + (!afford ? ' cant' : '');
-      div.title = '三选一立誓：购买任意一栋后其余两栋封印；不买则保持中立（可走到终章）';
-      div.innerHTML = `<div class="name"><span>${b.name}</span><span class="count mono">1 级封顶</span></div>
-        <div class="desc">${v21Desc(b)}</div>
-        <div class="cost mono">${fmt(3e5)} EP · 三选一</div>`;
-      crossroadItemEls.set(b.id, div);
-    }
-    container.appendChild(div);
-  }
-  bindCrossroadDelegate(container);
-}
-
-function bindCrossroadDelegate(container) {
-  if (!container || container.dataset.crossroadDelegated) return;
-  container.dataset.crossroadDelegated = '1';
-  container.addEventListener('click', (e) => {
-    const el = e.target.closest('[data-crossroad]');
-    if (!el || !container.contains(el)) return;
-    if (buyCrossroadBuilding(el.dataset.crossroad)) {
-      renderCrossroadBuildings(container); // open→locked 结构性切换（低频，整分区重入）
-    }
-  });
-}
 
 // ========== v2.2 族升级（扩容族/产出族动态上限；跨转生保留） ==========
 let familyContainer = null;

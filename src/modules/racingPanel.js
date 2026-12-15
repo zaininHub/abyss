@@ -8,10 +8,12 @@ import { S } from '../state.js';
 import { fmt } from './economy.js';
 import { gdBar, fmtRemainDays } from '../core/timed.js';
 import { toast, dirty } from '../core/runtime.js';
+import { switchHtml } from '../core/uiSwitch.js'; // v5.3.1：自动维护解锁后用统一滑块
 import { RACE, RACE_TIERS, raceAutoCost } from '../data/racing.js';
 import {
   ensureRacing, pitUnlocked, delveUnlocked, racesOpen, autoRaceUnlocked, autoMaintUnlocked,
-  raceCounts, raceProgress, buyRaceCar, buyRaceMem, unlockAutoRace, unlockAutoMaint,
+  autoMaintOn, setAutoMaint, raceTierUnlocked, raceTierUnlockProgress,
+  raceCounts, raceProgress, buyRaceCar, buyRaceMem, unlockAutoRace,
   startRace, maintainRace,
 } from './racing.js';
 
@@ -37,13 +39,19 @@ function cardHtml(t, st) {
   const autoBtn = auto
     ? `<span class="race-auto-on">自动</span>`
     : `<button class="btn tiny" data-race-auto="${t.id}" data-race-cost="${raceAutoCost(t.id)}">自动 ${fmt(raceAutoCost(t.id))} DM</button>`;
+  const unlocked = raceTierUnlocked(t.id, st);
+  const lock = unlocked ? '' : (() => {
+    const { need, have } = raceTierUnlockProgress(t.id, st);
+    return `<div class="race-lock" data-race-lock="${t.id}" style="font-size:10.5px;color:var(--text-3);margin-bottom:4px">参赛 ${have}/${need} 场解锁</div>`;
+  })();
   return `<div class="race-card" data-race-tier="${t.id}">
     <div class="race-head"><b>${t.name}</b><span class="race-price">${fmt(t.carDm)} DM</span></div>
+    ${lock}
     <div class="race-nums">${LEGEND.map(([k]) =>
       `<span class="race-num ${k}" data-race-n="${t.id}:${k}">${c[k]}</span>`).join('')}</div>
     ${bar}
     <div class="race-acts">
-      <button class="btn tiny" data-race-buy="${t.id}" data-race-cost="${t.carDm}">购车</button>
+      <button class="btn tiny${unlocked ? '' : ' cant'}" data-race-buy="${t.id}" data-race-cost="${t.carDm}"${unlocked ? '' : ' disabled'}>购车</button>
       ${canRace ? `<button class="btn tiny" data-race-start="${t.id}" data-race-cost="${t.raceDm}">参赛</button>` : ''}
       <button class="btn tiny" data-race-maint="${t.id}" data-race-cost="0">维护</button>
       ${c.total > 0 ? autoBtn : ''}
@@ -53,15 +61,15 @@ function cardHtml(t, st) {
 
 function buildHtml(st) {
   const r = ensureRacing(st);
+  // v5.3.1：购买入口移到 P房；这里只在本项已解锁后显示统一滑块。
   const am = autoMaintUnlocked(st);
+  const amOn = autoMaintOn(st);
   return `<div class="race-wrap">
     ${legendHtml()}
     <div class="race-top">
       <span class="race-mem">🧠 <b data-race-mem>${r.mem}</b></span>
       <button class="btn tiny" data-race-mem-buy="1" data-race-cost="${RACE.memDmCost}">+1 · ${fmt(RACE.memDmCost)} DM</button>
-      ${am
-        ? '<span class="race-auto-on">自动维护</span>'
-        : `<button class="btn tiny" data-race-automaint="1" data-race-cost="${RACE.autoMaintDmCost}">自动维护 ${fmt(RACE.autoMaintDmCost)} DM</button>`}
+      ${am ? switchHtml({ on: amOn, attrs: 'data-race-automaint-toggle="1"', label: '自动维护', aria: '自动维护开关' }) : ''}
     </div>
     <div class="race-grid">${RACE_TIERS.map(t => cardHtml(t, st)).join('')}</div>
   </div>`;
@@ -70,10 +78,12 @@ function buildHtml(st) {
 /** 结构签名：只含会改变 HTML 结构的量；计时进度不计入（单独原地刷新）。 */
 function signature(st) {
   const r = ensureRacing(st);
-  const parts = [pitUnlocked(st) ? 1 : 0, delveUnlocked(st) ? 1 : 0, r.autoMaint ? 1 : 0];
+  const parts = [pitUnlocked(st) ? 1 : 0, delveUnlocked(st) ? 1 : 0,
+    autoMaintUnlocked(st) ? 1 : 0, autoMaintOn(st) ? 1 : 0];
   for (const t of RACE_TIERS) {
     const c = raceCounts(t.id, st);
-    parts.push(c.racing, c.idle, c.rest, c.maint, r.auto[t.id] ? 1 : 0, raceProgress(t.id, st) ? 1 : 0);
+    parts.push(c.racing, c.idle, c.rest, c.maint, r.auto[t.id] ? 1 : 0, raceProgress(t.id, st) ? 1 : 0,
+      raceTierUnlocked(t.id, st) ? 1 : 0);
   }
   return parts.join('|');
 }
@@ -87,6 +97,12 @@ function refreshInPlace(st, container) {
     for (const [k] of LEGEND) {
       const el = container.querySelector(`[data-race-n="${t.id}:${k}"]`);
       if (el && el.textContent !== String(c[k])) el.textContent = String(c[k]);
+    }
+    const lockEl = container.querySelector(`[data-race-lock="${t.id}"]`);
+    if (lockEl && !raceTierUnlocked(t.id, st)) {
+      const { need, have } = raceTierUnlockProgress(t.id, st);
+      const txt = `参赛 ${have}/${need} 场解锁`;
+      if (lockEl.textContent !== txt) lockEl.textContent = txt;
     }
     const pr = raceProgress(t.id, st);
     const bar = container.querySelector(`[data-race-bar="${t.id}"]`);
@@ -117,7 +133,7 @@ function bind(container) {
     else if (d.raceMaint) res = maintainRace(d.raceMaint);
     else if (d.raceAuto) res = unlockAutoRace(d.raceAuto);
     else if (d.raceMemBuy) res = buyRaceMem(1);
-    else if (d.raceAutomaint) res = unlockAutoMaint();
+    else if (d.raceAutomaintToggle) res = { ok: setAutoMaint(!autoMaintOn(S)) };
     else return;
     if (res && !res.ok) toast(res.reason);
     dirty.riftTab = true;
@@ -144,5 +160,6 @@ export function renderRacingPanel(container) {
 
 /** QA / 自动玩家：不依赖 DOM 的点击等效入口。 */
 export const racePanelActions = Object.freeze({
-  buyRaceCar, buyRaceMem, unlockAutoRace, unlockAutoMaint, startRace, maintainRace, raceCounts,
+  buyRaceCar, buyRaceMem, unlockAutoRace, setAutoMaint, startRace, maintainRace, raceCounts,
+  raceTierUnlocked, raceTierUnlockProgress, autoMaintUnlocked, autoMaintOn,
 });

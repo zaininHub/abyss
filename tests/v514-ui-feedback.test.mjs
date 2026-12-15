@@ -43,8 +43,8 @@ test('v514-U3 律令演绎只放大政策增量，基线恒 1', () => {
     S.policies = { route: 'order_route' };
     const want = 1 + 0.20 * researchMult('policy');
     assert.ok(Math.abs(policyMult('ep') - want) < 1e-9, `应=${want}，实际 ${policyMult('ep')}`);
-    S.vowPolicyBoost = true;
-    assert.ok(Math.abs(policyMult('ep') - (want + 0.05)) < 1e-9, '立誓 +5% 仍加在乘区上');
+    S.vowPolicyBoost = true; // v5.2.11：立誓玩法下线，vowPolicyBoost 不再参与政策乘区
+    assert.ok(Math.abs(policyMult('ep') - want) < 1e-9, '立誓 +5% 已随玩法下线移除');
   } finally {
     S.policies = saved.policies; S.rpTheories = saved.rp; S.vowPolicyBoost = saved.vow;
   }

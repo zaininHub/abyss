@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>深渊效能工作台 v5.2.0</title>
+<title>工作台 v5.2.10</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/src/style.css">
 </head>
@@ -302,33 +302,37 @@
         <div class="tab-pane" id="tab-delve">
           <div id="delve-panel"></div>
         </div>
-        <!-- 深渊 tab：子资源余额 → 探采平台 → 赛车 → 裂隙强化 → P房 → 遗物。
-             保留所有内部 id 与事件委托宿主；#btn-relics / #tab-relics 仍是隐藏别名以兼容旧脚本。 -->
+        <!-- 深渊 tab（v5.2.11）：参照星际做局部子页签——总揽 / 探采 / 赛车 / 裂隙 / 遗物。
+             旧「深渊裂隙」标题删除；所有内部 id 与事件委托宿主原样保留，#btn-relics / #tab-relics 仍是隐藏别名。 -->
         <div class="tab-pane" id="tab-rift-tab">
-          <h3 id="abyss-rift-title">深渊裂隙</h3>
-          <!-- 子资源余额行：由 renderRiftPanel 同步写入，独立于裂隙面板，供探采平台前插 -->
-          <div id="abyss-subres"></div>
-          <!-- v5.2.5（用户 12-12）：探采平台回到深渊页——标题 + 开关行（滑块 = 开/关 EP→DM 采集）。
-               买/升级载具仍在设施区（探采平台 ×N 升级卡），此处只承载开关与实时速率；
-               无载具时 renderProbeSwitch 把标题与开关一起隐藏。 -->
-          <h3 class="abyss-cat" style="margin-top:16px;display:none" id="probe-title">探采平台</h3>
-          <div id="probe-switch-host"></div>
-          <!-- v5.2.3：旧载具容器留空壳仅为兼容旧 id 守卫（v523 专项断言其不可见）。 -->
-          <h3 class="abyss-cat" style="margin-top:16px;display:none" id="vehicle-title">探采平台 <span id="v21-overflow-stat" style="font-size:12px;font-weight:400;color:var(--text-2)"></span></h3>
-          <div id="vehicle-collect" class="vehicle-collect" title="" style="display:none"></div>
-          <div id="vehicle-shop" class="shop-grid" style="display:none"></div>
-          <!-- v5.2.1：赛车类目（P房 解锁后显示）。颜色含义只在类目顶部说一次，卡内只有 4 色数字。 -->
-          <h3 class="abyss-cat" style="margin-top:16px" id="race-title">赛车</h3>
-          <div id="race-panel" class="race-panel"></div>
-          <!-- v5.1.0-alpha 再反馈：裂隙类目补正式 h3 标题（原为面板内 11px 小字，与其余类目字号不一致）；
-               门控由 renderRiftPanel 按「见过裂隙 / 尝过余烬」实时显隐。 -->
-          <h3 class="abyss-cat" style="margin-top:16px" id="abyss-rift-sec-title">裂隙强化</h3>
-          <div id="rift-tab-panel"></div>
-          <h3 class="abyss-cat" style="margin-top:16px" id="dm-shop-title">P房</h3>
-          <div id="dm-shop" class="shop-grid"></div>
-          <!-- h3#relic-title 是 h3#dm-shop-title 折叠的边界：foldSiblings 到此即停，不误收遗物。 -->
-          <h3 class="abyss-cat" style="margin-top:16px" id="relic-title">遗物</h3>
-          <div id="relics-panel" style="margin-top:16px"></div>
+          <div id="abyss-subtabs"></div>
+          <div class="abyss-subpane on" data-abyss-subtab="overview">
+            <!-- 子资源余额行：由 renderRiftPanel 同步写入，常驻总揽页 -->
+            <div id="abyss-subres"></div>
+          </div>
+          <div class="abyss-subpane" data-abyss-subtab="probe">
+            <!-- 探采开关 + P房科技。无载具时 renderProbeSwitch 把标题与开关一起隐藏。 -->
+            <h3 class="abyss-cat" style="margin-top:8px;display:none" id="probe-title">探采平台</h3>
+            <div id="probe-switch-host"></div>
+            <!-- 旧载具容器留空壳仅为兼容旧 id 守卫（v523 专项断言其不可见）。 -->
+            <h3 class="abyss-cat" style="margin-top:16px;display:none" id="vehicle-title">探采平台 <span id="v21-overflow-stat" style="font-size:12px;font-weight:400;color:var(--text-2)"></span></h3>
+            <div id="vehicle-collect" class="vehicle-collect" title="" style="display:none"></div>
+            <div id="vehicle-shop" class="shop-grid" style="display:none"></div>
+            <h3 class="abyss-cat" style="margin-top:16px" id="dm-shop-title">P房</h3>
+            <div id="dm-shop" class="shop-grid"></div>
+          </div>
+          <div class="abyss-subpane" data-abyss-subtab="race">
+            <h3 class="abyss-cat" style="margin-top:8px" id="race-title">赛车</h3>
+            <div id="race-panel" class="race-panel"></div>
+          </div>
+          <div class="abyss-subpane" data-abyss-subtab="rift">
+            <h3 class="abyss-cat" style="margin-top:8px" id="abyss-rift-sec-title">裂隙强化</h3>
+            <div id="rift-tab-panel"></div>
+          </div>
+          <div class="abyss-subpane" data-abyss-subtab="relics">
+            <h3 class="abyss-cat" style="margin-top:8px" id="relic-title">遗物</h3>
+            <div id="relics-panel" style="margin-top:16px"></div>
+          </div>
         </div>
         <!-- v2.5.0：镜像协议（契约 / 算力战争 / 三方议会，7/8/9 章逐块解锁） -->
         <div class="tab-pane" id="tab-mirror">
@@ -350,8 +354,6 @@
       <div class="panel" id="tab-storyline">
         <h3 id="storyline-h3" style="cursor:pointer;user-select:none" title="点击收起 / 展开">故事线 <span class="sl-ind" style="color:var(--text-3)">▾</span><button class="sl-zoom" id="storyline-zoom" title="放大查看故事线" aria-label="放大查看故事线">⤢</button></h3>
         <div id="storyline-panel"></div>
-        <h3 style="margin-top:14px" id="crossroad-title">命运的岔路口 <span style="font-size:12px;font-weight:400;color:var(--text-2)">三选一立誓 · 可保持中立</span></h3>
-        <div id="crossroad-list" class="shop-grid"></div>
       </div>
 
       <!-- 晋升（原 tab-prestige，常驻右列） -->

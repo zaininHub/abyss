@@ -7,7 +7,7 @@ const escAttr = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').re
 import {
   POLICY_GROUPS, groupByName, groupPolicyId, selectedPolicy,
   policyOpenGroups, policyLv, nextPolicyInGroup,
-  policyDeadKeys, policyLockedHint, POLICY_KEY_LABEL, // v2.9.0：死键标注 + 空态提示（不再硬编码三条）
+  policyDeadKeys, POLICY_KEY_LABEL, // v5.3.1：解锁条件文案整体下线，空态不再展示章节/资产提示
   policyGameDay, policyPickCooldown, // v4.8.12：组间选择间隔 1 游戏年（只做门禁，不展示倒计时）
 } from '../data/policies.js';
 
@@ -23,7 +23,7 @@ export function selectPolicy(groupId, policyId) {
   const p = g.policies.find(x => x.id === policyId);
   if (!p) return { ok: false, reason: '未知政策' };
   const open = policyOpenGroups().find(x => x.id === groupId);
-  if (!open) return { ok: false, reason: `政策组未开放（${g.hint}）` };
+  if (!open) return { ok: false, reason: '政策组未开放' };
   const cur = groupPolicyId(groupId);
   if (cur === policyId) return { ok: false, reason: '已是当前政策' };
   if (cur) return { ok: false, reason: '该组已选定政策——不可改选' };
@@ -58,20 +58,8 @@ export function renderPolicyPanel(container) {
   if (!container) return;
   const groups = policyOpenGroups();
   if (groups.length === 0) {
-    // v2.9.0：空态不再硬编码「路线/信仰/集市」——政策第 3 章开门、且各组章节下限不同，
-    //   这里按 chapterGates 实时算「差资产」与「还没到章」两批，避免文案随版本漂移。
-    const { chapter, ready, next, nextChapter } = policyLockedHint();
-    const readyHtml = ready.length
-      ? `<br>· 章节已到、待满足：${ready.map(g => `${g.name}（${g.hint}）`).join('；')}`
-      : '';
-    const nextHtml = next.length
-      ? `<br>· 第 ${nextChapter} 章起：${next.filter(g => g.chapter === nextChapter).map(g => g.name).join('、')}`
-      : '';
-    const head = chapter < 3
-      ? `政策第 3 章开放（当前第 ${chapter} 章）。`
-      : '本章暂无可开放政策组。';
-    container.innerHTML = `<div class="religion-desc">周期政策：每轮（晋升后）按跨周期资产开放政策槽位，组内互斥单选——让每次游戏周期走向不同。</div>
-      <div style="font-size:12px;color:var(--text-2);line-height:1.9">${head}${readyHtml}${nextHtml}</div>`;
+    // v5.3.1（用户 12-13）：政策处不再展示「第 N 章起 · 需…」类解锁提示，空态只留一句玩法说明。
+    container.innerHTML = `<div class="religion-desc">周期政策：按当前章节与跨周期资产开放政策槽位，组内互斥单选——让每次游戏周期走向不同。</div>`;
     return;
   }
   // v5.2.2 反馈：组间冷却的整行倒计时文案下线（冷却机制本身保留）——
@@ -116,7 +104,7 @@ export function renderPolicyPanel(container) {
       : kind === 'done' ? '本组已选定其它政策'
       : kind === 'wait' ? '冷却中'
       : kind === 'lock' ? (p.lockText || '未满足前置')
-      : '点击选定（本局锁定，晋升后重选）';
+      : '点击选定（本局锁定）';
     return `<div class="item ${kind === 'on' ? 'policy-on' : kind === 'lock' || kind === 'wait' ? 'cant' : kind === 'done' ? 'policy-done' : ''}" data-policy-group="${g.id}" data-policy="${p.id}" data-tip="${p.name}：${p.desc}" style="cursor:pointer;${hueStyle}">
       <div class="name"><span${hue ? ` style="color:${hue}"` : ''}>${kind === 'on' ? '✓ ' : ''}${p.name}</span><span class="count">${stateBadge(kind)}</span></div>
       <div class="desc">${p.desc}${kind === 'lock' ? '' : deadNote(p)}</div>
@@ -142,7 +130,7 @@ export function renderPolicyPanel(container) {
       </div>`;
     }).join('');
     html += `<div class="policy-summary">
-      <div class="policy-summary-head">本周期已选定 <b>${chosenList.length}</b> 组 · 晋升后重选<span class="policy-locked-tag">已锁定</span></div>
+      <div class="policy-summary-head">本周期已选定 <b>${chosenList.length}</b> 组<span class="policy-locked-tag">已锁定</span></div>
       <div class="policy-picked-list">${rows}</div>
     </div>`;
   }
@@ -151,7 +139,7 @@ export function renderPolicyPanel(container) {
   if (curGroup) {
     // v4.0.9 反馈⑩：待选组标题加 NEW 角标——玩家一眼看出「有新政策可选」，
     // 不再是「玩了一阵子都不知道解锁了新的」；选定后角标自然消失
-    html += `<div class="group-title" style="margin-top:10px">${curGroup.name}<span class="policy-new-badge">NEW</span>${curGroup.hint ? ` <span style="color:var(--text-3);font-weight:400">（${curGroup.hint}）</span>` : ''}</div><div class="shop-grid">`;
+    html += `<div class="group-title" style="margin-top:10px">${curGroup.name}<span class="policy-new-badge">NEW</span></div><div class="shop-grid">`;
     for (const p of curGroup.policies) {
       const gate = p.unlock ? p.unlock() : true;
       // v4.8.12：冷却中即使前置满足也渲染为「冷却中」，避免看起来可点

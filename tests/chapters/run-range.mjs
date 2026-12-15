@@ -68,7 +68,9 @@ async function readChapterState(page) {
     const S = window.S, q = window.__qa;
     const snap = {};
     // Node 侧 SNAPSHOT_KEYS 经 playerInit 时写入 window.__playerCfg 不合适；
-    // 这里直接内联全集（与 _snapshot.mjs SNAPSHOT_KEYS 同步，由 v426 单测锁死一致性）
+    // 这里直接内联全集（与 _snapshot.mjs SNAPSHOT_KEYS 同步，由 v426 单测锁死一致性）。
+    //   含 v4.4.0 诊断扩展（职守/经济窒息取证）与 v5.2.11 星图三键（链式为 ch12 星线职守供数）。
+    //   注意：下方数组由 v426 正则按逗号切分逐字比对，注释只能写在数组外，勿 inline。
     const KEYS = ['es','prestigePoints','eternal','achievements','religion','faith','offHistory',
       'allTimeEp','storylinesCompleted','storyline','crossroad','crossroadLockedBy',
       'familyUpgrades','resDiscovered','delve','vs','riftEmber','riftUpgrades',
@@ -76,7 +78,8 @@ async function readChapterState(page) {
       '_purifierSeen','mirror','_petBuys','memoryShards','depthNodes',
       'prestige','chapter','chapterEnteredAt','expeditions','expeditionsDone',
       'milesDone','projectsDone','totalBuys','totalClicks',
-      'upgrades','tech','policies','cultists','wageState','ep']; // v4.4.0 诊断扩展：职守/经济窒息取证
+      'upgrades','tech','policies','cultists','wageState','ep',
+      'colonies','galaxyDone','starCps','starchart'];
     for (const k of KEYS) {
       if (S[k] === undefined) continue;
       const v = S[k];
@@ -127,6 +130,12 @@ async function runChapter(page, { n, maxDays, dayStart = 1, dayEnd = 0, checkpoi
   let advanced = checkpoint ? !!checkpoint.advanced : false;
   let advancedDay = checkpoint ? checkpoint.advancedDay : null;
   let prestigesAtEntry = checkpoint ? checkpoint.prestigesAtEntry : null;
+  // v5.2.12（12-14 全链路链式实锤）：链式输入必须取「进章当日」的存档，而不是宽限窗末的存档。
+  //   旧实现把「推进后 45 天观察窗」的终态当作上一章输出 → 下一章的职守在这 45 天里已经被
+  //   玩过一半（tasks.done 里带着下一章的已完成标记，delta 类职守的基线又被重置），
+  //   于是 ch6/ch8/ch9 出现「只亮 4 项却推进」「进章 25 天就推完」的假象，
+  //   更深的问题是一路窜到 19 章（ch11 的 12→19）直接断链。
+  let entrySaved = checkpoint ? checkpoint.entrySaved || null : null;
   const endDay = (dayEnd > 0 ? Math.min(dayEnd, maxDays) : maxDays);
   for (let d = dayStart; d <= endDay; d++) {
     // v4.5.2 离线口径：真人每天 8h 在线 + 16h 离线（离线效率 40%、封顶 10h）。
@@ -176,16 +185,18 @@ async function runChapter(page, { n, maxDays, dayStart = 1, dayEnd = 0, checkpoi
       advanced = true;
       advancedDay = d;
       prestigesAtEntry = snap.prestige;
+      // 进章当日落一份完整存档 → 这是「第 N 章的输出 / 第 N+1 章的开局」链式真值。
+      entrySaved = await captureFullState(page, n, d, daily, advanced, advancedDay, prestigesAtEntry);
     }
     // 完成判据：已推进到 N+1 且章内至少完成一次晋升（晋升计数超过进入 N+1 时的值）
     if (advanced && prestigesAtEntry != null && snap.prestige > prestigesAtEntry) {
-      return { done: true, daily, advancedDay, daysUsed: d, final: snap };
+      return { done: true, daily, advancedDay, daysUsed: d, final: snap, entryState: entrySaved ? entrySaved.save : null };
     }
     // v4.4.7：推进后给 45 天宽限再晋升；超过则按「本章无再晋升」收尾（PASS + 观察标记）。
     //   旧判据一律等到 maxDays 并判 FAIL——ch5 实测有时 160 天都攒不出 need，与被测章节
     //   的节奏结论无关，却让同一份代码重跑时 FAIL/PASS 摇摆。
     if (advanced && advancedDay != null && d >= advancedDay + 45) {
-      return { done: true, noReprestige: true, daily, advancedDay, daysUsed: d, final: snap };
+      return { done: true, noReprestige: true, daily, advancedDay, daysUsed: d, final: snap, entryState: entrySaved ? entrySaved.save : null };
     }
     // 「章内晋升完成」兜底：第 N+1 章本身条件含晋升（如第 2 章条件 prestige>=2）时，
     // 推进动作与晋升几乎同时发生——进入 N+1 后需要至少再晋升一次才算「章内晋升」完成。
@@ -203,7 +214,8 @@ async function runChapter(page, { n, maxDays, dayStart = 1, dayEnd = 0, checkpoi
   // v4.6.2：宽限期撞到 maxDays 边界（advancedDay + 45 > endDay）时，「推进后是否再晋升」无法判定——
   //   按 noReprestige 收尾（观察标记，不判 FAIL），避免同一份代码只因预算窗口差 3 天而 FAIL/ PASS 摇摆。
   if (advanced && advancedDay != null && advancedDay + 45 > endDay) {
-    return { done: true, noReprestige: true, daily, advancedDay, daysUsed: endDay, final: daily[daily.length - 1] || null };
+    return { done: true, noReprestige: true, daily, advancedDay, daysUsed: endDay, final: daily[daily.length - 1] || null,
+      entryState: entrySaved ? entrySaved.save : null };
   }
   return { done: false, daily, advancedDay, daysUsed: endDay, final: daily[daily.length - 1] || null,
     segmentEnd: dayEnd > 0 && endDay < maxDays }; // 段落结束（非整章超时）——主流程据此写段报告不判 FAIL
@@ -296,6 +308,16 @@ try {
     }
     const inputSnap = await readChapterState(page);
     if (carry && !cp) {
+      // v5.2.11：链式章号硬校验——上一章输出快照的 chapter 必须等于本章 n。
+      //   旧实现只在 !run.done 时写诊断不判 FAIL，一旦某章卡死，后续章用错误章号继续跑，
+      //   整条链路「12 PASS」却全是假链。这里直接 FAIL 并跳过，断点立刻暴露。
+      const carryCh = parseInt(String(carry.chapter), 10);
+      if (Number.isFinite(carryCh) && carryCh !== n) {
+        const reason = `链式章号错位：上章输出 chapter=${carryCh} ≠ 本章 ${n}（上章未推进，链路已断）`;
+        console.log(`  ✗ 第 ${n} 章 FAIL — ${reason}`);
+        results.push({ n, verdict: 'FAIL', reason, elapsedSec: 0, diagnostics: [reason] });
+        continue;
+      }
       // 链式输入校验（下界语义）：种子恢复的晋升/ES 不得低于上一章输出（快照失真检测）
       const prIn = inputSnap.snap.prestige || 0, prOut = carry.prestige || 0;
       const esIn = inputSnap.snap.es || 0, esOut = carry.es || 0;
@@ -318,7 +340,9 @@ try {
     }
     // 终态快照（晋升结算后）
     const endState = await readChapterState(page);
-    const actual = endState.snap;
+    // v5.2.12：链式输出取「进章当日」存档（entryState）——宽限窗里的后续游玩不算上一章的输出，
+    //   否则下一章开局就带着「已完成的职守标记」，链式节奏全失真（ch6/ch8/ch9 实测）。
+    const actual = run.entryState || endState.snap;
     // v4.4.0：页面统计器（含 content 采样）——覆盖/健康度口径的数据源
     const finalStats = await page.evaluate(() =>
       (window.__stats ? JSON.parse(JSON.stringify(window.__stats)) : null));
@@ -340,7 +364,11 @@ try {
       daily: run.daily, stats: finalStats || {}, pageErrors: errs.length,
     });
     const deviations = resourceHealth.issues.slice(); // 报告字段兼容：现在只装健康度问题
-    const verdict = resourceHealth.ok ? 'PASS' : 'FAIL';
+    // v5.2.11：节奏失败（未推进/未真实进章）必须参与判定——旧实现只写 diagnostics，
+    //   让「跑满预算整章没动」也显示 PASS，是链式假绿的根因。段落采样（--day-end）
+    //   本就不要求推进，仍只看健康度。
+    const pacingFailed = !run.segmentEnd && (!run.done || parseInt(String(actual.chapter), 10) < n + 1);
+    const verdict = (resourceHealth.ok && !pacingFailed) ? 'PASS' : 'FAIL';
     // v4.4.0：体验口径（不参与 PASS/FAIL，只进报告与汇总行）
     // v4.4.7：节奏口径用「推进发生的那一天」——宽限期（无再晋升的 45 天观察窗）不算法定章长。
     const pacingDays = run.advancedDay || run.daysUsed;
@@ -377,9 +405,9 @@ try {
     writeFileSync(`tests/chapters/reports/ch${n}-report.json`, JSON.stringify(report, null, 2));
     // v5.2.2：段落采样保留 checkpoint 供 --resume-chapter 续跑；整章跑完才清。
     if (!run.segmentEnd && existsSync(CHECKPOINT_PATH(n))) { try { unlinkSync(CHECKPOINT_PATH(n)); } catch { /* 忽略 */ } }
-    results.push({ n, verdict, reason: healthSummary(resourceHealth), elapsedSec, deviations,
-      diagnostics, resourceHealth });
-    console.log(`  ${verdict === 'PASS' ? '✓' : '✗'} 第 ${n} 章 ${verdict} — ${results[results.length - 1].reason}（${elapsedSec}s）`);
+    const reason = (pacingFailed ? `${diagnostics[0] || '未推进'}；` : '') + healthSummary(resourceHealth);
+    results.push({ n, verdict, reason, elapsedSec, deviations, diagnostics, resourceHealth });
+    console.log(`  ${verdict === 'PASS' ? '✓' : '✗'} 第 ${n} 章 ${verdict} — ${reason}（${elapsedSec}s）`);
     console.log(`      节奏 ${metrics.pacing.gameDays} 游戏天 ≈ ${metrics.pacing.realHours}h · 6h/天→${metrics.pacing.realDays.light6} 现实天 · 8h/天→${metrics.pacing.realDays.heavy8} 现实天 · 24h挂机→${metrics.pacing.realDays.idle} 现实天（${metrics.pacing.pacing}）`
       + ` · 覆盖 ${metrics.coverage.covered.join('/') || '—'}${metrics.coverage.missing.length ? ` · 缺 ${metrics.coverage.missing.join('/')}` : ''}`
       + ` · 故事线 ${metrics.storyline.ok ? 'OK' : 'WARN'}`);

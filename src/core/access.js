@@ -91,7 +91,6 @@ export const ACCESS = Object.freeze({
   'shop.v21': { label: '编排钥匙', chapter: null, requires: [] },
   'shop.v21building': { label: '编排建筑', chapter: null, requires: [] },
   'shop.family': { label: '研究加成', chapter: null, requires: [] },
-  'shop.crossroad': { label: '岔路口设施', chapter: null, requires: [rules.is('crossroad', 'open', '岔路口尚未开放')] },
 
   // —— 探采平台（v2.4.0：基础载具随裂隙早开；高级载具 / 深渊商店随星图）——
   // shop.vehicle / shop.dm 是「核心循环」登记（无门禁）；下面三条才是真实权限：

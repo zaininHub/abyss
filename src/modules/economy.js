@@ -307,7 +307,7 @@ export function globalMult(st = S) {
   m *= (1 + elv('eff', st) * 0.05);
   m *= petMult('global', st);
   m *= bondMult(st);
-  if (st.upgrades.dmsight) m *= 1.25;
+  // v5.3.1：P房「深渊视觉 全局 +25%」删除——P房只承载赛车链，不再改全局产出。
   // v4.2.0 组织时代：日耀/全知分支已退役（原 ×2 / ×10，全局乘区补偿=P4 世界侧 T2~T4 产线）
   // v2.5.7 宗教：圣印等级全局加成（+8%/级，线性；软上限前生效）
   const rlSeal = st.religion && st.religion.seal ? st.religion.seal : 0;
@@ -600,7 +600,7 @@ export function vehicleRateMult(st = S, ignoreSwitch = false) {
   if (hasAbyssMarket(st)) m *= 1.5;          // 深渊集市 ×1.5
   m *= researchMult('dm');                 // 星尘精炼（研究点）+8%/级
   m *= orchestrationMult('dm', st);         // v3.8.0：效能编排——DM 采集走标准乘区
-  if (st.upgrades.dmprotocol) m *= BALANCE.vehicles.protocolMult; // v3.7.3 ⑥：载具协议的 +50% 语义落到此乘区
+  // v5.3.1：P房「载具协议 DM +50%」删除——DM 采集不再吃 P房加成。
   // v3.3.8 反馈①：探采不吃班组乘区——线程加成曾让 27 辆×18 条线程把产出放大到 6600×（274 DM/s），
   // 与「消耗 100K 级 / 产出 10 DM 级」的目标口径差两个数量级，且超出 DM 容量后收益归零
   // v4.3.25 反馈④：领导加成是**全局**加成，DM 采集同样受益（只乘 1% 级别，不破 v3.3.8 量级约束）
@@ -977,7 +977,6 @@ export function multBreakdown(st = S) {
   if (pet !== 1) parts.push(`宠物 ×${pet.toFixed(2)}`);
   const bond = bondMult(st);
   if (bond !== 1) parts.push(`羁绊 ×${bond.toFixed(2)}`);
-  if (st.upgrades.dmsight) parts.push('深渊视界 ×1.25');
   // v4.2.0 组织时代：分支/圣战军战报行随钩子一同退役（圣印行保留）
   const seal = st.religion && st.religion.seal ? st.religion.seal : 0;
   if (seal > 0) parts.push(`圣印 ×${(1 + 0.08 * seal).toFixed(2)}`);
@@ -1007,11 +1006,10 @@ export function multBreakdown(st = S) {
   if (em !== 1) parts.push(`轮回回响 ×${em.toFixed(2)}`);
   const dev = devotionMult();
   if (dev !== 1) parts.push(`虔敬加成 ×${dev.toFixed(2)}`);
-  const vowSuffix = () => (st.vowPolicyBoost ? '（含立誓 +5%）' : '');
   const polEp = policyMult('ep', st);
-  if (polEp !== 1) parts.push(`政策·${POLICY_KEY_LABEL.ep} ×${polEp.toFixed(2)}${polEp > 1 ? vowSuffix() : ''}`);
+  if (polEp !== 1) parts.push(`政策·${POLICY_KEY_LABEL.ep} ×${polEp.toFixed(2)}`);
   const polG = policyMult('global', st);
-  if (polG !== 1) parts.push(`政策·${POLICY_KEY_LABEL.global} ×${polG.toFixed(2)}${polG > 1 ? vowSuffix() : ''}`);
+  if (polG !== 1) parts.push(`政策·${POLICY_KEY_LABEL.global} ×${polG.toFixed(2)}`);
   const crew = researchMult('crew', st);
   if (crew !== 1) parts.push(`研究·班组 ×${crew.toFixed(2)}`);
   if (st.fuelMode && (st.starCps || 0) > 0) parts.push('星际燃料（内部）');

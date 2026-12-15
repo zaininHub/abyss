@@ -27,6 +27,16 @@ export const PROGRESS_KEYS = Object.freeze([
   'milesDone', 'projectsDone',
   'totalBuys', 'totalClicks',
   'upgrades', 'tech', 'policies', 'cultists', 'wageState', 'ep', // v4.4.0 诊断扩展：职守/经济窒息取证（与 run-range 内联 KEYS 同步）
+  // v5.2.11：星图三键——都不在 RUN_RESET_KEYS（晋升不清），galaxyDone 只在 COMPAT_KEYS 兜底。
+  //   链式跑若不携带，ch12 输入 colonies={}/galaxyDone={} → 星系控制/殖民职守全 0、整章判死。
+  'colonies', 'galaxyDone', 'starCps',
+  // v5.2.13（12-14 链式实测 · ch9~ch12 长尾根因）：`S.starchart.day` 必须与 `expeditions` 同寿命。
+  //   在途远征的剩余日 = startDay + durDays − starDay()，而链式种子只带 expeditions、不带 starchart
+  //   → 星钟从 0 起算、startDay 却是上一章的天数（ch10 输入实测 startDay=391.9）→ 该槽位被
+  //   幻觉航程占死 392 天（队列上限 2，等于半个星线停摆），ch12 更是两个槽位同时占死直至 D487。
+  //   产品语义里 S.starchart 不在 RUN_RESET_KEYS（晋升不清），跑动中的远征跨章照常返航——
+  //   快照少这一键测的是「玩家不可能处于的状态」，故补入（含 day/lines/gacha/papers/starCore）。
+  'starchart',
 ]);
 
 /** 全部快照键（CROSS_RUN_KEYS ∪ PROGRESS_KEYS，去重保序）。 */

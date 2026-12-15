@@ -148,7 +148,12 @@ export function storylineCheck(chapter, endSnapshot = {}, eventsSeen = 0, chapte
   //   属于正常连续推进，不是叙事断裂——旧判据只看终态章号，会把它误报成 skipped。
   const seen = Array.isArray(chaptersSeen) ? chaptersSeen.map(v => String(v)) : null;
   const passedThrough = seen ? seen.includes(String(expected)) : true;
-  const skipped = now > expected && !passedThrough;
+  // v5.2.14：第 13 章起只有 LEGACY 单条职守（内容未做，任务达成即刻满足），
+  //   「一天连推多章」是**内容缺口**而不是叙事断裂——本章（第 12 章）自己的推进日
+  //   已被 pacing 单独判定，这里不重复记 WARN，否则末章的结论会被 post-game 噪声污染。
+  const DESIGNED_LAST = 12;
+  const beyondDesign = expected > DESIGNED_LAST;
+  const skipped = !beyondDesign && now > expected && !passedThrough;
   const id = String(endSnapshot.storyline || 'default');
   const name = CHAPTER_FOCUS[chapter] ? CHAPTER_FOCUS[chapter].name : `第 ${chapter} 章`;
   const nextName = CHAPTER_FOCUS[expected] ? CHAPTER_FOCUS[expected].name : `第 ${expected} 章`;

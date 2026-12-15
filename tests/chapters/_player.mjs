@@ -218,6 +218,9 @@ export function playerInit(cfg = {}) {
         for (let k = 0; k < 6; k++) try {
           const cap = q.epStorageCap();
           let pick = null;
+          // v5.2.12：星图门票（下一站星系 EP 票价）。声明在 for 块顶层——下方 `if (!rpFarming)`
+          //   块内赋值、块外的 wantBigEp 段引用（上一版写在块内 → 块外 TDZ/未定义 → 购买段全抛）。
+          let ticketEp = 0;
           // v4.4.2 真人策略修正：**先生产、后扩容**。
           //   旧逻辑 EP>60% 上限就优先买仓，结果 EP 被反复压回 60% 以下，
           //   生产件（成本 ~55% 上限）永远差一点买不起 → cps 线性爬、购买停摆。
@@ -249,7 +252,45 @@ export function playerInit(cfg = {}) {
                 ? 0 : window.__playerCfg.subReserveRatio;
               let subReserve = subRatio > 0 ? q.epStorageCap() * subRatio : 0;
               if (subRatio > 0 && (S.ep || 0) < subReserve * 1.05) subReserve = q.epStorageCap() * 0.05;
-              const reserve = Math.max(q.epStorageCap() * 0.05, salary * 180, sealReserve, subReserve);
+              // v5.2.12（12-14 ch5 实锤 · **星图门票与 EP 上限的结构矛盾**）：
+              //   ch5 跑到 D437 时远征一次都没完成（expTotal 恒 16）→「本章远征三次」硬引导环死锁。
+              //   现场：下一站火星票 ep:1e7，而 ch5 的 EP **上限峰值只有 6.42e6** ——
+              //   上限都装不下票价，且子玩家「见钱就买产线」把余额长期压在 40~60% 水位。
+              //   真人会为「本章新玩法」先扩容再攒钱，所以这里做两件事：
+              //     ① ticketEp 并入 wantBigEp（下方）→ capStuck 驱动扩容，上限最终能超过票价；
+              //     ② 上限已装得下票价时，把余额预留到票价（带滞回：够了就买票、不够不锁死产线）。
+              //   逐站链（expedition.galaxyUnlocked）决定了「第一个未完成的星系」就是下一站。
+              // 注意：此段在 `const chapNumEarly`（函数后段的星图段）声明之前执行，
+              //   直接引用会命中 TDZ → 整段抛错被 catch 吞掉（本文件 624 行已记录同类坑）。
+              //   这里就地取章号，不复用后段变量。
+              const chNumTicket = parseInt(String(S.chapter), 10) || 1;
+              try {
+                for (const g of (q.GALAXIES || [])) {
+                  if ((g.minChapter || 1) > chNumTicket) continue;
+                  if ((S.galaxyDone || {})[g.id]) continue;
+                  ticketEp = (g.cost && g.cost.ep) || 0;
+                  break; // 逐站链：按 GALAXIES 顺序，第一个未完成的就是下一站
+                }
+              } catch (e) { /* 星图未解锁时忽略 */ }
+              // 只有上限真能装下票价时才预留，否则先靠 wantBigEp 扩容（防「攒不到→不买→cps 不涨」自锁）
+              const ticketReserve = (ticketEp > 0 && q.epStorageCap() >= ticketEp * 1.02 && (S.ep || 0) < ticketEp)
+                ? ticketEp : 0;
+              // v5.2.12（12-14 ch3 链式实锤 · 第二例「本章主线按钮比子玩法预算贵」）：
+              //   宗教章 guide2「立起圣所」是硬引导环，而圣所一级实价 3e5 EP，
+              //   ch3 的 EP 上限被压到 1.03e6 → 给子玩法的 15% 预算只有 1.5e5，**永远买不起**；
+              //   实测整章 560 天 subPlay.temples 恒 0、guideDone 断链（chain-4 ch3 卡死）。
+              //   真人会为「本章主线的一个按钮」单独攒钱：上限装得下造价时把余额预留到造价，
+              //   装不下就不预留（交给正常扩容路径，防「攒不到→不买→cps 不涨」自锁）。
+              let templeReserve = 0;
+              try {
+                const featNow = typeof q.chapterFeatured === 'function' ? q.chapterFeatured(S.chapter) : null;
+                const tLv = (S.religion && S.religion.temple) || 0;
+                if (featNow === 'religion' && tLv < 1 && typeof q.templeCost === 'function') {
+                  const tc = q.templeCost();
+                  if (tc > 0 && q.epStorageCap() >= tc * 1.02 && (S.ep || 0) < tc) templeReserve = tc;
+                }
+              } catch (e) { /* 宗教未解锁时忽略 */ }
+              const reserve = Math.max(q.epStorageCap() * 0.05, salary * 180, sealReserve, subReserve, ticketReserve, templeReserve);
               if (!Number.isFinite(c) || c > S.ep * 0.95 || S.ep - c < reserve) continue;
               const score = c / Math.max(u.cps, 1e-9);
               if (score < bestScore) { bestScore = score; pick = u; }
@@ -268,6 +309,9 @@ export function playerInit(cfg = {}) {
               if (e > wantBigEp) wantBigEp = e;
             }
           } catch (e) { /* 科技表未就绪时忽略 */ }
+          // v5.2.12（12-14 ch5）：下一站星图门票（火星 1e7）也是「想买但 EP 上限装不下」的大件，
+          //   并入扩容信号 → capStuck 在 55% 水位就触发扩容，上限能长过票价（storage 无限级）。
+          if (ticketEp > wantBigEp) wantBigEp = ticketEp;
           // v5.2.9：试过把「圣所下一级价」并入 wantBigEp（想让 ch3 早点扩容买圣所三级），
           //   实测无效且有害——扩容件本身也贵，capStuck 仍要求 EP 过 55% 上限，而主玩家
           //   「见钱就买产线」把 EP 长期压在 40~60% 水位，触发不了；反而让后续章节多扩了一次。
@@ -1276,8 +1320,10 @@ export function playerInit(cfg = {}) {
             // ⑤ 手动兜底（未买自动开赛时）：参赛 / 维护各点一次
             if (!(S.racing && S.racing.auto && S.racing.auto.f4)) clickIf('[data-race-start="f4"]', 2);
             clickIf('[data-race-maint="f4"]', 0);
-            // ⑥ 自动维护（300 DM）只在 DM 明显富余时才买——ch1 现金优先给车队
-            if ((S.dm || 0) > 900 && !(S.racing && S.racing.autoMaint)) clickIf('[data-race-automaint]', 300);
+            // ⑥ 自动维护（P房 300 DM）只在 DM 明显富余时才买；买下后还要打开滑块才是真自动
+            const amBought = !!((S.upgrades || {}).race_auto_maint);
+            if ((S.dm || 0) > 900 && !amBought) clickIf('#dm-shop [data-buy="race_auto_maint"]', 300);
+            else if (amBought && !(S.racing && S.racing.autoMaint)) clickIf('[data-race-automaint-toggle]', 0);
           } catch (e) { /* 面板未解锁时静默 */ }
         }
         // ⑤a′ v5.2.8：裂隙等级（EP 2e5 + DM 10 起）——第 1 章职守「裂隙等级 1 级」的唯一入口。

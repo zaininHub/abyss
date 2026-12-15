@@ -122,9 +122,10 @@ test('A6 shiftAbsoluteClocks：顶层 / 嵌套 / 项目时间戳整体顺延', (
   };
   const n = schema.shiftAbsoluteClocks(S, 500);
   assert.equal(S.startedAt, 800, 'v4.3.29：游玩天数基准必须随暂停顺延（暂停不增加天数）');
-  assert.equal(S.buffUntil, 1500);
+  assert.equal(S.buffUntil, 1000, 'v5.3.1：buffUntil 已改 gameNow 口径，暂停不顺延');
   assert.equal(S.clickBuffUntil, 0, '零值不参与顺延');
   assert.equal(S.nextEventAt, 1000);
+  assert.equal(S.fuseLuckUntil, 300, 'v5.3.1：限时事件字段改游戏时钟，不再顺延');
   // 5.3 修复：这三个字段已改用 gameNow(S)（游戏时钟），暂停时随 gameMs 自然冻结，不得再顺延。
   assert.equal(S._collapseAt, 200, 'gameNow 口径：不得按真实暂停时长顺延');
   assert.equal(S.riftExpedition.until, 900, 'gameNow 口径：a.b 路径同样不顺延');
@@ -132,12 +133,12 @@ test('A6 shiftAbsoluteClocks：顶层 / 嵌套 / 项目时间戳整体顺延', (
   assert.equal(S.projects[0].deadline, 2500);
   assert.equal(S.projects[0].startsAt, 600);
   assert.equal(S.projects[0].pendingAt, 0);
-  // 6 个正数字段：startedAt / buffUntil / nextEventAt / fuseLuckUntil /
-  // projects[0].deadline / projects[0].startsAt
-  // （_collapseAt / riftExpedition.until / activeRift.expiresAt 已改 gameNow 口径，移出本清单）
-  assert.equal(n, 6, `实际顺延字段数 ${n}`);
+  // 4 个正数字段：startedAt / nextEventAt / projects[0].deadline / projects[0].startsAt
+  // （_collapseAt / riftExpedition.until / activeRift.expiresAt / buffUntil / fuseLuckUntil
+  //   等均为 gameNow 口径，移出本清单）
+  assert.equal(n, 4, `实际顺延字段数 ${n}`);
   assert.equal(schema.shiftAbsoluteClocks(S, 0), 0, '非正位移不动作');
-  assert.equal(S.buffUntil, 1500);
+  assert.equal(S.buffUntil, 1000);
 });
 
 test('A7 resetRunState：晋升 / 轮回共用一条路径，差异由 opts 表达', () => {
@@ -185,11 +186,11 @@ test('B1 143 条成就、id 唯一、无语义重复', () => {
   // v3.12.8：删除 orch_vigil（守夜人）/ cascade（潮汐级联）——对应策略已按反馈移除
   // v4.3.11：新增 farewell_gift「临别赠礼」（首购离职礼盒，138 → 139）
   // v3.15.0：新增宗教编年史 4 条（chron_relic1/chron_chain/chron_s1/chron_sync，139 → 143）
-  assert.equal(ACHIEVEMENTS.length, 139); // 5.3：删除 4 条集市成就
-  assert.equal(reg.ACHIEVEMENT_IDS.length, 139);
-  assert.equal(new Set(reg.ACHIEVEMENT_IDS).size, 139);
+  assert.equal(ACHIEVEMENTS.length, 138); // 5.3：删除 4 条集市成就；v5.2.11：删 crossroad 三岔抉择（139→138）
+  assert.equal(reg.ACHIEVEMENT_IDS.length, 138);
+  assert.equal(new Set(reg.ACHIEVEMENT_IDS).size, 138);
   assert.deepEqual(reg.duplicateAchievementTests(), [], 'es1000/es1k 类重复不得回归');
-  assert.equal(ACHIEVEMENTS.filter(a => typeof a.test === 'function').length, 135); // 139 - 4 条手动点亮
+  assert.equal(ACHIEVEMENTS.filter(a => typeof a.test === 'function').length, 134); // 138 - 4 条手动点亮
   assert.ok(!reg.ACHIEVEMENT_IDS.includes('es1k') && !reg.ACHIEVEMENT_IDS.includes('vow'), '两条语义重复项已移除');
 });
 
@@ -258,7 +259,7 @@ test('C3 FRAME_DEPS_KEYS 与注入 / 消费点双向对齐', () => {
   const consumed = new Set([...sys.matchAll(/\bD\.([A-Za-z_][A-Za-z0-9_]*)/g)].map(m => m[1]));
   consumed.delete('get'); // MODE_BY_ID.get 的误匹配
   assert.deepEqual([...consumed].sort(), [...FRAME_DEPS_KEYS].sort(), 'D.<key> 消费点 ↔ 清单');
-  assert.equal(FRAME_DEPS_KEYS.length, 11);
+  assert.equal(FRAME_DEPS_KEYS.length, 10); // v5.2.11：updateCrossroad 随岔路口下线移出
   assert.ok(injected.length >= 0);
 });
 

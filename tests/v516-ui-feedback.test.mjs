@@ -44,7 +44,7 @@ test('v516-U3 裂隙类目改名「裂隙强化」并升为 h3（字体与其余
     assert.ok(re.test(html), `${id} 应带 abyss-cat 类`);
   }
   const css = read('src/style.css');
-  assert.match(css, /#tab-rift-tab > h3\.abyss-cat\s*\{[\s\S]{0,220}font-size: 13px/, '深渊类目应统一 13px');
+  assert.match(css, /#tab-rift-tab \.abyss-cat\s*\{[\s\S]{0,220}font-size: 13px/, '深渊类目应统一 13px（v5.2.11 子页签后去掉 > 直子选择器）');
   // 面板内不再输出 11px 小字标题
   const rift = stripJs(read('src/modules/rift.js'));
   assert.ok(!/font-size:11px[^`]*>裂隙科技</.test(rift), '面板内 11px 小字标题应删除');

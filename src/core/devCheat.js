@@ -44,7 +44,7 @@ const CHAPTER_REQS = Object.freeze({
   18: { endShrine: true }, // cond: buildings.end_shrine>=1 || tech.true_end
   19: { riftsSealed: 8 },
   20: { dm: 100 },
-  21: { dmprotocol: true }, // cond: upgrades.dmprotocol（v5.0：深渊心智已删除）
+  21: { riftEmber: 10 }, // v5.3.1：P房载具协议删除后，番外「回响」改盯余烬累计
   22: { es: 300, riftsSealed: 5 },
   23: { expeditionsDone: 30 },
   24: { prestige: 100 },
@@ -183,7 +183,7 @@ function applyChapterReqs(S, uptoChapter, opts = {}) {
   const gate = Object.create(null);
   let needTech = 0;
   let needEndShrine = false;
-  let needDmProtocol = false;
+  let needEmber = 0;
   let needFocus = false;
   let needContract = false;
   let needCouncil = false;
@@ -199,7 +199,7 @@ function applyChapterReqs(S, uptoChapter, opts = {}) {
       switch (key) {
         case 'techCount': needTech = Math.max(needTech, value); break;
         case 'endShrine': needEndShrine = true; break;
-        case 'dmprotocol': needDmProtocol = true; break;
+        case 'riftEmber': needEmber = Math.max(needEmber, value); break;
         case 'resonanceFocus': needFocus = true; break;
         case 'mirrorContract': needContract = true; break;
         case 'councilSeat': needCouncil = true; break;
@@ -301,13 +301,10 @@ function applyChapterReqs(S, uptoChapter, opts = {}) {
     }
   }
 
-  // 6) ch21：真实升级项 dmprotocol（src/data/upgrades.js；v5.0 深渊心智已删除）
-  if (needDmProtocol) {
-    const upgrades = ensureObj(S, 'upgrades');
-    if (!upgrades.dmprotocol) {
-      upgrades.dmprotocol = 1;
-      fields['upgrades.dmprotocol'] = 1;
-    }
+  // 6) ch21：番外「回响」改为余烬累计（原 dmprotocol 升级项已删除）
+  if (needEmber > 0 && (Number(S.riftEmber) || 0) < needEmber) {
+    S.riftEmber = needEmber;
+    fields['riftEmber'] = needEmber;
   }
 
   // 6b) v2.8.0 反馈⑧：第 8~12 章的动作产物（镜像契约 / 议席 / 算力战争 / 深潜轮次）

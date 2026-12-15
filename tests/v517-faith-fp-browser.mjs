@@ -102,14 +102,15 @@ try {
             text: panel?.textContent?.replace(/\s+/g, ' ').trim() || '',
             eta: panel?.querySelector('[data-paper-eta]')?.textContent?.trim() || '',
             fill: !!panel?.querySelector('[data-paper-fill]'),
-            btn: [...panel.querySelectorAll('button')].map(b => b.textContent.trim()).filter(t => /研读/.test(t)),
+            btn: [...panel.querySelectorAll('button')].map(b => b.textContent.trim()),
+            etaBtn: [...panel.querySelectorAll('button')].find(b => b.querySelector('[data-paper-eta]'))?.textContent.replace(/\s+/g, ' ').trim() || '',
             savedId: saved?.starchart?.paperResearch?.id || '',
             learned: !!(saved?.starchart?.papers?.rel_light),
           };
         });
-        /研读中/.test(after.text) && Number(after.eta) >= 1
-          ? ok('点击后进入研读中并显示剩余天数', `剩余 ${after.eta} 天`)
-          : bad('未进入研读中', JSON.stringify(after));
+        !/研读中/.test(after.text) && /^剩余 \d+\.\d 游戏天$/.test(after.etaBtn) && Number(after.eta) > 0
+          ? ok('起研后倒计时收进按钮、进度条上方无重复文案', after.etaBtn)
+          : bad('研读按钮倒计时异常', JSON.stringify(after));
         after.fill ? ok('研读进度条挂点存在') : bad('缺进度条');
         after.savedId === 'rel_light' ? ok('存档记录 paperResearch', after.savedId) : bad('存档无 paperResearch', after.savedId);
         after.learned === false ? ok('起研当帧未直接完成') : bad('仍然即时完成', String(after.learned));

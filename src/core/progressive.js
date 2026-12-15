@@ -21,9 +21,11 @@ export const PROGRESSIVE_STAGES = [
   { id: 'P1', name: '觉醒', desc: '科技树入口开放（第1列科技可买）', unlockCond: (S) => daysPlayed(S) >= 0 },
   { id: 'P2', name: '矩阵', desc: '宠物系统开放', unlockCond: (S) => daysPlayed(S) >= 0.5 },
   { id: 'P3', name: '永恒', desc: '晋升/转生入口开放', unlockCond: (S) => daysPlayed(S) >= 1.0 },
-  { id: 'P4', name: '星际', desc: '星际探索开放；命运的岔路口建筑分区开放', unlockCond: (S) => daysPlayed(S) >= 1.5 },
-  { id: 'P5', name: '分叉后', desc: '线专属标签页/模块出现；裂隙系统开放', unlockCond: (S) => S.storyline !== 'default' },
-  { id: 'P6', name: '神格/低语/协议', desc: '建筑模块开放；线专属建筑可购买', unlockCond: (S) => daysPlayed(S) >= 2.5 },
+  { id: 'P4', name: '星际', desc: '星际探索开放', unlockCond: (S) => daysPlayed(S) >= 1.5 },
+  // v5.2.16：P5「分叉后」（唯一门槛是 S.storyline !== 'default'）随故事线/岔路口下线变成恒 false 的死阶段，
+  //   永远不可能解锁，且描述里的「线专属标签页/裂隙系统」都已不存在 → 删除。
+  //   裂隙系统本身按深渊页门控（_riftSeen / riftsSealed），不依赖阶段号；P6 顺延承接其后的天数节点。
+  { id: 'P6', name: '神格/低语/协议', desc: '建筑模块开放', unlockCond: (S) => daysPlayed(S) >= 2.5 },
   { id: 'P7', name: '深渊/叛乱/触须', desc: 'AI 助手解锁条件出现', unlockCond: (S) => daysPlayed(S) >= 3.0 },
   { id: 'P8', name: '飞升/凝视/共生', desc: '永恒矩阵入口开放', unlockCond: (S) => daysPlayed(S) >= 3.5 },
   { id: 'P9', name: '全面', desc: '离线回归礼包全档开放；全部系统常驻', unlockCond: (S) => daysPlayed(S) >= 4.5 },

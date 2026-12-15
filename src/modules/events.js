@@ -3,6 +3,7 @@ import { UPGRADES } from '../data/upgrades.js';
 import { computeCps, eventFreqMult, offlineRate, fmt, elv, tideMult, addEp, addRp, addDm } from './economy.js';
 import { fxValue } from '../core/effectEngine.js'; // v2.1 建筑驱动：机会感知器·锐
 import { getStorylineEvents } from '../core/storylineContent.js'; // v3.7.0：事件池唯一入口（含线专属变体规范化）
+import { gameNow } from '../core/time.js'; // v5.3.1：限时事件统一游戏时钟——Date.now() 与 gameNow() 双口径会把 60 秒减益显示成上百游戏天
 
 // v3.3.1 反馈③：预言系统（信仰线科技 prophecy）——把「抽取下一个事件」拆出来，
 // 供神谕广播（每 30 秒预告）与实际触发共用同一结果，预告不再是空话
@@ -52,29 +53,27 @@ export function applyEvent(ev, durMult = 1) {
   S.eventsSeen++;
   const cps = computeCps();
   const luckyMult = 1 + elv('lucky') * 0.05;
-  // v5.1.12：深渊供能「事件奖励 +100%」实装——原描述在数据表里挂着但全仓无消费点（死数据）。
-  //   只放大直接资源奖励（EP/RP/DM），不改 buff 时长、不算离线加速这类「非奖励」事件。
-  const dmfeedMult = (S.upgrades && S.upgrades.dmfeed) ? 2 : 1;
+  // v5.3.1：P房「深渊供能 事件奖励 +100%」删除——事件奖励只吃事件自身与运势加成。
   if (ev.type === 'ep') {
     // v3.10.0：红包数值回归数据表单一真源（此前 amount:0 与此处 10000 双口径）
-    const gain = cps * ev.amount * luckyMult * dmfeedMult;
+    const gain = cps * ev.amount * luckyMult;
     if (isFinite(gain) && gain > 0) {
       addEp(gain); // v2.1 D1：统一入口，受 EP 存储上限约束
     }
   } else if (ev.type === 'buff') {
     S.buffMult = ev.mult;
-    S.buffUntil = Date.now() + ev.dur * 1000 * durMult;
+    S.buffUntil = gameNow(S) + ev.dur * 1000 * durMult;
   } else if (ev.type === 'debuff') {
     S.buffMult = ev.mult;
-    S.buffUntil = Date.now() + ev.dur * 1000; // 负面效果时长不放大
+    S.buffUntil = gameNow(S) + ev.dur * 1000; // 负面效果时长不放大
   } else if (ev.type === 'clickbuff') {
     S.clickBuffMult = ev.mult;
-    S.clickBuffUntil = Date.now() + ev.dur * 1000 * durMult;
+    S.clickBuffUntil = gameNow(S) + ev.dur * 1000 * durMult;
   } else if (ev.type === 'rp') {
-    addRp(Math.ceil(ev.amount * luckyMult * (1 + fxValue('eventRewardAdd')) * dmfeedMult)); // v2.8.27 ②：RP 上限 // v2.1 建筑驱动：机会感知器·锐 +50%/级
+    addRp(Math.ceil(ev.amount * luckyMult * (1 + fxValue('eventRewardAdd')))); // v2.8.27 ②：RP 上限 // v2.1 建筑驱动：机会感知器·锐 +50%/级
   } else if (ev.type === 'dm') {
     // v3.7.0：深渊线「虚空赠礼」——与主表 DM 到账统一走 addDm（受 DM 容量约束）
-    addDm(Math.ceil(ev.amount * luckyMult * dmfeedMult));
+    addDm(Math.ceil(ev.amount * luckyMult));
   } else if (ev.type === 'focus') {
     S.focusLevel += ev.amount;
   } else if (ev.type === 'freelevel') {
@@ -84,14 +83,14 @@ export function applyEvent(ev, durMult = 1) {
       S.upgrades[u.id] = (S.upgrades[u.id] || 0) + 1;
     }
   } else if (ev.type === 'petxp') {
-    S.petXpMult = 2; S.petXpUntil = Date.now() + 60000 * durMult;
+    S.petXpMult = 2; S.petXpUntil = gameNow(S) + 60000 * durMult;
   } else if (ev.type === 'offrush') {
     const gain = cps * 4 * 3600 * offlineRate();
     if (isFinite(gain) && gain > 0) {
       addEp(gain); // v2.1 D1：统一入口，受 EP 存储上限约束
     }
   } else if (ev.type === 'fuse_luck') {
-    S.fuseLuckUntil = Date.now() + 300000 * durMult;
+    S.fuseLuckUntil = gameNow(S) + 300000 * durMult;
   } else if (ev.type === 'lose_ep') {
     const loss = S.ep * ev.amount;
     S.ep -= loss;

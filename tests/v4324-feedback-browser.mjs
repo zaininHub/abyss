@@ -28,11 +28,13 @@ await page.evaluateOnNewDocument(() => {
     lastSeen: Date.now(), startTime: Date.now(),
   }));
 });
-const V = (() => { const m = readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/深渊效能工作台 v([\d.]+)/); return m ? m[1] : '?'; })();
+const V = (() => { const m = readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/工作台 v([\d.]+)/); return m ? m[1] : '?'; })();
 console.log(`\n=== v${V} 浏览器验收：裂隙等级升级需求悬浮窗 ===`);
 
 await gotoAndSettle(page);
 await page.evaluate(() => document.getElementById('btn-rift-tab')?.click());
+// v5.2.11：深渊页改为子页签，裂隙面板默认在「裂隙」子页（非 overview），需先切过去才能 hover。
+await page.evaluate(() => [...document.querySelectorAll('#abyss-subtabs button')].find(b => b.dataset.abyssSubtab === 'rift')?.click());
 await sleep(800);
 
 // ===== [1] 行内常驻需求/固定副标题移除 + 双锚点 =====

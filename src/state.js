@@ -334,28 +334,12 @@ function migrateSave(raw) {
     data._v21Migrated = true; // main.js 启动时一次性 toast
   }
 
-  // v4 -> v5 迁移：岔路口升级项驱动重设计（PM §4.1 七类矩阵，架构方案 2.3 节）
-  // 判定只依赖 storyline 与 chapter 两个跨版本语义不变的字段；段内全状态基幂等（||默认 / Math.max 合成 / 条件赋值），
-  // 同一存档跑两次结果一致；写集合与 v3→v4 段零交集（v21 段只写 buildingsV21 表内 55 个 id，定向建筑 id 为 v2.2 新增）。
-  // 迁移合成本身不调 loadStoryline——线运行态注册统一由启动幂等链 ensureStorylineRuntime 完成（main.js）。
+  // v4 -> v5 迁移（v5.2.11 岔路口下线）：仅保留 familyUpgrades 跨转生档位补齐。
+  // 旧档即使带 storyline / crossroad 字段，也由启动幂等链 ensureStorylineRuntime 一律迁回 default 并清除定向建筑。
   if (fromVer < 5) {
-    data.crossroad = data.crossroad || 'inactive';
-    data.crossroadLockedBy = data.crossroadLockedBy || null;
+    data.crossroad = 'inactive';
+    data.crossroadLockedBy = null;
     data.familyUpgrades = data.familyUpgrades || {};
-    data.buildings = data.buildings || {};
-    const chNum = parseInt(String(data.chapter || '1'), 10) || 1;
-    const sl = data.storyline || 'default';
-    if (sl !== 'default') {
-      // 已选线档：locked + 合成对应定向建筑 1 级（幂等：已存在则不动）
-      data.crossroad = 'locked';
-      data.crossroadLockedBy = BALANCE.lineToCrossroad[sl] || null;
-      const bid = data.crossroadLockedBy;
-      if (bid) data.buildings[bid] = Math.max(data.buildings[bid] || 0, 1);
-    } else if (chNum >= 5) {
-      // 未选线已过第5章：open（中立路径合法）
-      data.crossroad = 'open';
-    }
-    // else：default + ch<5 → inactive（默认值即结论）
     data._v22Migrated = true;
   }
 
@@ -431,6 +415,16 @@ export function load() {
       const legacy = Number(out.riftEmber) || 0;
       if (legacy > 5) out.riftEmber = Math.min(5, Math.round(legacy) / 10);
       out._emberV522 = true;
+    }
+    // v5.2.11：岔路口三选一立誓与三条故事线分支整体下线。
+    // 所有旧档（含已是 v6 的选线档）一律迁回默认线；三栋定向建筑 fx:null 本无数值，直接移除；
+    // 幂等：迁移后 crossroad=inactive / storyline=default，重复读取不再变化。
+    out.storyline = 'default';
+    out.crossroad = 'inactive';
+    out.crossroadLockedBy = null;
+    out.vowPolicyBoost = false;
+    if (out.buildings) {
+      for (const bid of ['order_pillar', 'abyss_anchor', 'faith_shrine']) delete out.buildings[bid];
     }
     runUpgrades(out);
     return out;

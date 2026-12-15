@@ -74,24 +74,36 @@ try {
   panes.allInAbyss ? ok('四分区全部迁入唯一深渊 pane') : bad('分区缺失');
   panes.oldEmpty ? ok('旧 #tab-relics 为空别名 pane') : bad('旧 pane 仍有内容');
 
-  // 3. 两个入口 id 都能打开同一 pane 且分区可见
-  for (const id of ['rift-tab', 'relics']) {
+  // 3. 两个入口 id 都能打开同一 pane；v5.2.11 起 pane 内是五个子页签，
+  //    每个子页只显示自己的分区（旧断言按「全部同页可见」取元素，子页签上线后会假红）。
+  for (const [id, sub] of [['rift-tab', 'rift'], ['relics', 'relics']]) {
     await page.evaluate(x => window.__qa.sim.switchTab(x), id);
     await sleep(250);
-    const state = await page.evaluate(() => {
+    const state = await page.evaluate(subId => {
       const abyss = document.getElementById('tab-rift-tab');
-      const rift = document.getElementById('rift-tab-panel');
-      const dm = document.getElementById('dm-shop');
-      const relic = document.getElementById('relics-panel');
-      const vis = el => el && getComputedStyle(el).display !== 'none';
+      const btn = [...document.querySelectorAll('#abyss-subtabs [data-abyss-subtab]')].find(b => b.dataset.abyssSubtab === subId);
+      if (btn) btn.click();
+      const subpane = document.querySelector(`#tab-rift-tab .abyss-subpane[data-abyss-subtab="${subId}"]`);
+      const shown = el => !!el && el.getClientRects().length > 0;
+      const vis = {
+        rift: shown(document.getElementById('rift-tab-panel')),
+        dm: shown(document.getElementById('dm-shop')),
+        relic: shown(document.getElementById('relics-panel')),
+      };
       return {
         paneOn: abyss?.classList.contains('on'),
-        sectionsVisible: vis(rift) && vis(dm) && vis(relic),
+        hasSubBtn: !!btn,
+        subOn: !!subpane && subpane.classList.contains('on'),
+        vis,
       };
-    });
-    state.paneOn && state.sectionsVisible
-      ? ok(`switchTab('${id}') 打开深渊 pane 且分区可见`)
-      : bad(`switchTab('${id}') 异常`, JSON.stringify(state));
+    }, sub);
+    const targetOk = sub === 'rift'
+      ? state.subOn && state.vis.rift && !state.vis.dm && !state.vis.relic
+      : state.subOn && state.vis.relic && !state.vis.rift && !state.vis.dm;
+    state.paneOn && state.hasSubBtn && targetOk
+      ? ok(`入口 ${id} → 深渊 pane + 「${sub}」子页可见（其余子页隐藏）`, JSON.stringify(state.vis))
+      : bad(`入口 ${id} / 子页 ${sub} 异常`, JSON.stringify(state));
+    await sleep(200);
   }
 
   // 4. 折叠边界仍在：dm-shop-title 是 13px 可折叠 h3（bindFoldToggle 动态加 foldable-h3），

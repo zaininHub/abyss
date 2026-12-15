@@ -97,6 +97,9 @@ export function petSpecialChain(st) {
 }
 export function petSpecialUnlocked(st, id) {
   if (!petGoodsUnlocked(st, 'special')) return false; // 先买够通用零食，专用货架才开张
+  // v5.3.1（用户 12-13）：对应异兽没买入就不解锁——链只列已拥有的异兽，
+  //   这里再显式挡一次，避免 QA/旧档绕过渲染直接调用购买入口。
+  if (!st || !st.pets || !st.pets[id]) return false;
   if (petBuyCount(st, 'sp_' + id) > 0) return true;    // 买过就永久解锁，不因后来买入低档异兽被收回
   const chain = petSpecialChain(st);
   const idx = chain.indexOf(id);
@@ -104,6 +107,15 @@ export function petSpecialUnlocked(st, id) {
   if (idx === 0) return true; // 第一只默认开放
   const prev = chain[idx - 1];
   return petBuyCount(st, 'sp_' + prev) >= petSpecialStep(idx);
+}
+
+/** v5.3.1（用户 12-13）：下一只专用零食解锁后，这一只改成一次买 5 份。
+ *  最后一只没有下一只，仍是 1 份；未拥有该异兽或未解锁时同样退 1。 */
+export function petSpecialBatch(st, id) {
+  if (!st || !st.pets || !st.pets[id] || !petSpecialUnlocked(st, id)) return 1;
+  const chain = petSpecialChain(st);
+  const next = chain[chain.indexOf(id) + 1];
+  return next && petSpecialUnlocked(st, next) ? 5 : 1;
 }
 
 // v4.6.31 反馈③：专用零食「风味化」——不点名适合谁（玩家自己发现），名字走经典联想：

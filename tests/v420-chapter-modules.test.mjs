@@ -73,7 +73,7 @@ test('C1 宗教：第 1~2 章不满足（即便粮仓≥3+RP），第 3 章才�
   assert.equal(canUnlockReligion(), true);
 });
 test('C2 政策：第 1~2 章无开放组；第 3 章只开「路线 / 信仰」', () => {
-  Object.assign(S, { chapter: '1', prestige: 2, religion: { unlocked: true } });
+  Object.assign(S, { chapter: '1', prestige: 2, projectsDone: 1, religion: { unlocked: true } });
   assert.equal(policyOpenGroups().length, 0);
   assert.equal(hasPendingPolicy(), false);
   S.chapter = '2';
@@ -134,7 +134,7 @@ test('E1 注册表：第 1/3/4/5/6/7 章各两条，第 10 章留空；13~17 未
   assert.deepEqual(unlocksAtChapter(2).map(x => x.id), ['pets'], '第二章只登记异兽');
   assert.deepEqual(unlocksAtChapter(3).map(x => x.id), ['religion', 'policy'], '第三章：宗教 + 政策（星图已后移）');
   assert.deepEqual(unlocksAtChapter(4).map(x => x.id), ['starchart', 'es'], '第四章：星图/探采高级 + ES');
-  assert.deepEqual(unlocksAtChapter(5).map(x => x.id), ['crossroad', 'resonance'], '第五章：岔路口 + 相位共鸣');
+  assert.deepEqual(unlocksAtChapter(5).map(x => x.id), ['resonance'], '第五章：相位共鸣（岔路口 v5.2.11 下线）');
   assert.deepEqual(unlocksAtChapter(6).map(x => x.id), ['transcend', 'eternals'], '第六章：超验 + 永恒矩阵（v2.5.0 提前）');
   assert.deepEqual(unlocksAtChapter(7).map(x => x.id), ['mirror'], '第七章：镜像契约（集市已删除）');
   assert.deepEqual(unlocksAtChapter(8).map(x => x.id), ['mirrorwar'], '第八章：算力战争');

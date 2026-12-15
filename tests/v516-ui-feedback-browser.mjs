@@ -78,7 +78,7 @@ try {
   });
   if (!sync) bad('未找到星际同调研究卡（研究组未开放）');
   else {
-    sync.desc === 'RP 上限 +EP 上限的 25%；PT 上限 +EP 上限的 18%'
+    sync.desc === 'RP / PT 上限跟随 EP 上限提高'
       ? ok('卡面写明具体加成，无「产出基座/联动」术语', sync.desc)
       : bad('卡面文案异常', sync.desc);
     !/\+100%|产出基座|联动/.test(sync.desc + sync.title)
@@ -90,17 +90,23 @@ try {
   await page.evaluate(() => window.__qa.sim.switchTab('rift-tab'));
   await sleep(900);
   const abyss = await page.evaluate(() => {
+    // v5.2.16：四个类目标题现在分属不同子页（探采 / 裂隙 / 遗物），逐个切子页确认真的可见。
+    const subBtn = id => [...document.querySelectorAll('#abyss-subtabs [data-abyss-subtab]')].find(b => b.dataset.abyssSubtab === id);
     const ids = ['vehicle-title', 'abyss-rift-sec-title', 'dm-shop-title', 'relic-title'];
+    const subOf = { 'vehicle-title': 'probe', 'dm-shop-title': 'probe', 'abyss-rift-sec-title': 'rift', 'relic-title': 'relics' };
     const cats = ids.map(id => {
       const el = document.getElementById(id);
       if (!el) return { id, missing: true };
+      subBtn(subOf[id])?.click(); // 每次取数前都切到它所在的子页（同组会重复点，幂等）
       const cs = getComputedStyle(el);
-      return { id, text: el.textContent.trim(), font: cs.fontSize, color: cs.color, cls: el.className };
+      return { id, text: el.textContent.trim(), font: cs.fontSize, color: cs.color, cls: el.className, shown: !!el.getClientRects().length };
     });
     const panel = document.getElementById('rift-tab-panel');
     const title = document.getElementById('abyss-rift-sec-title');
     return {
       cats,
+      // vehicle-title（探采平台）无载具时按设计整区隐藏（renderProbeSwitch），不纳入可见性断言
+      allShown: cats.filter(c => c.id !== 'vehicle-title').every(c => c.shown === true),
       titleBeforePanel: !!(title && panel && title.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING),
       firstIsLevel: panel.firstElementChild ? panel.firstElementChild.hasAttribute('data-rift-level') : false,
       innerLabel: /裂隙科技|裂隙强化/.test(panel.textContent || ''),
@@ -109,6 +115,7 @@ try {
   });
   const fonts = new Set(abyss.cats.map(c => c.font));
   const colors = new Set(abyss.cats.map(c => c.color));
+  abyss.allShown ? ok('P房/裂隙/遗物类目标题在各自子页切出后真实可见') : bad('存在隐藏子页内不可见的类目标题', JSON.stringify(abyss.cats));
   fonts.size === 1 && abyss.cats.every(c => c.font === '13px')
     ? ok('四类目字号统一 13px', abyss.cats.map(c => `${c.text}=${c.font}`).join(' / '))
     : bad('类目字号不一致', JSON.stringify(abyss.cats));

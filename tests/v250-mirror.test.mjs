@@ -86,8 +86,8 @@ test('A3 苦行者：不碰载具与深渊商店才成立；学者：研究项 �
   assert.equal(contractMet(), true, '一件载具都没买');
   S.upgrades = { scooter: 1 };
   assert.equal(contractMet(), false, '买了外勤摩托队就违约');
-  S.upgrades = { dmsight: 1 };
-  assert.equal(contractMet(), false, '买了深渊商店项也违约');
+  S.upgrades = { race_auto_maint: 1 };
+  assert.equal(contractMet(), false, '买了P房科技也违约');
   resetMirror();
   S.upgrades = {};
   S.rpTheories = { a: 1, b: 1 };

@@ -166,3 +166,15 @@ test('A10 政策冷却倒计时整行下线，冷却门禁本身保留', () => {
   assert.match(src, /policyPickCooldown\(\)/, '选择冷却门禁仍在');
   assert.match(src, /kind === 'wait' \? '冷却中'/, '冷却只由卡面角标表达');
 });
+
+test('A11 深渊页五栏子页签 + 旧「深渊裂隙」标题下线', () => {
+  const html = read('index.html');
+  assert.match(html, /id="abyss-subtabs"/, '子页签条应挂载');
+  for (const id of ['overview', 'probe', 'race', 'rift', 'relics']) {
+    assert.match(html, new RegExp(`data-abyss-subtab="${id}"`), `缺少 ${id} 分栏`);
+  }
+  assert.doesNotMatch(html, /id="abyss-rift-title"/, '旧标题应删除');
+  const src = read('src/modules/rift.js');
+  assert.match(src, /export function setupAbyssSubTabs/, '子页签装配入口应在裂隙模块');
+  assert.match(src, /abyssSubTab = t\.dataset\.abyssSubtab/, '切换应改模块内活动页');
+});

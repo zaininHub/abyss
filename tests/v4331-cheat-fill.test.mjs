@@ -61,7 +61,7 @@ test('5.3 世界指标补齐：EP/RP 速率、模块数、升级总数都达标'
   assert.ok(r.fields._epRate5d > 0, '返回值应记录速率补齐');
 });
 
-test('特殊条件：ch18 end_shrine / ch21 dmprotocol / ch34 focus / ch4 世界指标', () => {
+test('特殊条件：ch18 end_shrine / ch21 riftEmber / ch34 focus / ch4 世界指标', () => {
   const s18 = defaultState();
   fillChapterResources(s18, 18);
   assert.ok(s18.buildings.end_shrine >= 1, 'ch18 应直接写 buildings.end_shrine=1');
@@ -69,7 +69,7 @@ test('特殊条件：ch18 end_shrine / ch21 dmprotocol / ch34 focus / ch4 世界
 
   const s21 = defaultState();
   fillChapterResources(s21, 21);
-  assert.ok(s21.upgrades.dmprotocol >= 1, 'ch21 应写 upgrades.dmprotocol');
+  assert.ok(s21.riftEmber >= 10, 'ch21 应写 riftEmber ≥ 10');
   assert.equal(CHAPTERS[20].cond(s21), true);
 
   const s34 = defaultState();
