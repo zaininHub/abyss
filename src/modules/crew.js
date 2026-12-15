@@ -86,12 +86,13 @@ function renderFaithSub(container, st = S) {
     const members = pool.filter(c => c.org === o.id);
     const off = duty.off && duty.off[o.id];
     const live = orgActive(o.id);
+    const active = live && !off; // v5.2.24：停用/未落成时只读卡显示 0 产出与 0 耗 FP
     // v4.6.66b（用户 12-05 第 1 条）：班组侧宗室不显示「编制/堂口/忠诚」信息行；线程卡字号颜色与班组卡对齐
     //   （数值 b 用 c-out/c-sal 着色，负消耗与班组「-Y EP/s」同式）。
     const cards = members.map(c => {
       const lvl = threadLevel(c);
-      const out = loyaltyPerSecOf(c);
-      const fp = DUTY.fpDrainPerSec * dutyTierOf(c);
+      const out = active ? loyaltyPerSecOf(c) : 0;
+      const fp = active ? DUTY.fpDrainPerSec * dutyTierOf(c) : 0;
       return `<div class="crew-card">
         <div class="crew-line crew-line-id">
           <span class="crew-avatar" title="${escAttr(c.name)} · Lv.${lvl} · ${escAttr(c.mood || '正常')}" aria-label="${escAttr(c.name)} Lv.${lvl}">${MOOD_ICON[c.mood] || '🙂'}</span>
@@ -106,7 +107,7 @@ function renderFaithSub(container, st = S) {
     // v4.6.67（用户 12-05）：不再套 .religion-seal-row 的底色罩子——与班组页一致：普通标题行 + 卡片栅格；
     //   组织名用班组卡同款 12px 加粗，字号/颜色与班组 UI 对齐。
     return `<div style="margin:2px 0 10px">
-      <div style="font-size:12px;font-weight:bold;color:var(--text);margin-bottom:4px">${o.icon} ${o.name}${off ? ' · <span class="religion-sec-off">已停用</span>' : ''}${live ? '' : ' · <span class="religion-sec-off">发源地未落成</span>'}</div>
+      <div style="font-size:12px;font-weight:bold;color:var(--text);margin-bottom:4px">${o.icon} ${o.name}</div>
       ${cards ? `<div class="crew-grid">${cards}</div>` : '<div style="font-size:11px;color:var(--text-3)">尚无宗室线程</div>'}
     </div>`;
   }).join('');

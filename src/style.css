@@ -2823,6 +2823,9 @@ html.theme-autumn body {
 }
 /* v5.2.21（用户 12-15 第 5 轮反馈）：compact 条旧高 6px 会把条内 10px「剩余 X 天」裁掉 → 加高到 15px */
 .gd-bar.gd-bar-compact { height: 15px; margin: 4px 0 0; }
+/* v5.2.24（第 7 轮反馈④）：多车各一条进度条时纵向紧排，保持单条为 15px 可读高度 */
+.race-bars { display: flex; flex-direction: column; gap: 2px; }
+.race-bars .gd-bar.gd-bar-compact { margin: 0; }
 /* v5.2.5（用户 12-12）：纵向 flex 容器里 `flex:1 1 100%` 的基数解析为父容器高度，
    父高 auto 时塌成 0——残页/战线的条与「剩余 X 天」因此整条不可见。
    改成不参与 flex 分配 + 横向拉满，高度仍由上面的 8px 给定。 */

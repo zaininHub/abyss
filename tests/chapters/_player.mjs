@@ -268,7 +268,7 @@ export function playerInit(cfg = {}) {
                 for (const g of (q.GALAXIES || [])) {
                   if ((g.minChapter || 1) > chNumTicket) continue;
                   if ((S.galaxyDone || {})[g.id]) continue;
-                  ticketEp = (g.cost && g.cost.ep) || 0;
+                  ticketEp = q.galaxyCost ? q.galaxyCost(g).ep : ((g.cost && g.cost.ep) || 0); // v5.2.24：读产品成本读侧（含倍率）
                   break; // 逐站链：按 GALAXIES 顺序，第一个未完成的就是下一站
                 }
               } catch (e) { /* 星图未解锁时忽略 */ }
@@ -1167,7 +1167,7 @@ export function playerInit(cfg = {}) {
         // v4.6.28 压章门：25k 门槛让 ch4 早期（cps 几百）PT 恒 0、首支远征拖到 day500+。
         //   补「首票专用档」：船票钱（moon ep）已在手且 PT 未达标时，允许占空比孵化——
         //   EP>3 万开、<1.5 万关，烧 EP 存量换 PT（hatch 3000 EP/s→0.5 PT/s，120 PT≈满 EP 烧 40s）。
-        const moonTicket = 3e5; // 与 expedition.js moon.cost.ep 对齐
+        const moonTicket = (q.galaxyCost && q.GALAXIES && q.GALAXIES[0]) ? q.galaxyCost(q.GALAXIES[0]).ep : 3e5 * 25; // v5.2.24：与 expedition.js 成本读侧对齐
         const wantDistillOn = ptNow < RES_PT && (cpsNow2 > 25000
           || (ptNow < 130 && (S.ep || 0) > Math.min(moonTicket, q.epStorageCap() * 0.5) && (S.ep || 0) > 3e4));
         window.__setHatch(wantDistillOn);

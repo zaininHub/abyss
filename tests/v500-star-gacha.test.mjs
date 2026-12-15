@@ -104,12 +104,14 @@ test('D7 线路加成只作用于星际：绝不包含大世界资源键', () =>
   assert.equal(lineUpgradeCost(0), 100);
 });
 
-test('D8 EP ×5：星际探索发射成本显著提高，殖民折扣仍生效', () => {
+test('D8 EP ×25 / RP ×5：星际探索发射成本显著提高，殖民折扣仍生效', () => {
   reset();
   const moon = E.GALAXIES[0];
-  assert.equal(E.galaxyCost(moon).ep, moon.cost.ep * 5);
+  assert.equal(E.galaxyCost(moon).ep, moon.cost.ep * 25);
+  assert.equal(E.galaxyCost(moon).rp, moon.cost.rp * 5);
   S.colonies = { moon: true };
-  assert.equal(E.galaxyCost(moon).ep, Math.round(moon.cost.ep * 0.1 * 5));
+  assert.equal(E.galaxyCost(moon).ep, Math.round(moon.cost.ep * 0.1 * 25));
+  assert.equal(E.galaxyCost(moon).rp, Math.round(moon.cost.rp * 0.1 * 5));
   S.colonies = {};
 });
 

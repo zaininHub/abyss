@@ -144,18 +144,31 @@ export function raceCounts(tierId, st = S) {
   return out;
 }
 
-/** 该档最近一条计时任务（比赛 / 冷静 / 维护）的进度，供卡片进度条使用。 */
-export function raceProgress(tierId, st = S) {
-  for (const c of (ensureRacing(st).cars[tierId] || [])) {
-    if (!c.task) continue;
-    return {
+/**
+ * v5.2.24（第 7 轮反馈④）：该档全部已起工车辆（比赛 / 冷静 / 维护）的进度清单，
+ *   按剩余游戏天升序（最快结束的排最前）——多车同时参赛时每辆车各有一条进度条，互不覆盖。
+ */
+export function raceProgressList(tierId, st = S) {
+  const out = [];
+  const cars = ensureRacing(st).cars[tierId] || [];
+  for (let i = 0; i < cars.length; i++) {
+    const c = cars[i];
+    if (!c || !c.task) continue;
+    out.push({
+      idx: i,
       state: c.s,
       pct: timedPct(c.task, st),
       remainDays: timedRemainDays(c.task, st),
       done: timedDone(c.task, st),
-    };
+    });
   }
-  return null;
+  out.sort((a, b) => a.remainDays - b.remainDays || a.idx - b.idx);
+  return out;
+}
+
+/** 该档最快结束的计时任务（兼容旧调用；等价于 raceProgressList 的首项）。 */
+export function raceProgress(tierId, st = S) {
+  return raceProgressList(tierId, st)[0] || null;
 }
 
 // ---------- 确定性胜负（可存档、可复现；20 把保底 12 胜） ----------

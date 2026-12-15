@@ -798,10 +798,18 @@ function dutyHtml(lineId) {
     //   此前罩子只包名字行，编制/投喂等悬在框外。
     return `<div class="religion-seal-row" style="flex-direction:column;align-items:stretch;gap:4px">
       <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px">
-        <b>${o.icon} ${o.name}</b>${off ? ' · <span class="religion-sec-off">已停用</span>' : ''}${!live ? ' · <span class="religion-sec-off">发源地未落成</span>' : ''}${upgBuilding ? ` · <span style="color:var(--warn,#e0a800)">整肃中 · <span data-rel-site-eta data-rel-site-start="${oRec2.startedAt}" data-rel-site-total="${upgDays}">剩余 ${upgRemain} 天</span></span>` : ''}
+        <b>${o.icon} ${o.name}</b>${upgBuilding ? ` · <span style="color:var(--warn,#e0a800)">整肃中 · <span data-rel-site-eta data-rel-site-start="${oRec2.startedAt}" data-rel-site-total="${upgDays}">剩余 ${upgRemain} 天</span></span>` : ''}
         <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end">
           <button class="btn ${live && !upgBuilding && upgDef ? '' : 'disabled'}" data-org-upg="${o.id}" title="${upgTip}">${upgLabel}</button>
-          ${switchHtml({ on: !off, attrs: `data-org-toggle="${o.id}"`, label: off ? '已停用' : '运行中', title: '宗室运行开关：停用后不吃 FP、不产忠诚度', aria: `${o.name}运行开关` })}
+          ${switchHtml({
+            on: !off && live,
+            attrs: `data-org-toggle="${o.id}"${live ? '' : ' disabled'}`,
+            label: live ? (off ? '已停用' : '运行中') : '未落成',
+            title: live
+              ? (off ? '已停用：不耗 FP、不产忠诚度；点击启用' : '运行中：消耗 FP、产忠诚度；点击停用')
+              : '发源地未落成：先营建发源地',
+            aria: `${o.name}运行开关`,
+          })}
         </span>
       </div>
       ${upgBuilding ? gdBar(upgPct, '', 'gd-bar-row', `data-rel-site-bar="org:${o.id}" data-rel-site-start="${oRec2.startedAt}" data-rel-site-total="${upgDays}"`) : ''}
@@ -826,7 +834,7 @@ function dutyHtml(lineId) {
     const d = Math.abs(r.diff || 0);
     const moodTxt = d < 75 ? '表面平静' : d < 150 ? '暗流涌动' : d < 280 ? '剑拔弩张' : '一触即发';
     rivalryHtml = `<div class="religion-sec-head"><span>对立组织</span><span class="religion-sec-total">${rival.icon} ${rival.name} · 声势 ${Math.round(npc.power || 0)} · ${moodTxt}</span></div>
-    <div style="font-size:11px;color:var(--text-2);line-height:1.7">胜场 ${player.name} ×${po.wins || 0} / ${rival.name} ×${npc.wins || 0}。供奉筹码、抬高团结度，与系统接管的 ${rival.name} 争夺本线声势——赢面略高，但不会一边倒。</div>`;
+    <div style="font-size:11px;color:var(--text-2);line-height:1.7">胜场 ${player.name} ×${po.wins || 0} / ${rival.name} ×${npc.wins || 0}</div>`;
   } else if (rivalryUnlocked && lineId && orgs.length >= 2) {
     const winsA = (S.religion.orgs[orgs[0].def.id] || {}).wins || 0;
     const winsB = (S.religion.orgs[orgs[1].def.id] || {}).wins || 0;
@@ -834,7 +842,7 @@ function dutyHtml(lineId) {
     const d = Math.abs(r.diff || 0);
     const moodTxt = d < 75 ? '表面平静' : d < 150 ? '暗流涌动' : d < 280 ? '剑拔弩张' : '一触即发';
     rivalryHtml = `<div class="religion-sec-head"><span>线内对抗</span><span class="religion-sec-total">${moodTxt}</span></div>
-    <div style="font-size:11px;color:var(--text-2);line-height:1.7">胜场 ${orgs[0].def.name} ×${winsA} / ${orgs[1].def.name} ×${winsB}。供奉筹码、抬高团结度，为自家组织挣声势——对决输赢各有机会。</div>`;
+    <div style="font-size:11px;color:var(--text-2);line-height:1.7">胜场 ${orgs[0].def.name} ×${winsA} / ${orgs[1].def.name} ×${winsB}</div>`;
   }
   return `
     <div class="religion-sec-head"><span>宗室</span><span class="religion-sec-total">共 ${pool.length} 名朝圣者${duty.state === 'dead' ? ' · <span class="religion-sec-off">断供（停产）</span>' : ''}</span></div>
@@ -1231,6 +1239,11 @@ export function bindReligionPanel(container) {
       const duty = S.religion && S.religion.duty;
       if (duty) {
         const orgId = togEl.dataset.orgToggle || togEl.dataset.dutyOff;
+        if (!orgActive(orgId)) { // v5.2.24：发源地未落成不可切换运行态
+          if (toastFn) toastFn('发源地尚未落成');
+          renderReligionPanel(container);
+          return;
+        }
         duty.off[orgId] = !duty.off[orgId];
         save(S); dirty.religion = true;
       }

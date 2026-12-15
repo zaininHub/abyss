@@ -19,7 +19,7 @@ import { RACE, RACE_TIERS } from '../data/racing.js';
 import {
   ensureRacing, pitUnlocked, delveUnlocked, racesOpen, autoRaceUnlocked, autoRaceOn, setAutoRaceOn,
   autoMaintUnlocked, autoMaintOn, setAutoMaint, raceTierUnlocked, raceTierUnlockProgress, raceTierVisible,
-  raceCounts, raceProgress, raceActState, buyRaceCar, buyRaceMem, unlockAutoRace,
+  raceCounts, raceProgressList, raceActState, buyRaceCar, buyRaceMem, unlockAutoRace,
   startRace, maintainRace,
 } from './racing.js';
 
@@ -55,9 +55,10 @@ function cardHtml(t, st) {
   const arOn = autoRaceOn(st); // 全局自动参赛滑块：开启后所有卡片「参赛」图标隐藏
   const amOn = autoMaintOn(st); // 全局自动维护滑块：开启后所有卡片「维护」图标隐藏
   const act = raceActState(t.id, st);
-  const pr = raceProgress(t.id, st);
-  const bar = pr
-    ? gdBar(pr.pct, `剩余 ${fmtRemainDays(pr.remainDays)}`, 'gd-bar-compact', `data-race-bar="${t.id}"`)
+  // v5.2.24：多车同时有计时任务（参赛/冷静/维护）时逐车各画一条进度条，按剩余天数升序排列。
+  const prs = raceProgressList(t.id, st);
+  const bar = prs.length
+    ? `<div class="race-bars">${prs.map(pr => gdBar(pr.pct, `剩余 ${fmtRemainDays(pr.remainDays)}`, 'gd-bar-compact', `data-race-bar="${t.id}:${pr.idx}"`)).join('')}</div>`
     : '';
   // v5.2.21：图标放大、区分可点/不可点（disabled + .cant 置灰），说明精简成一行。
   // v5.2.22：图标包进 .race-ico-ico——置灰只作用于图标本身，悬浮气泡保持不透明可读。
@@ -139,7 +140,7 @@ function signature(st) {
   for (const t of RACE_TIERS) {
     const c = raceCounts(t.id, st);
     const act = raceActState(t.id, st);
-    parts.push(c.racing, c.idle, c.rest, c.maint, raceProgress(t.id, st) ? 1 : 0,
+    parts.push(c.racing, c.idle, c.rest, c.maint, raceProgressList(t.id, st).length,
       raceTierVisible(t.id, st) ? 1 : 0, act.canStart ? 1 : 0, act.canMaint ? 1 : 0,
       act.startReason, act.maintReason);
   }
@@ -156,9 +157,9 @@ function refreshInPlace(st, container) {
       const el = container.querySelector(`[data-race-n="${t.id}:${k}"]`);
       if (el && el.textContent !== String(c[k])) el.textContent = String(c[k]);
     }
-    const pr = raceProgress(t.id, st);
-    const bar = container.querySelector(`[data-race-bar="${t.id}"]`);
-    if (bar && pr) {
+    for (const pr of raceProgressList(t.id, st)) {
+      const bar = container.querySelector(`[data-race-bar="${t.id}:${pr.idx}"]`);
+      if (!bar) continue;
       const i = bar.querySelector('i');
       if (i) i.style.width = `${pr.pct.toFixed(1)}%`;
       bar.setAttribute('aria-valuenow', pr.pct.toFixed(1));

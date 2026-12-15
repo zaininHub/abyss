@@ -429,6 +429,12 @@ function bindMetaActions(container) {
       renderMetaSection(container);
       return;
     }
+    const dCatBtn = target.closest('[data-prg-depth-cat]');
+    if (dCatBtn) {
+      prgDepthCat = dCatBtn.dataset.prgDepthCat;
+      renderMetaSection(container);
+      return;
+    }
     const dBtn = target.closest('[data-prg-depth]');
     if (dBtn) {
       const id = dBtn.dataset.prgDepth;
@@ -448,6 +454,9 @@ function bindMetaActions(container) {
   });
 }
 
+// v5.2.24（第 7 轮反馈⑤）：深度节点按玩法分类 + 随章节逐类显现（会话级选中分类，不落盘）。
+let prgDepthCat = null;
+
 function renderMetaSection(container) {
   const rankEl = container.querySelector('#prg-meta-rank');
   const depthEl = container.querySelector('#prg-meta-depth');
@@ -456,11 +465,19 @@ function renderMetaSection(container) {
   const rank = rankOf(S);
   const rb = rankBonus(rank);
   const mp = S.memoryPick;
-  const activeGames = GAMEPLAYS.filter(g => g.entry && (parseInt(String(S.chapter || '1'), 10) || 1) >= g.chapter);
+  const chNow = parseInt(String(S.chapter || '1'), 10) || 1;
+  const activeGames = GAMEPLAYS.filter(g => g.entry && chNow >= g.chapter);
+  // 深度节点分类：只显示当前章节已到达的玩法（已有已解锁节点的玩法始终保留，防分类消失）
+  const depthCats = GAMEPLAYS.filter(g => g.chapter <= chNow
+    || DEPTH_NODES.some(n => n.gameplay === g.id && hasDepthNode(S, n.id)));
+  if (depthCats.length > 0 && !depthCats.some(g => g.id === prgDepthCat)) {
+    const ownedCat = depthCats.find(g => DEPTH_NODES.some(n => n.gameplay === g.id && hasDepthNode(S, n.id)));
+    prgDepthCat = (ownedCat || depthCats[0]).id; // 默认选中：有已解锁节点的玩法优先，否则第一个已到达玩法
+  }
   const sig = [
     rank, rankTitle(rank), S.prestigePoints, S.es, S.memoryShards,
     S.ppProtocol ? `${S.ppProtocol.id}:${S.ppProtocol.tier}:${S.ppProtocol.gameplay || ''}` : '-',
-    JSON.stringify(S.depthNodes || {}),
+    JSON.stringify(S.depthNodes || {}), chNow, prgDepthCat || '',
     mp ? `${mp.picks.length}:${mp.choices.join(',')}:${memoryPickActive(S) ? 1 : 0}` : '-',
   ].join('|');
   if (container._prgMetaSig === sig) return;
@@ -490,12 +507,18 @@ function renderMetaSection(container) {
   }
   rankEl.innerHTML = rankHtml;
 
-  // ---- ES 玩法深度节点 ----
-  let depthHtml = `<div style="font-size:12px;color:var(--text-2)">ES 玩法深度节点</div>`;
-  for (const n of DEPTH_NODES) {
+  // ---- ES 玩法深度节点：按玩法分类 + 仅显示当前章节已到达的玩法（逐章解锁分类） ----
+  //   节点只显示名字（说明收进 title），避免长文铺满整页；显示「ES 玩法深度节点」标题已删。
+  let depthHtml = `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px">`;
+  for (const g of depthCats) {
+    const on = g.id === prgDepthCat;
+    depthHtml += `<button class="btn-mini" data-prg-depth-cat="${g.id}" aria-pressed="${on}" style="${on ? 'border-color:var(--accent);color:var(--accent);' : ''}">${g.name}</button>`;
+  }
+  depthHtml += `</div>`;
+  for (const n of DEPTH_NODES.filter(x => x.gameplay === prgDepthCat)) {
     const owned = hasDepthNode(S, n.id);
     depthHtml += `<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:11px">
-      <span style="flex:1;color:${owned ? 'var(--purple)' : 'var(--text-2)'}">${n.name} —— ${n.desc}</span>
+      <span style="flex:1;color:${owned ? 'var(--purple)' : 'var(--text-2)'}" title="${n.desc}">${n.name}</span>
       <button class="btn" data-prg-depth="${n.id}" ${owned || (S.es || 0) < n.cost ? 'disabled' : ''}>${owned ? '已解锁' : `${n.cost} ES`}</button>
     </div>`;
   }

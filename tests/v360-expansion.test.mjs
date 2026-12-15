@@ -115,7 +115,7 @@ test('v3.6.0 ④ 星系时间按天计；殖民后消耗 ×0.1、时间 ÷24（�
   assert.ok(Math.abs(E.galaxyDur(moon) - 600) < 1, '月球未殖民航行 = 1 游戏天 = 600s');
   // 模拟殖民
   S.colonies = { moon: true };
-  assert.ok(Math.abs(E.galaxyCost(moon).ep - 1.5e5) < 1, '殖民后月球出发 EP 3e5×0.1×5=1.5e5（殖民降一数量级，v5.0 星际探索 EP ×5）');
+  assert.ok(Math.abs(E.galaxyCost(moon).ep - 7.5e5) < 1, '殖民后月球出发 EP 3e5×0.1×25=7.5e5（殖民降一数量级，v5.2.24 星际探索 EP ×25）');
   assert.ok(Math.abs(E.galaxyDur(moon) - 25) < 1, '殖民后月球航行 1 天÷24 = 25s（1 游戏小时）');
   S.colonies = {};
 });

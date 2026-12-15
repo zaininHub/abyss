@@ -189,13 +189,15 @@ export function fuelModeMult() { return (S.fuelMode && (S.starCps || 0) > 0) ? 1
 export function isColonized(gid) { return !!(S.colonies && S.colonies[gid]); }
 
 // v5.0：EP 消耗大幅提高（×5）——星际探索成为需要经营 EP 的长期投入。
-export const EXPEDITION_EP_MULT = 5;
+// v5.2.24（第 7 轮反馈①）：星际探索消耗再大幅提升——EP 倍率 5→25，RP 同步 ×5。
+export const EXPEDITION_EP_MULT = 25;
+export const EXPEDITION_RP_MULT = 5;
 // 殖民后探索消耗 ×colonizeDiscount（降一数量级），未殖民则原价
 export function galaxyCost(g) {
   const disc = isColonized(g.id) ? (BALANCE.jump.colonizeDiscount) : 1;
   return {
     ep: Math.round((g.cost.ep || 0) * disc * EXPEDITION_EP_MULT),
-    rp: Math.round((g.cost.rp || 0) * disc),
+    rp: Math.round((g.cost.rp || 0) * disc * EXPEDITION_RP_MULT),
   };
 }
 // v5.0：探索线只影响星际内部（航行时间 / 产出），不碰大世界资源。
