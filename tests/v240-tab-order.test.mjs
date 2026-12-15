@@ -18,6 +18,7 @@ const TAB_CHAPTER = {
   'btn-rp': 1,            // 矩阵存储库（第 1 章溢出后）
   'btn-rift-tab': 1,      // 首次裂隙（第 1 章）
   'btn-relics': CHAPTER_GATES.abyss,
+  'btn-archive': CHAPTER_GATES.abyss, // v5.2.17：「档案」大模块（晋升档案，随第 1 章晋升门槛开放）
   'btn-pets': CHAPTER_GATES.pets,
   'btn-religion': CHAPTER_GATES.religion,
   'btn-policy': CHAPTER_GATES.religion,
@@ -53,7 +54,7 @@ test('T3 当前顺序快照（重排需同步本条）', () => {
   const ids = tabIds().filter(id => !HIDDEN.includes(id));
   assert.deepEqual(ids, [
     'btn-shop', 'btn-tech', 'btn-rp',
-    'btn-rift-tab', 'btn-relics', 'btn-pets',
+    'btn-rift-tab', 'btn-relics', 'btn-archive', 'btn-pets',
     'btn-religion', 'btn-policy',
     'btn-expedition', 'btn-mirror', 'btn-delve',
   ]);

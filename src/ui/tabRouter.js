@@ -53,6 +53,7 @@ export function createTabRouter(deps) {
   } // v2.7.5 ⑦：探采平台与深渊商店并入遗物 tab（DM 资源系统合一）
   if (id === 'pets') dirty.pets = true;
   if (id === 'prestige') dirty.prestige = true;
+  if (id === 'archive') dirty.prestige = true; // v5.2.17：档案大模块与晋升面板同属 prestige 渲染帧
   if (id === 'achievement') renderAchievementPanel(document.getElementById('achievement-panel'));
   if (id === 'expedition') dirty.expedition = true;
   if (id === 'storyline') renderStorylinePanel();

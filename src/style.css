@@ -1106,6 +1106,15 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
   color: #fff;
 }
 
+/* v5.2.17：顶栏「档案」大模块（与异兽平级）——回响/职级/深度/记忆 四子页签；晋升任务留在右列晋升面板 */
+.prg-aux { margin-top: 14px; border: 1px solid var(--border); border-radius: 8px; background: rgba(255,255,255,.02); padding: 10px; }
+.prg-aux-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.prg-aux-head > span:first-child { font-size: 12px; font-weight: 600; color: var(--accent); letter-spacing: .5px; }
+.prg-aux-sum { font-size: 10.5px; color: var(--text-3); white-space: nowrap; }
+.prg-subtabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 8px; }
+.prg-subpane { display: none; }
+.prg-subpane.on { display: block; }
+
 /* ========== 离线升级列表（v5.1.11：离线面板已下线，仅保留列表卡样式供远征复用） ========== */
 .off-upg {
   display: flex;

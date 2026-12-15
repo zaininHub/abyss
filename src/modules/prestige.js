@@ -151,9 +151,50 @@ export function getTalentChoices() {
   return picks;
 }
 
+// v5.2.17（用户 12-15 第 4 条）：晋升面板内容过多——「晋升任务」留在右侧常驻「晋升」面板，
+//   其余（回响商店 / 职级与开局协议 / ES 深度节点 / 拾取记忆）抽成顶栏「档案」大模块
+//   （与异兽平级的独立 tab，不是晋升面板内部的折叠块）；模块内用子页签
+//   （回响 / 职级 / 深度 / 记忆）分目录展示，同一时刻只展开一栏。
+let prgAuxTab = 'echo';
+const PRG_AUX_TABS = [
+  { id: 'echo', name: '回响' },
+  { id: 'rank', name: '职级' },
+  { id: 'depth', name: '深度' },
+  { id: 'memory', name: '记忆' },
+];
+
+function applyPrgAuxTab(container) {
+  if (!container) return;
+  if (!PRG_AUX_TABS.some(t => t.id === prgAuxTab)) prgAuxTab = 'echo';
+  const bar = container.querySelector('#prg-subtabs');
+  container.querySelectorAll('.prg-subpane').forEach(el => {
+    el.classList.toggle('on', el.dataset.prgPane === prgAuxTab);
+  });
+  // 只给子页签按钮刷选中态：面板用 data-prg-pane 与按钮 data-prg-subtab 区分开，
+  //   避免重演深渊子页签把当前子面板本身也当成按钮刷成高亮底色的选择器误伤。
+  if (bar) {
+    bar.querySelectorAll('[data-prg-subtab]').forEach(btn => {
+      const on = btn.dataset.prgSubtab === prgAuxTab;
+      btn.style.background = on ? 'var(--accent)' : '';
+      btn.style.color = on ? '#0b0e14' : '';
+      btn.style.fontWeight = on ? '600' : '';
+      btn.style.borderColor = on ? 'var(--accent)' : '';
+    });
+  }
+}
+
+function renderPrgAuxTabs(container) {
+  const bar = container.querySelector('#prg-subtabs');
+  if (!bar) return;
+  bar.innerHTML = PRG_AUX_TABS.map(t =>
+    `<button class="btn" data-prg-subtab="${t.id}" style="padding:2px 10px">${t.name}</button>`
+  ).join('');
+  applyPrgAuxTab(container);
+}
+
 export function renderPrestige(container) {
   if (!container) return;
-  if (!prestigeGateOpen()) { container.innerHTML = ''; return; } // v4.6.0：经济门槛未达，模块整体不出现
+  if (!prestigeGateOpen()) { container.innerHTML = ''; container._prgChapter = null; return; } // v4.6.0：经济门槛未达，模块整体不出现；清章签保证门槛重开后同章也能重建 DOM
   syncTasks();
   const ch = chapterId();
   // 结构：换章才整体重建（避免慢速点击窗口内按钮被替换导致 click 丢失）
@@ -172,9 +213,7 @@ export function renderPrestige(container) {
       <div class="prestige-status no" id="prg-status">未达标</div>
       <button class="btn prestige-btn no" id="prestige-btn" title="">剩余 0 项</button>
       <div style="margin-top:6px;font-size:11px;color:var(--text-3)" id="prg-note"></div>
-      <div style="margin-top:8px;font-size:11px;color:var(--text-2)" id="talent-display"></div>
-      <div id="echo-shop-slot"></div>
-      <div id="prg-meta"></div>`;
+      <div style="margin-top:8px;font-size:11px;color:var(--text-2)" id="talent-display"></div>`;
     // v5.0 反馈②：取消「本章职守 / 隐藏回响」分组——所有本章任务合并为一列，隐藏任务标题统一 ???。
     // v5.0 反馈⑤：已完成任务统一收进「已完成 N 项」折叠组，单个任务不再单独收起。
     container._prgDoneSig = '';
@@ -238,7 +277,53 @@ export function renderPrestige(container) {
       ? `本局天赋：<b style="color:var(--purple)">${t.name}</b><span style="color:var(--text-2)"> —— ${t.desc}</span>`
       : '';
   }
+  // 右侧晋升面板只保留任务与晋升按钮；职守「前往」按钮的点击委托仍挂在本容器上。
+  bindMetaActions(container);
+}
+
+// v5.2.17（用户 12-15 第 4 条）：顶栏「档案」大模块（#tab-archive，与异兽平级）。
+//   回响商店 / 职级与开局协议 / ES 深度节点 / 拾取记忆四个子目录；
+//   显示门控与晋升面板同源（prestigePanelVisible），tab 按钮显隐由 main.js 同步。
+export function renderArchive(container) {
+  if (!container) return;
+  if (!prestigePanelVisible()) { // 与「晋升」面板、顶栏「档案」tab 同源显隐（P3 ∧ 经济门槛）
+    container.innerHTML = '';
+    container._arcBuilt = false;
+    return;
+  }
+  if (!container._arcBuilt) {
+    container._arcBuilt = true;
+    container.innerHTML = `
+      <div id="prg-meta" class="prg-aux">
+        <div class="prg-aux-head">
+          <span>档案</span>
+          <span class="prg-aux-sum" id="prg-aux-sum"></span>
+        </div>
+        <div id="prg-subtabs" class="prg-subtabs"></div>
+        <div class="prg-subpane on" data-prg-pane="echo">
+          <div id="echo-shop-slot"></div>
+          <div id="prg-echo-empty" style="font-size:11px;color:var(--text-3);line-height:1.7">首次晋升结算后开启回响商店与深渊遗存。</div>
+        </div>
+        <div class="prg-subpane" data-prg-pane="rank"><div id="prg-meta-rank"></div></div>
+        <div class="prg-subpane" data-prg-pane="depth"><div id="prg-meta-depth"></div></div>
+        <div class="prg-subpane" data-prg-pane="memory"><div id="prg-meta-memory"></div></div>
+      </div>`;
+    container._prgMetaSig = '';
+    renderPrgAuxTabs(container);
+  }
+  // 子页签切换：事件委托挂在容器上，重建 innerHTML 后无需重绑。
+  if (!container._arcBound) {
+    container._arcBound = true;
+    container.addEventListener('click', (ev) => {
+      const tabBtn = ev.target && ev.target.closest ? ev.target.closest('#prg-subtabs [data-prg-subtab]') : null;
+      if (!tabBtn) return;
+      prgAuxTab = tabBtn.dataset.prgSubtab;
+      applyPrgAuxTab(container);
+    });
+  }
   renderEchoShop(container.querySelector('#echo-shop-slot'));
+  const echoEmpty = container.querySelector('#prg-echo-empty');
+  if (echoEmpty) echoEmpty.style.display = ((S.abyssEcho || 0) <= 0 && (S.prestige || 0) < 1) ? '' : 'none';
   bindMetaActions(container);
   renderMetaSection(container);
 }
@@ -364,8 +449,10 @@ function bindMetaActions(container) {
 }
 
 function renderMetaSection(container) {
-  const el = container.querySelector('#prg-meta');
-  if (!el) return;
+  const rankEl = container.querySelector('#prg-meta-rank');
+  const depthEl = container.querySelector('#prg-meta-depth');
+  const memEl = container.querySelector('#prg-meta-memory');
+  if (!rankEl || !depthEl || !memEl) return;
   const rank = rankOf(S);
   const rb = rankBonus(rank);
   const mp = S.memoryPick;
@@ -380,14 +467,15 @@ function renderMetaSection(container) {
   container._prgMetaSig = sig;
 
   const pp = Math.max(0, Math.round(Number(S.prestigePoints) || 0));
-  let html = `<div class="prg-meta-sec" style="margin-top:10px;border-top:1px solid var(--border);padding-top:8px">
-    <div style="font-size:12px;color:var(--text-2)">职级 <b style="color:var(--purple)">${rank} · ${rankTitle(rank)}</b>
-    · 线程编制 +${rb.threadCapBonus} · 玩法槽 ${rb.gameplaySlots}</div>
-    <div style="font-size:11px;color:var(--text-3);margin-top:2px">职级点 PP：${pp} · 记忆碎片：${S.memoryShards || 0} · 永恒碎片 ES：${S.es || 0}</div>
-  </div>`;
+  const sumEl = container.querySelector('#prg-aux-sum');
+  if (sumEl) sumEl.textContent = `职级 ${rank} · PP ${pp} · ES ${S.es || 0}`;
 
-  // PP 开局协议（不叠加）
-  html += `<div style="margin-top:8px;font-size:12px;color:var(--text-2)">PP 开局协议（每次晋升选 1 个）</div>`;
+  // ---- 职级 / PP 开局协议 ----
+  let rankHtml = `<div style="font-size:12px;color:var(--text-2)">职级 <b style="color:var(--purple)">${rank} · ${rankTitle(rank)}</b>
+    · 线程编制 +${rb.threadCapBonus} · 玩法槽 ${rb.gameplaySlots}</div>
+    <div style="font-size:11px;color:var(--text-3);margin-top:2px">职级点 PP：${pp} · 记忆碎片：${S.memoryShards || 0} · 永恒碎片 ES：${S.es || 0}</div>`;
+
+  rankHtml += `<div style="margin-top:8px;font-size:12px;color:var(--text-2)">PP 开局协议（每次晋升选 1 个）</div>`;
   for (const p of PP_PROTOCOLS) {
     const cur = S.ppProtocol && S.ppProtocol.id === p.id ? Number(S.ppProtocol.tier) || 0 : 0;
     const maxTier = Math.min(p.maxTier, rb.protocolTierMax);
@@ -395,45 +483,50 @@ function renderMetaSection(container) {
     const cost = Math.max(0, next * 2 - cur * 2);
     const canPick = cur < maxTier && pp >= cost;
     const label = cur >= maxTier ? `已满 ${cur} 档` : cur > 0 ? `升 ${next} 档（-${cost} PP）` : `选择（-${cost} PP）`;
-    html += `<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:11px">
+    rankHtml += `<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:11px">
       <span style="flex:1;color:${cur ? 'var(--purple)' : 'var(--text-2)'}">${p.name}${cur ? ` ${cur}档` : ''} —— ${p.desc}</span>
       <button class="btn" data-prg-protocol="${p.id}" data-prg-tier="${next}" ${canPick ? '' : 'disabled'}>${label}</button>
     </div>`;
   }
+  rankEl.innerHTML = rankHtml;
 
-  // ES 深度节点
-  html += `<div style="margin-top:8px;font-size:12px;color:var(--text-2)">ES 玩法深度节点</div>`;
+  // ---- ES 玩法深度节点 ----
+  let depthHtml = `<div style="font-size:12px;color:var(--text-2)">ES 玩法深度节点</div>`;
   for (const n of DEPTH_NODES) {
     const owned = hasDepthNode(S, n.id);
-    html += `<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:11px">
+    depthHtml += `<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:11px">
       <span style="flex:1;color:${owned ? 'var(--purple)' : 'var(--text-2)'}">${n.name} —— ${n.desc}</span>
       <button class="btn" data-prg-depth="${n.id}" ${owned || (S.es || 0) < n.cost ? 'disabled' : ''}>${owned ? '已解锁' : `${n.cost} ES`}</button>
     </div>`;
   }
+  depthEl.innerHTML = depthHtml;
 
-  // 拾取记忆
+  // ---- 拾取记忆 ----
+  let memHtml = '';
   if (mp) {
     const left = (S.memoryShards || 0);
-    html += `<div style="margin-top:8px;font-size:12px;color:var(--text-2)">拾取记忆${memoryPickActive(S) ? '' : '（窗口已结束）'} · 剩余碎片 ${left}</div>`;
+    memHtml += `<div style="font-size:12px;color:var(--text-2)">拾取记忆${memoryPickActive(S) ? '' : '（窗口已结束）'} · 剩余碎片 ${left}</div>`;
     if (memoryPickActive(S) && mp.picks.length < PICK_MEMORY.maxPicks) {
-      html += `<div style="font-size:11px;color:var(--text-3);margin-bottom:4px">每次消耗 ${PICK_MEMORY.costPerPick} 碎片 + ${PICK_MEMORY.daysPerPick} 游戏天</div>`;
+      memHtml += `<div style="font-size:11px;color:var(--text-3);margin-bottom:4px">每次消耗 ${PICK_MEMORY.costPerPick} 碎片 + ${PICK_MEMORY.daysPerPick} 游戏天</div>`;
       if (activeGames.length) {
-        html += `<select data-prg-mgame style="font-size:11px;margin-bottom:4px">${activeGames.map(g => `<option value="${g.id}">${g.name}</option>`).join('')}</select>`;
+        memHtml += `<select data-prg-mgame style="font-size:11px;margin-bottom:4px">${activeGames.map(g => `<option value="${g.id}">${g.name}</option>`).join('')}</select>`;
       }
       for (const id of mp.choices) {
         const c = MEMORY_CHOICES.find(x => x.id === id);
         if (!c) continue;
         const can = left >= PICK_MEMORY.costPerPick;
-        html += `<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:11px">
+        memHtml += `<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:11px">
           <span style="flex:1;color:var(--text-2)">${c.name} —— ${c.desc}</span>
           <button class="btn" data-prg-memory="${c.id}" ${can ? '' : 'disabled'}>拾取</button>
         </div>`;
       }
     } else {
-      html += `<div style="font-size:11px;color:var(--text-3)">${mp.picks.length >= PICK_MEMORY.maxPicks ? '本次晋升拾取次数已用尽' : '窗口已结束，剩余碎片将按每枚 2 PP 结算'}</div>`;
+      memHtml += `<div style="font-size:11px;color:var(--text-3)">${mp.picks.length >= PICK_MEMORY.maxPicks ? '本次晋升拾取次数已用尽' : '窗口已结束，剩余碎片将按每枚 2 PP 结算'}</div>`;
     }
+  } else {
+    memHtml = `<div style="font-size:11px;color:var(--text-3);line-height:1.7">首次晋升结算后开启「拾取记忆」：每次晋升有 3 个游戏天窗口，最多拾取 3 次。</div>`;
   }
-  el.innerHTML = html;
+  memEl.innerHTML = memHtml;
 }
 
 export function renderTalentModal(container) {

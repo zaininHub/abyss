@@ -50,10 +50,15 @@ const ABYSS_SUB_SEL = {
 function applyAbyssSubTab() {
   const pane = typeof document !== 'undefined' ? document.getElementById('tab-rift-tab') : null;
   if (!pane) return;
+  const bar = document.getElementById('abyss-subtabs');
   pane.querySelectorAll('.abyss-subpane').forEach(el => {
     el.classList.toggle('on', el.dataset.abyssSubtab === abyssSubTab);
   });
-  pane.querySelectorAll('[data-abyss-subtab]').forEach(btn => {
+  // v5.2.17：只给子页签按钮刷选中态——子面板本身也带 data-abyss-subtab，
+  //   旧选择器 pane.querySelectorAll('[data-abyss-subtab]') 会把当前子面板一起选中，
+  //   把它的内联背景改成 accent 蓝、文字改成深色（深渊各子页整页蓝底的真实根因）。
+  const btns = bar ? bar.querySelectorAll('[data-abyss-subtab]') : [];
+  btns.forEach(btn => {
     const on = btn.dataset.abyssSubtab === abyssSubTab;
     btn.style.background = on ? ABYSS_SUB_SEL.background : '';
     btn.style.color = on ? ABYSS_SUB_SEL.color : '';
@@ -71,8 +76,8 @@ export function setupAbyssSubTabs() {
     `<button class="btn" data-abyss-subtab="${t.id}" style="padding:2px 12px">${t.name}</button>`
   ).join('');
   pane.addEventListener('click', (ev) => {
-    const t = ev.target.closest ? ev.target.closest('[data-abyss-subtab]') : null;
-    if (!t) return;
+    const t = ev.target.closest ? ev.target.closest('#abyss-subtabs [data-abyss-subtab]') : null;
+    if (!t || !bar.contains(t)) return;
     abyssSubTab = t.dataset.abyssSubtab;
     applyAbyssSubTab();
     dirty.riftTab = true;

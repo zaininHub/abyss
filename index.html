@@ -227,6 +227,10 @@
         <button class="btn" id="btn-rp">研究点</button>
         <button class="btn" id="btn-rift-tab">深渊</button>
         <button class="btn" id="btn-relics">遗物</button>
+        <!-- v5.2.17（用户 12-15）：晋升面板内容拆分——回响/职级/深度/记忆抽成「档案」大模块，
+             与异兽平级的顶栏 tab；晋升任务留在右列常驻「晋升」面板。解锁同源（P3 + 晋升经济门槛），
+             未开启时由 syncPrestigePanelVisibility 整枚隐藏。 -->
+        <button class="btn" id="btn-archive">档案</button>
         <button class="btn" id="btn-pets">异兽</button>
         <button class="btn" id="btn-religion">宗教</button>
         <button class="btn" id="btn-policy">政策</button>
@@ -282,6 +286,11 @@
         <!-- v5.1.0-alpha：遗物分区已并入「深渊」tab（见下方 #tab-rift-tab），
              本空 pane 仅作为兼容别名保留（旧脚本 / 测试按 id 取节点），不再承载内容。 -->
         <div class="tab-pane" id="tab-relics"></div>
+        <!-- 档案（v5.2.17）：与异兽平级的晋升档案大模块——回响商店 / 职级与开局协议 /
+             ES 深度节点 / 拾取记忆，模块内子页签分目录展示（晋升任务仍留在右列「晋升」面板）。 -->
+        <div class="tab-pane" id="tab-archive">
+          <div id="archive-panel"></div>
+        </div>
         <div class="tab-pane" id="tab-pets">
           <div id="pet-grid" class="pet-grid"></div>
           <!-- v4.1.0：异形——组织常驻模块分区（随宗教组织解锁；未解锁组织时由 renderShapeGrid 清空） -->

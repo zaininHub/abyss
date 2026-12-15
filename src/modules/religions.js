@@ -1048,7 +1048,7 @@ function buildingsHtml(lineId) {
   let splitHtml = '';
   if (!splitOrg) {
     if (ch >= splitCh) {
-      splitHtml = `<div class="religion-sec-head"><span>分宗</span><span class="religion-sec-total">第 ${splitCh} 章 · 二选一</span></div>
+      splitHtml = `<div class="religion-sec-head"><span>分宗</span></div>
         <div style="font-size:11px;color:var(--text-2);line-height:1.7;margin:2px 0 6px">本线已到分宗节点。择定一条路线后，另一条发源地将永久封存；通用建筑会获得对应路线祝祷。</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">${orgsOfLine(lineId).map(oid => {
           const o = FAITH_ORGS[oid] || { name: oid, icon: '' };

@@ -140,7 +140,7 @@ export function renderShapeGrid(container, st = S) {
   }).join('|');
   if (sig !== _shapeSig || container.childElementCount === 0) {
     _shapeSig = sig;
-    let html = `<div style="grid-column:1/-1;font-size:12px;font-weight:700;color:var(--purple,#b18cff);letter-spacing:1px;margin:12px 0 4px;border-top:1px solid var(--border);padding-top:8px">异形 · 组织常驻</div>`;
+    let html = `<div style="grid-column:1/-1;font-size:12px;font-weight:700;color:var(--purple,#b18cff);letter-spacing:1px;margin:12px 0 4px;border-top:1px solid var(--border);padding-top:8px">异形</div>`;
     html += defs.map(def => shapeCard(def, recs[def.org], shapeGateOpen(st, def), st)).join('');
     container.innerHTML = html;
   } else {

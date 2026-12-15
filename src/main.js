@@ -63,7 +63,7 @@ import { relicsUnlocked, RELICS, relicLevel, relicMult } from './data/relics.js'
 import { relicsTabOpen } from './core/unlocks.js'; // v2.4.0：遗物/探采 tab 只按「章节 ∧ 裂隙」开放（DM 不再是入口前置）
 import { accessStage } from './core/access.js'; // v2.6.0：解锁三态（open / gated=???灰显 / hidden=不显示）
 import { renderPetGrid, renderPetFloat, gainPetExp, activePetIds, refreshPetsAffordability, petStarving, ptHatchUpgCost, petFoodCap, petSnackCap, setPetDeathNotify } from './modules/pets.js'; // v4.6.1：孵化价 QA 钩子 // v2.8.26：PT 灰态每秒刷新 // v3.2.3 反馈⑥：休战过渡日志 // v4.6.30：饿死通知（维持结算移入 resourceFlows，v4.6.42 改「饿了才吃」口径）
-import { renderPrestige, renderTalentModal, doPrestige, canPrestige, prestigeEchoGain, prestigePanelVisible } from './modules/prestige.js';
+import { renderPrestige, renderArchive, renderTalentModal, doPrestige, canPrestige, prestigeEchoGain, prestigePanelVisible } from './modules/prestige.js';
 import { gateTasks, taskDone, taskProgress, prestigeTasksReady, chapterTasksReady, prestigeGateOpen, tasksFor as chapterTasks } from './modules/tasks.js'; // v4.5.0：晋升/章节职守门
 import { renderEchoShop } from './modules/echoShop.js'; // v4.2.X：轮回移除，回响商店并入晋升面板
 import { isStageUnlocked } from './core/progressive.js';
@@ -415,6 +415,9 @@ function registerAllPanels() {
     syncPrestigePanelVisibility(); // v3.7.3 反馈⑤：P3 未到时整块隐藏
     const preEl = document.getElementById('prestige-panel');
     if (preEl) renderPrestige(preEl); // v4.2.X：回响商店已并入晋升面板
+    // v5.2.17：晋升档案抽成顶栏「档案」大模块（与异兽平级），同帧渲染保持数据同步
+    const arcEl = document.getElementById('archive-panel');
+    if (arcEl) renderArchive(arcEl);
   } });
   registerPanel({ key: 'relics', render: () => renderRelics(document.getElementById('relics-panel')) });
   registerPanel({ key: 'projects', render: renderProjects });
@@ -1591,6 +1594,7 @@ function policyTickRefresh() {
     refreshTabVisibility();
   }
 }
+let _switchTabRef = null; // v5.2.17：switchTab 创建后回填，供晋升关闭时从「档案」tab 退回商店（必须先于赋值声明，避开 TDZ）
 const switchTab = createTabRouter({
   dirty, toast, S, petsModuleUnlocked, starChartUnlocked, bindFoldToggle,
   renderRpPanel, renderResearchUpgrades, renderRpFamily, renderFamilyUpgrades,
@@ -1599,6 +1603,7 @@ const switchTab = createTabRouter({
   renderPolicyPanel, renderDelvePanel, renderRiftPanel, renderMirror,
   shapesUnlocked, // v4.1.0：异形例外——组织玩家放行 pets tab（见 tabRouter）
 });
+_switchTabRef = switchTab; // v5.2.17：回填给 syncPrestigePanelVisibility（晋升关闭时退出「档案」tab）
 
 // v3.3.3 反馈⑨：未开放大模块不再隐藏——以「??？」锁定态常驻展示（可发现性）
 // v3.12.3 反馈③：锁定态不再挂任何解锁条件文案（title / toast 全部移除，只表达「不可用」）
@@ -1796,6 +1801,13 @@ function syncPrestigePanelVisibility() {
   }
   const el = document.getElementById('tab-prestige');
   if (el) el.style.display = shown ? '' : 'none';
+  // v5.2.17：顶栏「档案」大模块与晋升面板同源显隐（P3 ∧ 晋升经济门槛）。
+  const arcBtn = document.getElementById('btn-archive');
+  if (arcBtn) arcBtn.style.display = shown ? '' : 'none';
+  if (!shown) {
+    const arcPane = document.getElementById('tab-archive');
+    if (arcPane && arcPane.classList.contains('on') && _switchTabRef) _switchTabRef('shop');
+  }
 }
 
 // v2.0：渐进开放标签页锁定状态更新
