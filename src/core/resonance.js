@@ -22,6 +22,11 @@ export const RESONANCE_FOCI = Object.freeze([
   { id: 'dm', name: '探采', icon: '⬡', label: 'DM 采集' },
 ]);
 const FOCUS_IDS = new Set(RESONANCE_FOCI.map(f => f.id));
+// v5.2.23（第 7 轮反馈）：五选项互斥——第一个选项「随潮汐共鸣」+ 四条固定焦点管线。
+//   选中「随潮汐共鸣」时，焦点随深渊潮汐相位轮换：涨潮→产出、平潮→蒸馏、退潮→孵化、乱流→探采。
+export const RESONANCE_TIDE_ID = 'tide';
+export const RESONANCE_TIDE_FOCI = Object.freeze(['ep', 'rp', 'pt', 'dm']);
+const CHOICE_IDS = new Set([...FOCUS_IDS, RESONANCE_TIDE_ID]);
 
 // 解锁门槛是编排解锁门槛（3 任务 / 1 晋升）的严格超集，因此无需再调 orchestrationUnlocked，
 // 避免 orchestration.js ↔ resonance.js 循环依赖；包含关系由 v3100 单测静态断言锁死。
@@ -47,7 +52,7 @@ export function resonanceState(S) {
   return {
     enabled: !!raw.enabled,
     layers,
-    focus: FOCUS_IDS.has(raw.focus) ? raw.focus : 'ep',
+    focus: CHOICE_IDS.has(raw.focus) ? raw.focus : 'ep',
     phase: Number.isInteger(raw.phase) && raw.phase >= 0 && raw.phase <= 3 ? raw.phase : -1,
     acc: Number.isFinite(raw.acc) ? Math.max(0, raw.acc) : 0,
   };
@@ -60,13 +65,26 @@ export function resonanceUnlocked(S) {
   return accessCheck('resonance.open', S).ok;
 }
 
+/** v5.2.23：随潮汐共鸣时当前相位对应的焦点管线（涨潮→产出 / 平潮→蒸馏 / 退潮→孵化 / 乱流→探采）。 */
+export function resonanceTideFocus(S) {
+  const phase = Number.isInteger(S && S.tidePhase) ? ((S.tidePhase % 4) + 4) % 4 : 0;
+  return RESONANCE_TIDE_FOCI[phase] || 'ep';
+}
+
+/** v5.2.23：实际生效的焦点（随潮汐共鸣按相位解析；否则为固定焦点）。 */
+export function resonanceEffectiveFocus(S) {
+  const st = resonanceState(S);
+  return st.focus === RESONANCE_TIDE_ID ? resonanceTideFocus(S) : st.focus;
+}
+
 /** 数值读侧唯一入口：未解锁 / 未开启 / 非焦点键 / 非法状态一律安全回落。 */
 export function resonanceMult(key, S) {
   if (!resonanceUnlocked(S)) return 1;
   const st = resonanceState(S);
   if (!st.enabled || st.layers <= 0) return 1;
   if (!FOCUS_IDS.has(key)) return 1;
-  if (key === st.focus) return 1 + st.layers * RESONANCE_TUNING.focusGain;
+  const focus = st.focus === RESONANCE_TIDE_ID ? resonanceTideFocus(S) : st.focus;
+  if (key === focus) return 1 + st.layers * RESONANCE_TUNING.focusGain;
   return Math.max(RESONANCE_TUNING.sideFloor, 1 - st.layers * RESONANCE_TUNING.sideCost);
 }
 
@@ -119,24 +137,42 @@ export function toggleResonanceEnabled(S) {
   return setResonanceEnabled(S, !resonanceState(S).enabled);
 }
 export function setResonanceFocus(S, id) {
-  if (!S || !FOCUS_IDS.has(id)) return false;
+  if (!S || !CHOICE_IDS.has(id)) return false;
   const st = resonanceState(S);
   S.resonance = { ...st, focus: id };
+  return true;
+}
+
+/**
+ * v5.2.23（第 7 轮反馈）：面板五个互斥选项的统一入口（随潮汐共鸣 + 四固定焦点）。
+ *  - 选中未开启 / 其他项：开启共鸣并选该项；
+ *  - 再次点击当前已选中的项：关闭共鸣（五项全部取消选中）。
+ * 严格校验：未解锁 / 非法 id 不写状态。
+ */
+export function chooseResonanceOption(S, id) {
+  if (!S || !CHOICE_IDS.has(id) || !resonanceUnlocked(S)) return false;
+  const st = resonanceState(S);
+  if (st.enabled && st.focus === id) return setResonanceEnabled(S, false);
+  S.resonance = { ...st, enabled: true, focus: id, acc: st.enabled ? st.acc : 0 };
   return true;
 }
 
 /** 面板用：当前四管线实际倍率与层数（玩家可读，不暴露实现术语）。 */
 export function resonanceSummary(S) {
   const st = resonanceState(S);
+  const tideFollow = st.focus === RESONANCE_TIDE_ID;
+  const effectiveFocus = tideFollow ? resonanceTideFocus(S) : st.focus;
   return {
     unlocked: resonanceUnlocked(S),
     enabled: st.enabled,
     layers: st.layers,
     focus: st.focus,
+    tideFollow,
+    effectiveFocus,
     maxLayers: RESONANCE_TUNING.maxLayers,
     secondsPerLayer: RESONANCE_TUNING.secondsPerLayer,
     rows: RESONANCE_FOCI.map(f => ({
-      key: f.id, label: f.label, icon: f.icon, focused: f.id === st.focus,
+      key: f.id, label: f.label, icon: f.icon, focused: f.id === effectiveFocus,
       mult: resonanceMult(f.id, S),
     })),
   };

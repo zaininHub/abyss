@@ -120,7 +120,7 @@ import { createCollapseChoice } from './ui/collapseChoice.js'; // v4.6.12：深�
 // v3.10.0：新玩法「相位共鸣」
 import { RESONANCE_FOCI, RESONANCE_TUNING, RESONANCE_UNLOCK, DEFAULT_RESONANCE,
   resonanceUnlocked, resonanceState, resonanceSummary, resonanceMult,
-  setResonanceEnabled, toggleResonanceEnabled, setResonanceFocus } from './core/resonance.js';
+  chooseResonanceOption, setResonanceEnabled, toggleResonanceEnabled, setResonanceFocus } from './core/resonance.js';
 
 // v4.0.8 反馈①：共鸣焦点图标改三角形族（与编排策略的方块/菱形族区分）——
 // 四条管线四种不同的三角形：实心上 ▲ / 空心 △ / 实心下 ▼ / 空心下 ▽。
@@ -156,7 +156,8 @@ function renderOrchestrationPanel() {
   // v3.9.0：排班表 / 当前相位 / 解锁态一并进签名；v3.10.0 补共鸣开关 / 层数 / 焦点
   const sig = `${unlocked}|${st.mode}|${auto}|${active.id}|${summary.map(x => x.mult).join(',')}`
     + `|S:${schedOK ? sched.join('.') : '-'}|P:${auto ? S.tidePhase : -1}`
-    + `|R:${res.unlocked ? 1 : 0}:${res.enabled ? 1 : 0}:${res.layers}:${res.focus}`;
+    + `|R:${res.unlocked ? 1 : 0}:${res.enabled ? 1 : 0}:${res.layers}:${res.focus}`
+    + `|TP:${res.enabled && res.focus === 'tide' ? S.tidePhase : -1}`;
   if (el._orchSig === sig) return;
   el._orchSig = sig;
 
@@ -189,11 +190,22 @@ function renderOrchestrationPanel() {
   // v4.0.8 反馈①：共鸣图标整族三角形（开=▲ / 四种焦点不同三角），与编排方/菱形族区分。
   // v4.1.0 反馈③：层数压缩为「0/20」跟在焦点后（nowrap）；焦点管线的倍率前显示其三角标。
   if (res.unlocked) {
+    // v5.2.23（第 7 轮反馈）：五个互斥选项——第一个改为「随潮汐共鸣」（焦点随潮汐相位轮换），
+    //   与后面四个固定焦点互斥；再次点击当前选中项关闭共鸣。首个按钮不再是无文案的 ▲/△ 开关。
+    const tideOn = res.enabled && res.focus === 'tide';
+    const effName = (RESONANCE_FOCI.find(f => f.id === res.effectiveFocus) || {}).name || '';
+    const tideTip = tideOn
+      ? `随潮汐共鸣（当前焦点：${effName}）· 再次点击关闭共鸣`
+      : '随潮汐共鸣：焦点随潮汐相位轮换（涨潮→产出 / 平潮→蒸馏 / 退潮→孵化 / 乱流→探采）';
     html += `<section class="orch-block" data-orch-block="resonance">`;
     html += blockTitle('▲', '相位共鸣');
     html += `<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin:8px 0 6px">
-      <button class="btn-mini" data-res-toggle="1" aria-label="切换相位共鸣开关" aria-pressed="${res.enabled}" title="相位共鸣 ${res.layers}/${res.maxLayers} 层" style="min-height:28px;min-width:28px;display:inline-flex;align-items:center;justify-content:center;${res.enabled ? 'border-color:var(--accent);color:var(--accent);' : ''}">${res.enabled ? '▲' : '△'}</button>
-      ${RESONANCE_FOCI.map(f => `<button class="btn-mini" data-res-focus="${f.id}" title="共鸣焦点改为${f.name}" aria-label="共鸣焦点改为${f.name}" aria-pressed="${res.focus === f.id}" style="min-width:28px;min-height:28px;display:inline-flex;align-items:center;justify-content:center;${res.focus === f.id ? 'border-color:var(--accent);color:var(--accent);' : ''}">${RES_FOCUS_ICONS[f.id] || f.icon}</button>`).join('')}
+      <button class="btn-mini" data-res-toggle="1" data-res-tide="1" aria-label="随潮汐共鸣" aria-pressed="${tideOn}" title="${tideTip}" style="min-height:28px;min-width:28px;padding:2px 5px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;${tideOn ? 'border-color:var(--accent);color:var(--accent);' : ''}">随潮汐共鸣</button>
+      ${RESONANCE_FOCI.map(f => {
+        const on = res.enabled && res.focus === f.id;
+        const tip = on ? `固定焦点：${f.name} · 再次点击关闭共鸣` : `固定焦点：${f.name}（退出随潮汐共鸣）`;
+        return `<button class="btn-mini" data-res-focus="${f.id}" title="${tip}" aria-label="固定焦点：${f.name}" aria-pressed="${on}" style="min-width:28px;min-height:28px;display:inline-flex;align-items:center;justify-content:center;${on ? 'border-color:var(--accent);color:var(--accent);' : ''}">${RES_FOCUS_ICONS[f.id] || f.icon}</button>`;
+      }).join('')}
       <span style="font-size:10.5px;color:var(--text-3);margin-left:auto;white-space:nowrap" title="相位共鸣层数（每 12 秒 +1，换相位减半）">${res.layers}/${res.maxLayers}</span>
     </div>
     <div class="orch-mult-grid" style="display:grid;grid-template-columns:repeat(2,1fr);gap:2px 12px;font-size:10.5px;color:var(--text-2);margin-bottom:6px">
@@ -265,10 +277,10 @@ function bindOrchestrationPanel() {
       const modeId = btn.dataset.orchSlotMode;
       if (!setOrchestrationPhaseMode(S, slot, modeId)) return;
     } else if (btn.dataset.resToggle) {
-      // v3.10.0：相位共鸣开关（未解锁写入由读侧单一真源拦截）
-      if (!toggleResonanceEnabled(S)) return;
+      // v5.2.23：第一个选项「随潮汐共鸣」——与四固定焦点互斥（未解锁写入由读侧单一真源拦截）
+      if (!chooseResonanceOption(S, 'tide')) return;
     } else if (btn.dataset.resFocus) {
-      if (!setResonanceFocus(S, btn.dataset.resFocus)) return;
+      if (!chooseResonanceOption(S, btn.dataset.resFocus)) return;
     } else if (btn.dataset.orchScheduleReset) {
       if (!resetOrchestrationSchedule(S)) return;
     } else return;
