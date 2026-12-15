@@ -365,14 +365,30 @@ export function refreshExpeditionAffordability() {
   const panel = document.getElementById('expedition-panel');
   if (!panel) return;
   // v3.12.7 ⑥：目的地行同样只切 cant（已解锁但 EP/RP/PT 不够 → 灰显）
+  // v5.2.20（用户 12-15）：原实现只切 .cant / cursor，从不回写 disabled 与按钮文案——
+  //   面板初渲染时资源不足被置 disabled 的「派遣」按钮，后续资源涨够后仍点不动（看着可点却无反应）。
+  //   现在与渲染共用同一套状态口径：可负担 → 恢复可点并写回「派遣」；不可负担/队列满 → 写明原因。
   for (const el of panel.querySelectorAll('[data-galaxy]')) {
     if (el.hasAttribute('data-exp-left')) continue; // 探索中：按钮显示剩余天数，不参与可购灰显
     const g = GALAXIES.find(x => x.id === el.dataset.galaxy);
     if (!g) continue;
     const c = galaxyCost(g);
-    const ok = (S.ep || 0) >= c.ep && (S.rp || 0) >= c.rp;
+    const reason = expeditionBtnReason(g, c);
+    const ok = !reason;
+    el.disabled = !ok;
     el.classList.toggle('cant', !ok);
+    el.classList.toggle('disabled', !ok);
     el.style.cursor = ok ? 'pointer' : 'not-allowed';
+    const label = ok ? '派遣' : reason;
+    if (el.textContent !== label) el.textContent = label;
+    if (ok) {
+      if (el.hasAttribute('data-tip')) el.removeAttribute('data-tip');
+    } else {
+      const tip = expeditionBlockTip(g, c, reason);
+      if (el.getAttribute('data-tip') !== tip) el.setAttribute('data-tip', tip);
+    }
+    const card = el.closest('.off-upg');
+    if (card) card.classList.toggle('cant', (S.ep || 0) < c.ep || (S.rp || 0) < c.rp);
   }
   for (const el of panel.querySelectorAll('[data-colonize]')) {
     const g = GALAXIES.find(x => x.id === el.dataset.colonize);
@@ -476,6 +492,28 @@ function relativityBlockHtml() {
   });
 }
 
+/**
+ * v5.2.20（用户 12-15）：派遣按钮状态唯一口径（渲染与 300ms 可购态快刷共用）——
+ *   空串 = 可派遣；否则给出可见原因（队列已满 / 资源不足 / EP 不足 / RP 不足）。
+ *   探索中的星球（data-exp-left）单独走剩余天数，不走本函数。
+ */
+function expeditionBtnReason(g, c) {
+  if (S.expeditions.length >= maxExpeditions()) return '队列已满';
+  const noEp = (S.ep || 0) < c.ep;
+  const noRp = (S.rp || 0) < c.rp;
+  if (noEp && noRp) return '资源不足';
+  if (noEp) return 'EP 不足';
+  if (noRp) return 'RP 不足';
+  return '';
+}
+
+/** 不可派遣时的悬浮说明：写清缺什么 / 为什么不能派。 */
+function expeditionBlockTip(g, c, reason) {
+  if (reason === '队列已满') return `探索队列已满（进行中 ${S.expeditions.length}/${maxExpeditions()}）：等一艘返航后再派`;
+  const need = [c.ep ? `${fmt(c.ep)} EP` : '', c.rp ? `${fmt(c.rp)} RP` : ''].filter(Boolean).join(' + ');
+  return `${reason}：${g.name} 需 ${need}（当前 ${fmt(S.ep || 0)} EP · ${fmt(S.rp || 0)} RP）`;
+}
+
 function renderExpeditionContent(container, extraHtml = '') {
   if (!container) return;
   const st = starState();
@@ -516,7 +554,6 @@ function renderExpeditionContent(container, extraHtml = '') {
     const exIdx = S.expeditions.findIndex(ex => ex.galaxyId === g.id);
     const ex = exIdx >= 0 ? S.expeditions[exIdx] : null;
     if (ex) normalizeExpedition(ex, day);
-    const busy = !ex && S.expeditions.length >= maxExpeditions();
     const c = galaxyCost(g);
     const dur = galaxyDurDays(g) * expeditionTideTimeMult();
     const costParts = [];
@@ -527,18 +564,23 @@ function renderExpeditionContent(container, extraHtml = '') {
     const rewardParts = [`${fmt(expeditionCpsReward(g))} CPS`];
     if (core) rewardParts.push(`${fmt(core)} 星核`);
     const canAfford = (S.ep || 0) >= c.ep && (S.rp || 0) >= c.rp;
-    const blocked = busy || !!ex || !canAfford;
+    // v5.2.20：不可派遣时按钮写明原因（队列已满 / EP 不足 / RP 不足 / 资源不足），不再只剩灰色「派遣」。
+    const reason = ex ? '' : expeditionBtnReason(g, c);
+    const blocked = !!ex || !!reason;
     const pct = ex ? expeditionPct(ex, day) : 0;
     const left = ex ? remainingDays(ex, day) : 0;
     const wc = warpCost(g), wkey = g.res[0];
     const canWarp = !!ex && starResAmount(wkey) >= wc && left > 1e-3;
+    const btnTip = ex
+      ? ' data-tip="探索中：到点自动返航，期间不能再次派遣该星球"'
+      : (reason ? ` data-tip="${expeditionBlockTip(g, c, reason)}"` : '');
     html += `<div class="off-upg${!canAfford && !ex ? ' cant' : ''}" style="flex-wrap:wrap">
       <span style="line-height:1.45">${g.icon} ${g.name}${colonized ? ' · 🏴 已殖民' : ''}${galaxyDone(g.id) > 0 ? ` · 已探索 ${galaxyDone(g.id)} 次` : ''}
         <br><span style="color:var(--text-3)">${g.desc} · 用时 ${durDaysLabel(dur)}</span>
         <br><span style="color:var(--text-2)">消耗：${costParts.join(' + ')}</span>
         <br><span style="color:var(--cyan)">获得：${rewardParts.join(' · ')}</span>
       </span>
-      <button class="btn${blocked ? ' disabled' : ''}" data-galaxy="${g.id}" ${ex ? `data-exp-left="${exIdx}"` : ''} ${blocked ? 'disabled' : ''}>${ex ? leftLabel(left) : busy ? '队列已满' : '派遣'}</button>
+      <button class="btn${blocked ? ' disabled' : ''}" data-galaxy="${g.id}"${ex ? ` data-exp-left="${exIdx}"` : ''}${btnTip} ${blocked ? 'disabled' : ''}>${ex ? leftLabel(left) : (reason || '派遣')}</button>
       <div style="flex-basis:100%;height:18px;margin-top:3px;display:flex;align-items:center;gap:8px${ex ? '' : ';visibility:hidden'}">
         <div style="height:8px;flex:1;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden"><div data-exp-fill="${exIdx}" style="height:100%;width:${pct.toFixed(1)}%;background:var(--cyan)"></div></div>
         ${showWarp ? `<button class="btn-mini" data-warp="${exIdx}" style="cursor:pointer;border:1px solid var(--border);border-radius:4px;padding:1px 8px;font-size:10px;${canWarp ? 'color:var(--cyan)' : 'opacity:.45;color:var(--text-3)'}">⚡ 跃迁加速（${fmt(wc)} ${starResLabel(wkey)} · 剩余 ×${Math.round(100 / gamma)}%）</button>` : ''}

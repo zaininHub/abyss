@@ -1,7 +1,7 @@
 // v5.2.19（用户 12-15 第 3 轮反馈）：
-//   ① 赛车「🧠 内存」没提示，不知道做什么 → 加可见「内存」字样 + +1 按钮写明「内存」+ 悬浮说明；
-//   ② 卡片里的「自动」不知道做什么 → 改为「自动开赛」并说明：开启后该档空闲赛车会自动上场。
-//   同批给 参赛 / 维护 / 自动维护滑块 补悬浮说明，全部复用 [data-tip] 气泡（长说明允许换行）。
+//   ① 赛车「🧠 内存」没提示 → 可见「内存」字样 + +1 按钮写明「内存」+ 悬浮说明；
+//   ② 卡片动作补悬浮说明（v5.2.20 起动作按钮只留图标，说明全部走 data-tip 气泡，
+//      且自动参赛 / 自动维护为无文字滑块，说明挂在滑块/开关外壳上）。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -27,28 +27,25 @@ test('v5219-1 赛车「🧠 内存」：可见写「内存」，并说明用途�
     '🧠 旁要有可见「内存」字样 + 悬浮说明');
   assert.match(build, /data-race-mem-buy="1"[^>]*data-tip="花 \$\{fmt\(RACE\.memDmCost\)\} DM 买 1 份内存，维护赛车时消耗">\+1 内存 ·/,
     '+1 按钮写明买的是「内存」，并有悬浮说明');
-  assert.match(build, /data-race-automaint-toggle="1" data-tip="开启后：赛车跑满场次进入「待维护」会自动开始维护并扣内存/,
-    '自动维护滑块要有悬浮说明（与手动「维护」区分）');
+  assert.match(build, /<span class="race-top-switch" data-tip="自动维护开关：开启后赛车跑满场次进入「待维护」会自动开始维护并扣内存，维护按钮隐藏">🔧\$\{switchHtml\(\{ on: amOn, attrs: 'data-race-automaint-toggle="1"', aria: '自动维护开关' \}\)\}<\/span>/,
+    '自动维护滑块无文字标签（🔧 图标 + 悬浮说明）');
 });
 
-test('v5219-2 卡片「自动」→「自动开赛」：说明做什么；参赛/维护同补说明', () => {
+test('v5219-2 卡片动作说明：参赛/维护图标与自动滑块都有悬浮提示', () => {
   const card = seg('function cardHtml', 'function visibleTiers');
-  assert.ok(!/>自动</.test(card), '不得再出现无解释的裸「自动」按钮/状态');
-  assert.match(card, /class="race-auto-on" data-tip="自动开赛已开启：该档空闲赛车会自动上场参赛（每场照常扣 DM）">自动开赛</,
-    '已开启状态：文案「自动开赛」+ 说明自动上场');
-  assert.match(card, /data-race-auto="\$\{t\.id\}"[^>]*data-tip="开启该档自动开赛：开启后该档空闲赛车会自动上场参赛（每场照常扣 DM）；未开启需手动点「参赛」">自动开赛 \$\{fmt\(raceAutoCost\(t\.id\)\)\} DM</,
-    '未开启按钮：写明「自动开赛」并有说明');
-  assert.match(card, /data-race-start="\$\{t\.id\}"[^>]*data-tip="派 1 辆空闲赛车上场：\$\{t\.raceDays\} 游戏天后出结果，每场耗 \$\{fmt\(t\.raceDm\)\} DM，胜出得 \$\{t\.emberPerWin\} 余烬">参赛</,
-    '参赛按钮说明天数/耗 DM/胜出余烬');
-  assert.match(card, /data-race-maint="\$\{t\.id\}"[^>]*data-tip="让 1 辆待维护赛车进场维护：耗 1 份内存，\$\{t\.maintDays\} 游戏天后恢复空闲">维护</,
-    '维护按钮说明耗内存与维护天数');
-  assert.ok(!/解锁/.test(card), 'v5218-4 口径保持：卡片内不出现解锁字样（含说明）');
+  assert.match(card, /<button class="btn tiny race-ico-btn" data-race-start="\$\{t\.id\}" data-race-cost="\$\{t\.raceDm\}" data-tip="参赛：派 1 辆空闲赛车上场，\$\{t\.raceDays\} 游戏天后出结果，每场耗 \$\{fmt\(t\.raceDm\)\} DM，胜出得 \$\{t\.emberPerWin\} 余烬" aria-label="参赛">🏁<\/button>/,
+    '参赛：仅 🏁 图标 + 悬浮说明 + aria-label');
+  assert.match(card, /<button class="btn tiny race-ico-btn" data-race-maint="\$\{t\.id\}" data-race-cost="0" data-tip="维护：让 1 辆待维护赛车进场维护，耗 1 份内存，\$\{t\.maintDays\} 游戏天后恢复空闲" aria-label="维护">🔧<\/button>/,
+    '维护：仅 🔧 图标 + 悬浮说明 + aria-label');
+  assert.match(card, /data-race-auto-toggle="\$\{t\.id\}" data-tip="自动参赛开关：开启后该档空闲赛车会自动上场参赛（每场照常扣 DM），参赛按钮隐藏"/,
+    '自动参赛滑块带悬浮说明');
+  assert.ok(!/>参赛</.test(card) && !/>维护</.test(card), '动作按钮不得再带文字文案');
 });
 
 test('v5219-3 赛车悬浮说明样式：限定作用域并允许换行（不撑出面板）', () => {
   const css = read('src/style.css');
-  assert.match(css, /\.race-top \[data-tip\], \.race-acts \[data-tip\], \.race-auto-on\[data-tip\] \{ position: relative; \}/,
-    '气泡锚点：内存行、卡片动作区、自动开赛状态');
+  assert.match(css, /\.race-top \[data-tip\], \.race-top-switch\[data-tip\], \.race-acts \[data-tip\], \.race-pit-acts \[data-tip\] \{ position: relative; \}/,
+    '气泡锚点：内存行、自动维护外壳、卡片动作区、P房升级按钮');
   const block = css.slice(css.indexOf('.race-top [data-tip]:hover::after'));
   assert.ok(block.length > 0, '缺少赛车 [data-tip] 气泡规则');
   const rule = block.slice(0, block.indexOf('}') + 1);

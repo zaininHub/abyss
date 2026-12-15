@@ -39,7 +39,13 @@ export function ensureRacing(st = S) {
   if (!Number.isFinite(r.totalRaces) || r.totalRaces < 0) r.totalRaces = 0;
   if (!Number.isFinite(r.totalWins) || r.totalWins < 0) r.totalWins = 0;
   if (!r.auto || typeof r.auto !== 'object') r.auto = {};
-  for (const t of RACE_TIERS) r.auto[t.id] = r.auto[t.id] === true;
+  // v5.2.20：自动参赛拆成「P房解锁（r.auto）」与「滑块开关（r.autoOn）」——
+  //   旧档只有 r.auto（解锁即自动执行），这里把缺省 autoOn 补成解锁态，保持旧档行为不变。
+  if (!r.autoOn || typeof r.autoOn !== 'object') r.autoOn = {};
+  for (const t of RACE_TIERS) {
+    r.auto[t.id] = r.auto[t.id] === true;
+    if (typeof r.autoOn[t.id] !== 'boolean') r.autoOn[t.id] = r.auto[t.id];
+  }
   r.autoMaint = r.autoMaint === true;
   // v5.3.1：旧档 autoMaint 同时兼「已解锁 / 已开启」——把解锁迁到 P房升级项，
   //   原子弹状态保留为「开启」，此后 r.autoMaint 只表示滑块开关。
@@ -63,6 +69,19 @@ export function delveUnlocked(st = S) {
 export function racesOpen(st = S) { return pitUnlocked(st) && delveUnlocked(st); }
 export function autoRaceUnlocked(tierId, st = S) {
   return pitUnlocked(st) && !!(ensureRacing(st).auto[tierId]);
+}
+/** v5.2.20：滑块是否开启——解锁（P房买下）≠ 自动执行，需滑块开启（解锁默认开启）。 */
+export function autoRaceOn(tierId, st = S) {
+  return autoRaceUnlocked(tierId, st) && ensureRacing(st).autoOn[tierId] === true;
+}
+export function setAutoRaceOn(tierId, on, st = S) {
+  if (!autoRaceUnlocked(tierId, st)) return false;
+  const r = ensureRacing(st);
+  if (r.autoOn[tierId] === !!on) return true;
+  r.autoOn[tierId] = !!on;
+  dirty.riftTab = true;
+  save(S);
+  return true;
 }
 export function autoMaintUnlocked(st = S) {
   return pitUnlocked(st) && ((st.upgrades && st.upgrades.race_auto_maint) || 0) >= 1;
@@ -193,7 +212,8 @@ export function unlockAutoRace(tierId, st = S) {
   if (!payDm(raceAutoCost(tierId), st)) return { ok: false, reason: 'DM 不足' };
   buyRes('dm', st);
   r.auto[tierId] = true;
-  dirty.riftTab = true;
+  r.autoOn[tierId] = true; // v5.2.20：买下即默认开启滑块（可随时关）
+  dirty.shop = true; dirty.riftTab = true;
   save(S);
   return { ok: true };
 }
@@ -296,7 +316,7 @@ export function stepRacing(dt, st = S) {
         c.s = 'idle'; c.task = null; c.races = 0;
       }
     }
-    if (canRace && autoRaceUnlocked(t.id, st)) {
+    if (canRace && autoRaceOn(t.id, st)) {
       for (const c of cars) {
         if (c.s !== 'idle') continue;
         if (!tryStartCar(t, c, st)) break;

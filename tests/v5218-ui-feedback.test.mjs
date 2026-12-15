@@ -85,7 +85,7 @@ test('v5218-3 赛车档位渐进显示：前一个解锁后才显示下一个', 
 
 test('v5218-4 赛车卡片不写解锁条件/不放购车按钮；购车按钮放 P房', () => {
   const src = stripJs(read('src/modules/racingPanel.js'));
-  const card = src.slice(src.indexOf('function cardHtml'), src.indexOf('function visibleTiers'));
+  const card = src.slice(src.indexOf('function cardHtml'), src.indexOf('function visibleTiers')).replace(/\/\/[^\n]*/g, '');
   assert.ok(!/解锁/.test(card), '赛车内不得写解锁条件文案');
   assert.ok(!/data-race-buy/.test(card), '赛车卡片内不得放购车按钮');
   assert.ok(!/data-race-lock|race-lock/.test(src), '旧锁定行与刷新逻辑应删除');

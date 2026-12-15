@@ -88,12 +88,13 @@ body {
   padding: 6px 8px; font-size: 11px; color: var(--tip-fg); white-space: nowrap;
   pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,.4);
 }
-/* v5.2.19（用户 12-15 反馈）：赛车面板悬浮说明——🧠 内存 / 自动开赛 / 参赛 / 维护 / 自动维护滑块
+/* v5.2.19（用户 12-15 反馈）：赛车面板悬浮说明——🧠 内存 / 自动滑块 / 图标按钮 / P房解锁
    共用 [data-tip] 气泡；基础气泡是 nowrap，长说明拉成超宽条会顶出面板，这里允许换行并限宽。 */
-.race-top [data-tip], .race-acts [data-tip], .race-auto-on[data-tip] { position: relative; }
+.race-top [data-tip], .race-top-switch[data-tip], .race-acts [data-tip], .race-pit-acts [data-tip] { position: relative; }
 .race-top [data-tip]:hover::after,
+.race-top-switch[data-tip]:hover::after,
 .race-acts [data-tip]:hover::after,
-.race-auto-on[data-tip]:hover::after {
+.race-pit-acts [data-tip]:hover::after {
   content: attr(data-tip);
   position: absolute; top: 100%; left: 0; z-index: 999;
   width: max-content; max-width: min(240px, 60vw); white-space: normal; line-height: 1.55;
@@ -2841,24 +2842,28 @@ html.theme-autumn .gd-bar .gd-bar-label { color: #10151c; text-shadow: none; }
 .race-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; margin-bottom: 8px; }
 .race-mem { color: var(--text-2); }
 .race-mem b { color: var(--purple); font-variant-numeric: tabular-nums; }
-.race-auto-on { color: var(--green); font-size: 11px; }
+.race-top-switch { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); font-size: 12px; }
 .race-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .race-card { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; background: rgba(255, 255, 255, .02); }
 .race-head { display: flex; align-items: baseline; justify-content: space-between; }
 .race-head b { color: var(--cyan); font-size: 13px; }
-/* v5.2.18：购车卡在 P房 #race-car-shop（卡片不可点，仅「购车」按钮可点） */
+/* v5.2.18：购车卡在 P房 #race-car-shop（卡片不可点，仅「购车」/自动参赛解锁按钮可点） */
 #race-car-shop .item { cursor: default; display: flex; flex-direction: column; gap: 6px; }
 #race-car-shop .item .name { margin-bottom: 0; }
 #race-car-shop .item .btn.tiny { align-self: flex-start; padding: 2px 10px; font-size: 11px; cursor: pointer; }
 #race-car-shop .item .btn.tiny:disabled { cursor: not-allowed; }
 #race-car-shop .item.cant { cursor: not-allowed; }
+.race-pit-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.race-pit-auto-done { font-size: 11px; color: var(--green); }
 .race-nums { display: flex; justify-content: space-between; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .race-num.racing { color: var(--cyan); }
 .race-num.idle { color: var(--green); }
 .race-num.rest { color: var(--warn, #c8a24a); }
 .race-num.maint { color: var(--red, #f85149); }
-.race-acts { display: flex; flex-wrap: wrap; gap: 4px; }
+.race-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 22px; }
 .race-acts .btn.tiny { padding: 2px 6px; font-size: 11px; }
+/* v5.2.20：参赛 / 维护只留图标（悬浮说明走 data-tip）；自动参赛 / 自动维护为无文字滑块 */
+.race-acts .race-ico-btn { padding: 2px 7px; font-size: 13px; line-height: 1; }
 .race-acts .cant { opacity: .5; }
 html.theme-light .race-card,
 html.theme-mint .race-card,

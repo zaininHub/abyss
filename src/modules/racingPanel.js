@@ -1,7 +1,9 @@
 // v5.2.1：深渊「赛车」类目面板。
 //
 // 展示纪律（用户 12-11）：颜色含义只在类目顶部说一次；卡片内的四态只出现 4 个彩色数字，
-//   不写标签、不写解释性文案。按钮只留最短动作词（购车 / 参赛 / 维护 / 自动）。
+//   不写标签、不写解释性文案。动作按钮只留图标（🏁 参赛 / 🔧 维护），含义走悬浮说明；
+//   自动参赛 / 自动维护都是无文字滑块，解锁都来自 P房升级（自动参赛在 P房购车卡内按档解锁，
+//   自动维护在 P房 #dm-shop）。开启自动参赛后「参赛」图标隐藏、开启自动维护后「维护」图标隐藏。
 // 交互纪律：容器级一次委托 + 结构签名判定重建，避免每帧重建让按钮失焦；
 //   计时进度条走 core/timed.js 原地刷新（游戏天、一位小数）。
 import { S } from '../state.js';
@@ -11,8 +13,8 @@ import { toast, dirty } from '../core/runtime.js';
 import { switchHtml } from '../core/uiSwitch.js'; // v5.3.1：自动维护解锁后用统一滑块
 import { RACE, RACE_TIERS, raceAutoCost } from '../data/racing.js';
 import {
-  ensureRacing, pitUnlocked, delveUnlocked, racesOpen, autoRaceUnlocked, autoMaintUnlocked,
-  autoMaintOn, setAutoMaint, raceTierUnlocked, raceTierUnlockProgress, raceTierVisible,
+  ensureRacing, pitUnlocked, delveUnlocked, racesOpen, autoRaceUnlocked, autoRaceOn, setAutoRaceOn,
+  autoMaintUnlocked, autoMaintOn, setAutoMaint, raceTierUnlocked, raceTierUnlockProgress, raceTierVisible,
   raceCounts, raceProgress, buyRaceCar, buyRaceMem, unlockAutoRace,
   startRace, maintainRace,
 } from './racing.js';
@@ -31,28 +33,37 @@ function legendHtml() {
 
 function cardHtml(t, st) {
   const c = raceCounts(t.id, st);
-  const auto = autoRaceUnlocked(t.id, st);
+  const autoOpen = autoRaceUnlocked(t.id, st); // P房升级：解锁后才出现滑块
+  const autoOn = autoRaceOn(t.id, st);
+  const amOn = autoMaintOn(st); // 全局自动维护滑块：开启后所有卡片「维护」图标隐藏
   const canRace = racesOpen(st);
   const pr = raceProgress(t.id, st);
   const bar = pr
     ? gdBar(pr.pct, `剩余 ${fmtRemainDays(pr.remainDays)}`, 'gd-bar-compact', `data-race-bar="${t.id}"`)
     : '';
-  // v5.2.19（用户 12-15 反馈）：🧠 / 自动 / 参赛 / 维护 全部补悬浮说明——明确「是什么、点了会怎样」。
-  const autoBtn = auto
-    ? `<span class="race-auto-on" data-tip="自动开赛已开启：该档空闲赛车会自动上场参赛（每场照常扣 DM）">自动开赛</span>`
-    : `<button class="btn tiny" data-race-auto="${t.id}" data-race-cost="${raceAutoCost(t.id)}" data-tip="开启该档自动开赛：开启后该档空闲赛车会自动上场参赛（每场照常扣 DM）；未开启需手动点「参赛」">自动开赛 ${fmt(raceAutoCost(t.id))} DM</button>`;
+  // v5.2.20（用户 12-15）：动作按钮只留图标 + 悬浮说明；自动参赛/自动维护为无文字滑块，
+  //   滑块开启后对应动作按钮隐藏（参赛 ↔ 自动参赛滑块，维护 ↔ 自动维护滑块）。
+  const startBtn = canRace && !autoOn
+    ? `<button class="btn tiny race-ico-btn" data-race-start="${t.id}" data-race-cost="${t.raceDm}" data-tip="参赛：派 1 辆空闲赛车上场，${t.raceDays} 游戏天后出结果，每场耗 ${fmt(t.raceDm)} DM，胜出得 ${t.emberPerWin} 余烬" aria-label="参赛">🏁</button>`
+    : '';
+  const autoSwitch = autoOpen
+    ? switchHtml({
+        on: autoOn,
+        attrs: `data-race-auto-toggle="${t.id}" data-tip="自动参赛开关：开启后该档空闲赛车会自动上场参赛（每场照常扣 DM），参赛按钮隐藏"`,
+        aria: '自动参赛开关',
+      })
+    : '';
+  const maintBtn = !amOn
+    ? `<button class="btn tiny race-ico-btn" data-race-maint="${t.id}" data-race-cost="0" data-tip="维护：让 1 辆待维护赛车进场维护，耗 1 份内存，${t.maintDays} 游戏天后恢复空闲" aria-label="维护">🔧</button>`
+    : '';
   // v5.2.18（用户 12-15）：解锁条件不再写在卡片里，购车按钮移入 P房（#race-car-shop）；
-  //   卡片只保留已有赛车的状态、进度与参赛/维护/自动动作。
+  //   卡片只保留已有赛车的状态、进度与参赛/维护/自动开关。
   return `<div class="race-card" data-race-tier="${t.id}">
     <div class="race-head"><b>${t.name}</b></div>
     <div class="race-nums">${LEGEND.map(([k]) =>
       `<span class="race-num ${k}" data-race-n="${t.id}:${k}">${c[k]}</span>`).join('')}</div>
     ${bar}
-    <div class="race-acts">
-      ${canRace ? `<button class="btn tiny" data-race-start="${t.id}" data-race-cost="${t.raceDm}" data-tip="派 1 辆空闲赛车上场：${t.raceDays} 游戏天后出结果，每场耗 ${fmt(t.raceDm)} DM，胜出得 ${t.emberPerWin} 余烬">参赛</button>` : ''}
-      <button class="btn tiny" data-race-maint="${t.id}" data-race-cost="0" data-tip="让 1 辆待维护赛车进场维护：耗 1 份内存，${t.maintDays} 游戏天后恢复空闲">维护</button>
-      ${c.total > 0 ? autoBtn : ''}
-    </div>
+    <div class="race-acts">${startBtn}${autoSwitch}${maintBtn}</div>
   </div>`;
 }
 
@@ -69,6 +80,7 @@ function memTip() {
 function buildHtml(st) {
   const r = ensureRacing(st);
   // v5.3.1：购买入口移到 P房；这里只在本项已解锁后显示统一滑块。
+  // v5.2.20：滑块不带文字标签（🔧 图标即语义），说明走悬浮气泡。
   const am = autoMaintUnlocked(st);
   const amOn = autoMaintOn(st);
   return `<div class="race-wrap">
@@ -76,40 +88,53 @@ function buildHtml(st) {
     <div class="race-top">
       <span class="race-mem" data-tip="${memTip()}">🧠 内存 <b data-race-mem>${r.mem}</b></span>
       <button class="btn tiny" data-race-mem-buy="1" data-race-cost="${RACE.memDmCost}" data-tip="花 ${fmt(RACE.memDmCost)} DM 买 1 份内存，维护赛车时消耗">+1 内存 · ${fmt(RACE.memDmCost)} DM</button>
-      ${am ? switchHtml({ on: amOn, attrs: 'data-race-automaint-toggle="1" data-tip="开启后：赛车跑满场次进入「待维护」会自动开始维护并扣内存，无需手动点「维护」"', label: '自动维护', aria: '自动维护开关' }) : ''}
+      ${am ? `<span class="race-top-switch" data-tip="自动维护开关：开启后赛车跑满场次进入「待维护」会自动开始维护并扣内存，维护按钮隐藏">🔧${switchHtml({ on: amOn, attrs: 'data-race-automaint-toggle="1"', aria: '自动维护开关' })}</span>` : ''}
     </div>
     <div class="race-grid">${visibleTiers(st).map(t => cardHtml(t, st)).join('')}</div>
   </div>`;
 }
 
 // ---- v5.2.18：P房购车列表（原赛车卡片内的「购车」按钮移到这里） ----
+// v5.2.20：自动参赛解锁也收到 P房（用户：滑块需要 P房升级后才出现）——
+//   买下后赛车卡片才出现无文字滑块；未解锁前 P房按钮写「解锁自动参赛」。
 function pitShopHtml(st) {
   const r = ensureRacing(st);
   return visibleTiers(st).map(t => {
     const owned = r.cars[t.id].length;
-    const cant = (Number(st.dm) || 0) < t.carDm;
+    const dm = Number(st.dm) || 0;
+    const cant = dm < t.carDm;
+    const autoU = autoRaceUnlocked(t.id, st);
+    const autoCost = raceAutoCost(t.id);
+    const autoCant = dm < autoCost;
     return `<div class="item race-pit-car${cant ? ' cant' : ''}" data-pit-car="${t.id}">
       <div class="name"><span>${t.name}</span><span class="count mono">已有 ×${owned}</span></div>
       <div class="cost mono" style="color:var(--purple)">${fmt(t.carDm)} DM</div>
-      <button class="btn tiny${cant ? ' cant' : ''}" data-race-buy="${t.id}" data-race-cost="${t.carDm}"${cant ? ' disabled' : ''}>购车</button>
+      <div class="race-pit-acts">
+        <button class="btn tiny${cant ? ' cant' : ''}" data-race-buy="${t.id}" data-race-cost="${t.carDm}"${cant ? ' disabled' : ''}>购车</button>
+        ${autoU
+          ? '<span class="race-pit-auto-done">自动参赛已解锁</span>'
+          : `<button class="btn tiny${autoCant ? ' cant' : ''}" data-race-auto="${t.id}" data-race-cost="${autoCost}" data-tip="P房升级：解锁后赛车卡片出现自动参赛滑块，开启时空闲赛车自动上场参赛（每场照常扣 DM）"${autoCant ? ' disabled' : ''}>解锁自动参赛 ${fmt(autoCost)} DM</button>`}
+      </div>
     </div>`;
   }).join('');
 }
 
-/** P房购车列表结构签名：显示档位 + 各档已购数量（DM 可负担性走原地刷新）。 */
+/** P房购车列表结构签名：显示档位 + 各档已购数量 + 自动参赛解锁态（DM 可负担性走原地刷新）。 */
 function pitSig(st) {
   const r = ensureRacing(st);
-  return RACE_TIERS.map(t => `${t.id}:${raceTierVisible(t.id, st) ? 1 : 0}:${r.cars[t.id].length}`).join('|');
+  return RACE_TIERS.map(t => `${t.id}:${raceTierVisible(t.id, st) ? 1 : 0}:${r.cars[t.id].length}:${autoRaceUnlocked(t.id, st) ? 1 : 0}`).join('|');
 }
 
 function refreshPitShop(host, st) {
   const dm = Number(st.dm) || 0;
-  host.querySelectorAll('[data-race-buy]').forEach(btn => {
+  host.querySelectorAll('[data-race-cost]').forEach(btn => {
     const cant = dm < Number(btn.dataset.raceCost);
     btn.classList.toggle('cant', cant);
     btn.disabled = cant;
-    const card = btn.closest('.race-pit-car');
-    if (card) card.classList.toggle('cant', cant);
+    if (btn.dataset.raceBuy) {
+      const card = btn.closest('.race-pit-car');
+      if (card) card.classList.toggle('cant', cant);
+    }
   });
 }
 
@@ -120,8 +145,8 @@ function signature(st) {
     autoMaintUnlocked(st) ? 1 : 0, autoMaintOn(st) ? 1 : 0];
   for (const t of RACE_TIERS) {
     const c = raceCounts(t.id, st);
-    parts.push(c.racing, c.idle, c.rest, c.maint, r.auto[t.id] ? 1 : 0, raceProgress(t.id, st) ? 1 : 0,
-      raceTierVisible(t.id, st) ? 1 : 0);
+    parts.push(c.racing, c.idle, c.rest, c.maint, r.auto[t.id] ? 1 : 0, autoRaceOn(t.id, st) ? 1 : 0,
+      raceProgress(t.id, st) ? 1 : 0, raceTierVisible(t.id, st) ? 1 : 0);
   }
   return parts.join('|');
 }
@@ -164,6 +189,7 @@ function bind(container) {
     else if (d.raceStart) res = startRace(d.raceStart);
     else if (d.raceMaint) res = maintainRace(d.raceMaint);
     else if (d.raceAuto) res = unlockAutoRace(d.raceAuto);
+    else if (d.raceAutoToggle) res = { ok: setAutoRaceOn(d.raceAutoToggle, !autoRaceOn(d.raceAutoToggle, S)) };
     else if (d.raceMemBuy) res = buyRaceMem(1);
     else if (d.raceAutomaintToggle) res = { ok: setAutoMaint(!autoMaintOn(S)) };
     else return;
@@ -211,6 +237,6 @@ export function renderRacingPanel(container) {
 
 /** QA / 自动玩家：不依赖 DOM 的点击等效入口。 */
 export const racePanelActions = Object.freeze({
-  buyRaceCar, buyRaceMem, unlockAutoRace, setAutoMaint, startRace, maintainRace, raceCounts,
-  raceTierUnlocked, raceTierUnlockProgress, raceTierVisible, autoMaintUnlocked, autoMaintOn,
+  buyRaceCar, buyRaceMem, unlockAutoRace, autoRaceOn, setAutoRaceOn, setAutoMaint, startRace, maintainRace,
+  raceCounts, raceTierUnlocked, raceTierUnlockProgress, raceTierVisible, autoMaintUnlocked, autoMaintOn,
 });
