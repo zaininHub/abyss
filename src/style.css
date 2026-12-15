@@ -72,6 +72,8 @@ body {
 /* v3.10.4 ③：统一悬浮气泡——.stat / .item / .btn 共用同一套 [data-tip] 样式，
    政策等面板改用 data-tip 后与其它面板一致（不再用原生 title 或零散内联提示）。 */
 .item[data-tip], .btn[data-tip], .ai-assistant-head[data-tip] { position: relative; }
+/* v5.2.22：赛车标题的四态说明悬浮窗（可见图例行移入标题提示） */
+#race-title[data-tip] { position: relative; width: max-content; cursor: help; }
 /* v4.3.3 反馈⑦：所有「带悬浮说明」的触发元素统一 help 光标（问号），非特殊说明一律适用。
    例外：本身是操作按钮/可点击项的保留 pointer（特异性 0,2,0 > 下方 [data-tip] 的 0,1,0）。 */
 [data-tip], [data-ai-head], .wage-help-zone, .tide-stat, #h-output-stat, #h-drain-stat, .drain-warn { cursor: help; }
@@ -81,7 +83,8 @@ body {
 .stat[data-tip]:hover::after,
 .item[data-tip]:hover::after,
 .btn[data-tip]:hover::after,
-.ai-assistant-head[data-tip]:hover::after {
+.ai-assistant-head[data-tip]:hover::after,
+#race-title[data-tip]:hover::after {
   content: attr(data-tip);
   position: absolute; top: 100%; left: 0; z-index: 999;
   background: var(--tip-bg); border: 1px solid var(--border); border-radius: 4px;
@@ -2834,13 +2837,6 @@ html.theme-autumn .gd-bar .gd-bar-label { color: #10151c; text-shadow: none; }
 
 /* ===== v5.2.1：P房 / 深渊赛车（4 档 F4~F1，四态计数） ===== */
 .race-panel { margin-bottom: 10px; }
-.race-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 11px; color: var(--text-2); margin: 2px 0 8px; }
-.race-legend span { display: inline-flex; align-items: center; gap: 4px; }
-.race-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-.race-dot.racing { background: var(--cyan); }
-.race-dot.idle { background: var(--green); }
-.race-dot.rest { background: var(--warn, #c8a24a); }
-.race-dot.maint { background: var(--red, #f85149); }
 .race-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; margin-bottom: 8px; }
 .race-mem { color: var(--text-2); }
 .race-mem b { color: var(--purple); font-variant-numeric: tabular-nums; }
@@ -2867,12 +2863,16 @@ html.theme-autumn .gd-bar .gd-bar-label { color: #10151c; text-shadow: none; }
   display: inline-flex; align-items: center; justify-content: center;
   width: 28px; height: 28px; padding: 0; border-radius: 6px;
   border: 1px solid var(--border); background: rgba(255, 255, 255, .05);
-  font-size: 17px; line-height: 1; cursor: pointer;
-  transition: border-color .15s, background .15s, opacity .15s;
+  font-size: 17px; line-height: 1; cursor: pointer; position: relative;
+  transition: border-color .15s, background .15s;
 }
 .race-ico-btn:hover:not(:disabled) { border-color: var(--accent, #58a6ff); background: rgba(88, 166, 255, .16); }
 .race-ico-btn:active:not(:disabled) { transform: translateY(1px); }
-.race-ico-btn:disabled, .race-ico-btn.cant { opacity: .28; filter: grayscale(1); cursor: not-allowed; }
+/* v5.2.22：置灰/去色只作用于内层图标——按钮本体保持不透明，悬浮气泡不再被下方数字透出遮挡 */
+.race-ico-ico { display: inline-block; line-height: 1; }
+.race-ico-btn:disabled, .race-ico-btn.cant { cursor: not-allowed; }
+.race-ico-btn:disabled .race-ico-ico, .race-ico-btn.cant .race-ico-ico { opacity: .28; filter: grayscale(1); }
+.race-ico-btn:hover, .race-ico-btn:focus-visible { z-index: 50; }
 /* 顶栏自动开关：图标放大 + 滑块（无文字标签，说明走悬浮气泡） */
 .race-top-ico { font-size: 16px; line-height: 1; }
 html.theme-light .race-card,

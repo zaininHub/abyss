@@ -10,6 +10,7 @@ import { TIDE_ORCHESTRATION } from './core/orchestration.js';
 // v4.2.0：版本更新数据清洗（独立 _upgradeVer 标记，与 SAVE_VERSION 解耦）。
 //   chapterGates.js 不反向依赖 state.js，无循环。
 import { runUpgrades } from './core/chapterGates.js';
+import { MS_PER_DAY, gameNow } from './core/time.js'; // v5.2.22：旧档限时 buff 时长清洗（游戏钟口径）
 
 export const SAVE_KEY = 'abyss_idle_v2';
 export const SAVE_VERSION = 6;
@@ -149,7 +150,7 @@ export function defaultState() {
     // v3.11.3：crew = 每个动作「绑定（占编）」的助手数；开启自动占编 crewSize，关闭/解绑释放，不消耗。
     ai: { autoUpgrade: false, autoHire: false, autoClaim: false, reserve: BALANCE.ai.defaultReserve, timer: 0,
         autoBuild: false, autoBuildUnlocked: false,
-        autoTech: false, autoFeed: false, autoFeedUnlocked: false, assistants: 0, crew: {}, actionCounts: {}, _stallWarnAt: 0 },
+        autoTech: false, autoFeed: false, autoFeedUnlocked: false, autoMem: false, autoMemUnlocked: false, assistants: 0, crew: {}, actionCounts: {}, _stallWarnAt: 0 },
     // v2.8.21 ③：自动研究开关默认字段；v3.10.5：alloc 改 assistants（助手=一次性消耗品，无编队/槽位/按类型分配）
     // v3.11.2：删除 assistantsSpent / supplyTimer（不再消耗 / 不再补给）；_stallWarnAt 复用于「编制不足」告警节流。
     // 随 NESTED_DEFAULT_KEYS 里的 'ai' 自动兜底旧档，SAVE_VERSION 保持 6。
@@ -426,6 +427,13 @@ export function load() {
     if (out.buildings) {
       for (const bid of ['order_pillar', 'abyss_anchor', 'faith_shrine']) delete out.buildings[bid];
     }
+    // v5.2.22 反馈④：旧版事件曾用 Date.now() 墙钟写 buffUntil（与 v5.3 起的游戏钟 gameMs 双口径），
+    //   离线/暂停越久剩余时间被放大得越离谱（实报「产出-40%（196.18 游戏天）」）。
+    //   合法限时增益/减益上限 ≤ 9 游戏天（事件/任务/裂隙），超出 30 游戏天必为旧口径残留 → 直接到期清空。
+    const __gn = gameNow(out);
+    const __maxBuffMs = 30 * MS_PER_DAY;
+    if (Number(out.buffUntil) > __gn + __maxBuffMs) { out.buffUntil = 0; out.buffMult = 1; }
+    if (Number(out.clickBuffUntil) > __gn + __maxBuffMs) { out.clickBuffUntil = 0; out.clickBuffMult = 1; }
     runUpgrades(out);
     return out;
   } catch (err) {

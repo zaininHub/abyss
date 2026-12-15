@@ -23,17 +23,19 @@ import {
   startRace, maintainRace,
 } from './racing.js';
 
-const LEGEND = Object.freeze([
-  ['racing', '比赛中'], ['idle', '空闲'], ['rest', '休息'], ['maint', '待维护'],
-]);
-
+// v5.2.22（用户 12-15 第 6 轮反馈）：
+//   · 四态图例行不再占位——说明收进标题「赛车」的悬浮窗（文案精简）；
+//   · 图标按钮的置灰态改作用在内层图标（不再给 button 加 opacity/filter），
+//     避免悬浮气泡跟着变半透明、被下方数字「盖住」；
+//   · 内存购买按钮文案精简、去掉悬浮气泡。
 let _sig = '';
 let _pitSig = '';
 
-function legendHtml() {
-  return `<div class="race-legend">${LEGEND.map(([k, label]) =>
-    `<span><i class="race-dot ${k}"></i>${label}</span>`).join('')}</div>`;
-}
+/** 卡片四色数字依次对应的状态；说明只在标题悬浮窗展示一次。 */
+const LEGEND = Object.freeze([
+  ['racing', '比赛中'], ['idle', '空闲'], ['rest', '休息'], ['maint', '待维护'],
+]);
+const RACE_STATUS_TIP = '四色数字依次：比赛中 / 空闲 / 休息 / 待维护';
 
 // ---- v5.2.21：悬浮文案精简成一行 ----
 /** 内存说明：各档维护耗量从 RACE_TIERS 现算（如 F4 1 / F3 2 / F2 4 / F1 8）。 */
@@ -58,11 +60,12 @@ function cardHtml(t, st) {
     ? gdBar(pr.pct, `剩余 ${fmtRemainDays(pr.remainDays)}`, 'gd-bar-compact', `data-race-bar="${t.id}"`)
     : '';
   // v5.2.21：图标放大、区分可点/不可点（disabled + .cant 置灰），说明精简成一行。
+  // v5.2.22：图标包进 .race-ico-ico——置灰只作用于图标本身，悬浮气泡保持不透明可读。
   const startBtn = !arOn
-    ? `<button class="race-ico-btn${act.canStart ? '' : ' cant'}" data-race-start="${t.id}" data-race-cost="${t.raceDm}" data-tip="${startTip(t, act)}" aria-label="参赛"${act.canStart ? '' : ' disabled'}>🏁</button>`
+    ? `<button class="race-ico-btn${act.canStart ? '' : ' cant'}" data-race-start="${t.id}" data-race-cost="${t.raceDm}" data-tip="${startTip(t, act)}" aria-label="参赛"${act.canStart ? '' : ' disabled'}><span class="race-ico-ico">🏁</span></button>`
     : '';
   const maintBtn = !amOn
-    ? `<button class="race-ico-btn${act.canMaint ? '' : ' cant'}" data-race-maint="${t.id}" data-race-cost="0" data-tip="${maintTip(t, act)}" aria-label="维护"${act.canMaint ? '' : ' disabled'}>🔧</button>`
+    ? `<button class="race-ico-btn${act.canMaint ? '' : ' cant'}" data-race-maint="${t.id}" data-race-cost="0" data-tip="${maintTip(t, act)}" aria-label="维护"${act.canMaint ? '' : ' disabled'}><span class="race-ico-ico">🔧</span></button>`
     : '';
   const acts = startBtn || maintBtn ? `<div class="race-acts">${startBtn}${maintBtn}</div>` : '';
   return `<div class="race-card" data-race-tier="${t.id}">
@@ -83,10 +86,9 @@ function buildHtml(st) {
   const arU = autoRaceUnlocked(st);
   const amU = autoMaintUnlocked(st);
   return `<div class="race-wrap">
-    ${legendHtml()}
     <div class="race-top">
       <span class="race-mem" data-tip="${memTip()}">🧠 内存 <b data-race-mem>${r.mem}</b></span>
-      <button class="btn tiny" data-race-mem-buy="1" data-race-cost="${RACE.memDmCost}" data-tip="买 1 内存（${fmt(RACE.memDmCost)} DM）">+1 内存 · ${fmt(RACE.memDmCost)} DM</button>
+      <button class="btn tiny" data-race-mem-buy="1" data-race-cost="${RACE.memDmCost}" aria-label="购买 1 份内存（${fmt(RACE.memDmCost)} DM）">+1 · ${fmt(RACE.memDmCost)} DM</button>
       ${arU ? `<span class="race-top-switch" data-tip="自动参赛：空闲车自动上场"><span class="race-top-ico">🏁</span>${switchHtml({ on: autoRaceOn(st), attrs: 'data-race-auto-toggle="1"', aria: '自动参赛开关' })}</span>` : ''}
       ${amU ? `<span class="race-top-switch" data-tip="自动维护：满场自动维护"><span class="race-top-ico">🔧</span>${switchHtml({ on: autoMaintOn(st), attrs: 'data-race-automaint-toggle="1"', aria: '自动维护开关' })}</span>` : ''}
     </div>
@@ -195,7 +197,11 @@ export function renderRacingPanel(container) {
   if (typeof document === 'undefined' || !container) return;
   const title = document.getElementById('race-title');
   const shown = pitUnlocked(S);
-  if (title) title.style.display = shown ? '' : 'none';
+  if (title) {
+    title.style.display = shown ? '' : 'none';
+    // v5.2.22：四态说明收进标题悬浮窗（不占面板可见行）
+    if (shown) title.dataset.tip = RACE_STATUS_TIP; else delete title.dataset.tip;
+  }
   container.style.display = shown ? '' : 'none';
   const pitHost = document.getElementById('race-car-shop');
   if (!shown) {

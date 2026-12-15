@@ -78,8 +78,8 @@ test('v5220-2 比赛面板：动作图标在右上角，自动参赛/维护都�
   const build = src.slice(src.indexOf('function buildHtml'), src.indexOf('function pitShopHtml'));
   const pit = src.slice(src.indexOf('function pitShopHtml'), src.indexOf('function pitSig'));
   // 参赛 / 维护：只有图标按钮（aria-label + data-tip），无可见文字，且放进卡片头 .race-head
-  assert.match(card, /aria-label="参赛"[^>]*>🏁<\/button>/, '参赛只保留 🏁 图标');
-  assert.match(card, /aria-label="维护"[^>]*>🔧<\/button>/, '维护只保留 🔧 图标');
+  assert.match(card, /aria-label="参赛"[^>]*><span class="race-ico-ico">🏁<\/span><\/button>/, '参赛只保留 🏁 图标');
+  assert.match(card, /aria-label="维护"[^>]*><span class="race-ico-ico">🔧<\/span><\/button>/, '维护只保留 🔧 图标');
   assert.ok(!/>参赛</.test(card) && !/>维护</.test(card), '动作按钮不带文字');
   assert.match(card, /<div class="race-head"><b>\$\{t\.name\}<\/b>\$\{acts\}<\/div>/, '动作图标放卡片右上角（档位名同一行）');
   // 自动参赛 / 自动维护：都在顶栏，无文字标签，开启后对应动作图标不渲染

@@ -63,6 +63,13 @@ export const AI_ACTIONS = Object.freeze([
     crewSize: 1, crewMax: Infinity, cadence: 'decision', // v4.6.41：绑定后才执行（0 占编不跑，解绑即关）
     desc: '购买激活后：每天检查一次，粮仓低于半仓时按绑定人数囤口粮（PT 消耗，满仓自动停）',
   }),
+  // v5.2.22（第 6 轮反馈）：新增 AI 升级项「自动买内存」——P房待维护赛车缺内存时自动补足（DM 消耗）。
+  //   与自动买粮同构：需在 RP 商店「AI 助手」一次性购买激活后才渲染 / 生效。
+  Object.freeze({
+    id: 'mem', switchKey: 'autoMem', name: '自动买内存', group: 'basic',
+    crewSize: 1, crewMax: Infinity, cadence: 'decision',
+    desc: '购买激活后：P房待维护赛车缺内存时自动购买（每名助手每次 1 份，消耗 DM）',
+  }),
   Object.freeze({
     id: 'build', switchKey: 'autoBuild', name: '自动购建', group: 'advanced',
     crewSize: 1, cadence: 'decision', // v4.6.41：绑定后才执行（0 占编不跑，解绑即关）
@@ -78,7 +85,7 @@ export const AI_ACTIONS = Object.freeze([
 export const AI_ACTION_IDS = Object.freeze(AI_ACTIONS.map(a => a.id));
 export const AI_ACTION_SWITCH_KEYS = Object.freeze(AI_ACTIONS.map(a => a.switchKey));
 
-// 需要 AI 助手编制的动作清单（开放且可用的动作 → 需占编）；所有 5 项都需编制。
+// 需要 AI 助手编制的动作清单（开放且可用的动作 → 需占编）；所有动作都需编制。
 // UI 提示、面板、30 天推演断言都从这里派生。
 export const AI_CREW_REQUIRED_IDS = Object.freeze(
   AI_ACTIONS.filter(a => a.crewSize > 0).map(a => a.id),

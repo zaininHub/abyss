@@ -22,7 +22,10 @@ test('v5219-1 赛车「🧠 内存」：可见写「内存」，用途与档位�
   assert.match(build, /function memTip\(\)/, '内存说明由 memTip() 统一产出');
   assert.match(build, /RACE_TIERS\.map\(t => `\$\{t\.name\} \$\{t\.memPerMaint\}`\)/, '档位消耗必须从 RACE_TIERS 现算（不写死数字）');
   assert.match(build, /<span class="race-mem" data-tip="\$\{memTip\(\)\}">🧠 内存 <b data-race-mem>/, '🧠 旁有可见「内存」字样 + 悬浮说明');
-  assert.match(build, /data-race-mem-buy="1"[^>]*data-tip="买 1 内存（\$\{fmt\(RACE\.memDmCost\)\} DM）">\+1 内存 ·/, '+1 按钮写明买「内存」并精简说明');
+  const buy = build.slice(build.indexOf('data-race-mem-buy'));
+  assert.match(buy, /.+/, '+1 按钮存在');
+  assert.match(buy.slice(0, buy.indexOf('</button>')), /\+1 · \$\{fmt\(RACE\.memDmCost\)\} DM$/, '+1 按钮文案精简为「+1 · 40 DM」');
+  assert.ok(!/data-race-mem-buy="1"[^>]*data-tip=/.test(build), '+1 按钮不再带悬浮气泡（v5.2.22）');
 });
 
 test('v5219-2 卡片动作说明：参赛/维护悬浮提示精简成一行（可点写耗材，不可点写原因）', () => {

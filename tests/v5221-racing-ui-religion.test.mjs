@@ -108,11 +108,12 @@ test('v5221-3 赛车 UI：图标放大在右上角、可点/不可点有区分�
   const src = stripJs(read('src/modules/racingPanel.js'));
   const card = src.slice(src.indexOf('function cardHtml'), src.indexOf('function visibleTiers'));
   assert.match(card, /<div class="race-head"><b>\$\{t\.name\}<\/b>\$\{acts\}<\/div>/, '动作图标移到卡片右上角');
-  assert.match(card, /class="race-ico-btn\$\{act\.canStart \? '' : ' cant'\}"[\s\S]*?\$\{act\.canStart \? '' : ' disabled'\}>🏁<\/button>/, '参赛图标按可用性加 cant + disabled');
-  assert.match(card, /class="race-ico-btn\$\{act\.canMaint \? '' : ' cant'\}"[\s\S]*?\$\{act\.canMaint \? '' : ' disabled'\}>🔧<\/button>/, '维护图标按可用性加 cant + disabled');
+  assert.match(card, /class="race-ico-btn\$\{act\.canStart \? '' : ' cant'\}"[\s\S]*?\$\{act\.canStart \? '' : ' disabled'\}><span class="race-ico-ico">🏁<\/span><\/button>/, '参赛图标按可用性加 cant + disabled（内层图标承载置灰）');
+  assert.match(card, /class="race-ico-btn\$\{act\.canMaint \? '' : ' cant'\}"[\s\S]*?\$\{act\.canMaint \? '' : ' disabled'\}><span class="race-ico-ico">🔧<\/span><\/button>/, '维护图标按可用性加 cant + disabled（内层图标承载置灰）');
   const css = read('src/style.css');
   assert.match(css, /\.race-ico-btn \{[^}]*width: 28px; height: 28px;[^}]*font-size: 17px;/, '图标放大到 17px + 28px 点击区');
-  assert.match(css, /\.race-ico-btn:disabled, \.race-ico-btn\.cant \{ opacity: \.28; filter: grayscale\(1\); cursor: not-allowed; \}/, '不可点明显置灰去色 + 禁用光标');
+  assert.match(css, /\.race-ico-btn:disabled, \.race-ico-btn\.cant \{ cursor: not-allowed; \}/, '不可点禁用光标（按钮本体不透明，气泡不被遮挡）');
+  assert.match(css, /\.race-ico-btn:disabled \.race-ico-ico, \.race-ico-btn\.cant \.race-ico-ico \{ opacity: \.28; filter: grayscale\(1\); \}/, '置灰/去色只作用于内层图标');
   assert.match(css, /\.race-ico-btn:hover:not\(:disabled\) \{ border-color: var\(--accent, #58a6ff\)/, '可点 hover 有高亮');
   assert.match(css, /\.gd-bar\.gd-bar-compact \{ height: 15px; margin: 4px 0 0; \}/, 'progress 条加高到 15px，文字不再被裁');
   assert.ok(!/\.gd-bar\.gd-bar-compact \{ height: 6px;/.test(css), '旧的 6px 高度必须移除');

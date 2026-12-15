@@ -29,7 +29,7 @@ import { POLICY_GROUPS, policyMult } from '../data/policies.js';
 import { faithCap, templeCost } from '../data/religions.js';
 import { chapterTasks } from '../data/tasks.js';
 import { UPGRADES } from '../data/upgrades.js';
-import { AI_CREW_REQUIRED_IDS, actionAvailable, actionCounts, activateAutoBuild, activateAutoFeed, autoFeedActivable, allOffActions, assistantBuyState, assistantCost, assistantCount, autoBuildActivable, buyAssistant, crewBoundTotal, crewIdle, crewOf, crewSizeOf, groupRankOf, maxCycleCrewDemand, recordAction, setAiSwitch, setCrew, stalledActions, totalActionCount } from '../modules/ai.js';
+import { AI_CREW_REQUIRED_IDS, actionAvailable, actionCounts, activateAutoBuild, activateAutoFeed, autoFeedActivable, activateAutoMem, autoMemActivable, allOffActions, assistantBuyState, assistantCost, assistantCount, autoBuildActivable, buyAssistant, crewBoundTotal, crewIdle, crewOf, crewSizeOf, groupRankOf, maxCycleCrewDemand, recordAction, setAiSwitch, setCrew, stalledActions, totalActionCount } from '../modules/ai.js';
 import { crewStateMeta } from '../modules/crew.js';
 import { anchorDone, petsModuleUnlocked, starChartUnlocked } from '../modules/disclosure.js';
 import { addEp, atriumDrainPerSec, bulkCostCalc, esCost, clampRunResourceBalances, clickMult, computeCps, corruptionCap, cpsBreakdown, dmCap, epStorageCap, esGain, prestigeGain, prestigeNeed, probeFlowPerSec, ptCap, rpCap, rpProdPerSec, staffOutputPerSec, staffSalaryPerSec, totalDrainPerSec, unitCost, vehicleEpPerDm, vehicleRateMult } from '../modules/economy.js';
@@ -131,7 +131,7 @@ export function buildQaSurface(local) {
       delveToggle: () => (delveActive() ? stopDelve() : startDelve()),
       buyResearchUpgrade, // v5.2.9：研究点升级的产品真实入口（RP 满仓时的正常出口，自动玩家要用）
       // v3.11.0：AI 自动化的产品真实入口（推演不直接写 S 伪造进度）
-      buyAssistant, setAiSwitch, allOffActions, recordAction, activateAutoBuild, activateAutoFeed, autoFeedActivable }, // v3.8.0：30 天推演自动玩家经产品真实入口领取任务，验证任务链路可达
+      buyAssistant, setAiSwitch, allOffActions, recordAction, activateAutoBuild, activateAutoFeed, autoFeedActivable, activateAutoMem, autoMemActivable }, // v3.8.0：30 天推演自动玩家经产品真实入口领取任务，验证任务链路可达
   
   };
 }

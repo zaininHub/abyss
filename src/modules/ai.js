@@ -35,6 +35,8 @@ import { rollProfession, aiSuggestedProfession } from './threadBinding.js'; // v
 import { getTechs } from '../core/provider.js'; // v2.8.4：自动研究（科技树 RP 购买）
 import { pushBoughtOrder } from './listkit.js'; // v2.8.4：自动研究（已购顺序登记）
 import { buyFoodPack, petFoodCap } from './pets.js'; // v4.6.31 反馈②：自动买粮
+import { RACE } from '../data/racing.js'; // v5.2.22：自动买内存单价
+import { buyRaceMem, pitUnlocked, raceMemNeed } from './racing.js'; // v5.2.22：自动买内存（P房待维护车缺内存时补足）
 // v3.11.0：自动化动作声明层——「哪些动作消耗助手 / 开关 / 分组 / 一键全关」的单一真源。
 import {
   AI_ACTIONS, AI_ACTION_GROUPS, AI_ACTION_IDS, AI_ACTION_SWITCH_KEYS,
@@ -176,6 +178,25 @@ export function activateAutoFeed() {
   return { ok: true, cost };
 }
 
+// v5.2.22（第 6 轮反馈）：自动买内存与自动买粮同款——研究点一次性购买激活（RP 商店「AI 助手」类目），
+//   未激活前动作卡不渲染、AI 不执行；激活门槛 = AI 已解锁 ∧ P房已开放。
+export function autoMemUnlocked() { return !!(S.ai && S.ai.autoMemUnlocked); }
+export function autoMemActivateCost() { return BALANCE.ai.aiAutoMem.activateCost; }
+export function autoMemActivable() {
+  return aiUnlocked() && !autoMemUnlocked() && pitUnlocked(S) && (S.rp || 0) >= autoMemActivateCost();
+}
+export function activateAutoMem() {
+  if (autoMemUnlocked()) return { ok: false, reason: '已激活' };
+  if (!pitUnlocked(S)) return { ok: false, reason: 'P房未开放' };
+  const cost = autoMemActivateCost();
+  if ((S.rp || 0) < cost) return { ok: false, reason: `研究点不足（需 ${fmt(cost)}）` };
+  S.rp -= cost;
+  S.ai.autoMemUnlocked = true;
+  S.ai.autoMem = true;
+  save(S);
+  return { ok: true, cost };
+}
+
 // v4.3.10：解锁门与主商店 shopUnlocked 同源——allTimeEp 跨局保留会让跨局玩家新局
 //   AI 自动升级跳过门槛（买本局还远未企及的贵项）；换 runEarned（本局累计）对齐。
 function aiShopUnlocked(u) {
@@ -263,6 +284,8 @@ const ACTION_PREREQS = {
   tech: () => !!(S.tech && S.tech.auto_tech),
   // v4.6.33 反馈：自动买粮需先在 RP 商店购买激活（与自动购建同款）；养了异兽才可用
   feed: () => !!(S.ai && S.ai.autoFeedUnlocked && Object.keys(S.pets || {}).length > 0),
+  // v5.2.22：自动买内存需先购买激活，且 P房已开放
+  mem: () => !!(S.ai && S.ai.autoMemUnlocked && pitUnlocked(S)),
 };
 export function actionAvailable(id) {
   const p = ACTION_PREREQS[id];
@@ -342,6 +365,18 @@ const EXECUTORS = {
       lastName = r.name || lastName;
     }
     return count > 0 ? { count, messages: [{ text: `自动买粮：${lastName}×${added}`, cls: 'good' }] } : null;
+  },
+  // c3. 自动买内存（v5.2.22 第 6 轮反馈）：P房待维护且未起工的赛车缺多少内存就补多少（DM 消耗），
+  //   每名绑定助手每次最多买 1 份；DM 不足 / 不缺口自然停。
+  mem(ctx, workers) {
+    const r = S.racing || {};
+    const short = Math.max(0, raceMemNeed(S) - (Number(r.mem) || 0));
+    if (short <= 0) return null;
+    const count = Math.min(workers, short, Math.floor((Number(S.dm) || 0) / RACE.memDmCost));
+    if (count <= 0) return null;
+    const res = buyRaceMem(count);
+    if (!res || !res.ok) return null;
+    return { count, messages: [{ text: `自动买内存：+${count} 份（-${fmt(count * RACE.memDmCost)} DM）`, cls: 'good' }] };
   },
   // d. 自动购建：节拍与自动升级一致（每个 AI 决策周期结算一次），每名助手购建 1 栋（成本升序、不低于预留线）
   build(ctx, workers) {
@@ -625,7 +660,7 @@ export function renderAiPanel(container) {
   const techHtml = actionAvailable('tech') ? actionCard(techAction) : '';
   const buildHtml = autoBuildUnlocked() ? actionCard(buildAction) : '';
   // v4.6.33 反馈：自动买粮卡片只在购买激活后出现（与自动购建同款；激活入口在 RP 商店「AI 助手」类目）
-  const basicHtml = actionsByGroup('basic').filter(a => a.id !== 'feed' || autoFeedUnlocked()).map(a => actionCard(a)).join('');
+  const basicHtml = actionsByGroup('basic').filter(a => (a.id !== 'feed' || autoFeedUnlocked()) && (a.id !== 'mem' || autoMemUnlocked())).map(a => actionCard(a)).join('');
   const advancedHtml = (techHtml || buildHtml) ? `<div class="ai-action-grid">${techHtml}${buildHtml}</div>` : '';
   const section = renderAssistantSection();
   // v3.12.7 ⑤：助手行（4/7 + 购买）落进面板标题行，卡片区只留动作卡与未绑定提示

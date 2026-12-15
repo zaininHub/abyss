@@ -125,6 +125,18 @@ export function raceCarTotal(st = S) {
   return RACE_TIERS.reduce((n, t) => n + r.cars[t.id].length, 0);
 }
 
+/** v5.2.22：待维护且尚未起工的赛车所需内存总量（自动买内存的目标水位）。 */
+export function raceMemNeed(st = S) {
+  const r = ensureRacing(st);
+  let need = 0;
+  for (const t of RACE_TIERS) {
+    for (const c of (r.cars[t.id] || [])) {
+      if (c && c.s === 'maint' && !c.task) need += t.memPerMaint;
+    }
+  }
+  return need;
+}
+
 // ---------- 四态计数 / 进度 ----------
 export function raceCounts(tierId, st = S) {
   const out = { racing: 0, idle: 0, rest: 0, maint: 0, total: 0 };
@@ -335,6 +347,12 @@ export function stepRacing(dt, st = S) {
   for (const t of RACE_TIERS) {
     const cars = r.cars[t.id];
     for (const c of cars) {
+      // v5.2.22：自动维护滑块开启时，待维护且内存已补足的赛车立即起工（此前只在休息结束那一帧判定，
+      //   当时内存不足的车即使后来买到内存也不会自动恢复维护）。
+      if (c.s === 'maint' && !c.task && autoMaintOn(st) && tryPayMem(t, st)) {
+        c.task = startTimed(st, t.maintDays);
+        out.changed = true;
+      }
       if (!c.task || !timedDone(c.task, st)) continue;
       out.changed = true;
       if (c.s === 'racing') {

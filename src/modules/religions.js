@@ -1016,7 +1016,6 @@ function buildingsHtml(lineId) {
   const splitCh = splitChapterOf(lineId);
   const line = S.religion && S.religion.chron && S.religion.chron.lines && S.religion.chron.lines[lineId];
   const splitOrg = (line && line.splitOrg) || null;
-  const splitName = splitOrg ? ((FAITH_ORGS[splitOrg] || {}).name || splitOrg) : '';
   const coreRows = coreBuildingsByLine(lineId).filter(b => coreBuildingUnlocked(b, S)).map(b => {
     const rec = S.religion.buildings[b.id];
     const building = rec.startedAt !== null;
@@ -1077,28 +1076,26 @@ function buildingsHtml(lineId) {
     const o = FAITH_ORGS[splitOrg] || { name: splitOrg, icon: '' };
     const splitDef = BUILDINGS.find(x => x.org === splitOrg);
     splitHtml = `<div class="religion-sec-head"><span>分宗</span><span class="religion-sec-total">${o.icon} ${o.name}</span></div>
-      <div style="font-size:11px;color:var(--text-2);line-height:1.7">本线已归 ${o.name}：${splitDef ? traitBlessLabel(splitDef.trait) : ''}（已生效）；另一路线发源地已封存。</div>`;
+      <div style="font-size:11px;color:var(--text-2);line-height:1.7">本线已归 ${o.name}：${splitDef ? traitBlessLabel(splitDef.trait) : ''}（已生效）。</div>`;
   }
 
-  // ── 组织发源地：只在分宗后显示（旧档未分宗时先隐藏，已建等级保留） ──
+  // ── 组织发源地：只在分宗后显示所选路线（v5.2.22 用户反馈：封存项直接不展示） ──
   const showOrg = !!splitOrg;
-  const orgRows = showOrg ? BUILDINGS.filter(b => b.line === lineId).map(b => {
+  const orgRows = showOrg ? BUILDINGS.filter(b => b.line === lineId && b.org === splitOrg).map(b => {
     const rec = S.religion.buildings[b.id];
     const building = rec.startedAt !== null;
     const days = buildingDays(b.line);
     const remain = building ? Math.max(1, Math.ceil(rec.startedAt + days - dutyDays())) : 0;
     const cost = buildingCost(b, rec.lv + 1);
     const maxed = rec.lv >= b.maxLv;
-    const locked = !!splitOrg && splitOrg !== b.org;
     const org = FAITH_ORGS[b.org] || { name: b.org, icon: '' };
     const sitePct = building ? Math.min(100, Math.max(0, ((dutyDays() - rec.startedAt) / days) * 100)) : 0;
-    return `<div class="religion-seal-row${locked ? ' locked' : ''}">
+    return `<div class="religion-seal-row">
       <span>${b.icon} ${b.name} · ${org.name} Lv.${rec.lv}/${b.maxLv}
         <div style="font-size:11px;color:var(--text-2)">${b.desc}<br>团结 +${b.unityPerLv}/级 · 对抗筹码 +${b.chipsPerLv}/级</div>
-        ${locked ? `<div style="font-size:11px;color:var(--text-2)">已封存——本线已归 ${splitName}</div>` : ''}
       </span>
-      <button class="btn ${locked || building || maxed ? 'disabled' : ''}" data-building-build="${b.id}"
-        title="${locked ? `本线已归 ${splitName}，另一路线不可营建` : maxed ? '已达最高规模' : building ? '已在营建中' : `支付 ${fmt(cost)} FP 开工，${days} 天完工`}">${locked ? '已封存' : maxed ? '满级' : building ? `<span class="b-remain" data-rel-site-eta data-rel-site-start="${rec.startedAt}" data-rel-site-total="${days}">剩余 ${remain} 天</span>` : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
+      <button class="btn ${building || maxed ? 'disabled' : ''}" data-building-build="${b.id}"
+        title="${maxed ? '已达最高规模' : building ? '已在营建中' : `支付 ${fmt(cost)} FP 开工，${days} 天完工`}">${maxed ? '满级' : building ? `<span class="b-remain" data-rel-site-eta data-rel-site-start="${rec.startedAt}" data-rel-site-total="${days}">剩余 ${remain} 天</span>` : `${rec.lv === 0 ? '建造' : '升级'}（${fmt(cost)} FP）`}</button>
     </div>
     ${building ? gdBar(sitePct, '', 'gd-bar-row', `data-rel-site-bar="${b.id}" data-rel-site-start="${rec.startedAt}" data-rel-site-total="${days}"`) : ''}`;
   }).join('') : '';
