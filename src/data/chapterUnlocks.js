@@ -11,7 +11,7 @@
 export const CHAPTER_UNLOCKS = Object.freeze([
   // 第 1 章：基础循环 + 「深渊」这条长线的两个入口（裂隙首现于 8 线程 + 10 分钟）
   { chapter: 1,  id: 'workbench', name: '工作台 / 线程 / 商店', announce: '工作台、线程与商店已就位', base: true },
-  { chapter: 1,  id: 'rift',      name: '深渊裂隙 / 探采平台', announce: '深渊裂隙睁开，探采平台可以买载具换 DM 了' },
+  { chapter: 1,  id: 'rift',      name: '深渊裂隙 / 探采平台', announce: '深渊裂隙睁开，探采平台可以开采 DM 了' },
   { chapter: 1,  id: 'relics',    name: '深渊遗物',            announce: '深渊遗物苏醒，DM 有了长线去处' },
   // 第 2 章：异兽线（饵料仓库 = PT 入口；锚点仍是 PT 本人，不做章节硬门禁）
   { chapter: 2,  id: 'pets',      name: '异兽 / 饵料仓库（PT）', announce: '饵料仓库出现，异兽与 PT 线开启' },
@@ -19,7 +19,7 @@ export const CHAPTER_UNLOCKS = Object.freeze([
   { chapter: 3,  id: 'religion',  name: '宗教',                announce: '信仰苏醒——宗教面板可唤醒信仰' },
   { chapter: 3,  id: 'policy',    name: '周期政策',            announce: '周期政策开放——集结分身，自主立法' },
   // 第 4 章：星图（含探采高级：深渊商店 + 后三档载具）+ 首次晋升留下的跨局货币 ES
-  { chapter: 4,  id: 'starchart', name: '星际 / 探采高级',      announce: '星际接入：远征队可以出发，科技与高级载具解锁' },
+  { chapter: 4,  id: 'starchart', name: '星际 / 探采高级',      announce: '星际接入：远征队可以出发，科技与探采平台高级等级解锁' },
   { chapter: 4,  id: 'es',        name: '永恒碎片（ES）',      announce: '永恒碎片沉淀——晋升开始留下跨局货币' },
   // 第 5 章：相位共鸣（岔路口 v5.2.11 下线；共鸣前置只是项目/晋升，压到 10 章纯属排期浪费）
   { chapter: 5,  id: 'resonance', name: '相位共鸣',            announce: '相位共鸣接入编排卡——另一个你开始共振' },

@@ -142,10 +142,10 @@ export const ACHIEVEMENTS = [
   { id: 'rift30',       name: '三十道缝',   icon: '🌀', desc: '累计封印 30 道深渊裂隙', test: (s, ctx) => (s.riftsSealed || 0) >= 30, cat: 'abyss' },
   // v3.10.0 成就扩充（100→115，+15%）：删除 es1k / vow 两条语义重复项，新增 17 条。
   // 全部只读已持久化字段；新玩法「相位共鸣」与新增内容各给可达目标。
-  { id: 'resonance_on',    name: '听见相位',   icon: '◉', desc: '首次开启相位共鸣，让算力跟着潮汐叠加', test: (s, ctx) => !!(s.resonance && s.resonance.enabled), cat: 'policy' },
+  { id: 'resonance_on',    name: '听见相位',   icon: '◉', desc: '首次开启相位共鸣，让潮汐跟着层数减速', test: (s, ctx) => !!(s.resonance && s.resonance.enabled), cat: 'policy' },
   { id: 'resonance_10',    name: '十叠回响',   icon: '◉', desc: '相位共鸣积累到 10 层', test: (s, ctx) => (s.resonance?.layers || 0) >= 10, cat: 'policy' },
   { id: 'resonance_20',    name: '满弦',       icon: '◉', desc: '相位共鸣积累到 20 层上限', test: (s, ctx) => (s.resonance?.layers || 0) >= 20, cat: 'policy' },
-  { id: 'resonance_focus', name: '换一条弦',   icon: '◉', desc: '把共鸣焦点从产出改到别的管线', test: (s, ctx) => !!(s.resonance && s.resonance.focus && s.resonance.focus !== 'ep'), cat: 'policy' },
+  { id: 'resonance_focus', name: '换一条弦',   icon: '◉', desc: '把共鸣焦点从涨潮改到别的相位', test: (s, ctx) => !!(s.resonance && s.resonance.focus && s.resonance.focus !== 'ep'), cat: 'policy' },
   // v3.12.8：删除「潮汐级联」——对应策略已移除；四条剩余策略由 orch_switch / orch_tide 覆盖
   { id: 'chapter35',       name: '共鸣纪年',   icon: '📖', desc: '剧情推进至番外·共鸣纪年（第 35 章进度）', test: (s, ctx) => ctx.chapterProgress(s.chapter || '1') >= 35, cat: 'story' },
   { id: 'chapter38',       name: '仍在值班',   icon: '📖', desc: '剧情推进至番外·仍在值班（第 38 章进度）', test: (s, ctx) => ctx.chapterProgress(s.chapter || '1') >= 38, cat: 'story' },
@@ -165,8 +165,8 @@ export const ACHIEVEMENTS = [
   // 避免语义去重审计把两条完全相同的判定源码判为重复定义。
   { id: 'assistant1',      name: '第一次代班',   icon: '🤖', desc: '本局首次执行任一自动化动作', test: (s, ctx) => Object.values(s.ai?.actionCounts || {}).some(n => (n || 0) > 0), cat: 'ai' },
   { id: 'assistant10',     name: '十人班组',     icon: '🤖', desc: '同时拥有 10 名 AI 助手', test: (s, ctx) => (s.ai?.assistants || 0) >= 10, cat: 'ai' },
-  { id: 'assistant50',     name: '五十人轮值',   icon: '🤖', desc: '同时拥有 50 名 AI 助手', test: (s, ctx) => (s.ai?.assistants || 0) >= 50, cat: 'ai' },
-  { id: 'assistant_cap',   name: '补给满仓',     icon: '🤖', desc: '助手自动补给积攒至上限', test: (s, ctx) => (s.ai?.assistants || 0) >= 300, cat: 'ai' },
+  { id: 'assistant50',     name: '二十人轮值',   icon: '🤖', desc: '同时拥有 20 名 AI 助手', test: (s, ctx) => (s.ai?.assistants || 0) >= 20, cat: 'ai' },
+  { id: 'assistant_cap',   name: '满编班组',     icon: '🤖', desc: '同时拥有 30 名 AI 助手（上限）', test: (s, ctx) => (s.ai?.assistants || 0) >= 30, cat: 'ai' },
   { id: 'action_upgrade10',name: '代班升级十次', icon: '📋', desc: '本局自动升级执行 10 次', test: (s, ctx) => (s.ai?.actionCounts?.upgrade || 0) >= 10, cat: 'ai' },
   { id: 'action_hire10',   name: '代班招募十次', icon: '📋', desc: '本局自动招募执行 10 次', test: (s, ctx) => (s.ai?.actionCounts?.hire || 0) >= 10, cat: 'ai' },
   { id: 'action_claim10',  name: '代班领取十次', icon: '📋', desc: '本局自动领取执行 10 次', test: (s, ctx) => (s.ai?.actionCounts?.claim || 0) >= 10, cat: 'ai' },

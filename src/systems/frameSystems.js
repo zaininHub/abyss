@@ -27,7 +27,7 @@ import { tickVehicleCollect } from '../modules/vehicles.js';
 import { stepRacing } from '../modules/racing.js'; // v5.2.1：P房 / 深渊赛车游戏天状态机
 import { stepAbyssWork, refreshAbyssWorkBars } from '../modules/abyssWork.js'; // v5.2.2：裂隙强化 / 遗物逐项工期结算
 import { tickProjects } from '../modules/projects.js';
-import { tickExpeditions, tickColonies, refreshExpeditionAffordability, updateExpeditionProgress } from '../modules/expedition.js';
+import { tickExpeditions, tickColonies, refreshExpeditionAffordability, updateExpeditionProgress, updateWarProgress } from '../modules/expedition.js';
 // v5.0 星际线程 / 战争线帧推进
 import { tickStarThreads } from '../modules/starThreads.js';
 import { tickGalactic } from '../modules/galacticWar.js';
@@ -244,6 +244,13 @@ export function registerFrameSystems(deps = {}) {
     id: 'expedition-progress', phase: FRAME, order: 81, intervalMs: 1000,
     enabled: (ctx) => (ctx.S.expeditions || []).length > 0,
     run: () => { updateExpeditionProgress(); },
+  });
+
+  // v5.5（第 25 轮）：星区进攻进度条每秒原地刷新。
+  registerSystem({
+    id: 'war-progress', phase: FRAME, order: 83, intervalMs: 1000,
+    enabled: (ctx) => Object.keys((ctx.S.galactic && ctx.S.galactic.attacks) || {}).length > 0,
+    run: () => { updateWarProgress(); },
   });
 
   // v5.0 星际：线程扣 CPS / 产线路进度；任务、建造、帝国反攻、死星推进。
@@ -658,10 +665,9 @@ export const FRAME_SYSTEM_IDS = Object.freeze([
   'wages', 'threads', 'crew-earned',
   'religion', 'policy-refresh', 'delve', 'mirror',
   'tab-visibility', 'panel-check', 'rift', 'auto-purify', 'vehicle', 'racing', 'abyss-work', 'projects',
-  'project-progress', 'expeditions', 'expedition-progress', 'interstellar', 'chapter', 'gates', 'tide', 'corruption',
+  'project-progress', 'expeditions', 'expedition-progress', 'war-progress', 'interstellar', 'chapter', 'gates', 'tide', 'corruption',
   'code-rain', 'tide-schedule', 'events', 'prophecy', 'pet-exp', 'pet-ui',
   'special-tasks', 'easter-eggs', 'idle', 'milestones', 'achievements',
   'discover', 'ai', 'dirty-tide', 'dirty-corruption', 'dirty-wage', 'collapse-ui',
   'dirty-basics', 'dirty-periodic', 'relic-sig', 'affordability', 'shop-unlock', 'render',
 ]);
-

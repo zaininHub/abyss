@@ -17,7 +17,7 @@ export const UPGRADES = [
   //   后期存储节点（45K 首购 +12,000/级恒定、无限级）
   //   单位价口径：粮仓 L1 3.00 EP/点（×1.229/级上探）→ 存储节点 L1 3.75 EP/点（×1.20/级）
   {id:'reserve_bin',name:'备用粮仓',base:B.reserveBin.base,growth:B.reserveBin.growth,maxLevel:B.reserveBin.maxLevel,cps:0,cat:'D',desc:'EP 存储上限 +4,000/级（逐级 +18%，20 级封顶）'},
-  {id:'storage',name:'存储节点',base:B.storage.base,growth:B.storage.growth,cps:0,desc:'EP 存储上限 +12,000/级（逐级 +15%，无限级）'},
+  {id:'storage',name:'存储节点',base:B.storage.base,growth:B.storage.growth,cps:0,desc:'EP 存储上限 +6,000/级（逐级 +10%，无限级）'},
   // v2.8.27 ②：全资源存储上限建筑（EP 购买，主商店「存储与资源建筑」统一入口）
   // v3.4.4 反馈①：上限改「逐级扩容」——首级 +400 起、逐级 +15%（economy.VAULT_CAP_GROWTH），买得越深单级增量越大
   {id:'rp_vault',name:'矩阵存储库',cat:'D',unlimited:true,base:1.2e5,growth:1.5,cps:0,fx:{key:'rpCapAdd',value:400},desc:'RP 上限逐级扩容（首级 +400，逐级 +15%）'},
@@ -86,9 +86,11 @@ export const UPGRADES = [
   //   备用粮仓 3.75 EP/点（L1）· 每级单价 ×1.20（增量恒定 12K）→ L11 起反超、L20 只要 120 EP/点
   //   深井仓储 2.25 EP/点（L1）· 每级单价 ×1.22 → 后期大宗扩容（原 5e4 换 +80 万 = 0.06 EP/点，比存储节点便宜 48 倍，本次一并纠正）
   // v3.4.6 反馈⑫：备用粮仓定义上移至存储节点之前（链序：粮仓先解锁先显示）；深井仓储仍为终局大宗
-  {id:'deep_bin',name:'深井仓储',base:B.deepBin.base,growth:B.deepBin.growth,cps:0,cat:'D',desc:'EP 存储上限 +800,000/级（逐级 +15%）'},
+  {id:'deep_bin',name:'深井仓储',base:B.deepBin.base,growth:B.deepBin.growth,cps:0,cat:'D',desc:'EP 存储上限 +500,000/级（逐级 +10%）'},
   // 探采平台：v3.7.3 反馈⑥——载具只消耗 EP 换取 DM，不再提供 EP 基础产出（cps 恒 0）。
   // v5.3.1：载具协议（dmprotocol）整组删除，载具只负责把 EP 换成 DM。
+  // v5.4.0：旧四档作为平台内部档位保留；对外售价改走 economy.probePlatformCost 的设施曲线，
+  //   这里的 base/growth 仅兼容旧购买入口与历史测试，不参与探采平台卡面定价。
   {id:'scooter',name:'外勤摩托队',base:1500.0,growth:1.30,cps:0,desc:'地面快速采集'},
   {id:'convoy',name:'装甲车队',base:150000.0,growth:1.30,cps:0,desc:'重装地面采集'},
   {id:'orbital',name:'轨道飞行器',base:15000000.0,growth:1.30,cps:0,desc:'近地轨道采集'},
@@ -103,6 +105,8 @@ export const UPGRADES = [
   {id:'race_auto_maint',name:'自动维护',base:0.0,cps:0.0,dmCost:RACE.autoMaintDmCost,desc:'解锁赛车自动维护开关',cat:'dm',hidden:true},
   // v5.2.21（用户 12-15 第 5 轮反馈）：自动参赛与自动维护同构——P房升级项解锁顶栏开关，不再按挡位单独买。
   {id:'race_auto',name:'自动参赛',base:0.0,cps:0.0,dmCost:RACE.autoRaceDmCost,desc:'解锁赛车自动参赛开关',cat:'dm',hidden:true},
+  // v5.4.0（用户 12-16）：P房内存库容，避免玩家/AI 无上限囤内存。
+  {id:'race_mem_cap',name:'内存扩容',base:0.0,cps:0.0,dmCost:RACE.memCapDmCost,levelGrowth:RACE.memCapGrowth,maxLevel:RACE.memCapMaxLevel,desc:`内存上限 +${RACE.memCapStep}/级`,cat:'dm',hidden:true,alwaysShow:true},
   // v2.0 净化节点（矩阵腐化对策，EP 购买、可叠加，速率由 balance.js 配置）
   ...B.corruption.purifiers.map(p => ({
     id: p.id, name: p.name, base: p.base, cps: 0, cat: 'purifier', maxLevel: 3, dmCost: p.dmCost || false, desc: p.desc, // v2.8.21 ⑥：净化节点限购 3 级、DM 消耗（不耗 EP）

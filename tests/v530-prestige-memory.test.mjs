@@ -6,7 +6,7 @@ import {
   openMemoryPick, pickMemory, settleMemoryPick, memoryEntryDiscount, memorySlotBonus, memoryPickActive,
   PICK_MEMORY,
 } from '../src/data/prestigeRewards.js';
-import { rankOf, rankBonus, rankPassivePoints, chooseProtocol, protocolEffects, RANK_MAX } from '../src/core/meta.js';
+import { rankOf, rankBonus, rankPassivePoints, chooseProtocol, protocolEffects, protocolUpgradeInfo, RANK_MAX } from '../src/core/meta.js';
 import { MS_PER_DAY } from '../src/core/time.js';
 
 test('记忆碎片 = 2×高潮 + 设施等级/10，封顶 12', () => {
@@ -58,16 +58,24 @@ test('Rank 一章一级、封顶 18；被动只随职级', () => {
   assert.ok(rankBonus(12).gameplaySlots >= rankBonus(1).gameplaySlots);
 });
 
-test('PP 开局协议只能选 1 个：换协议不叠加，同协议升档补差价', () => {
+test('PP 开局协议可同时持有多项：各协议独立升档，升级不覆盖其他协议', () => {
   const st = { chapter: 12, prestigePoints: 20, ep: 0, ppProtocol: null };
   assert.equal(chooseProtocol(st, 'fast', 1).ok, true);
   assert.equal(st.prestigePoints, 18);
+  assert.equal(st.ep, 500, '快速启动即时发放开局 EP');
   assert.equal(protocolEffects(st).startEp, 500);
-  assert.equal(chooseProtocol(st, 'research', 1).ok, true, '换协议直接替换');
-  assert.equal(st.ppProtocol.id, 'research');
-  assert.equal(protocolEffects(st).gameplayMult.abyss, undefined, '旧协议效果不再存在');
+  assert.equal(chooseProtocol(st, 'research', 1).ok, true, '选择第二个协议不清除已有协议');
+  assert.equal(st.ppProtocol.fast.tier, 1, '旧协议保留');
+  assert.equal(st.ppProtocol.research.tier, 1);
   assert.equal(st.prestigePoints, 16);
-  assert.equal(chooseProtocol(st, 'research', 2).ok, true, '升档只补 2 PP');
+  assert.equal(protocolEffects(st).startEp, 500, '快速启动仍生效');
+  assert.equal(protocolEffects(st).rpMult, 1.15);
+  assert.equal(chooseProtocol(st, 'research', 2).ok, true, '同协议升档只补 2 PP');
   assert.equal(st.prestigePoints, 14);
   assert.equal(protocolEffects(st).rpMult, 1.3);
+  assert.equal(protocolEffects(st).startEp, 500, '另一协议升级后旧协议效果不丢失');
+  assert.equal(protocolUpgradeInfo(st, 'fast').cost, 2, '快速启动升 2 档补 2 PP');
+  assert.equal(chooseProtocol(st, 'fast', 2).ok, true);
+  assert.equal(protocolEffects(st).startEp, 1000, '多协议效果叠加');
+  assert.equal(st.ppProtocol.research.tier, 2, '升级 fast 不影响 research');
 });

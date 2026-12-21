@@ -14,7 +14,7 @@ const {
   ensureChron, ensureBuildings, buyBuilding, stepBuildings, upgradeOrg,
   unityOf, powerOf, chipsOf, orgLive, orgSlots, orgEfficiency,
   relicDiscount, chipMult, recruitPilgrim, advanceStep, buyRelicPage,
-  feedChips, stepRivalry
+  feedChips, stepRivalry, duelRivalry
  } =
   await import('../src/modules/faithChronicle.js');
 const { ledgerFlush } = await import('../src/core/flowEngine.js');
@@ -143,21 +143,21 @@ test('B3 upgradeOrg：驻扎门槛 + 工期完工 + 槽位/效率/折扣/筹码�
   assert.equal(upgradeOrg('xuanmen').ok, false, '二级需编制 6（现 5）');
 });
 
-test('B4 feedChips：投喂 40 忠诚度 → 筹码按组织倍率入账', () => {
+test('B4 feedChips：每 4 点忠诚度 → 筹码按组织倍率入账', () => {
   fresh(6);
   establishLine();
   buildUp('xuelang', 1); // v4.6.66：听雪廊 lv1 chipsPerLv=1 → chipMult 1.1
   S.religion.orgs.xuanmen = { lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0, loyalty: 100 };
   assert.equal(feedChips('xuanmen').ok, true);
   assert.equal(S.religion.orgs.xuanmen.loyalty, 60);
-  assert.equal(chipsOf('xuanmen'), 44, '0 级堂口 + 建筑 1 点 → 40×1.1');
+  assert.ok(Math.abs(chipsOf('xuanmen') - 11) < 1e-9, '0 级堂口 + 建筑 1 点 → 40÷4×1.1');
   S.religion.orgs.xuanmen.lv = 1; // chipMult 1+0.25+0.1
   S.religion.orgs.xuanmen.loyalty = 100;
   feedChips('xuanmen');
-  assert.equal(chipsOf('xuanmen'), 44 + 54, '一级 40×1.35=54');
+  assert.ok(Math.abs(chipsOf('xuanmen') - (11 + 13.5)) < 1e-9, '一级 40÷4×1.35=13.5');
 });
 
-test('B5 stepRivalry：ch6 前不动；差值累计+衰减；过阈值对决裁决', () => {
+test('B5 stepRivalry：ch6 前不动；差值累计+衰减；过阈值仍需手动发起对决', () => {
   // ch6 前不动
   fresh(5);
   establishLine();
@@ -177,18 +177,27 @@ test('B5 stepRivalry：ch6 前不动；差值累计+衰减；过阈值对决裁�
   assert.ok((S.religion.rivalry.zhongtu.diff || 0) > 0, '差值累计中');
   assert.ok(Math.abs(S.religion.rivalry.zhongtu.diff) < 300, '未过阈值不对决');
   S.religion.rivalry.zhongtu.diff = 599; // 贴线
-  stepRivalry(SEC_PER_DAY); // +15 -衰减 ≈ 309 ≥ 300 触发对决
+  stepRivalry(SEC_PER_DAY); // 只累计，不自动开打
+  assert.equal((S.religion.orgs.xuanmen || {}).wins || 0, 0, '过阈值不会自动对决');
+  assert.equal((S.religion.orgs.riyue || {}).wins || 0, 0, '过阈值不会自动对决');
+  const xuanBefore = S.cultists.filter(c => c.org === 'xuanmen').length;
+  const riyueBefore = S.cultists.filter(c => c.org === 'riyue').length;
+  const res = duelRivalry('zhongtu');
+  assert.equal(res.ok, true, res.reason || '');
+  assert.ok(S.religion.rivalry.zhongtu.duel, '发起后进入拔河阶段');
+  S.religion.duty.days += RIVALRY.duelDays;
+  stepRivalry(SEC_PER_DAY);
   const xu = S.religion.orgs.xuanmen || {}, ri = S.religion.orgs.riyue || {};
   assert.equal((xu.wins || 0) + (ri.wins || 0), 1, '必出一场胜者');
-  const losersKicked = (S.cultists.filter(c => c.org === 'riyue').length < 5) || (S.cultists.filter(c => c.org === 'xuanmen').length < 5);
-  assert.ok(losersKicked, '败方朝圣者被解散');
+  assert.equal(S.cultists.filter(c => c.org === 'riyue').length, riyueBefore, '败方朝圣者保留');
+  assert.equal(S.cultists.filter(c => c.org === 'xuanmen').length, xuanBefore, '胜方朝圣者保留');
   const coolOrg = (S.religion.orgs.xuanmen._coolUntil !== undefined) || (S.religion.orgs.riyue._coolUntil !== undefined);
   assert.ok(coolOrg, '败方组织进冷静期');
   assert.ok(Math.abs((S.religion.rivalry.zhongtu || {}).diff || 0) < 300, '对决后清零');
   assert.ok(S.religion.chron.feed.some(f => f.txt.includes('对决')), '对决播报');
 });
 
-test('B5b 组合拳（v4.6.28 review）：烧筹码/冷却/空池没收/拍点封顶', () => {
+test('B5b 手动对决组合：烧筹码/冷却/不逐出线程', () => {
   fresh(6);
   establishLine();
   buildUp('xuelang', 2);
@@ -199,34 +208,36 @@ test('B5b 组合拳（v4.6.28 review）：烧筹码/冷却/空池没收/拍点�
   S.religion.orgs.xuanmen.chips = 100;
   S.religion.orgs.riyue.chips = 100;
   S.religion.rivalry.zhongtu = { diff: 599 }; // rivalry 键由 stepRivalry 惰性建，直接贴线用整对象赋值
-  stepRivalry(SEC_PER_DAY); // 触发对决（胜方大概率 xuanmen：va 20+ vs vb 4）
   const before = S.religion.duty.days;
+  const cultBefore = S.cultists.slice();
+  const res = duelRivalry('zhongtu');
+  assert.equal(res.ok, true, res.reason || '');
   const r = S.religion.rivalry.zhongtu;
-  // ③ 冷却写入：coolUntil = 对决时 duty.days + 10
-  assert.equal(r.coolUntil, before + 10, '对决后写 10 游戏天冷却');
-  // 冷却期内 diff 不累计：贴线也不触发第二场
+  assert.ok(r.duel, '发起后进入拔河阶段');
+  S.religion.duty.days += RIVALRY.duelDays;
+  stepRivalry(SEC_PER_DAY);
+  assert.equal(r.duel, null, '拔河结束后进入结算');
+  // ③ 冷却写入：coolUntil = 对决时 duty.days + RIVALRY.coolDays
+  assert.equal(r.coolUntil, before + RIVALRY.duelDays + RIVALRY.coolDays, `拔河 ${RIVALRY.duelDays} 天后写 ${RIVALRY.coolDays} 游戏天冷却`);
+  assert.equal(r.diff, 0, '对决后 diff 清零');
+  // 冷却期内不能再次发起
   S.religion.rivalry.zhongtu.diff = 599;
   const winsBefore = (S.religion.orgs.xuanmen.wins || 0) + (S.religion.orgs.riyue.wins || 0);
-  stepRivalry(SEC_PER_DAY * 5);
-  assert.equal((S.religion.orgs.xuanmen.wins || 0) + (S.religion.orgs.riyue.wins || 0), winsBefore, '冷却期内不二次对决');
-  const dAfter = Math.abs(S.religion.rivalry.zhongtu.diff || 0);
-  assert.ok(dAfter > 0 && dAfter < 599, `冷却期 diff 只衰减不累计（599→衰减 ~5%/5 天），实际 ${dAfter}`);
-  // ② 筹码消耗：胜方 ×0.75 = 75
-  const chipsSum = (S.religion.orgs.xuanmen.chips || 0) + (S.religion.orgs.riyue.chips || 0);
-  assert.ok(chipsSum < 200, `对决应烧筹码（双方各 25%），实际合计 ${chipsSum}`);
-  // ① 封顶逻辑已随 EP 奖励删除，此处仅校验筹码消耗侧
-  // ④ 空池没收：riyue 空池方 chips ×0.5（另一场：双方都无人）
-  fresh(6);
-  establishLine();
-  buildUp('xuelang', 2);
-  buildUp('rigui', 1);
-  for (const o of ['xuanmen', 'riyue']) S.religion.orgs[o] = Object.assign({ lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0 }, S.religion.orgs[o]);
-  S.religion.orgs.xuanmen.chips = 100;
-  S.religion.orgs.riyue.chips = 100;
-  S.religion.rivalry.zhongtu = { diff: 599 }; // rivalry 键由 stepRivalry 惰性建，直接贴线用整对象赋值
-  stepRivalry(SEC_PER_DAY);
-  const chipsSum2 = (S.religion.orgs.xuanmen.chips || 0) + (S.religion.orgs.riyue.chips || 0);
-  assert.ok(chipsSum2 <= 175, `空池败方应没收 50%（100×0.75+100×0.5=125 最坏），实际 ${chipsSum2}`);
+  const blocked = duelRivalry('zhongtu');
+  assert.equal(blocked.ok, false, '冷却期内不二次对决');
+  assert.match(blocked.reason, /冷静期/);
+  assert.equal((S.religion.orgs.xuanmen.wins || 0) + (S.religion.orgs.riyue.wins || 0), winsBefore);
+  // ② 对战果：胜方获得筹码、败方损失筹码，并记录最近结果直到冷静期结束
+  const winnerId = r.lastResult.winner;
+  const winOrg = winnerId === 'xuanmen' ? S.religion.orgs.xuanmen : S.religion.orgs.riyue;
+  const loseOrg = winnerId === 'xuanmen' ? S.religion.orgs.riyue : S.religion.orgs.xuanmen;
+  assert.ok((winOrg.chips || 0) > 100, `胜方应获得筹码，实际 ${winOrg.chips}`);
+  assert.ok((loseOrg.chips || 0) < 100, `败方应损失筹码，实际 ${loseOrg.chips}`);
+  assert.ok(r.lastResult && r.lastResult.winner === winnerId, '保存最近一场对决结果');
+  assert.ok(r.lastResult.winDelta > 0 && r.lastResult.lossDelta > 0, '结果记录资源增减量');
+  assert.equal(r.lastResult.until, r.coolUntil, '结果保留到冷静期结束');
+  assert.equal(S.cultists.length, cultBefore.length, '对决不逐出任何线程');
+  assert.ok(cultBefore.every(c => S.cultists.includes(c)), '原有线程对象全部保留');
 });
 
 test('B6 advanceStep 只消耗 FP（stepCost 放大）且不再发 EP', () => {

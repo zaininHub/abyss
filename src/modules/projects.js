@@ -12,6 +12,7 @@ import { gateOpen, chapterAtLeast, SUB_CHAPTERS } from '../core/chapterGates.js'
 import { accessCheck } from '../core/access.js';    // v4.6.25：eternal.buy 的完整权限口径
 import { fxValue } from '../core/effectEngine.js'; // v2.1 建筑驱动：项目平行台
 import { BALANCE } from '../data/balance.js';
+import { anyResearchUpgradeAvailable } from './shop.js'; // v5.7：研究全满后不再刷理论推演任务
 import { MS_PER_DAY, GAME_SEC_PER_REAL, gameNow } from '../core/time.js'; // v4.6.32 反馈④：陪伴任务目标按游戏秒折算 // v4.8.12：任务限时改游戏天 // v4.8.14：现实→游戏秒换算收口到 time.js // 5.3：游戏时钟
 
 // v3.12.13：资源驱动任务系统。
@@ -71,6 +72,7 @@ export function availableResKinds() { // v2.8.0：导出供反馈测试断言「
     //   es 的 消耗 依赖永恒矩阵开放（第 6 章），否则任务无处可花。
     const kindGate = kind => {
       if (key === 'dm' && kind.metric !== 'gain') return relicsUnlocked();
+      if (key === 'rp' && kind.metric === 'buy') return anyResearchUpgradeAvailable(S);
       if (kind.gate === 'eternalBuy') {
         if (!chapterAtLeast(SUB_CHAPTERS.eternals, S)) return false;
         return accessCheck('eternal.buy', S).ok;
@@ -320,6 +322,13 @@ export function tickProjects() {
   const before = S.projects.length;
   for (const p of S.projects) {
     if (p.status !== 'active') continue;
+    // v5.7（用户 12-18）：已解锁研究全部满级时，进行中的理论推演任务直接取消。
+    if (p.type === 'res' && p.resKey === 'rp' && p.metric === 'buy' && !anyResearchUpgradeAvailable(S)) {
+      p.status = 'expired';
+      changed = true;
+      if (logFn) logFn(`研究已全部满级，任务「${p.name}」已取消`, '');
+      continue;
+    }
     if (p.type === 'click') {
       p.progress = S.totalClicks - (p.clicksAt || 0);
     } else if (p.type === 'res') {

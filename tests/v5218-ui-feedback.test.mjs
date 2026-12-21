@@ -36,7 +36,7 @@ function base(extra = {}) {
   return S;
 }
 
-test('v5218-1 深渊子页签：撤掉「探采」并入总览，P房移入「赛车」子页', () => {
+test('v5218-1 深渊子页签：遗物并入总览，P房留在「赛车」子页', () => {
   const html = stripHtml(read('index.html'));
   const pane = html.slice(html.indexOf('id="tab-rift-tab"'), html.indexOf('id="tab-mirror"'));
   assert.ok(!pane.includes('data-abyss-subtab="probe"'), '「探采」子页签应撤掉');
@@ -47,25 +47,26 @@ test('v5218-1 深渊子页签：撤掉「探采」并入总览，P房移入「�
     return pane.slice(s, e);
   };
   const overview = seg('overview', 'race');
-  for (const id of ['abyss-subres', 'probe-title', 'probe-switch-host', 'vehicle-title']) {
+  for (const id of ['abyss-subres', 'probe-title', 'probe-switch-host', 'vehicle-title', 'relic-title', 'relics-panel']) {
     assert.ok(overview.includes(`id="${id}"`), `总览页应包含探采平台挂载点 #${id}`);
   }
   const race = seg('race', 'rift');
-  for (const id of ['race-title', 'race-panel', 'dm-shop-title', 'race-car-shop', 'dm-shop']) {
+  for (const id of ['race-panel', 'dm-shop-title', 'race-car-shop', 'dm-shop']) {
     assert.ok(race.includes(`id="${id}"`), `赛车页应包含赛车与 P房挂载点 #${id}`);
   }
-  assert.ok(!seg('rift', 'relics').includes('dm-shop'), '裂隙页不应残留 P房');
+  assert.ok(!seg('rift', null).includes('dm-shop'), '裂隙页不应残留 P房');
   const rift = read('src/modules/rift.js');
   const tabs = rift.slice(rift.indexOf('const ABYSS_SUBTABS'), rift.indexOf('];', rift.indexOf('const ABYSS_SUBTABS')));
-  assert.deepEqual([...tabs.matchAll(/id: '([a-z]+)'/g)].map(m => m[1]), ['overview', 'race', 'rift', 'relics'],
-    '子页签顺序应为 总览 / 赛车 / 裂隙 / 遗物');
+  assert.deepEqual([...tabs.matchAll(/id: '([a-z]+)'/g)].map(m => m[1]), ['overview', 'race', 'rift'],
+    '子页签顺序应为 总览 / 赛车 / 裂隙');
 });
 
-test('v5218-2 右列铺满：晋升面板弹性列，任务区伸缩内滚，操作贴底', () => {
+test('v5218-2 右列铺满（v5.4.1 起晋升迁入档案）：任务版固定 3 卡高度内滚，故事线吃满剩余空间', () => {
   const css = read('src/style.css');
-  assert.match(css, /\.side-col > #tab-prestige \{[^}]*display: flex; flex-direction: column;/, '晋升面板应为弹性列');
-  assert.match(css, /\.side-col > #tab-prestige > #prestige-panel \{[^}]*flex: 1 1 auto;/, '晋升内容区应吃满剩余高度');
-  assert.match(css, /\.side-col > #tab-prestige #prg-tasks \{[^}]*flex: 1 1 auto;[^}]*overflow-y: auto;/, '任务区自适应伸缩并在内部滚动');
+  assert.match(css, /\.side-col > \.projects-panel \{[^}]*max-height: none;/, '任务版不再被固定最大高度裁切');
+  assert.match(css, /\.side-col > \.projects-panel > #projects \{[^}]*overflow-y: auto;/, '任务版固定高度内部滚动');
+  assert.match(css, /\.side-col > #tab-storyline \{[^}]*flex: 1 1 auto;/, '故事线吃满右列剩余空间');
+  assert.match(css, /#prestige-panel #prg-tasks \{[^}]*max-height:[^}]*overflow-y: auto;/, '档案内晋升任务列表限高内滚');
   assert.ok(!/\.side-col #tab-prestige\s*,\s*\.side-col #tab-storyline\s*\{\s*display:\s*block/.test(css),
     '旧的 #tab-prestige display:block 覆盖必须撤掉（否则压回非弹性列）');
 });

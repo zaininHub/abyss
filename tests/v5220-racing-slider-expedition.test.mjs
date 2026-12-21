@@ -29,6 +29,7 @@ function base(extra = {}) {
   Object.assign(S, defaultState());
   Object.assign(S, {
     chapter: '12', ep: 1e9, dm: 1e6, riftEmber: 0,
+    tech: { ai_core: true }, // v5.3.3：自动参赛需先解锁 AI 助手
     upgrades: { scooter: 1, pit_garage: 1, infinite_delve: 1 },
     resDiscovered: { dm: true }, gameMs: 1 + MS_PER_DAY,
   }, extra);

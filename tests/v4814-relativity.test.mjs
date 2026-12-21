@@ -1,5 +1,5 @@
 // v4.8.14 相对论论文链：
-//   6 篇爱因斯坦论文按顺序学习；全部学完才掌握跃迁；
+//   6 篇爱因斯坦论文按顺序学习；学满 3 篇即掌握跃迁，后三篇继续提供跃迁加成；
 //   v4.8.15：论文消耗 CPS + 累计远征次数，不再消耗 RP；
 //   未掌握前研究点「跃迁理论」不摆出；旧档（有跃迁理论等级/用过跃迁）自动继承掌握。
 import test from 'node:test';
@@ -40,7 +40,21 @@ test('v4.8.14 论文链为 6 篇；初始未掌握，跃迁不可用', () => {
   assert.equal(R.nextRelativityPaper(S).id, 'rel_light', '下一篇应为光量子');
   const r = E.warpExpedition(0);
   assert.equal(r.ok, false);
-  assert.match(r.reason, /尚未掌握跃迁/);
+  assert.match(r.reason, /尚未完成相对论/);
+});
+
+test('v5.4.4 相对论研读到 3/6 即掌握跃迁，后三篇仍可继续研读', () => {
+  setup({ starCps: 100000, expeditionsDone: 100 });
+  for (const id of ['rel_light', 'rel_brownian']) {
+    assert.equal(E.buyRelativityPaper(id).ok, true, `应可起研 ${id}`);
+    finishPaper(id);
+  }
+  assert.equal(E.warpMastered(), false, '2/6 尚未掌握跃迁');
+  assert.equal(E.buyRelativityPaper('rel_sr').ok, true, '第三篇可研读');
+  finishPaper('rel_sr');
+  assert.equal(R.relativityLearnedCount(S), 3);
+  assert.equal(E.warpMastered(), true, '3/6 即掌握跃迁');
+  assert.equal(R.nextRelativityPaper(S).id, 'rel_emc2', '后三篇继续可选研读');
 });
 
 test('v4.8.15 论文按顺序学习：付 CPS 起研，走完游戏天才算完成', () => {

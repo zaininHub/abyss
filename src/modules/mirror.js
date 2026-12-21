@@ -11,7 +11,7 @@ import { S, save } from '../state.js';
 import { fmt } from '../core/format.js';
 import { toast } from '../core/runtime.js';
 import { accessCheck } from '../core/access.js';
-import { gateOpen, chapterAtLeast, CHAPTER_GATES, SUB_CHAPTERS } from '../core/chapterGates.js';
+import { gateOpen, chapterAtLeast, SUB_CHAPTERS } from '../core/chapterGates.js';
 import {
   MIRROR_CONTRACTS, MIRROR_WAR_TECHS, MIRROR_COUNCIL, MIRROR_COUNCIL_ALL_BONUS,
   MIRROR_MERIT_PER_EP, warTechCost,
@@ -173,9 +173,8 @@ export function renderMirror(container) {
   if (!container) return;
   ensureMirror();
   if (!mirrorVisible()) {
-    container.innerHTML = `<div class="panel" style="padding:14px">
-      <h3 style="margin-top:0;color:var(--dim)">🪞 镜像尚未接通</h3>
-      <p style="font-size:13px;line-height:1.9;color:var(--text-2)">推进到第 ${CHAPTER_GATES.mirror} 章后，另一条时间线的你会发来第一次通讯。</p></div>`;
+    // v5.4.7：未解锁时整个镜像入口不显示，不在页内留空壳或占位文案。
+    container.innerHTML = '';
     return;
   }
 
@@ -199,10 +198,8 @@ export function renderMirror(container) {
   }
   html += card('① 镜像契约', '每局限签一份，达成后本局生效，晋升作废。', cbody);
 
-  // ② 算力战争
-  if (!warUnlocked()) {
-    html += card('② 算力战争', `第 ${SUB_CHAPTERS.mirrorwar} 章解锁：镜像开始截取你的算力，战功可换永久军备。`, '');
-  } else {
+  // ② 算力战争（v5.4.7：未解锁不显示占位卡）
+  if (warUnlocked()) {
     const rows = MIRROR_WAR_TECHS.map((t) => {
       const lv = warLevel(t.id);
       const maxed = lv >= t.cap;
@@ -218,10 +215,8 @@ export function renderMirror(container) {
     html += card('② 算力战争', '本局产出的一部分被镜像截为战功（跨转生保留）。', rows);
   }
 
-  // ③ 三方议会
-  if (!councilUnlocked()) {
-    html += card('③ 三方议会', `第 ${SUB_CHAPTERS.mirrorcouncil} 章解锁：三个你坐下来分算力。`, '');
-  } else {
+  // ③ 三方议会（v5.4.7：未解锁不显示占位卡）
+  if (councilUnlocked()) {
     const cur = councilPick();
     const seats = MIRROR_COUNCIL.map((x) => {
       const on = cur && cur.id === x.id;

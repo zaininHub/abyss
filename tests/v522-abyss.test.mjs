@@ -167,12 +167,14 @@ test('A10 政策冷却倒计时整行下线，冷却门禁本身保留', () => {
   assert.match(src, /kind === 'wait' \? '冷却中'/, '冷却只由卡面角标表达');
 });
 
-test('A11 深渊页四栏子页签（v5.2.18 撤探采并入总览）+ 旧「深渊裂隙」标题下线', () => {
+test('A11 深渊页三栏子页签（v5.3.3 遗物并入总览）+ 旧「深渊裂隙」标题下线', () => {
   const html = read('index.html');
   assert.match(html, /id="abyss-subtabs"/, '子页签条应挂载');
-  for (const id of ['overview', 'race', 'rift', 'relics']) {
+  for (const id of ['overview', 'race', 'rift']) {
     assert.match(html, new RegExp(`data-abyss-subtab="${id}"`), `缺少 ${id} 分栏`);
   }
+  assert.ok(!html.includes('data-abyss-subtab="relics"'), '遗物子页签应撤掉');
+  assert.match(html, /data-abyss-subtab="overview"[\s\S]*?id="relics-panel"[\s\S]*?data-abyss-subtab="race"/, '遗物面板应并入总览');
   assert.ok(!html.includes('data-abyss-subtab="probe"'), '「探采」子页签应撤掉');
   assert.doesNotMatch(html, /id="abyss-rift-title"/, '旧标题应删除');
   const src = read('src/modules/rift.js');

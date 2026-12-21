@@ -964,7 +964,7 @@ try {
       `${A.cards.join(',')}`);
   else bad('AI 面板动作卡或步进器缺项', JSON.stringify({ cards: A.cards, switches: A.switches, steppers: A.steppers }));
   // v4.3.2 反馈①：面板不再写「常驻班组/涨价」与独立台账行，台账改为 fixed DOM 气泡悬浮在助手行上
-  if (!A.hasLedger && !A.crewHint && /本局已执行/.test(A.headTip || '') && !A.badText)
+  if (!A.hasLedger && !A.crewHint && /自动购买/.test(A.headTip || '') && !A.badText)
     ok('助手区块只留数量/占编/购买，台账移至悬浮（面板无教学文案）', (A.headTip || '').slice(0, 46));
   else bad('助手区块 UI 文案异常', JSON.stringify({ l: A.hasLedger, c: A.crewHint, t: (A.headTip || '').slice(0, 40), b: A.badText }));
   if (A.stallConsistent) ok('未绑定提示与占用读侧同源（开启但未绑定占编的动作才提示）');

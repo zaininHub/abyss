@@ -37,7 +37,7 @@ export function lineSlots(lv) {
   return 1 + Math.max(0, lv);
 }
 
-// 每级线路加成（相对 1 级基线的增量；1 级不加成，避免开局白送）
+// 每级线路加成；线路从 Lv.1 开始即可享受该级加成（不再把 Lv.1 做成 0 数值）。
 export const LINE_BONUS_PER_LEVEL = Object.freeze({
   explore: { time: 0.05, cps: 0.08, core: 0.10 },
   fleet:   { power: 0.10, build: 0.05, capacity: 1 },
@@ -45,10 +45,10 @@ export const LINE_BONUS_PER_LEVEL = Object.freeze({
   tech:    { paperCost: 0.06, warpCost: 0.05, jump: 0.06 },
 });
 
-/** 线路按等级折算的加成对象；等级 1 为基线（乘区增量 0）。 */
+/** 线路按等级折算的加成对象；每级都计入，Lv.1 即第一级加成。 */
 export function lineBonus(lineId, lv) {
   const per = LINE_BONUS_PER_LEVEL[lineId] || {};
-  const steps = Math.max(0, (Number(lv) || 0) - 1);
+  const steps = Math.max(0, Number(lv) || 0);
   const out = {};
   for (const [k, v] of Object.entries(per)) out[k] = v * steps;
   return out;

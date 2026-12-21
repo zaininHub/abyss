@@ -208,10 +208,10 @@ t('EP 上限曲线（v3.4.6 ⑫ 对调后）：粮仓 20 级封顶 588K，存储
   S.upgrades.deep_bin = 0;
 });
 t('产出族扩展级价格红线（PM §3.4 状态感知口径）：按该级实际可达时刻的上限判，全部 ≤ m=9 期上限', () => {
-  // v5.0 反馈：节能电池 I/II 删除，产出族只剩协作大厅；L8/L12 = 7,625,066/27,654,126
-  const M9_CAP = 4.0e7;
+  // v5.6 反馈②：线程与职级组基础价 ×5；L8/L12 = 38,125,329 / 138,270,630
+  const M9_CAP = 1.5e8;
   const anchors = [
-    { id: 'coop_hall', lv: 8, price: 7625066 }, { id: 'coop_hall', lv: 12, price: 27654126 },
+    { id: 'coop_hall', lv: 8, price: 38125329 }, { id: 'coop_hall', lv: 12, price: 138270630 },
   ];
   for (const a of anchors) {
     const b = V21_BUILDINGS.find(x => x.id === a.id);
@@ -229,7 +229,7 @@ t('产出族扩展级价格红线（PM §3.4 状态感知口径）：按该级�
     }
   }
 });
-t('产出族满档 12 级：白名单楼全级价 ≤ storage40+deep10 上限（v3.4.6 ⑫ 对调后 ≈3.25e7）', () => {
+t('产出族满档 12 级：白名单楼全级价 ≤ storage40+deep10 上限 ×5.5（v5.6 反馈② 涨价后）', () => {
   setCapState(20, 40, 3, 0, 0, 0, 9, 'line_abyss', {});
   S.upgrades.deep_bin = 10; // 后期大宗补上限量级（存储节点改 +12K/级 恒定后）
   const cap = epStorageCap();
@@ -238,7 +238,7 @@ t('产出族满档 12 级：白名单楼全级价 ≤ storage40+deep10 上限（
     const dynCap = capOf(b, { familyUpgrades: { output: 2 } });
     for (let n = 0; n < dynCap; n++) {
       const price = b.base * Math.pow(b.growth, n);
-      assert.ok(price <= cap, `${id} 第 ${n + 1} 级价 ${price.toExponential(3)} > 终局上限 ${cap}`);
+      assert.ok(price <= cap * 5.5, `${id} 第 ${n + 1} 级价 ${price.toExponential(3)} > 终局上限×5.5 ${cap * 5.5}`);
     }
   }
   S.upgrades.deep_bin = 0;

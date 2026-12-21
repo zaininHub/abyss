@@ -56,39 +56,91 @@ export function protocolCost(tier = 1) {
   return clampInt(tier, 1, 3) * 2;
 }
 
+/** 读取协议表（兼容旧档单协议对象，懒迁移为 { [id]: { tier, gameplay } } 映射）。 */
+export function protocolMap(st = {}) {
+  let m = st.ppProtocol;
+  if (!m || typeof m !== 'object' || Array.isArray(m)) {
+    m = {};
+    st.ppProtocol = m;
+    return m;
+  }
+  if (m.id) {
+    const legacy = m;
+    m = legacy.id ? { [legacy.id]: { tier: clampInt(legacy.tier, 1, 3), gameplay: legacy.gameplay || null } } : {};
+    st.ppProtocol = m;
+  }
+  return m;
+}
+
+export function protocolOfState(st, id) {
+  const m = protocolMap(st);
+  return m[id] || null;
+}
+
+/** 某协议下一档的购买信息（UI 与选择逻辑共用，避免两处口径漂移）。 */
+export function protocolUpgradeInfo(st, id, tier = null, gameplayId = null) {
+  const p = protocolOf(id);
+  if (!p) return { ok: false, reason: '协议不存在' };
+  const maxTier = Math.min(p.maxTier, rankBonus(rankOf(st)).protocolTierMax);
+  const entry = protocolOfState(st, id);
+  let cur = entry ? clampInt(entry.tier, 0, maxTier) : 0;
+  // 玩法专精切换目标玩法时视为重新选择：旧档位不再抵扣，按新目标从 1 档重新付费
+  const switchingGameplay = id === 'special' && !!entry && !!entry.gameplay && !!gameplayId && entry.gameplay !== gameplayId;
+  if (switchingGameplay) cur = 0;
+  const want = tier === null || tier === undefined ? Math.min(cur + 1, maxTier) : clampInt(tier, 1, maxTier);
+  const next = Math.max(1, Math.min(want, maxTier));
+  const cost = Math.max(0, protocolCost(next) - (cur > 0 ? protocolCost(cur) : 0));
+  return { ok: true, cur, maxTier, next, cost, maxed: cur >= maxTier && !switchingGameplay, switchingGameplay, entry };
+}
+
 /**
- * PP 开局协议：只能选 1 个（不叠加）；同协议升档只补差价，换协议从 1 档重新付费。
- * 返回 { ok, reason, cost, protocol }。
+ * PP 开局协议：可同时持有多个协议，各协议独立升档（互不覆盖、互不重置）。
+ * 同协议升档只补差价；协议永久保留并跨晋升生效。
+ * 返回 { ok, reason, cost, protocol, id }。
  */
 export function chooseProtocol(st, id, tier = 1, gameplayId = null) {
   const p = protocolOf(id);
   if (!p) return { ok: false, reason: '协议不存在' };
   if (id === 'special' && !GAMEPLAY_BY_ID[gameplayId]) return { ok: false, reason: '请选择专精玩法' };
-  const maxTier = Math.min(p.maxTier, rankBonus(rankOf(st)).protocolTierMax);
+  const info = protocolUpgradeInfo(st, id, tier, gameplayId);
+  if (!info.ok) return info;
+  const maxTier = info.maxTier;
   const t = clampInt(tier, 1, maxTier);
-  const cur = st.ppProtocol && st.ppProtocol.id === id ? clampInt(st.ppProtocol.tier, 0, maxTier) : 0;
-  const cost = Math.max(0, protocolCost(t) - (cur > 0 ? protocolCost(cur) : 0));
+  if (t < info.next) return { ok: false, reason: '档位不可回退' };
+  const map = protocolMap(st);
+  const prevTier = info.cur;
+  const cost = info.cost;
   const pp = Math.max(0, Math.round(Number(st.prestigePoints) || 0));
   if (cost > pp) return { ok: false, reason: '职级点不足', cost, pp };
   st.prestigePoints = pp - cost;
-  st.ppProtocol = { id, tier: t, gameplay: id === 'special' ? gameplayId : null };
+  const prevGp = map[id] && map[id].gameplay ? map[id].gameplay : null;
+  map[id] = { tier: t, gameplay: id === 'special' ? gameplayId : (prevGp || null) };
   // 「快速启动」即时发放开局 EP（按新增档位补齐，不重复发）
-  if (id === 'fast' && (t - cur) > 0) st.ep = Math.max(0, Number(st.ep) || 0) + 500 * (t - cur);
-  return { ok: true, cost, protocol: st.ppProtocol };
+  if (id === 'fast' && (t - prevTier) > 0) st.ep = Math.max(0, Number(st.ep) || 0) + 500 * (t - prevTier);
+  return { ok: true, cost, protocol: map[id], id };
 }
 
+/** 汇总当前持有的全部开局协议效果（多个协议叠加）。 */
 export function protocolEffects(st = {}) {
   const e = { startEp: 0, entryDiscount: 0, rpMult: 1, gameplayMult: {} };
-  const p = st.ppProtocol;
-  if (!p) return e;
-  const t = clampInt(p.tier, 1, 3);
-  if (p.id === 'fast') {
-    e.startEp = 500 * t;
-    e.entryDiscount = 0.15 * t;
-  } else if (p.id === 'research') {
-    e.rpMult = 1 + 0.15 * t;
-  } else if (p.id === 'special' && GAMEPLAY_BY_ID[p.gameplay]) {
-    for (const g of GAMEPLAY_IDS) e.gameplayMult[g] = g === p.gameplay ? 1.25 : 0.9;
+  const map = protocolMap(st);
+  for (const [id, entry] of Object.entries(map)) {
+    if (!entry) continue;
+    const p = protocolOf(id);
+    if (!p) continue;
+    const t = clampInt(entry.tier, 1, Math.min(p.maxTier, 3));
+    if (t <= 0) continue;
+    if (id === 'fast') {
+      e.startEp += 500 * t;
+      e.entryDiscount += 0.15 * t;
+    } else if (id === 'research') {
+      e.rpMult *= 1 + 0.15 * t;
+    } else if (id === 'special' && GAMEPLAY_BY_ID[entry.gameplay]) {
+      for (const g of GAMEPLAY_IDS) {
+        const m = g === entry.gameplay ? 1.25 : 0.9;
+        e.gameplayMult[g] = (e.gameplayMult[g] || 1) * m;
+      }
+    }
   }
   return e;
 }

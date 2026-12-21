@@ -6,23 +6,26 @@ import { TALENTS } from '../data/talents.js';
 import { crossRunUpgradeSubset } from '../data/upgrades.js'; // v3.12.3 反馈⑤：DM 计价升级跨转生保留
 import { BALANCE } from '../data/balance.js'; // v4.2.X：回响/遗物传承配置单一真源
 import { renderEchoShop } from './echoShop.js'; // v4.2.X：回响商店并入晋升面板（轮回已移除）
-import { prestigeGain, esGain, prestigeNeed, fmt, elv, discoverEs, addRp, clampRunResourceBalances, gainRes } from './economy.js';
+import { prestigeGain, esGain, prestigeNeed, fmt, elv, discoverEs, esDiscovered, addRp, clampRunResourceBalances, gainRes, prestigeBoost } from './economy.js';
 import { ppQuota, esQuota, ppQuotaLeft, esQuotaLeft } from '../data/rewardCaps.js'; // v4.6.0：晋升奖励限幅与章节配额
 import { spawnProject } from './projects.js';
 import { crewPush } from './crew.js'; // v3.1.0 反馈③：班组流水
 import { chapterId, tasksFor, taskProgress, taskDone, taskUnlocked, tasksNeeded, prestigeEchoBonus, syncTasks, prestigeTasksReady, prestigeGateOpen } from './tasks.js'; // v5.0：本章任务合并计数
 import { isStageUnlocked } from '../core/progressive.js'; // v4.8.12：晋升面板/晋升期内容的统一显示门控
+import { chapterAtLeast, SUB_CHAPTERS } from '../core/chapterGates.js'; // v5.3.3：永恒矩阵移入档案后沿用章节门禁
+import { renderEternal } from './tech.js'; // v5.3.3（用户 12-16）：永恒矩阵从科技页迁入档案
 // 5.3 晋升层：Rank / PP 开局协议 / ES 深度节点 / 记忆碎片与拾取记忆
-import { rankOf, rankTitle, rankBonus, PP_PROTOCOLS, DEPTH_NODES, hasDepthNode, buyDepthNode, chooseProtocol } from '../core/meta.js';
+import { rankOf, rankTitle, rankBonus, PP_PROTOCOLS, DEPTH_NODES, hasDepthNode, buyDepthNode, chooseProtocol, protocolUpgradeInfo, protocolEffects, protocolMap } from '../core/meta.js';
 import { shardsFromRun, openMemoryPick, memoryPickActive, pickMemory, MEMORY_CHOICES, PICK_MEMORY } from '../data/prestigeRewards.js';
 import { GAMEPLAYS } from '../core/gameplayRegistry.js';
+import { nextChapterOnPrestige, enterChapter } from './story.js';
 
 // v4.8.12 反馈①：晋升在当前局是否已开启（与顶栏晋升 tab 同源）——研究点「晋升 RP 加成」
 //   与商店「研究与事件」组都用它做显示门控，避免晋升未开启时提前露出晋升期内容。
 export function prestigePanelVisible(st = S) {
   return isStageUnlocked('P3', st) && prestigeGateOpen(st);
 }
-import { clearLogs } from '../core/runtime.js'; // v4.8.12 反馈②：晋升后清空日志，新章节从干净面板开始
+import { clearLogs, dirty, log, toast } from '../core/runtime.js'; // v4.8.12 反馈②：晋升后清空日志，新章节从干净面板开始
 import { setConverterEnabled } from './threadBinding.js'; // v5.2.11：圣所开关单入口（templeOff/converterOn 双写一致）
 
 export function canPrestige() {
@@ -83,6 +86,9 @@ export function doPrestige(talentId) {
   if (esg > 0) { S.es += esg; gainRes('es', esg); discoverEs(); } // v2.8.4：首次晋升获得 ES → 点亮 ES 发现锚点
   // v2.9.0：湮灭残片改由「同归于尽」抉择结算发放（main.js），晋升不再发放/清除吞噬状态
   S.runTalent = talentId;
+  // 章节推进改由「满足条件后点击晋升」触发：在重置前结算目标章（此时本章职守与条件仍可读），
+  // 重置完成后再统一落章。条件不满足时本次晋升不推章。
+  const chapterTarget = nextChapterOnPrestige(S);
   // v3.10.0：本局重置字段清单与重置动作收敛到 core/stateSchema.js（晋升 / 轮回共用一条路径）。
   // 两条转生路径的差异只保留为 opts：晋升保留 AI 管理核心，legacy 天赋保留专注等级。
   // v3.12.0 反馈⑪：科技树不再保留 AI 管理核心（keepAiCore 选项仅保留给历史轮回路径兼容）
@@ -105,6 +111,8 @@ export function doPrestige(talentId) {
   // 5.3：记忆碎片跨晋升累计，并开启 3 游戏天的「拾取记忆」窗口。
   S.memoryShards = Math.max(0, Math.floor(Number(S.memoryShards) || 0)) + shards;
   openMemoryPick(S);
+  // 落章发生在重置之后：图鉴、章节时间戳与章节馈赠 RP 与新局其他奖励同批发放。
+  const entered = chapterTarget ? enterChapter(S, chapterTarget) : null;
   if (legacy) crewPush(`晋升传承：深渊遗存·${legacy.name}（跨晋升保留）`, 'good');
   // v5.0 反馈：删除晋升赠送 RP（相对研究点价格太少，不如不送）——只保留永恒摇篮的开局 RP。
   // v3.12.12 反馈⑥：永恒摇篮——开局 RP 启动资金，提前启动研究点扩展玩法（受 RP 上限钳制）
@@ -116,15 +124,17 @@ export function doPrestige(talentId) {
   //   「晋升 = 立即跳下一章」让第 2 章之后的推进速度远超设计（用户反馈「第二章及之后速度过快」）。
   //   现在回拨只抵 1 天驻留：晋升仍能提前 ~1 天进下一章（保留推进体感），但每章 5~7 天
   //   的驻留门槛由真实游玩时间承担，「每次晋升只解锁体验、不压缩节奏」。
-  S.chapterEnteredAt = Date.now() - 1 * MS_PER_DAY;
+  // 未跨章时保留旧口径（回拨 1 天）；跨章时 enterChapter 已把计时重置到当前。
+  if (!entered) S.chapterEnteredAt = Date.now() - 1 * MS_PER_DAY;
   crewPush('晋升：班组解散，下一局再聚', ''); // v3.1.0 反馈③：班组流水 // v4.0.2 反馈④：晋升转生→晋升
   // v2.9.0：晋升不再清除 collapsed/_collapseAt——转生不可脱离深渊（吞噬仅由命运抉择结算）
   let startEp = 0;
   if (talentId === 'rich') startEp = 500;
   if (talentId === 'rich2') startEp = 1500;
   startEp *= (1 + elv('start') * 0.5);
-  // 5.3：职级给少量开局资源（PP 开局协议由玩家在晋升面板选择后另行发放）
+  // 5.3：职级给少量开局资源；开局协议（跨晋升保留）的快速启动在此叠加
   startEp += rankBonus(rankOf(S)).startEpBonus;
+  startEp += protocolEffects(S).startEp;
   S.ep = startEp;
   // v2.0：转生后只生成一个初始任务
   if (S.projects.length === 0) spawnProject({ fresh: true }); // v4.8.12 反馈②：晋升后资源清零，首任务只发 EP 类
@@ -139,6 +149,16 @@ export function doPrestige(talentId) {
   S.crossroadLockedBy = null;
   // v4.8.12 反馈②：清空本局日志——下一章推进时，节日公告会落在干净的日志面板上。
   clearLogs();
+  if (entered) {
+    const chName = entered.chapter.name || `第 ${entered.chId} 章`;
+    toast(`📖 进入${chName}：章节馈赠 +${entered.gift} RP`);
+    log(`章节推进：${chName}——时间线向前折叠，+${entered.gift} RP 馈赠`, 'good');
+    if (entered.unlocked) log('深渊里透出一道光...', 'good');
+    dirty.story = true;
+    dirty.tech = true;
+    dirty.rp = true;
+    dirty.top = true;
+  }
   return { gain, esg, echo, legacy, shards };
 }
 
@@ -155,17 +175,26 @@ export function getTalentChoices() {
 //   其余（回响商店 / 职级与开局协议 / ES 深度节点 / 拾取记忆）抽成顶栏「档案」大模块
 //   （与异兽平级的独立 tab，不是晋升面板内部的折叠块）；模块内用子页签
 //   （回响 / 职级 / 深度 / 记忆）分目录展示，同一时刻只展开一栏。
-let prgAuxTab = 'echo';
+let prgAuxTab = 'prestige';
 const PRG_AUX_TABS = [
+  { id: 'prestige', name: '晋升' },
   { id: 'echo', name: '回响' },
   { id: 'rank', name: '职级' },
   { id: 'depth', name: '深度' },
   { id: 'memory', name: '记忆' },
 ];
 
+/** 永恒矩阵在档案中的显示门控：ES 已发现且到达「飞升」章节（沿用原科技页口径）。 */
+function eternalArchiveVisible(st = S) {
+  return esDiscovered(st) && chapterAtLeast(SUB_CHAPTERS.eternals, st);
+}
+function prgAuxTabs(st = S) {
+  return eternalArchiveVisible(st) ? [...PRG_AUX_TABS, { id: 'eternal', name: '永恒' }] : PRG_AUX_TABS;
+}
+
 function applyPrgAuxTab(container) {
   if (!container) return;
-  if (!PRG_AUX_TABS.some(t => t.id === prgAuxTab)) prgAuxTab = 'echo';
+  if (!prgAuxTabs().some(t => t.id === prgAuxTab)) prgAuxTab = 'prestige';
   const bar = container.querySelector('#prg-subtabs');
   container.querySelectorAll('.prg-subpane').forEach(el => {
     el.classList.toggle('on', el.dataset.prgPane === prgAuxTab);
@@ -186,7 +215,7 @@ function applyPrgAuxTab(container) {
 function renderPrgAuxTabs(container) {
   const bar = container.querySelector('#prg-subtabs');
   if (!bar) return;
-  bar.innerHTML = PRG_AUX_TABS.map(t =>
+  bar.innerHTML = prgAuxTabs().map(t =>
     `<button class="btn" data-prg-subtab="${t.id}" style="padding:2px 10px">${t.name}</button>`
   ).join('');
   applyPrgAuxTab(container);
@@ -294,21 +323,25 @@ export function renderArchive(container) {
   if (!container._arcBuilt) {
     container._arcBuilt = true;
     container.innerHTML = `
-      <div id="prg-meta" class="prg-aux">
-        <div class="prg-aux-head">
-          <span>档案</span>
-          <span class="prg-aux-sum" id="prg-aux-sum"></span>
-        </div>
+      <div id="prg-meta">
+        <div class="prg-aux-sum" id="prg-aux-sum"></div>
         <div id="prg-subtabs" class="prg-subtabs"></div>
-        <div class="prg-subpane on" data-prg-pane="echo">
+        <div class="prg-subpane on" data-prg-pane="prestige">
+          <div class="prg-prestige-head"><span>本章晋升任务</span><span id="prg-title-count"></span></div>
+          <div id="prestige-panel"></div>
+        </div>
+        <div class="prg-subpane" data-prg-pane="echo">
           <div id="echo-shop-slot"></div>
           <div id="prg-echo-empty" style="font-size:11px;color:var(--text-3);line-height:1.7">首次晋升结算后开启回响商店与深渊遗存。</div>
         </div>
         <div class="prg-subpane" data-prg-pane="rank"><div id="prg-meta-rank"></div></div>
         <div class="prg-subpane" data-prg-pane="depth"><div id="prg-meta-depth"></div></div>
         <div class="prg-subpane" data-prg-pane="memory"><div id="prg-meta-memory"></div></div>
+        <div class="prg-subpane" data-prg-pane="eternal"><div id="prg-meta-eternal" class="tech-grid"></div></div>
       </div>`;
     container._prgMetaSig = '';
+    container._eternalSig = '';
+    container._arcEternalTab = undefined;
     renderPrgAuxTabs(container);
   }
   // 子页签切换：事件委托挂在容器上，重建 innerHTML 后无需重绑。
@@ -321,11 +354,34 @@ export function renderArchive(container) {
       applyPrgAuxTab(container);
     });
   }
+  const prestigeEl = container.querySelector('#prestige-panel');
+  if (prestigeEl) renderPrestige(prestigeEl);
   renderEchoShop(container.querySelector('#echo-shop-slot'));
   const echoEmpty = container.querySelector('#prg-echo-empty');
   if (echoEmpty) echoEmpty.style.display = ((S.abyssEcho || 0) <= 0 && (S.prestige || 0) < 1) ? '' : 'none';
   bindMetaActions(container);
   renderMetaSection(container);
+  // v5.3.3：ES 发现 / 飞升章节到达后，「永恒」子页签需要即时出现；显隐变化时才重建页签条。
+  const showEternalTab = eternalArchiveVisible();
+  if (container._arcEternalTab !== showEternalTab) {
+    container._arcEternalTab = showEternalTab;
+    renderPrgAuxTabs(container);
+  }
+  // v5.3.3 反馈⑨：永恒矩阵并入档案（子页签随 ES 发现 + 飞升章节显现）；
+  //   卡片只显示总价。仅当 ES/等级/章节变化时重建，避免普通面板刷新重绘卡片。
+  const eternalEl = container.querySelector('#prg-meta-eternal');
+  if (eternalEl) {
+    if (!eternalArchiveVisible()) {
+      eternalEl.innerHTML = '';
+      container._eternalSig = '';
+    } else {
+      const sig = `${S.chapter || ''}|${Number(S.es) || 0}|${JSON.stringify(S.eternal || {})}`;
+      if (container._eternalSig !== sig) {
+        container._eternalSig = sig;
+        renderEternal(eternalEl);
+      }
+    }
+  }
 }
 
 // v5.0 反馈⑤：任务分「待完成」与「已完成」两组渲染；已完成组默认收起，单任务行不再单独折叠。
@@ -422,22 +478,34 @@ function bindMetaActions(container) {
     const pBtn = target.closest('[data-prg-protocol]');
     if (pBtn) {
       const id = pBtn.dataset.prgProtocol;
-      const tier = Number(pBtn.dataset.prgTier) || 1;
-      const r = chooseProtocol(S, id, tier, pickGameplay());
-      crewPush(r.ok ? `开局协议：${id} 提升至 ${tier} 档` : `开局协议未生效：${r.reason}`, r.ok ? 'good' : '');
+      const p = PP_PROTOCOLS.find(x => x.id === id);
+      if (!p) return;
+      const gpSel = id === 'special' ? container.querySelector(`[data-prg-pgame="${id}"]`) : null;
+      const gameplayId = id === 'special' ? (gpSel ? gpSel.value : null) : null;
+      const info = protocolUpgradeInfo(S, id, null, gameplayId);
+      if (!info.ok) { crewPush(`开局协议未生效：${info.reason}`, ''); return; }
+      const tier = info.next;
+      const gp = id === 'special' ? GAMEPLAYS.find(g => g.id === gameplayId) : null;
+      const ask = `确认选择「${p.name}」${tier} 档？\n\n消耗 ${info.cost} PP（当前 ${Math.round(Number(S.prestigePoints) || 0)} PP）\n效果：${p.desc}${gp ? `\n专精玩法：${gp.name || gp.id}` : ''}\n\n开局协议永久保留、跨晋升生效；已选其他协议不受影响。`;
+      if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(ask)) return;
+      const r = chooseProtocol(S, id, tier, gameplayId);
+      crewPush(r.ok ? `开局协议：${p.name} 提升至 ${tier} 档（-${r.cost} PP）` : `开局协议未生效：${r.reason}`, r.ok ? 'good' : '');
       container._prgMetaSig = '';
       renderMetaSection(container);
       return;
     }
-    const dCatBtn = target.closest('[data-prg-depth-cat]');
-    if (dCatBtn) {
-      prgDepthCat = dCatBtn.dataset.prgDepthCat;
+    // v5.4.3：深度节点仿研究点分组——点击分类标题折叠/展开，不再用分类 tab。
+    const dFoldBtn = target.closest('[data-prg-depth-fold]');
+    if (dFoldBtn) {
+      const id = dFoldBtn.dataset.prgDepthFold;
+      prgDepthFold[id] = !prgDepthFold[id];
       renderMetaSection(container);
       return;
     }
     const dBtn = target.closest('[data-prg-depth]');
     if (dBtn) {
       const id = dBtn.dataset.prgDepth;
+      if (hasDepthNode(S, id)) return;
       const r = buyDepthNode(S, id);
       crewPush(r.ok ? `深度节点已解锁：${r.node.name}` : `深度节点未解锁：${r.reason}`, r.ok ? 'good' : '');
       container._prgMetaSig = '';
@@ -454,8 +522,9 @@ function bindMetaActions(container) {
   });
 }
 
-// v5.2.24（第 7 轮反馈⑤）：深度节点按玩法分类 + 随章节逐类显现（会话级选中分类，不落盘）。
-let prgDepthCat = null;
+// v5.2.24（第 7 轮反馈⑤）：深度节点按玩法分类 + 随章节逐类显现。
+// v5.4.3：分类不再用 tab 切换，改为研究点式可折叠分组（会话级折叠状态，不落盘）。
+let prgDepthFold = {};
 
 function renderMetaSection(container) {
   const rankEl = container.querySelector('#prg-meta-rank');
@@ -470,14 +539,10 @@ function renderMetaSection(container) {
   // 深度节点分类：只显示当前章节已到达的玩法（已有已解锁节点的玩法始终保留，防分类消失）
   const depthCats = GAMEPLAYS.filter(g => g.chapter <= chNow
     || DEPTH_NODES.some(n => n.gameplay === g.id && hasDepthNode(S, n.id)));
-  if (depthCats.length > 0 && !depthCats.some(g => g.id === prgDepthCat)) {
-    const ownedCat = depthCats.find(g => DEPTH_NODES.some(n => n.gameplay === g.id && hasDepthNode(S, n.id)));
-    prgDepthCat = (ownedCat || depthCats[0]).id; // 默认选中：有已解锁节点的玩法优先，否则第一个已到达玩法
-  }
   const sig = [
-    rank, rankTitle(rank), S.prestigePoints, S.es, S.memoryShards,
-    S.ppProtocol ? `${S.ppProtocol.id}:${S.ppProtocol.tier}:${S.ppProtocol.gameplay || ''}` : '-',
-    JSON.stringify(S.depthNodes || {}), chNow, prgDepthCat || '',
+    rank, rankTitle(rank), S.prestigePoints, S.es, S.memoryShards, Number(S.abyssEcho) || 0,
+    JSON.stringify(S.ppProtocol || {}),
+    JSON.stringify(S.depthNodes || {}), chNow, JSON.stringify(prgDepthFold),
     mp ? `${mp.picks.length}:${mp.choices.join(',')}:${memoryPickActive(S) ? 1 : 0}` : '-',
   ].join('|');
   if (container._prgMetaSig === sig) return;
@@ -485,43 +550,68 @@ function renderMetaSection(container) {
 
   const pp = Math.max(0, Math.round(Number(S.prestigePoints) || 0));
   const sumEl = container.querySelector('#prg-aux-sum');
-  if (sumEl) sumEl.textContent = `职级 ${rank} · PP ${pp} · ES ${S.es || 0}`;
+  if (sumEl) sumEl.textContent = `职级 ${rank} · PP ${pp} · ES ${S.es || 0} · 回响 ${fmt(Number(S.abyssEcho) || 0)}`;
 
   // ---- 职级 / PP 开局协议 ----
-  let rankHtml = `<div style="font-size:12px;color:var(--text-2)">职级 <b style="color:var(--purple)">${rank} · ${rankTitle(rank)}</b>
-    · 线程编制 +${rb.threadCapBonus} · 玩法槽 ${rb.gameplaySlots}</div>
-    <div style="font-size:11px;color:var(--text-3);margin-top:2px">职级点 PP：${pp} · 记忆碎片：${S.memoryShards || 0} · 永恒碎片 ES：${S.es || 0}</div>`;
+  // v5.4.4：逐行拆开职级效果并加行距，数值等宽对齐，避免三项挤在一行。
+  let rankHtml = `<div class="prg-rank-title">职级 <b style="color:var(--purple)">${rank} · ${rankTitle(rank)}</b></div>
+    <div class="prg-rank-effects">
+      <div class="prg-rank-label">职级效果</div>
+      <div class="prg-rank-effect"><span>全局产出</span><b style="color:var(--green)">×${prestigeBoost(S).toFixed(2)}</b></div>
+      <div class="prg-rank-effect"><span>下一局开局</span><b>+${fmt(rb.startEpBonus)} EP</b></div>
+      <div class="prg-rank-effect"><span>开局协议上限</span><b>${rb.protocolTierMax} 档</b></div>
+    </div>`;
 
-  rankHtml += `<div style="margin-top:8px;font-size:12px;color:var(--text-2)">PP 开局协议（每次晋升选 1 个）</div>`;
+  const pMap = protocolMap(S);
+  rankHtml += `<div style="margin-top:8px;font-size:12px;color:var(--text-2)">开局协议 · 持有 PP <b>${pp}</b></div>
+    <div style="font-size:11px;color:var(--text-3);margin-top:2px;line-height:1.7">可同时选择多个协议，各自独立升档、互不覆盖；协议永久保留并跨晋升生效。</div>`;
   for (const p of PP_PROTOCOLS) {
-    const cur = S.ppProtocol && S.ppProtocol.id === p.id ? Number(S.ppProtocol.tier) || 0 : 0;
-    const maxTier = Math.min(p.maxTier, rb.protocolTierMax);
-    const next = Math.min(cur + 1, maxTier);
-    const cost = Math.max(0, next * 2 - cur * 2);
-    const canPick = cur < maxTier && pp >= cost;
-    const label = cur >= maxTier ? `已满 ${cur} 档` : cur > 0 ? `升 ${next} 档（-${cost} PP）` : `选择（-${cost} PP）`;
+    const entry = pMap[p.id] || null;
+    const gpId = p.id === 'special'
+      ? ((entry && entry.gameplay) || (GAMEPLAYS[0] && GAMEPLAYS[0].id) || '')
+      : null;
+    const info = protocolUpgradeInfo(S, p.id, null, gpId);
+    const cur = info.cur;
+    const next = info.next;
+    const cost = info.cost;
+    const canPick = !info.maxed && pp >= cost;
+    const label = info.maxed ? `已满 ${cur} 档`
+      : (cur > 0 && !info.switchingGameplay) ? `升 ${next} 档（-${cost} PP）` : `选择（-${cost} PP）`;
+    // v5.4.1：专精玩法下拉框只在「还能选且尚未选过」时可改；PP 不足或协议已选后灰显锁定。
+    const gpLocked = p.id === 'special' && (!!entry || !canPick);
+    const gpSel = p.id === 'special'
+      ? `<select data-prg-pgame="${p.id}" ${gpLocked ? 'disabled' : ''} title="${gpLocked ? (entry ? '专精玩法已选定' : 'PP 不足') : '选择专精玩法'}" style="font-size:11px${gpLocked ? ';opacity:.45;cursor:not-allowed' : ''}">${GAMEPLAYS.map(g => `<option value="${g.id}" ${g.id === gpId ? 'selected' : ''}>${g.name || g.id}</option>`).join('')}</select>`
+      : '';
     rankHtml += `<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:11px">
       <span style="flex:1;color:${cur ? 'var(--purple)' : 'var(--text-2)'}">${p.name}${cur ? ` ${cur}档` : ''} —— ${p.desc}</span>
-      <button class="btn" data-prg-protocol="${p.id}" data-prg-tier="${next}" ${canPick ? '' : 'disabled'}>${label}</button>
+      ${gpSel}
+      <button class="btn" data-prg-protocol="${p.id}" ${canPick ? '' : 'disabled'}>${label}</button>
     </div>`;
   }
   rankEl.innerHTML = rankHtml;
 
-  // ---- ES 玩法深度节点：按玩法分类 + 仅显示当前章节已到达的玩法（逐章解锁分类） ----
+  // ---- ES 玩法深度节点：研究点式可折叠分组（标题 + 卡片网格），随章节逐类显现 ----
   //   节点只显示名字（说明收进 title），避免长文铺满整页；显示「ES 玩法深度节点」标题已删。
-  let depthHtml = `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px">`;
+  let depthHtml = '';
   for (const g of depthCats) {
-    const on = g.id === prgDepthCat;
-    depthHtml += `<button class="btn-mini" data-prg-depth-cat="${g.id}" aria-pressed="${on}" style="${on ? 'border-color:var(--accent);color:var(--accent);' : ''}">${g.name}</button>`;
+    const nodes = DEPTH_NODES.filter(x => x.gameplay === g.id);
+    if (!nodes.length) continue;
+    const folded = !!prgDepthFold[g.id];
+    depthHtml += `<div class="rp-group-title" data-prg-depth-fold="${g.id}"><span class="rp-fold-arrow">${folded ? '▶' : '▼'}</span><b>${g.name}</b></div>`;
+    if (folded) continue;
+    depthHtml += `<div class="shop-grid">`;
+    for (const n of nodes) {
+      const owned = hasDepthNode(S, n.id);
+      const afford = (S.es || 0) >= n.cost;
+      depthHtml += `<div class="item${owned ? ' v21 owned-item' : (afford ? '' : ' cant')}" data-prg-depth="${n.id}" title="${n.desc}">
+        <div class="name"><span title="${n.desc}">${n.name}</span><span class="count mono">${owned ? '已解锁' : ''}</span></div>
+        <div class="desc">${n.desc}</div>
+        <div class="cost mono">${owned ? '✦ 已解锁' : `${n.cost} ES`}</div>
+      </div>`;
+    }
+    depthHtml += `</div>`;
   }
-  depthHtml += `</div>`;
-  for (const n of DEPTH_NODES.filter(x => x.gameplay === prgDepthCat)) {
-    const owned = hasDepthNode(S, n.id);
-    depthHtml += `<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:11px">
-      <span style="flex:1;color:${owned ? 'var(--purple)' : 'var(--text-2)'}" title="${n.desc}">${n.name}</span>
-      <button class="btn" data-prg-depth="${n.id}" ${owned || (S.es || 0) < n.cost ? 'disabled' : ''}>${owned ? '已解锁' : `${n.cost} ES`}</button>
-    </div>`;
-  }
+  if (!depthHtml) depthHtml = `<div style="font-size:11px;color:var(--text-3)">暂无可显示的深度节点</div>`;
   depthEl.innerHTML = depthHtml;
 
   // ---- 拾取记忆 ----
@@ -530,7 +620,7 @@ function renderMetaSection(container) {
     const left = (S.memoryShards || 0);
     memHtml += `<div style="font-size:12px;color:var(--text-2)">拾取记忆${memoryPickActive(S) ? '' : '（窗口已结束）'} · 剩余碎片 ${left}</div>`;
     if (memoryPickActive(S) && mp.picks.length < PICK_MEMORY.maxPicks) {
-      memHtml += `<div style="font-size:11px;color:var(--text-3);margin-bottom:4px">每次消耗 ${PICK_MEMORY.costPerPick} 碎片 + ${PICK_MEMORY.daysPerPick} 游戏天</div>`;
+      memHtml += `<div style="font-size:11px;color:var(--text-3);margin-bottom:4px">每次消耗 ${PICK_MEMORY.costPerPick} 碎片 + ${PICK_MEMORY.daysPerPick} 天</div>`;
       if (activeGames.length) {
         memHtml += `<select data-prg-mgame style="font-size:11px;margin-bottom:4px">${activeGames.map(g => `<option value="${g.id}">${g.name}</option>`).join('')}</select>`;
       }
@@ -547,7 +637,7 @@ function renderMetaSection(container) {
       memHtml += `<div style="font-size:11px;color:var(--text-3)">${mp.picks.length >= PICK_MEMORY.maxPicks ? '本次晋升拾取次数已用尽' : '窗口已结束，剩余碎片将按每枚 2 PP 结算'}</div>`;
     }
   } else {
-    memHtml = `<div style="font-size:11px;color:var(--text-3);line-height:1.7">首次晋升结算后开启「拾取记忆」：每次晋升有 3 个游戏天窗口，最多拾取 3 次。</div>`;
+    memHtml = `<div style="font-size:11px;color:var(--text-3);line-height:1.7">首次晋升结算后开启「拾取记忆」：每次晋升有 3 天窗口期，最多拾取 3 次。</div>`;
   }
   memEl.innerHTML = memHtml;
 }

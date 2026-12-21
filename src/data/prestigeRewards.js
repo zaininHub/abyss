@@ -65,7 +65,7 @@ export const MEMORY_CHOICES = Object.freeze([
   { id: 'anchor', name: '进度锚点', desc: '指定玩法再入场门槛 -40%' },
   { id: 'throughput', name: '转化槽', desc: '指定玩法本局 +1 转化槽' },
   { id: 'starter', name: '启动包', desc: '获得该玩法主资源：本章 capSoft 的 10%' },
-  { id: 'path', name: '路径记忆', desc: '指定大世界模块下局解锁提前 1 个游戏天' },
+  { id: 'path', name: '路径记忆', desc: '指定大世界模块下局解锁提前 1 天' },
 ]);
 
 export function memoryChoiceOf(id) {

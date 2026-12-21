@@ -6,9 +6,12 @@ import { starState, gachaUnlocked, addStarCore, galacticState } from './starStat
 import { GACHA, drawGacha, gachaCost } from '../data/gacha.js';
 import { STAR_THREAD_BY_ID, starThreadUpgradeCost, STAR_THREAD_MAX_LV } from '../data/starThreads.js';
 import { recordAlbum } from '../data/gachaAlbum.js';
+import { relativityComplete } from '../data/relativity.js';
 
 function addStarRes(key, n) {
   if (!key) return;
+  // v5.7（用户 12-18）：星尘/虚空结晶只在跃迁玩法解锁后才进入库存；未解锁时折算为燃料。
+  if (!relativityComplete(S)) { S.starCps = (S.starCps || 0) + (Number(n) || 0); return; }
   S.starRes = S.starRes || {};
   S.starRes[key] = (S.starRes[key] || 0) + (Number(n) || 0);
 }
@@ -17,7 +20,12 @@ function applyResourceCard(card) {
   if (card.starCore) addStarCore(card.starCore);
   if (card.cps) S.starCps = (S.starCps || 0) + card.cps;
   if (card.credits) { const g = galacticState(); g.credits += card.credits; }
-  if (card.starRes) addStarRes(card.starRes.key, card.starRes.n);
+  if (card.starRes) {
+    if (!relativityComplete(S)) {
+      card.desc = `${card.itemName || '星资源'}未解锁跃迁，折算为燃料 +${card.starRes.n} CPS`;
+    }
+    addStarRes(card.starRes.key, card.starRes.n);
+  }
 }
 
 /** 抽 1 / 10 次。返回 { ok, results }。 */

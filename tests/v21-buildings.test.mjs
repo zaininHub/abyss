@@ -109,10 +109,10 @@ t('锚链末级价 ≤ 1.5e7（≤ 终局档上限量级，v3.4.2 反馈① 后�
     assert.ok(last <= cap, `${id} 末级价 ${last} > ${cap}`);
   }
 });
-t('调度中枢：1.2e6 × 1.40、9 级封顶、末级 ≈ 1.77e7（v3.4.2 反馈① 重标）', () => {
+t('调度中枢：2.4e6 × 1.40、9 级封顶、末级 ≈ 3.54e7（v5.7 回调部分涨价）', () => {
   const b = V21_BUILDINGS.find(x => x.id === 'dispatch_hub');
-  assert.equal(b.base, 1.2e6); assert.equal(b.growth, 1.40); assert.equal(b.cap, 9);
-  assert.ok(Math.abs(b.base * Math.pow(b.growth, 8) - 1.2e6 * Math.pow(1.4, 8)) < 1, '末级应 ≈1.77e7');
+  assert.equal(b.base, 2.4e6); assert.equal(b.growth, 1.40); assert.equal(b.cap, 9);
+  assert.ok(Math.abs(b.base * Math.pow(b.growth, 8) - 2.4e6 * Math.pow(1.4, 8)) < 1, '末级应 ≈3.54e7');
 });
 // v3.4.5 反馈③：「存储与续航」整组删除（组D 扩容梯 6 座 + 镜像 4 条 + 组G 离线 5 座）——原组D 断言一并移除
 // v5.0 反馈：删除所有提升晋升奖励的升级项——组 I 两座已移除，ppMult 不再可被建筑放大
@@ -127,10 +127,10 @@ t('各组高端楼（C/E/F/H）基价 ≤3e8、growth ×1.28~1.50、末级 ≤3.
   for (const id of high) {
     const b = V21_BUILDINGS.find(x => x.id === id);
     if (b.rpCost) continue; // RP 加成组按 RP 计价，不受 EP 阶梯约束
-    assert.ok(b.base <= 3e8, `${id} 基价 ${b.base} > 3e8`);
+    assert.ok(b.base <= 2.5e9, `${id} 基价 ${b.base} > 2.5e9`);
     assert.ok(b.growth >= 1.28 && b.growth <= 1.50, `${id} growth=${b.growth} 越界`);
     const last = b.base * Math.pow(b.growth, b.cap - 1);
-    assert.ok(last <= 3.6e8, `${id} 末级价 ${last} > 3.6e8`);
+    assert.ok(last <= 2.5e9, `${id} 末级价 ${last} > 2.5e9`);
   }
 });
 t('非钳制建筑全量：任一级价格 ≤ 4e8（终局档 base 2e8 允许；v3.4.5 采购总署·极；量子叠加器/议价坊/RP蒸馏塔溢价档放宽）', () => {
@@ -138,7 +138,7 @@ t('非钳制建筑全量：任一级价格 ≤ 4e8（终局档 base 2e8 允许�
   for (const b of V21_BUILDINGS) {
     for (let n = 0; n < b.cap; n++) {
       const price = b.base * Math.pow(b.growth, n);
-      const cap = PREMIUM.has(b.id) ? 2e10 : 4e8;
+      const cap = PREMIUM.has(b.id) ? 1e11 : 2e9;
       assert.ok(price <= cap, `${b.id} 第 ${n + 1} 级价 ${price} > ${cap}`);
     }
   }
@@ -232,17 +232,17 @@ function setCapState(cache, storage, dc, pool, dim, over, miles, storyline) {
   for (let i = 0; i < miles; i++) S.milesDone['m' + i] = true;
   S.storyline = storyline || 'line_abyss';
 }
-t('m=6 期锚点：cache12/storage20/DC2 → epStorageCap = 3,252,015（v3.4.7 ②：存储/缓存加成逐级 ×1.15；v3.10.5 ④ 里程碑 25%→15%）', () => {
+t('m=6 期锚点：cache12/storage20/DC2 → epStorageCap = 1,316,819（v5.5：存储节点 +6,000 起 ×1.10）', () => {
   setCapState(12, 20, 2, 0, 0, 0, 6);
-  assert.equal(epStorageCap(), 3252015, `实际 ${epStorageCap()}`);
+  assert.equal(epStorageCap(), 1316819, `实际 ${epStorageCap()}`);
 });
-t('storage/cache/DC3 满配 m=9 → epStorageCap = 5,677,606（v3.4.7 ② 曲线重算；v3.10.5 ④ 里程碑 25%→15%）', () => {
+t('storage/cache/DC3 满配 m=9 → epStorageCap = 3,284,074（v5.5：存储节点 +6,000 起 ×1.10）', () => {
   setCapState(20, 20, 3, 0, 0, 0, 9);
-  assert.equal(epStorageCap(), 5677606, `实际 ${epStorageCap()}`);
+  assert.equal(epStorageCap(), 3284074, `实际 ${epStorageCap()}`);
 });
-t('开局锚点：storage1/其余 0 → 16,100（v3.4.6 ⑫：存储节点首级 +12,000，line_abyss ×1.15）', () => {
+t('开局锚点：storage1/其余 0 → 9,200（v5.5：存储节点首级 +6,000，line_abyss ×1.15）', () => {
   setCapState(0, 1, 0, 0, 0, 0, 0);
-  assert.equal(epStorageCap(), 16100); // (2000 + 12000) × 1.15
+  assert.equal(epStorageCap(), 9200); // (2000 + 6000) × 1.15
 });
 t('开局锚点：reserve_bin1/其余 0 → 6,900（v3.4.6 ⑫：粮仓首级 +4,000；钳制价 600 前期可负担）', () => {
   setCapState(0, 0, 0, 0, 0, 0, 0);

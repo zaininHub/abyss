@@ -74,7 +74,7 @@ test('T2 宗教文案清理 + 宗室停用/启用/未落成区分', () => {
   assert.ok(!rel.includes('供奉筹码'), '「供奉筹码…」长句已删');
   assert.ok(!rel.includes('赢面略高'), '「赢面略高，但不会一边倒」已删');
   assert.ok(!rel.includes('为自家组织挣声势'), '未分宗同类长句一并清理');
-  assert.ok(rel.includes('胜场 ${player.name}') && rel.includes('胜场 ${orgs[0].def.name}'), '胜场读数保留');
+  assert.ok(rel.includes('对决战绩：胜 ${po.wins || 0} · 负 ${npc.wins || 0}') && rel.includes('对决战绩：${orgs[0].def.name} 胜 ${winsA}'), '胜负读数保留');
   assert.ok(!rel.includes("' · <span class=\"religion-sec-off\">已停用</span>'"), '宗室名行不再重复挂「已停用」');
   assert.ok(!rel.includes("' · <span class=\"religion-sec-off\">发源地未落成</span>'"), '宗室名行不再挂「发源地未落成」');
   assert.ok(!crew.includes('已停用</span>') && !crew.includes('发源地未落成</span>'), '班组宗室只读标题同步去状态字');
@@ -112,7 +112,7 @@ test('T2 宗教文案清理 + 宗室停用/启用/未落成区分', () => {
   assert.ok(FC.loyaltyOf('xuanmen') > loy0, '启用后恢复产忠诚');
 });
 
-test('T3 多赛车参赛：逐车进度清单（按剩余天数升序）与面板逐条刷新', () => {
+test('T3 多赛车参赛：单条接力进度条按总工期拉长，完赛接力不倒退，赛车递增价', () => {
   reset({
     chapter: '12', ep: 1e9, dm: 1e6, riftEmber: 0,
     upgrades: { scooter: 1, pit_garage: 1, infinite_delve: 1 },
@@ -121,41 +121,59 @@ test('T3 多赛车参赛：逐车进度清单（按剩余天数升序）与面�
   R.ensureRacing(S);
   const t = DATA.RACE_TIERS[0];
   assert.equal(R.buyRaceCar('f4', S).ok, true);
+  assert.equal(R.raceCarCost('f4', S), Math.round(t.carDm * DATA.RACE.carCostGrowth), '第二辆按 1.5 倍涨价');
   assert.equal(R.buyRaceCar('f4', S).ok, true);
+  assert.equal(R.raceCarCost('f4', S), Math.round(t.carDm * DATA.RACE.carCostGrowth ** 2), '第三辆继续递增');
   assert.equal(R.startRace('f4', S).ok, true);
-  assert.equal(R.startRace('f4', S).ok, true, '第二辆车也可同时参赛');
-  assert.equal(R.raceCounts('f4', S).racing, 2);
-  // 推进半个比赛天：两辆车各 50%
+  assert.equal(R.startRace('f4', S).ok, true, '第二辆车排队接力');
+  assert.equal(R.raceCounts('f4', S).racing, 1, '「比赛中」只数真正在跑的一辆');
+  assert.equal(R.raceCounts('f4', S).queued, 1, '接力排队的第二辆单独计数');
+  let ps = R.raceProgressSummary('f4', S);
+  assert.equal(ps.cars, 2, '在途与排队车都计入总条');
+  assert.equal(ps.totalDays, t.raceDays * 2, '多参赛一辆，总工期拉长为一辆的两倍');
+  assert.equal(ps.pct, 0);
+  assert.equal(R.raceProgressList('f4', S).length, 1, '只有当前在赛的一辆有计时任务');
+
+  // 推进半辆工期：总条显示 25%，不是两辆各 50%
   S.gameMs += (t.raceDays / 2) * MS_PER_DAY;
   let list = R.raceProgressList('f4', S);
-  assert.equal(list.length, 2, '两辆在赛的车各返回一条进度');
-  assert.deepEqual(list.map(x => x.idx).sort(), [0, 1], '逐车 idx 不重复');
-  for (const pr of list) assert.ok(Math.abs(pr.pct - 50) < 1e-6, '进度按游戏天走');
+  assert.equal(list.length, 1, '兼容旧接口只返回当前在赛的一辆');
+  assert.ok(Math.abs(list[0].pct - 50) < 1e-6, '当前在赛车辆自身过半');
+  ps = R.raceProgressSummary('f4', S);
+  assert.ok(Math.abs(ps.pct - 25) < 1e-6, '总进度按 12 天口径显示 25%');
+  assert.ok(Math.abs(ps.remainDays - t.raceDays * 1.5) < 1e-6);
   assert.ok(R.raceProgress('f4', S), '兼容旧接口仍返回一条');
 
-  // 让 1 号车更接近完成：排序应把最接近返航的放最前
-  S.racing.cars.f4[1].task.startMs -= 3 * MS_PER_DAY; // 剩余天数少 3 天
-  list = R.raceProgressList('f4', S);
-  assert.equal(list[0].idx, 1, '剩余天数最少的排最前');
-  assert.ok(list[0].remainDays < list[1].remainDays);
-  assert.equal(R.raceProgress('f4', S).idx, 1, '旧接口返回最快结束的一条');
+  // 6 天后第一辆完赛，队列中的第二辆接力；总条保持 50%，不回退到 0%
+  S.gameMs += (t.raceDays / 2) * MS_PER_DAY;
+  R.stepRacing(0, S);
+  ps = R.raceProgressSummary('f4', S);
+  assert.equal(R.raceCounts('f4', S).rest, 1, '第一辆进入休息');
+  assert.equal(R.raceCounts('f4', S).racing, 1, '第二辆开始接力');
+  assert.equal(ps.cars, 1);
+  assert.equal(ps.totalDays, t.raceDays * 2, '总工期仍是整条接力');
+  assert.ok(Math.abs(ps.pct - 50) < 1e-6, '接力后总条不倒退');
+  assert.ok(Math.abs(ps.remainDays - t.raceDays) < 1e-6);
 
   const panel = read('src/modules/racingPanel.js');
-  assert.ok(panel.includes('raceProgressList(t.id, st)'), '卡片用进度清单渲染');
-  assert.ok(panel.includes('data-race-bar="${t.id}:${pr.idx}"'), '每条进度条按 档位:车序号 独立定位');
-  assert.ok(panel.includes('class="race-bars"'), '多进度条包进 .race-bars');
-  assert.ok(panel.includes('raceProgressList(t.id, st).length'), '结构签名按在途计时车数重建');
-  assert.ok(read('src/style.css').includes('.race-bars { display: flex; flex-direction: column; gap: 2px; }'), '多条紧排样式在位');
+  assert.ok(panel.includes('raceProgressSummary(t.id, st)'), '卡片用接力汇总渲染单条进度');
+  assert.ok(panel.includes('data-race-bar="${t.id}"'), '每档一条进度条');
+  assert.ok(panel.includes('class="race-dash"'), '顶部状态灯与预计余烬');
+  assert.ok(!panel.includes('class="race-bars"'), '不再渲染逐车多进度条');
+  assert.ok(!read('src/style.css').includes('.race-bars'), '旧多进度条样式已清理');
 });
 
-test('T4 档案深度：删「ES 玩法深度节点」标题，按玩法分类 + 随章节逐类显现', () => {
+test('T4 档案深度：删「ES 玩法深度节点」标题，研究点式折叠分组 + 随章节逐类显现', () => {
   const src = read('src/modules/prestige.js');
   assert.ok(!src.includes('>ES 玩法深度节点</div>'), '「ES 玩法深度节点」标题已删');
-  assert.ok(!src.includes('${n.name} —— ${n.desc}'), '节点行不再铺长描述');
+  assert.ok(!src.includes('${n.name} —— ${n.desc}'), '节点行不再用长破折号拼接描述');
   assert.ok(src.includes('title="${n.desc}">${n.name}'), '节点说明收进悬浮 title');
-  assert.ok(src.includes('data-prg-depth-cat="${g.id}"'), '有玩法分类按钮');
+  assert.ok(src.includes('<div class="desc">${n.desc}</div>'), '节点卡片直接展示升级后效果描述');
+  assert.ok(!src.includes('data-prg-depth-cat'), '不再使用玩法分类 tab');
+  assert.ok(src.includes('class="rp-group-title" data-prg-depth-fold="${g.id}"'), '玩法分类改为研究点式可折叠标题');
+  assert.ok(src.includes('class="rp-fold-arrow"'), '分组标题复用研究点折叠箭头');
   assert.ok(src.includes('g.chapter <= chNow'), '分类随章节逐步显现（未到达玩法不显示）');
-  assert.ok(src.includes("DEPTH_NODES.filter(x => x.gameplay === prgDepthCat)"), '只列当前分类的节点');
-  assert.ok(src.includes('const dCatBtn = target.closest(\'[data-prg-depth-cat]\')'), '分类切换接入点击委托');
-  assert.ok(src.includes('chNow, prgDepthCat || \'\''), '章节/当前分类进入重渲染签名');
+  assert.ok(src.includes('DEPTH_NODES.filter(x => x.gameplay === g.id)'), '每个分组列出对应玩法的节点');
+  assert.ok(src.includes('const dFoldBtn = target.closest(\'[data-prg-depth-fold]\')'), '分组折叠接入点击委托');
+  assert.ok(src.includes('JSON.stringify(prgDepthFold)'), '折叠状态进入重渲染签名');
 });

@@ -53,7 +53,7 @@ export const CHAPTER_RHYTHM = Object.freeze([
   //   不成为数学墙；真正的推进日由职守里的 chEp 闸决定（见 data/tasks.js ch7 注释）。
   { chapter: 7, name: '叛乱', featured: 'mirror', climax: { id: 'mirror_first_contract', name: '第一份契约结算' },
     lowPower: 0.35, ...day(5e9, 240, { gateCps: 3000, rpRatio: 0.1, slotCaps: { abyss: 3, pets: 3, religion: 3, star: 2, mirror: 1, delve: 0 }, world: { modules: 8, upgrades: 36 } }) },
-  { chapter: 8, name: '飞升', featured: 'star', climax: { id: 'star_first_raid', name: '击退第一次帝国反攻' },
+  { chapter: 8, name: '飞升', featured: 'star', climax: { id: 'star_first_raid', name: '击退第一次敌方卷土重来' },
     lowPower: 0.35, ...day(7e9, 240, { gateCps: 5000, rpRatio: 0.1, slotCaps: { abyss: 4, pets: 3, religion: 3, star: 3, mirror: 1, delve: 0 }, world: { modules: 9, upgrades: 44 } }) },
   { chapter: 9, name: '深渊', featured: 'religion', climax: { id: 'faith_relic_sermon', name: '遗物布道·新教派成立' },
     lowPower: 0.35, ...day(1.2e10, 240, { gateCps: 6000, rpRatio: 0.1, slotCaps: { abyss: 4, pets: 3, religion: 4, star: 3, mirror: 1, delve: 0 }, world: { modules: 10, upgrades: 52 } }) },

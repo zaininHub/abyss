@@ -13,18 +13,18 @@ const stripComments = src => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\
 
 test('T1 秒 → 游戏天换算：1 游戏天 = 600 在线秒', () => {
   assert.equal(SEC_PER_DAY, 600, '游戏天基准不得漂移');
-  assert.equal(fmtSecDays(600), '1.00 游戏天');
-  assert.equal(fmtSecDays(60), '0.10 游戏天', '深入/拥抱 60 秒 = 0.10 游戏天');
-  assert.equal(fmtSecDays(53), '0.09 游戏天', '截图里的 53s');
-  assert.equal(fmtSecDays(1200), '2.00 游戏天');
+  assert.equal(fmtSecDays(600), '1.00 天');
+  assert.equal(fmtSecDays(60), '0.10 天', '深入/拥抱 60 秒 = 0.10 天');
+  assert.equal(fmtSecDays(53), '0.09 天', '截图里的 53s');
+  assert.equal(fmtSecDays(1200), '2.00 天');
 });
 
 test('T2 收尾阶段不做失义文案：不足 0.01 天按 0.01 天，0/负值按 0.00 天', () => {
-  assert.equal(fmtSecDays(3), '0.01 游戏天', '避免「剩余 0.00 游戏天」');
-  assert.equal(fmtSecDays(0), '0.00 游戏天');
-  assert.equal(fmtSecDays(-5), '0.00 游戏天');
-  assert.equal(fmtSecDays(undefined), '0.00 游戏天');
-  assert.equal(fmtSecDays('abc'), '0.00 游戏天');
+  assert.equal(fmtSecDays(3), '0.01 天', '避免「剩余 0.00 天」');
+  assert.equal(fmtSecDays(0), '0.00 天');
+  assert.equal(fmtSecDays(-5), '0.00 天');
+  assert.equal(fmtSecDays(undefined), '0.00 天');
+  assert.equal(fmtSecDays('abc'), '0.00 天');
 });
 
 test('T3 深入探索真实时长未改：仍是 60 游戏秒（= 0.1 游戏天）', () => {

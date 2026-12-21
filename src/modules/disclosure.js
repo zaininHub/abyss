@@ -143,7 +143,11 @@ export function renderChainedGroups(container, split, groups, makeItem, onItem, 
     for (const { it, i } of buckets[gi]) {
       if (ownedOpts) itemGroup[it.id] = gi;
       const ownedCnt = S.upgrades && (S.upgrades[it.id] || 0);
-      const done = ownedCnt > 0 && (it.maxLevel === 1 || (it.maxLevel && ownedCnt >= it.maxLevel));
+      // v5.5：允许调用方自定义「已拥有/已满级」判定（V21 建筑走 unlockedBuildings + 自定义满级，
+      //   不再误读 S.upgrades）；未传 doneOf 时保持旧口径（一次性/满级升级）。
+      const done = ownedOpts && typeof ownedOpts.doneOf === 'function'
+        ? !!ownedOpts.doneOf(it)
+        : ownedCnt > 0 && (it.maxLevel === 1 || (it.maxLevel && ownedCnt >= it.maxLevel));
       (ownedOpts && done ? owned : active).push({ it, i });
     }
     if (!active.length && !owned.length) { ownedBoxes[gi] = null; return; } // 组内可见 0 项：整组不渲染（含组头）
@@ -168,11 +172,15 @@ export function renderChainedGroups(container, split, groups, makeItem, onItem, 
     container.appendChild(h);
     for (const { it, i } of active) {
       const el = makeItem(it);
+      if (el && el.dataset) el.dataset.groupKey = g.title; // v5.5：折叠按组归属，不再依赖兄弟遍历
       if (typeof onItem === 'function') onItem(it, el);
       container.appendChild(el);
     }
     if (ownedOpts && owned.length) {
-      const sec = buildOwnedSection('owned-' + g.title, container, ownedOpts.verb || '升级');
+      const sec = buildOwnedSection((ownedOpts.listIdPrefix || 'owned-') + g.title, container, ownedOpts.verb || '升级');
+      // v5.5：已学/已升级折叠区同样归属本组，组折叠时整体收起而不影响相邻组。
+      if (sec.header && sec.header.dataset) sec.header.dataset.groupKey = g.title;
+      if (sec.box && sec.box.dataset) sec.box.dataset.groupKey = g.title;
       ownedBoxes[gi] = sec.box;
       for (const { it, i } of owned) {
         const el = makeItem(it);

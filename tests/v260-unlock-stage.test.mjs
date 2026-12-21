@@ -92,7 +92,6 @@ test('A6 接线：顶栏 tab 三态 + 深渊商店/探采高级按三态收放',
     ['btn-religion', 'religion.unlock'],
     ['btn-policy', 'policy.open'],
     ['btn-delve', 'delve.unlock'],
-    ['btn-mirror', 'mirror.open'],
   ];
   for (const [id, policy] of TABS) {
     // 每个 tab 都必须经 setTabStage + tabStage(<自己的解锁判定>, '<策略 id>')
@@ -103,6 +102,8 @@ test('A6 接线：顶栏 tab 三态 + 深渊商店/探采高级按三态收放',
     );
     assert.ok(main.includes(`'${policy}'`), `${id} 的章节策略 ${policy} 已登记`);
   }
+  assert.ok(main.includes("setTabStage(document.getElementById('btn-mirror'), mirrorVisible() ? 'open' : 'hidden')"), '镜像未解锁时隐藏入口');
+  assert.ok(src('src/core/access.js').includes("'mirror.open'"), '镜像章节策略仍在访问表登记');
   const shop = src('src/modules/shop.js');
   assert.match(shop, /const dmStage = accessStage\('dm\.shop', S\);/, '深渊商店先问三态');
   assert.match(shop, /if \(dmStage === 'hidden'\) \{[\s\S]{0,200}?container\.style\.display = 'none';/, '本章不可能解锁 → 整块不显示');

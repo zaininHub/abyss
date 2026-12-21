@@ -112,7 +112,7 @@ test('v517-F6 无远征时研读依然推进（早退分支之前结算）', () 
 
 test('v517-F7 面板展示工期与研读态（结构守卫）', () => {
   const src = readFileSync(new URL('../src/modules/expedition.js', import.meta.url), 'utf8');
-  assert.match(src, /工期 \$\{p\.days \|\| 1\} 游戏天/, '起研按钮旁应标注工期');
+  assert.match(src, /工期 \$\{p\.days \|\| 1\} 天/, '起研按钮旁应标注工期');
   assert.match(src, /data-paper-eta/, '研读中应有剩余天数挂点');
   assert.match(src, /data-paper-fill/, '研读中应有进度条挂点');
   assert.doesNotMatch(src, /研读中 · 剩余/, 'v5.3.1：进度条上方不再写倒计时文案');

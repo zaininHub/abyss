@@ -42,6 +42,15 @@ async function openWith(browser) {
   return { page, errors };
 }
 
+// v5.3.3：深渊已分「总揽 / 赛车 / 裂隙」子页签；本脚本的裂隙/遗物验收先切到对应子页。
+async function switchAbyssSub(page, id) {
+  await page.evaluate((sub) => {
+    document.querySelector(`#abyss-subtabs [data-abyss-subtab="${sub}"]`)?.click();
+    window.__qa.sim.render();
+  }, id);
+  await sleep(250);
+}
+
 const browser = await puppeteer.launch({
   executablePath: CHROME, headless: 'new',
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--allow-file-access-from-files'],
@@ -62,6 +71,7 @@ try {
   console.log('\n[B 按类递进揭示]');
   await page.evaluate(() => { window.__qa.sim.switchTab('rift-tab'); window.__qa.sim.render(); });
   await sleep(400);
+  await switchAbyssSub(page, 'overview');
   {
     const got = await page.evaluate(() => ({
       rift: [...document.querySelectorAll('#rift-tab-panel [data-rift-upg]')].map(e => e.dataset.riftUpg),
@@ -76,6 +86,7 @@ try {
   }
 
   console.log('\n[C 单个升级项各自消耗游戏天]');
+  await switchAbyssSub(page, 'rift');
   {
     const btn = await page.$('#rift-tab-panel [data-rift-buy="sentinel"]');
     btn ? ok('首项可购买') : bad('找不到首项购买按钮');
@@ -88,7 +99,7 @@ try {
       lv: window.S.riftUpgrades.sentinel || 0,
     }));
     got.bars.includes('rift:sentinel') ? ok('卡内出现游戏天进度条') : bad('无进度条', got.bars.join(','));
-    got.label === '解锁中' && got.disabled ? ok('按钮进入解锁中且不可重复点') : bad('按钮状态不对', String(got.label));
+    String(got.label).startsWith('剩余') && got.disabled ? ok('按钮显示剩余工期且不可重复点') : bad('按钮状态不对', String(got.label));
     got.lv === 0 ? ok('工期未到点，等级不即时生效') : bad('等级提前生效', String(got.lv));
   }
 

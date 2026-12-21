@@ -83,7 +83,7 @@ test('R4b 首裂不发 DM（firstRift 标记 + 结算分流）', () => {
   assert.ok(/r\.firstRift\s*\?\s*0\s*:\s*sealDmReward/.test(src), '结算未按首裂分流');
   // 深入按钮提示不再引导「裂隙封印获得 DM」
   assert.ok(!/购入首辆载具或通过裂隙封印获得/.test(src), '旧 DM 获取提示残留');
-  assert.ok(/购入首辆载具后经探采获得/.test(src), '新 DM 获取提示缺失');
+  assert.ok(/升级探采平台后经探采获得/.test(src), '新 DM 获取提示缺失');
 });
 
 // ============ ⑤ EP 上限提示按 RP 解锁态分流 ============

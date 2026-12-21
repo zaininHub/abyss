@@ -47,12 +47,14 @@ test('v5217-4 晋升拆分：任务留在晋升面板，其余抽成顶栏「档
   assert.ok(!prgFn.includes('id="prg-meta"'), '晋升面板不得再内嵌档案块（已抽成独立大模块）');
   assert.match(prgFn, /container\._prgChapter = null; return; \}/, '门槛关闭时清章签，重开后同章也能重建面板');
 
-  // ③ 档案大模块：四子目录 + 挂载点归属
-  assert.match(src, /const PRG_AUX_TABS = \[[\s\S]*?id: 'echo'[\s\S]*?id: 'rank'[\s\S]*?id: 'depth'[\s\S]*?id: 'memory'[\s\S]*?\];/,
-    '应有 回响/职级/深度/记忆 四个子目录');
+  // ③ 档案大模块：四子目录 + 挂载点归属（晋升任务仍留在右列晋升面板）
+  assert.match(src, /const PRG_AUX_TABS = \[[\s\S]*?id: 'prestige'[\s\S]*?id: 'echo'[\s\S]*?id: 'rank'[\s\S]*?id: 'depth'[\s\S]*?id: 'memory'[\s\S]*?\];/,
+    '应有 晋升/回响/职级/深度/记忆 五个子目录');
   const arcFn = src.slice(src.indexOf('export function renderArchive'));
-  assert.match(arcFn, /<span>档案<\/span>/, '大模块名字应为「档案」');
+  assert.ok(!/<span>档案<\/span>/.test(arcFn), '档案内不再嵌套重复标题');
+  assert.ok(!/class="prg-aux"/.test(arcFn), '档案内不再嵌套盒壳');
   assert.match(arcFn, /data-prg-pane="echo"[\s\S]*?id="echo-shop-slot"/, '回响商店挂载点归入回响子页');
+  assert.match(arcFn, /data-prg-pane="prestige"[\s\S]*?id="prestige-panel"/, '晋升面板归入晋升子页');
   assert.match(arcFn, /data-prg-pane="rank"[\s\S]*?id="prg-meta-rank"/, '职级与协议归入职级子页');
   assert.match(arcFn, /data-prg-pane="depth"[\s\S]*?id="prg-meta-depth"/, 'ES 深度节点归入深度子页');
   assert.match(arcFn, /data-prg-pane="memory"[\s\S]*?id="prg-meta-memory"/, '拾取记忆归入记忆子页');

@@ -25,7 +25,7 @@ function resetState(extra = {}) {
 
 test('①探采平台类灵感工坊化：设施卡只写 -X EP/天 +Y DM/天，状态文案与旧页头下线', () => {
   const shop = stripComments(read('src/modules/shop.js'));
-  assert.match(shop, /EP\/天 {2}\+\$\{fmtRateValue\(dmPerSec\)\} DM\/天/, '设施卡速率行应为「-X EP/天  +Y DM/天」');
+  assert.match(shop, /EP\/天<br>\+\$\{fmtRateValue\(dmPerSec\)\} DM\/天/, '设施卡速率行应为两行「-X EP/天 / +Y DM/天」');
   assert.match(shop, /data-probe-switch="1"/, '探采开关应迁到研究点页');
   assert.doesNotMatch(shop, /data-probe-toggle|探采中|已暂停/, '旧页头状态与开关话术应彻底下线');
   assert.doesNotMatch(shop, /购入后按 .* 换 .* 持续采集/, '旧的「购入后按 … 换 … 持续采集」应删除');
@@ -97,32 +97,22 @@ test('⑥补充 异兽升级进度按「当前等级和 − 刷出快照」计�
   assert.ok(spawnProject && typeof spawnProject === 'function');
 });
 
-test('⑦AI 效用购买：无载具且裂隙已触发时先买外勤摩托队（而非只买 CPS 项）', () => {
+test('⑦AI 自动采购已删除：旧 autoUtility 标记与 utility 占编不再产生购买', () => {
   resetState();
   S.tech = { ai_core: true };
-  S.ai = { autoUpgrade: true, autoHire: false, autoClaim: false, reserve: 0.3, timer: 999, crew: { upgrade: 1 } };
-  S._riftSeen = true;
-  S.resDiscovered = { ...(S.resDiscovered || {}), ep: true };
-  S.corruption = 0;
-  const scooter = UPGRADES.find(u => u.id === 'scooter');
-  S.ep = scooter.base * 4;
-  S.totalBuys = 0;
-  tickAI(1);
-  assert.equal((S.upgrades.scooter || 0) >= 1, true, '应当买下外勤摩托队');
-});
-
-test('⑦补充 AI 效用购买：腐化偏高且有 DM 时买净化节点', () => {
-  resetState();
-  S.tech = { ai_core: true };
-  S.ai = { autoUpgrade: true, autoHire: false, autoClaim: true, reserve: 0.3, timer: 999, crew: { upgrade: 1 } };
+  S.ai = { autoUtility: true, autoHire: false, autoClaim: false, reserve: 0.3, timer: 999, crew: { utility: 1 } };
   S._riftSeen = true;
   S.corruption = 30;
   S.resDiscovered = { ...(S.resDiscovered || {}), ep: true, dm: true };
   S.dm = 1000;
-  S.upgrades.scooter = 1; // 已有载具 → 走净化分支
   S.ep = 1e6;
+  const scooter = UPGRADES.find(u => u.id === 'scooter');
+  assert.ok(scooter);
   tickAI(1);
-  assert.equal((S.upgrades.purifier1 || 0) >= 1, true, '应当买下第一级净化节点');
+  assert.equal(S.upgrades.scooter || 0, 0, '旧自动采购标记不得再买探采平台');
+  assert.equal(S.upgrades.purifier1 || 0, 0, '旧自动采购标记不得再买净化节点');
+  assert.ok(!/autoUtility/.test(read('src/core/aiActionRegistry.js')), '注册表不再声明自动采购');
+  assert.ok(!/utility\(ctx, workers\)/.test(read('src/modules/ai.js')), 'AI 不再有自动采购执行器');
 });
 
 test('⑧第 8~12 章门槛不再依赖升降次数与单资源（5.3 世界指标门，源码级）', () => {

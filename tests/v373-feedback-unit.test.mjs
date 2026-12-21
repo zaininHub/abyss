@@ -118,11 +118,12 @@ test('C3 Wiki 规则说明保留玩法事实（非班组面板）', () => {
 });
 
 // ============ D. 反馈④ 任务面板高度 ============
-console.log('[D] 任务面板高度刚好 3 张任务卡');
+console.log('[D] 任务面板固定为 3 张任务卡高度');
 
-test('D1 CSS 固定高度 246px（Chrome 实测 76px 卡 + 6px 间距）', () => {
-  assert.match(CSS, /#projects \{\s*height: 246px;\s*overflow-y: auto;/, '高度 246px 且内部滚动');
+test('D1 CSS 任务板固定 3 张任务卡高度并内部滚动', () => {
+  assert.match(CSS, /#projects \{\s*height: 226px;\s*min-height: 226px;\s*overflow-y: auto;/, '固定 3 张任务卡高度，内容超出内部滚动');
   assert.ok(!/#projects \{[^}]*height: 360px/.test(CSS), '旧的 360px 已移除');
+  assert.ok(!/#projects \{[^}]*height: 172px/.test(CSS), '旧的 172px 已移除');
 });
 
 // ============ E. 反馈⑤ 晋升模块 P3 门控 ============
@@ -219,7 +220,7 @@ test('F6 探采平台卡只展示 -X EP/天 +Y DM/天（旧载具卡与 /s 口�
 });
 
 test('F7 Wiki / 配置注释同步', () => {
-  assert.match(WIKI, /载具只消耗 EP 换取 DM、不提供 EP 产出/, 'Wiki 说明新口径');
-  assert.match(WIKI, /载具 cps = 0/, '公式附录同步');
+  assert.match(WIKI, /平台只消耗 EP 换取 DM、不提供 EP 产出/, 'Wiki 说明新口径');
+  assert.match(WIKI, /平台 cps = 0/, '公式附录同步');
   assert.match(read('src/data/balance.js'), /v5\.3\.1：载具协议.*随 P房加成一起删除/, '配置注释同步：P房不再给 DM 采集加成');
 });

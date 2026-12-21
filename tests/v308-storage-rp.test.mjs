@@ -42,12 +42,12 @@ test('epCapAfterBuy：备用粮仓/缓存/数据中心同样给出总量（乘�
 test('rpCap / addRp：基础 2,500、矩阵存储库逐级扩容（首级 +400，逐级 ×1.15），且超出即截断', () => {
   baseState({ upgrades: { rp_vault: 3 } });
   // v3.4.4 反馈①：上限增量不再是恒定 400 —— 各级增量 400/460/529，累计 +1,389
-  // v3.10.5 ③：产出基座（EP 上限 ×25%）改由「星图同调」(rp_sync) 门控——未购时 RP 上限只靠仓库
+  // v5.5：产出基座改由「星图同调」(rp_sync) 门控，且比例下调到 EP 上限×5%
   const vault = Math.round(400 * (Math.pow(1.15, 3) - 1) / 0.15);
   assert.equal(eco.rpCap(), 2500 + vault, '未购星图同调：RP 上限 = 2500 + 仓库逐级（无产出基座）');
   // 购买「星图同调」后启用产出基座联动
   S.rpTheories = { rp_sync: 1 };
-  const floor = Math.round(eco.epStorageCap() * 0.25);
+  const floor = Math.round(eco.epStorageCap() * 0.05);
   assert.equal(eco.rpCap(), 2500 + vault + floor, '购星图同调后：RP 上限 = 2500 + 仓库逐级 + 产出基座');
   assert.ok(eco.rpCap() > 2500 + 3 * 400, '逐级扩容后 3 级总量必须高于旧线性口径');
   eco.addRp(1e9);

@@ -278,5 +278,5 @@ test('D15 征召 UI：结果走弹窗、图册替换内联结果、含三类与�
   assert.ok(/gacha-album-grid/.test(exp), '图册应渲染物品网格');
   assert.ok(/album\.threads\[/.test(exp) && /album\.resources\[/.test(exp), '图册按线程/物品取最高级');
   assert.ok(!/📜 征召结果/.test(exp), '旧内联结果区应移除');
-  assert.ok(/每个物品收录最高级/.test(exp), '图册标题应说明收录口径');
+  assert.ok(!/每个物品收录最高级/.test(exp), '图册标题不再写收录口径长句');
 });

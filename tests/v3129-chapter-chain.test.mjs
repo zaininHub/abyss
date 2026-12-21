@@ -17,7 +17,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {}, 
 
 const { CHAPTERS, currentChapter } = await import('../src/data/chapters.js');
 const provider = await import('../src/core/provider.js');
-const { currentChapter: storyChapter } = await import('../src/modules/story.js');
+const { currentChapter: storyChapter, nextChapterOnPrestige } = await import('../src/modules/story.js');
 
 // 富状态：让主线 2~6 章的 cond 全部成立（tech 造 30 项假钥匙，仅用于 techCount 计数）
 function rich(chapter, daysAgo) {
@@ -100,12 +100,14 @@ test('C6 真实调用链（modules/story + provider 合并表）不越权', () =
     provider._resetProvider();
     provider.setStoryline('line_order');
     provider.registerVariants({ chapters: { append: VARIANTS } });
-    // 主线第 1 章 + 3 天：真实链也不得返回字符串变体
+    // 真实故事层只展示已经落盘的章节；条件满足后由晋升入口给出下一章。
     const early = storyChapter(rich(1, 3));
-    assert.equal(typeof early.id, 'number', `真实链把第 1 章跳成了 ${early.id}`);
-    // 到达分叉点后进入变体，且一次只推进一章
+    assert.equal(String(early.id), '1', `未点击晋升时真实链不得把第 1 章改成 ${early.id}`);
+    assert.equal(String(nextChapterOnPrestige(rich(1, 3)).id), '2', '晋升入口一次只推进到下一章');
+    // 到达分叉点后，晋升入口进入变体且一次只推进一章
     const forked = storyChapter(rich(5, 10));
-    assert.equal(String(forked.id), '6A', `真实链分叉结果异常：${forked.id}`);
+    assert.equal(String(forked.id), '5', '未点击晋升时仍停在第 5 章');
+    assert.equal(String(nextChapterOnPrestige(rich(5, 10)).id), '6A', `晋升入口分叉结果异常：${forked.id}`);
   } finally {
     provider._resetProvider();
   }

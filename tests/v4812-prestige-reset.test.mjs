@@ -59,8 +59,8 @@ test('L2 晋升后清空当前日志', () => {
   assert.equal(logCount(), 2, '日志已落盘');
   clearLogs();
   assert.equal(logCount(), 0, 'clearLogs 清空缓存');
-  // doPrestige 末尾调用 clearLogs：晋升过程中的日志一起清掉，等待新章节日志
-  assert.match(prestigeSrc, /clearLogs\(\);\s*\n\s*return \{ gain, esg, echo, legacy, shards \}/);
+  // doPrestige 末尾先调用 clearLogs 清掉晋升过程日志，随后才写新章节日志
+  assert.match(prestigeSrc, /clearLogs\(\);\s*\n\s*if \(entered\) \{[\s\S]*?log\(`章节推进：[\s\S]*?return \{ gain, esg, echo, legacy, shards \}/);
 });
 
 test('L3 FP / PT / DM 归入本局重置（不携带到下一章节）', () => {

@@ -13,7 +13,6 @@
 //   dm → economy.vehicleRateMult() 的标准乘区
 //   四个键都必须有真实消费点；新增键若没接线，单测 v380 会直接失败。
 import { registerModifier } from './flowEngine.js';
-import { resonanceMult } from './resonance.js'; // v3.10.0：相位共鸣与四条管线同乘区、同口径
 
 export const ORCHESTRATION_KEYS = Object.freeze(['ep', 'rp', 'pt', 'dm']);
 export const ORCHESTRATION_KEY_LABELS = Object.freeze({
@@ -98,9 +97,8 @@ export function orchestrationMult(key, S) {
   const m = effectiveMode(S);
   const v = m && m.effects ? m.effects[key] : undefined;
   const base = Number.isFinite(v) && v > 0 ? v : 1;
-  // v3.10.0：相位共鸣与编排策略共用同一读侧入口，保证 CPS 显示 / 卡面倍率 / 真实入账同口径。
-  // 共鸣默认关闭，resonanceMult 恒为 1 —— 既有存档零数值漂移。
-  return base * resonanceMult(key, S);
+  // v5.3：相位共鸣已改为潮汐相位减速，不再与本模块共用资源乘区（避免与编排玩法重复）。
+  return base;
 }
 
 /** 玩家操作入口：只允许合法 id；写入后由调用方置 dirty.orchestration。 */

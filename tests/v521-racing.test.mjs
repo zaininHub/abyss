@@ -1,7 +1,7 @@
 // v5.2.1：P房 / 深渊赛车专项单测。
 //
 // 锁四件事：
-//   ① 数值真源：4 档单调递增、T1 一轮 18 天 ≈ 1 余烬 / 游戏年；赛车链不新增 EP 出口。
+//   ① 数值真源：4 档单调递增、T1 一轮 9 天、前期更快；赛车链不新增 EP 出口。
 //   ② 状态机：空闲 → 比赛中 → 休息 → (待维护) → 空闲，四态之和恒等于购车数，
 //      所有计时按 gameNow 游戏时钟，暂停（gameMs 不动）时绝不推进。
 //   ③ 胜率：前期 50%，每 20 把保底 ≥12 胜；超线程岗位按 +2%/条抬高胜率（封顶 70%）。
@@ -31,6 +31,7 @@ function base(extra = {}) {
   Object.assign(S, defaultState());
   Object.assign(S, {
     chapter: '12', ep: 1e9, dm: 1e6, riftEmber: 0,
+    tech: { ai_core: true }, // v5.3.3：自动参赛/自动维护需先解锁 AI 助手
     upgrades: { scooter: 1 }, resDiscovered: { dm: true },
     gameMs: 1 + MS_PER_DAY, // gameNow > 0，计时完全由测试推进
   }, extra);
@@ -55,13 +56,13 @@ test('R1 4 档赛车数值单调递增：价格/耗 DM/每胜余烬/比赛天/�
   assert.equal(DATA.raceTier('nope'), null, '未知挡位返回 null');
 });
 
-test('R2 前期 1 余烬 ≈ 1 游戏年：T1 单车 18 天一轮、20 场中保底 12 胜', () => {
+test('R2 前期提速：T1 单车 9 天一轮、20 场中保底 12 胜', () => {
   const t = DATA.RACE_TIERS[0];
   const cycle = t.raceDays + t.coolDays;
   const racesPerYear = DAYS_PER_GAME_YEAR / cycle;
   const emberPerYear = racesPerYear * (DATA.RACE.windowWins / DATA.RACE.windowSize) * t.emberPerWin;
-  assert.ok(cycle === 18, '比赛 6 天 + 冷静 12 天 = 18 天');
-  assert.ok(Math.abs(emberPerYear - 1) < 0.3, `前期年产量应贴近 1 余烬，实际 ${emberPerYear.toFixed(2)}`);
+  assert.equal(cycle, 9, '比赛 4 天 + 冷静 5 天 = 9 天');
+  assert.ok(emberPerYear > 2.3 && emberPerYear < 2.5, `前期年产量约 2.4 余烬，实际 ${emberPerYear.toFixed(2)}`);
 });
 
 test('R3 胜率：基础 50%，超线程 +2%/条且封顶 70%', () => {
@@ -142,7 +143,7 @@ test('R7b v5.3.1/v5.2.16：F3 需本局累计参赛 8 场解锁；自动维护�
   assert.equal(R.buyRaceCar('f3', st).ok, true);
   // v5.2.16：racing 随晋升重置（RUN_RESET_KEYS），门槛必须 < 半章，否则每局都要跑满整章才刚够解锁
   const gateDays = DATA.F3_UNLOCK_RACES * (DATA.RACE_TIERS[0].raceDays + DATA.RACE_TIERS[0].coolDays);
-  assert.ok(gateDays >= 90 && gateDays < 360, `F3 场次门槛应落在半章内（实际 ${gateDays} 天）`);
+  assert.ok(gateDays >= 60 && gateDays < 360, `F3 场次门槛应落在半章内（实际 ${gateDays} 天）`);
   // 自动维护：P房项解锁 ≠ 自动执行，需滑块开启
   assert.equal(R.autoMaintUnlocked(st), false);
   assert.equal(R.setAutoMaint(true, st), false, '未解锁时滑块无效');

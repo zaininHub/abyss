@@ -68,7 +68,7 @@ try {
   });
   d1a.headExists && d1a.popExists ? ok('AI 台账锚点与 fixed 气泡容器都在') : bad('气泡容器缺失', JSON.stringify(d1a));
   !d1a.hasOldTip ? ok('旧 data-tip 竖排源已移除') : bad('data-tip 仍在');
-  d1a.tipText.includes('本局已执行') ? ok('台账文案写入稳定宿主 dataset') : bad('台账文案未写入', d1a.tipText.slice(0, 80));
+  d1a.tipText.includes('自动购买') ? ok('台账文案写入稳定宿主 dataset') : bad('台账文案未写入', d1a.tipText.slice(0, 80));
 
   // 真实 hover → 测气泡 rect 宽度（竖排时约 40px）
   await page.hover('[data-ai-head]');
@@ -82,7 +82,7 @@ try {
   });
   d1b.shown && d1b.position === 'fixed' ? ok('hover 显示 fixed 气泡', `position=${d1b.position}`) : bad('气泡未显示', JSON.stringify(d1b));
   d1b.w >= 150 ? ok('气泡宽度正常（非逐字竖排窄条）', `${d1b.w}px × ${d1b.h}px`) : bad('气泡仍竖排', JSON.stringify(d1b));
-  d1b.text.includes('本局已执行') ? ok('气泡内容为台账文案', d1b.text) : bad('气泡内容不符', d1b.text);
+  d1b.text.includes('自动购买') ? ok('气泡内容为台账文案', d1b.text) : bad('气泡内容不符', d1b.text);
 
   // ---- ② 成就倒序 ----
   console.log('\n[② 成就解锁倒序]');

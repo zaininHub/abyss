@@ -31,7 +31,7 @@ export const GAMEPLAYS = Object.freeze([
   },
   {
     id: 'star', name: '星际', chapter: 4, shell: 'standard',
-    primary: 'starCps', subs: ['starCore', 'stardust', 'exo', 'voidcrystal', 'credits', 'kyber'],
+    primary: 'starCps', subs: ['starCore', 'stardust', 'exo', 'voidcrystal', 'credits', 'kyber', 'troops'],
     retain: ['starchart', 'galactic', 'expeditionsDone', 'galaxyDone', 'colonies', 'jumpUses', 'relativity'],
     reset: ['starCps', 'starRes', 'starCore', 'credits', 'kyber', 'fuelMode'],
     entry: { needRunEarnedRatio: 0.5, cost: ['ep', 'rp'] },

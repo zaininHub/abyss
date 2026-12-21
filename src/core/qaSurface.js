@@ -11,7 +11,7 @@ import { PANEL_DIRTY_ON_START, PANEL_KEYS } from '../core/panelKeys.js';
 import { allPanels, panelErrors } from '../core/panelRegistry.js';
 import { getTechs } from '../core/provider.js';
 import { researchMult } from '../core/research.js';
-import { DEFAULT_RESONANCE, RESONANCE_FOCI, RESONANCE_TUNING, RESONANCE_UNLOCK, resonanceMult, resonanceState, resonanceSummary, resonanceUnlocked, setResonanceEnabled, setResonanceFocus, toggleResonanceEnabled, chooseResonanceOption, resonanceTideFocus, resonanceEffectiveFocus } from '../core/resonance.js';
+import { DEFAULT_RESONANCE, RESONANCE_FOCI, RESONANCE_TUNING, RESONANCE_UNLOCK, resonanceMult, resonanceEffectMult, resonanceState, resonanceSummary, resonanceUnlocked, setResonanceEnabled, setResonanceFocus, toggleResonanceEnabled, chooseResonanceOption, resonanceTideFocus, resonanceEffectiveFocus, resonanceTideRate, resonancePhaseMatches } from '../core/resonance.js';
 import { RESOURCE_DISCOVERY, RUN_RUNTIME_KEYS, clampCappedResources } from '../core/stateSchema.js';
 import { getStorylineEvents, getStorylinePets, validateEvent } from '../core/storylineContent.js';
 import { loadStoryline } from '../core/storylineManager.js';
@@ -117,7 +117,7 @@ export function buildQaSurface(local) {
     GALAXIES, galaxyUnlocked, galaxyCost, ptHatchUpgCost, // v4.6.1：中期系统（星图/异兽）只读 QA 钩子；v5.2.24 暴露成本读侧
     CHAPTERS, // v4.2.6：分章节推演读「下一章 cond 已满足」判定憋晋升恢复点（产品真源，不复制条件）
     RESONANCE_FOCI, RESONANCE_TUNING, RESONANCE_UNLOCK, DEFAULT_RESONANCE,
-    resonanceUnlocked, resonanceState, resonanceSummary, resonanceMult,
+    resonanceUnlocked, resonanceState, resonanceSummary, resonanceMult, resonanceEffectMult, resonanceTideRate, resonancePhaseMatches,
     setResonanceEnabled, toggleResonanceEnabled, setResonanceFocus, chooseResonanceOption, resonanceTideFocus, resonanceEffectiveFocus,
     // v4.3.1 反馈⑥：浏览器保活开关状态 QA 钩子（只读，行为走按钮真实点击）
     WAKE_LOCK_SUPPORTED, keepAwakeActive: () => !!local.getWakeLock(),

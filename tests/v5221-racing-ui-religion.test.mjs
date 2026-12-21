@@ -32,6 +32,7 @@ function base(extra = {}) {
   Object.assign(S, defaultState());
   Object.assign(S, {
     chapter: '12', ep: 1e9, dm: 1e6, riftEmber: 0,
+    tech: { ai_core: true }, // v5.3.3：自动参赛/自动维护需先解锁 AI 助手
     upgrades: { scooter: 1, pit_garage: 1, infinite_delve: 1 },
     resDiscovered: { dm: true }, gameMs: 1 + MS_PER_DAY,
   }, extra);
@@ -48,8 +49,8 @@ test('v5221-1 自动参赛升级项 race_auto：数据真源、P房揭示、解�
   assert.equal(u.dmCost, DATA.RACE.autoRaceDmCost, '价格来自 RACE.autoRaceDmCost 单一真源');
   assert.ok(DATA.RACE.autoRaceDmCost > 0);
   const shop = stripJs(read('src/modules/shop.js'));
-  assert.match(shop, /if \(u\.id === 'race_auto_maint' \|\| u\.id === 'race_auto'\) return pitUnlocked\(\);/, 'P房开张后揭示自动维护与自动参赛');
-  assert.match(shop, /const DM_SKIP = \['race_auto_maint', 'race_auto'\];/, 'P房两项不混进主商店');
+  assert.match(shop, /if \(u\.id === 'race_auto_maint' \|\| u\.id === 'race_auto'\) return pitUnlocked\(\) && aiUnlocked\(\);/, 'P房开张且 AI 解锁后揭示自动维护与自动参赛');
+  assert.match(shop, /const DM_SKIP = \['pit_garage', 'infinite_delve', 'race_auto_maint', 'race_auto', 'race_mem_cap'\];/, 'P房项与无限下探不混进主商店仓储区');
   assert.match(stripJs(read('src/modules/ai.js')), /const DM_SKIP = \['race_auto_maint', 'race_auto'\];/);
   assert.match(read('src/data/mirror.js'), /\['race_auto_maint', 'race_auto'\]/, '苦行者契约同样盯自动参赛（P房付费升级）');
   const racing = stripJs(read('src/modules/racing.js'));

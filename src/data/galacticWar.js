@@ -9,32 +9,35 @@ export const FACTIONS = Object.freeze({
 export const FACTION_IDS = Object.keys(FACTIONS);
 export const FACTION_SWITCH_COST = Object.freeze({ credits: 8000, cps: 500 });
 
+// v5.5（第 25 轮）：兵员来自星际线程；进攻占用空闲线程并按天数推进。
+//   attackDays = 进攻该星区所需天数（进度条按在线游戏天推进，结束后释放线程）。
 export const SECTORS = Object.freeze([
-  { id: 'local',     name: '本地泡',   galaxy: 'moon',      garrison: 0,    income: 0.05, desc: '母港：开局即控制，+1 舰队容量' },
-  { id: 'mars',      name: '火星',     galaxy: 'mars',      garrison: 30,   income: 0.2,  desc: '第一场阵营任务的舞台' },
-  { id: 'jupiter',   name: '木星',     galaxy: 'jupiter',   garrison: 80,   income: 0.8,  desc: '船坞折扣：造舰更便宜' },
-  { id: 'centauri',  name: '半人马',   galaxy: 'centauri',  garrison: 200,  income: 2.0,  desc: '贸易航线：信用点收益更高' },
-  { id: 'edge',      name: '银河边缘', galaxy: 'edge',      garrison: 600,  income: 5.0,  desc: '死星工地' },
-  { id: 'andromeda', name: '仙女座',   galaxy: 'andromeda', garrison: 1200, income: 12.0, desc: '终局星区' },
+  { id: 'local',     name: '本地泡',   galaxy: 'moon',      garrison: 10,   attackDays: 1, income: 0.05, desc: '母港：攻占后 +1 舰队容量' },
+  { id: 'mars',      name: '火星',     galaxy: 'mars',      garrison: 30,   attackDays: 2, income: 0.2,  desc: '第一场阵营任务的舞台' },
+  { id: 'jupiter',   name: '木星',     galaxy: 'jupiter',   garrison: 80,   attackDays: 3, income: 0.8,  desc: '船坞折扣：造舰更便宜' },
+  { id: 'centauri',  name: '半人马',   galaxy: 'centauri',  garrison: 200,  attackDays: 4, income: 2.0,  desc: '贸易航线：信用点收益更高' },
+  { id: 'edge',      name: '银河边缘', galaxy: 'edge',      garrison: 600,  attackDays: 5, income: 5.0,  desc: '死星工地' },
+  { id: 'andromeda', name: '仙女座',   galaxy: 'andromeda', garrison: 1200, attackDays: 6, income: 12.0, desc: '终局星区' },
 ]);
 export const SECTOR_BY_ID = Object.fromEntries(SECTORS.map(s => [s.id, s]));
 export const SECTOR_IDS = SECTORS.map(s => s.id);
 
+// v5.5：船坞与英雄随已控制星区数逐步解锁（unlockSectors = 需要控制的外星星区数量，不含母港）。
 export const SHIPS = Object.freeze({
-  scout:    { id: 'scout',    name: '侦察艇', icon: '🛸', credits: 80,   cps: 10,  durDays: 0.5, power: 10 },
-  corvette: { id: 'corvette', name: '护卫舰', icon: '🚤', credits: 200,  cps: 25,  durDays: 1,   power: 30 },
-  assault:  { id: 'assault',  name: '突击舰', icon: '🚀', credits: 600,  cps: 60,  durDays: 2,   power: 90 },
-  transport:{ id: 'transport',name: '运输舰', icon: '📦', credits: 400,  cps: 40,  durDays: 1.5, power: 10 },
-  flagship: { id: 'flagship', name: '旗舰',   icon: '🛳️', credits: 2000, cps: 200, durDays: 4,   power: 300 },
-  destroyer:{ id: 'destroyer',name: '歼星舰', icon: '🌑', credits: 5000, cps: 500, durDays: 6,   power: 800 },
+  scout:    { id: 'scout',    name: '侦察艇', icon: '🛸', credits: 160,   cps: 20,   durDays: 0.5, power: 10,  unlockSectors: 0 },
+  corvette: { id: 'corvette', name: '护卫舰', icon: '🚤', credits: 400,   cps: 50,   durDays: 1,   power: 30,  unlockSectors: 1 },
+  transport:{ id: 'transport',name: '运输舰', icon: '📦', credits: 800,   cps: 80,   durDays: 1.5, power: 10,  unlockSectors: 2 },
+  assault:  { id: 'assault',  name: '突击舰', icon: '🚀', credits: 1200,  cps: 120,  durDays: 2,   power: 90,  unlockSectors: 3 },
+  flagship: { id: 'flagship', name: '旗舰',   icon: '🛳️', credits: 4000,  cps: 400,  durDays: 4,   power: 300, unlockSectors: 4 },
+  destroyer:{ id: 'destroyer',name: '歼星舰', icon: '🌑', credits: 10000, cps: 1000, durDays: 6,   power: 800, unlockSectors: 5 },
 });
 export const SHIP_IDS = Object.keys(SHIPS);
 
 export const HEROES = Object.freeze({
-  pilot:     { id: 'pilot',     name: '飞行员', icon: '🧑‍✈️', kyber: 3, power: 0.10, desc: '舰队战力 +10%' },
-  commander: { id: 'commander', name: '指挥官', icon: '🎖️', kyber: 5, power: 0.20, desc: '舰队战力 +20%' },
-  engineer:  { id: 'engineer',  name: '工程师', icon: '🔧', kyber: 5, deathstar: 0.15, desc: '死星攻坚伤害 +15%' },
-  smuggler:  { id: 'smuggler',  name: '走私者', icon: '💰', kyber: 4, income: 0.15, desc: '星区收益 +15%' },
+  pilot:     { id: 'pilot',     name: '飞行员', icon: '🧑‍✈️', kyber: 3, power: 0.10,      desc: '舰队战力 +10%',    unlockSectors: 0 },
+  commander: { id: 'commander', name: '指挥官', icon: '🎖️', kyber: 5, power: 0.20,      desc: '舰队战力 +20%',    unlockSectors: 1 },
+  engineer:  { id: 'engineer',  name: '工程师', icon: '🔧', kyber: 5, deathstar: 0.15,  desc: '死星攻坚伤害 +15%', unlockSectors: 2 },
+  smuggler:  { id: 'smuggler',  name: '走私者', icon: '💰', kyber: 4, income: 0.15,     desc: '星区收益 +15%',    unlockSectors: 3 },
 });
 export const HERO_IDS = Object.keys(HEROES);
 
@@ -43,6 +46,11 @@ export const WAR = Object.freeze({
   unlockChapter: 5,
   raidIntervalDays: 8,
   raidMinChapter: 7,
+  raidTroopLoss: 0.3, // 敌方卷土重来失守时损失的我方兵员比例
+  raidResponseDays: 3, // 敌方卷土重来任务留给玩家主动迎战的天数，逾期默认失守
+  raidCountdownDays: 3, // 距离下次反攻只剩这么多天时，才在界面显示倒计时
+  raidHintLeadDays: 5, // 提前通过日志给出隐晦预警的天数
+  raidWoundedShare: 0.5, // 失守兵员中转为伤兵的比例
   deathStarRevealExpeditions: 24,
   deathStarRevealChapter: 8,
   deathStarGoal: 100,
@@ -52,6 +60,26 @@ export const WAR = Object.freeze({
   assaultFleetPower: 1500,
   assaultLossOnFail: 0.3,
   assaultProgressOnFail: 20,
+  troopPower: 1, // 每名兵员（驻军）提供 1 点战力，与舰队一同进攻/防御
+  troopLevyPerThreadDay: 2, // 每名已拥有的星际线程每日产出 2 兵员
+  troopCapBase: 50, // 兵营 Lv.0 的兵员上限
+  troopCapPerLv: 75, // 每级兵营增加的兵员上限
+  troopEnergyCost: 1, // 每名新兵员消耗 1 能量
+  barrackMaxLv: 10, // 兵营等级上限
+  barrackBaseCredits: 120, // 1 级兵营信用点成本
+  barrackBaseCps: 30, // 1 级兵营 CPS 成本
+  barrackCostGrowth: 1.5, // 每级成本倍率
+  barrackPowerPerLv: 0.10, // 每级兵员战力 +10%
+  barrackLevyPerLv: 0.15, // 每级线程产兵 +15%
+  barrackCapacityEvery: 2, // 每 2 级船坞容量 +1
+  woundedHealEnergy: 1, // 每名伤兵治疗消耗的能量
+  energyRefillCredits: 30, // 修复补能一次消耗的信用点
+  energyRefillGain: 10, // 修复补能一次恢复的能量
+  drillMaxLv: 10, // 转化训练等级上限
+  drillBaseCredits: 300, // 转化训练 1 级信用点成本
+  drillBaseCps: 80, // 转化训练 1 级 CPS 成本
+  drillCostGrowth: 1.6, // 转化训练每级成本倍率
+  drillLevyPerLv: 0.10, // 转化训练每级线程产兵 +10%
   assaultReward: { credits: 5000, starCore: 20, kyber: 10, income: 0.10 },
 });
 

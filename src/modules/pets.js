@@ -7,6 +7,7 @@ import { elv, echoLv, fmt, petMult, ptCap, spendRes, buyRes } from './economy.js
 import { BALANCE, hatchCfgFor } from '../data/balance.js'; // v3.4.0 反馈③：孵化汇率与 tick 同源；v5.2.0 按章折算
 import { accessCheck } from '../core/access.js'; // v2.3.0：异兽购买走访问层（PT 锚点）
 import { petsModuleUnlocked } from './disclosure.js'; // v4.1.0：异形例外——组织玩家未过异兽锚点时引导行渲染
+import { ownedShapeDefs, shapeCardHtml, ensureShapes } from './shapes.js'; // 已显形异形并入异兽网格展示
 import { converterThreadBoost, setConverterEnabled } from './threadBinding.js'; // v3.3.3 反馈⑦：孵化产出随绑定线程加成（显示与 tick 同口径） // v4.3.20 反馈②：孵化关闭线程下岗
 import { checkEasterEggs } from './progression.js';
 import { log } from '../core/runtime.js';
@@ -676,14 +677,35 @@ function refreshPetGridLive(container) {
       else if (stock < batch) fBtn.title = `一次需 ${batch} 份零食，当前库存不足（${stock}/${batch}）`;
     }
   }
+  refreshShapeHunger(container);
+}
+
+function refreshShapeHunger(container) {
+  const recs = ensureShapes(S);
+  container.querySelectorAll('[data-shape-hunger]').forEach(bar => {
+    const org = bar.dataset.shapeHunger;
+    const rec = recs[org];
+    const hunger = rec && rec.hunger != null ? rec.hunger : HUNGER_MAX;
+    const pct = Math.min(100, Math.floor(hunger / HUNGER_MAX * 100));
+    const fill = bar.querySelector('div');
+    if (fill) fill.style.width = `${pct}%`;
+    const span = bar.querySelector('span');
+    if (span) span.textContent = `果腹 ${pct}%`;
+    bar.classList.toggle('low', hunger < HUNGER_SLOW_BELOW);
+  });
 }
 
 export function renderPetGrid(container) {
   if (!container) return;
+  const ownedShapes = ownedShapeDefs(S);
+  const shapeRecs = ensureShapes(S);
+  const shapeCards = ownedShapes.map(def => shapeCardHtml(def, shapeRecs[def.org])).join('');
   // v4.1.0：异形例外——组织玩家（首组织解锁但未走异兽 PT 锚点）只开异形分区，此处渲染引导行而非整卡
   if (!petsModuleUnlocked(S)) {
-    const hint = `<div style="grid-column:1/-1;font-size:12px;color:var(--text-3);padding:6px 2px">异兽商店尚未开启（需异兽 PT 锚点解锁）。下方「异形」分区随宗教组织解锁。</div>`;
-    if (container.innerHTML !== hint) container.innerHTML = hint;
+    const hint = `<div style="grid-column:1/-1;font-size:12px;color:var(--text-3);padding:6px 2px">异兽商店尚未开启（需异兽 PT 锚点解锁）。</div>`;
+    const html = hint + shapeCards;
+    if (container.innerHTML !== html) container.innerHTML = html;
+    refreshShapeHunger(container);
     _gridSig = '';
     return;
   }
@@ -701,6 +723,10 @@ export function renderPetGrid(container) {
   // 经验条与倒计时走原地刷新（杜绝按钮闪烁）
   const sig = [
     actives.length, starving ? 1 : 0,
+    `sh:${ownedShapes.map(def => {
+      const rec = shapeRecs[def.org];
+      return `${def.org}:${rec ? (rec.dormant ? 'd' : 'a') : '-'}`;
+    }).join(',')}`,
     ...ownedIds.map(id => {
       const p = S.pets[id];
       // v4.6.53：结构签名按「服役」口径（常驻型在册即服役，经验满也出升级按钮）
@@ -724,6 +750,7 @@ export function renderPetGrid(container) {
   const resCount = ownedIds.filter(id => petKindOf(id, S.pets[id]) === 'resident').length;
   html += `<div style="grid-column:1/-1;font-size:11px;color:var(--text-2);margin-bottom:4px">出战位 ${actives.length}/3${starving ? ' —— <b style="color:var(--bad)">粮食不足，全部休战中</b>' : ''}${resCount > 0 ? ` · <span style="color:var(--purple,#b18cff)">常驻 ${resCount}</span>` : ''}</div>`;
   for (const id of ownedIds) html += petCardHtml(id, S.pets[id], actives, starving);
+  html += shapeCards;
 
   const hatchCfg = hatchCfgFor(S.chapter); // v5.2.0：与 pt:hatch 流同源
   const hatchBoost = converterThreadBoost('hatch');

@@ -4,14 +4,20 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { TAB_BUTTONS, bindTabButtons } from '../src/ui/tabButtons.js';
 
-test('v4.6.7 tab 映射表覆盖全部面板且无重复（v5.2.17：新增「档案」后 15 个）', () => {
+test('v4.6.7 tab 映射表覆盖全部面板且无重复（v5.4.1：晋升并入档案，旧 #tab-prestige 移除）', () => {
   assert.equal(TAB_BUTTONS.length, 15);
   assert.equal(new Set(TAB_BUTTONS).size, 15);
   assert.ok(TAB_BUTTONS.includes('archive'), 'v5.2.17：档案大模块已登记');
   assert.ok(!TAB_BUTTONS.includes('offline'), 'v5.1.11：offline 页签已下线');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   for (const id of TAB_BUTTONS) assert.ok(html.includes(`id="btn-${id}"`), `index.html 缺按钮 ${id}`);
-  for (const id of TAB_BUTTONS) assert.ok(html.includes(`id="tab-${id}"`), `index.html 缺面板 ${id}`);
+  for (const id of TAB_BUTTONS) {
+    if (id === 'prestige') continue; // v5.4.1：晋升面板改为档案内的 #prestige-panel，不再有独立 #tab-prestige
+    assert.ok(html.includes(`id="tab-${id}"`), `index.html 缺面板 ${id}`);
+  }
+  assert.ok(!html.includes('id="tab-prestige"'), '旧独立晋升面板已移除');
+  const prestige = readFileSync(new URL('../src/modules/prestige.js', import.meta.url), 'utf8');
+  assert.match(prestige, /data-prg-pane="prestige"[\s\S]*?id="prestige-panel"/, '晋升面板归入档案晋升子页');
 });
 
 test('v4.6.7 bindTabButtons：按钮存在才绑定，点击切到对应 tab', () => {

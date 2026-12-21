@@ -60,13 +60,14 @@ export function createShopPurchase(deps) {
     return true;
   }
 
-  function buyVehicle(u) {
+  function buyVehicle(u, costOverride) {
     // v2.4.0 反馈②：外勤摩托队 = 裂隙已触发即可买；后三档 = 星图（探采高级）。两个门禁走访问层同一出口。
     const tierIdx = VEHICLE_IDS.indexOf(u.id);
     const gate = tierIdx > 0 ? accessCheck('vehicle.advanced', S) : accessCheck('vehicle.buy', S);
     if (!gate.ok) { shopToast(gate.reason); return false; }
     const owned = S.upgrades[u.id] || 0;
-    const cost = bulkCostCalc(u, 1); // v3.12.0 反馈⑨：单一售价真源
+    // v5.4.0：探采平台传入设施曲线价；旧的通用购买入口仍可按档位价调用。
+    const cost = Number.isFinite(costOverride) ? costOverride : bulkCostCalc(u, 1);
     if (S.ep < cost) return false;
     S.ep -= cost; spendRes('ep', cost);
     S.upgrades[u.id] = owned + 1;

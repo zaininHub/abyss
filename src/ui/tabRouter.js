@@ -6,7 +6,7 @@ export function createTabRouter(deps) {
     renderRpPanel, renderResearchUpgrades, renderRpFamily, renderFamilyUpgrades,
     renderDmShop, renderAchievementPanel, renderProbeSwitch, // v5.2.5：探采开关（深渊页）
     renderStorylinePanel, renderReligionPanel,
-    renderPolicyPanel, renderDelvePanel, renderRiftPanel, renderMirror,
+    renderPolicyPanel, renderDelvePanel, renderRiftPanel, renderMirror, setAbyssSubTab,
     shapesUnlocked, // v4.1.0：异形例外——组织玩家未过 PT 锚点也放行 pets tab（只开异形分区）
   } = deps;
   return function switchTab(id) {
@@ -72,6 +72,8 @@ export function createTabRouter(deps) {
   if (abyss) {
     const rtPanel = document.getElementById('rift-tab-panel');
     if (rtPanel) renderRiftPanel(rtPanel);
+    // v5.3.3：遗物并入总览后，从遗物入口 / 任务锚点进入深渊时直接落在总览。
+    if (id === 'relics' && typeof setAbyssSubTab === 'function') setAbyssSubTab('overview');
   }
   if (id === 'mirror') { // v2.5.0：镜像协议
     const mPanel = document.getElementById('mirror-panel');

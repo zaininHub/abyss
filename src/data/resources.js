@@ -6,6 +6,9 @@
 // PT（原「异兽饼干」，v3.0.5 统一改名 PT）= 异兽系统货币
 // DM = 深渊物质（后期稀有资源）
 
+// v5.3.2（用户 12-16）：内存条图标（内联 SVG，随 currentColor 适配主题）——替代脑子图标。
+export const MEM_ICON = '<svg class="mem-ico" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false" style="vertical-align:-2px"><rect x="2.5" y="7" width="19" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M6 16v3.5M9.5 16v3.5M13 16v3.5M16.5 16v3.5M20 16v2.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M6 10h12M6 12.5h7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>';
+
 export const RESOURCES = {
   ep: { name: '效能点', icon: '⚡', desc: '基础资源，线程自动产出' },
   rp: { name: '研究点', icon: '🔬', desc: '用于科技树研究' },
@@ -43,7 +46,7 @@ export const RESOURCE_REGISTRY = Object.freeze({
   vs: r('gameplay', '虚空碎片', '🕳️', 'delve', { bar: true }),
   // L1 子货币（只在所属玩法面板显示）
   ember: r('sub', '余烬', '🔥', 'abyss', { parent: 'dm' }),
-  mem: r('sub', '内存', '🧠', 'abyss', { parent: 'dm' }), // v5.2.1：赛车维护消耗，DM 购买、无上限、不上顶栏
+  mem: r('sub', '内存', MEM_ICON, 'abyss', { parent: 'dm' }), // v5.2.1：赛车维护消耗，DM 购买、无上限、不上顶栏
   petFood: r('sub', '口粮', '🥩', 'pets', { parent: 'pt' }),
   petSnack: r('sub', '零食', '🍬', 'pets', { parent: 'pt' }),
   devotion: r('sub', '虔诚', '🕯️', 'religion', { parent: 'faith' }),
@@ -54,6 +57,7 @@ export const RESOURCE_REGISTRY = Object.freeze({
   voidcrystal: r('sub', '虚空结晶', '💠', 'star', { parent: 'starCps' }),
   credits: r('sub', '信用点', '💳', 'star', { parent: 'starCps' }),
   kyber: r('sub', '凯伯', '🔶', 'star', { parent: 'starCps' }),
+  troops: r('sub', '兵员', '💂', 'star', { parent: 'starCps' }), // v5.5：军队资源，由星际线程产出
   // L2 元层（不上顶栏）
   pp: r('meta', '职级点', '🏅', null, { desc: '本局开局协议' }),
   echo: r('meta', '回响', '🔁', null, { desc: '晋升评分产物' }),
@@ -96,4 +100,3 @@ export function validateResourceRegistry() {
   }
   return errors;
 }
-

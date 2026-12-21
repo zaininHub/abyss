@@ -7,6 +7,7 @@
 // 13~18 章保留 legacy 静态职守（5.3 不落地排期）。
 import { CHAPTER_RHYTHM, rhythmOf } from './chapterRhythm.js';
 import { BUILDINGS } from './faithBuildings.js';
+import { MIRROR_CONTRACTS } from './mirror.js';
 
 const chEp = s => Math.max(0, (s.allTimeEp || 0) - (s.chEpStart || 0));
 const sumObj = o => Object.values(o || {}).reduce((a, v) => a + (Number(v) || 0), 0);
@@ -48,7 +49,7 @@ const BLUEPRINTS = Object.freeze({
   abyss: [{
     guide: [
       { name: '裂隙初现', desc: '等第一道深渊裂隙在工作台边缘睁开。', goal: 1, progress: s => (s._riftSeen || (s.riftsSealed || 0) > 0 ? 1 : 0), anchor: '[data-rift-buy]' },
-      { name: '探采之手', desc: '买一辆载具，让线程下去搬回第一份 DM。', goal: 1, progress: s => ((s.dm || 0) > 0 ? 1 : 0), anchor: '[data-relic-buy]' },
+      { name: '探采之手', desc: '升级探采平台，让线程下去搬回第一份 DM。', goal: 1, progress: s => ((s.dm || 0) > 0 ? 1 : 0), anchor: '[data-relic-buy]' },
       { name: '首次封印', desc: '把裂隙合拢一次，深渊会记住这件事。', goal: 1, progress: s => (s.riftsSealed || 0), anchor: '[data-rift-buy]' },
     ],
     daily: [
@@ -159,7 +160,7 @@ const BLUEPRINTS = Object.freeze({
       //   ≈ 1.22M/天 → 3.1e8 落在 D≈367（目标 360~384 的中段），让产量重新成为节奏锚。
       guide: [
         { name: '圣所三级', desc: '把圣所升到 3 级，让祈祷有回声。', goal: 3, progress: s => ((s.religion && s.religion.temple) || 0), anchor: '[data-religion-temple]' },
-        { name: '第一次赞颂', desc: '把信仰攒到八成，向上升一次。', goal: 1, progress: delta('devotion', s => s.devotion || 0), anchor: '[data-religion-praise]' },
+        { name: '第一次赞颂', desc: '完成一次赞颂，把 FP 转为虔诚。', goal: 1, progress: delta('devotion', s => s.devotion || 0), anchor: '[data-religion-praise]' },
         { name: '超验一层', desc: '用积攒的虔诚完成一次超验。', goal: 1, progress: delta('transcend', s => s.transcend || 0), anchor: '[data-religion-transcend]' },
       ],
       daily: [
@@ -344,7 +345,7 @@ const BLUEPRINTS = Object.freeze({
         //   按同斜率外推 D372 ≈ 8.15G + 80×1.4e8 ≈ 1.94e10 → 取 1.95e10（daily1 4.5e9 仍在 D254，是第一档）。
         { name: '星域的胃口', desc: '让本章的产出堆到 195 亿。', goal: 1.95e10, progress: s => chEp(s), anchor: '[data-galaxy]' },
       ],
-      hidden: { name: '击退反攻', desc: '击退一次帝国反攻。星图边缘会安静很久。', goal: 1, progress: s => ((s.galactic && s.galactic.raidsRepelled) || 0), anchor: '[data-sector-attack]' },
+      hidden: { name: '击退反攻', desc: '击退一次敌方卷土重来。星图边缘会安静很久。', goal: 1, progress: s => ((s.galactic && s.galactic.raidsRepelled) || 0), anchor: '[data-sector-attack]' },
     },
     {
       guide: [
@@ -388,13 +389,12 @@ const BLUEPRINTS = Object.freeze({
       //   打仗、议会那两块交给真正解锁它们的 ch8 / ch10。
       guide: [
         { name: '签下契约', desc: '接受另一条时间线的第一次通讯。', goal: 1, progress: s => (s.mirrorRun && s.mirrorRun.contract ? 1 : 0), anchor: '[data-mirror-contract]' },
-        // 条款达成 = 征服者契约的「产出翻倍」（镜像页第一份契约就是它，自动玩家点的也是它）。
-        //   不引入 data 层对 modules/mirror 的依赖（避免 data→modules 反向 import），条件内联。
-        { name: '条款达成', desc: '让本局产出比签约时翻一倍。', goal: 1, progress: s => {
+        // 条款达成 = 完成本局实际签下的那份契约；不再硬编码征服者的产出翻倍条件。
+        { name: '条款达成', desc: '完成你签下的镜像契约。', goal: 1, progress: s => {
           const m = s.mirrorRun || {};
           if (!m.contract) return 0;
-          const base = Math.max(1, m.base || 1);
-          return (s.runEarned || 0) >= base * 2 ? 1 : 0;
+          const c = MIRROR_CONTRACTS.find(x => x.id === m.contract);
+          return c && c.test(s) ? 1 : 0;
         }, anchor: '[data-mirror-contract]' },
         // v5.2.12（12-14 全链路链式实测）：ch7 曾 294 天推进（超快 66 天）——三个 chEp 闸
         //   全部偏早：guide3 1.7e9 在 D288 清、daily2 1.85e9 在 D290 清。链式曲线（prestige=22 /

@@ -7,11 +7,12 @@ import { levelCountText, lockedItemHtml, itemHtml, maxedItemHtml } from '../ui/s
 import { createShopDesc, stripPct } from '../ui/shopDesc.js'; // v4.6.2：卡面描述（依赖注入）
 // v5.2.1：赛车数值真源在 data/racing.js；P房 / 无限下探的间接揭示由运行时判定。
 import { pitUnlocked, raceCarTotal } from './racing.js';
-import { faithCap } from '../data/religions.js'; // v4.2.0：仅顶栏 FP 容量显示；圣龛购买已收拢进宗教面板
+import { faithCap } from '../data/religions.js';
+import { MEM_ICON } from '../data/resources.js'; // v4.2.0：仅顶栏 FP 容量显示；圣龛购买已收拢进宗教面板
 import { UPGRADES, dmUpgradeCost, dmUpgradeMax } from '../data/upgrades.js'; // v5.2.0：多级深渊科技成本单一真源
 import { buildingCost, buildingLevel, buildingMaxed, V21_BUILDINGS, v21Level, v21Maxed, unlockRpV21, unlockMilestoneV21, capOf } from '../data/buildings.js';
 import { getBuildings, getTechs } from '../core/provider.js';
-import { computeCps, costMult, globalMult, fmt, unitCost, bulkCostCalc, vehicleDmPerMin, vehicleEpPerDm, vehicleRateMult, probeFlowPerSec, CAP_EXPANSION_IDS, hasTech, v21BuildingCost, totalDrainPerSec, epStorageCap, epCapAfterBuy, rpCap, dmCap, ptCap, rpCapParts, ptCapParts, dmCapParts, staffOutputPerSec, staffSalaryPerSec, rpProdPerSec, spendRes, buyRes, rpDistillRate } from './economy.js'; // v2.8.30 ③：禁购检查 // v3.0.8：epCapAfterBuy 存储文案统一口径 // v3.0.9：线程产出/薪资变化量 // v3.1.1 反馈⑤：探采汇率递增 // v3.3.3 反馈③：RP 效率递增 // v3.10.5：rpCapParts/ptCapParts/dmCapParts 上限构成分解 // v3.12.13：资源增减/升级统计（任务进度口径） // v4.3.5 反馈⑤：prestigeBoost 工坊总计口径 // v4.3.7 反馈④：rpDistillRate 蒸馏按钮并入开关行
+import { computeCps, costMult, globalMult, fmt, unitCost, bulkCostCalc, vehicleDmPerMin, vehicleEpPerDm, vehicleRateMult, probeFlowPerSec, probePlatformCost, CAP_EXPANSION_IDS, hasTech, v21BuildingCost, totalDrainPerSec, epStorageCap, epCapAfterBuy, rpCap, dmCap, ptCap, staffOutputPerSec, staffSalaryPerSec, rpProdPerSec, spendRes, buyRes, rpDistillRate } from './economy.js'; // v2.8.30 ③：禁购检查 // v3.0.8：epCapAfterBuy 存储文案统一口径 // v3.0.9：线程产出/薪资变化量 // v3.1.1 反馈⑤：探采汇率递增 // v3.3.3 反馈③：RP 效率递增 // v3.12.13：资源增减/升级统计（任务进度口径） // v4.3.5 反馈⑤：prestigeBoost 工坊总计口径 // v4.3.7 反馈④：rpDistillRate 蒸馏按钮并入开关行
 import { BALANCE, hatchCfgFor } from '../data/balance.js';
 // v4.8.8：卡面速率与真实结算同源——流修饰器（效能编排 × 领导）直接取 flowMultiplier。
 import { flowMultiplier } from '../core/flowEngine.js';
@@ -25,10 +26,11 @@ import { prestigePanelVisible } from './prestige.js'; // v4.8.12 反馈①：晋
 import { ptHatchUpgCost } from './pets.js'; // v3.3.1 反馈②：孵化升级卡移入设施区（成本口径与异兽页一致）
 import { converterEnabled, setConverterEnabled, converterThreadBoost, converterUnlocked } from './threadBinding.js';
 import { switchHtml } from '../core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块 // v3.3.1：蒸馏开关与班组/快捷开关同口径 // v4.3.7 反馈③：探采页头开关加载具解锁门
-import { autoBuildUnlocked, autoBuildActivateCost, autoBuildActivable, activateAutoBuild, allResDiscovered, autoFeedUnlocked, autoFeedActivateCost, autoFeedActivable, activateAutoFeed, autoMemUnlocked, autoMemActivateCost, autoMemActivable, activateAutoMem } from './ai.js'; // v5.2.22：自动买内存同款激活卡 // v4.0.9 反馈⑧：自动购建激活入口迁入研究点「AI 助手」类目；v4.6.33：自动买粮同款激活卡
+import { aiUnlocked, assistantCount, assistantCap, autoBuildUnlocked, autoBuildActivateCost, autoBuildActivable, activateAutoBuild, allResDiscovered, autoFeedUnlocked, autoFeedActivateCost, autoFeedActivable, activateAutoFeed, autoMemUnlocked, autoMemActivateCost, autoMemActivable, activateAutoMem } from './ai.js'; // v5.3.3：自动项揭示以 AI 助手解锁为前提 // v5.2.22：自动买内存同款激活卡 // v4.0.9 反馈⑧：自动购建激活入口迁入研究点「AI 助手」类目；v4.6.33：自动买粮同款激活卡 // v5.6：助手扩编与 AI 面板共用固定上限
 // v2.3.2 反馈②：命名彩蛋移除后 checkEasterEggs 在本模块零调用，import 一并清理
 // v4.8.14：相对论论文链掌握后才开放「跃迁理论」；5.3 已移除该研究项（迁入星际科技线）。
 import { museumStationProgress, hoarderStorageProgress } from './progression.js'; // v2.0.0：囤囤鼠认证实时进度 // v4.3.25 反馈①：馆藏认证按当前工位实时复核
+import { GALAXIES, galaxyUnlocked } from './expedition.js';
 
 // v2.3.1 ⑥（rev18 9.4）：倍率交互整节移除——bulkN / setBulk / getBulk 删除，
 // 所有购买固定按 ×1 执行；bulkCostCalc 签名保留，n 固定传 1（最小化改动）。
@@ -50,8 +52,10 @@ function dmRevealed(u) {
   if (!dmHidden(u)) return true;
   // 无限下探：先开 P房、再买过任意赛车才揭示。
   if (u.id === 'infinite_delve') return pitUnlocked() && raceCarTotal() > 0;
-  // v5.3.1 / v5.2.21：P房开张后才摆出自动维护 / 自动参赛（两项均为升级项）
-  if (u.id === 'race_auto_maint' || u.id === 'race_auto') return pitUnlocked();
+  // v5.3.3 反馈⑤：自动维护 / 自动参赛依赖 AI 管理核心——AI 助手未解锁时直接不摆出，
+  //   不再出现「P房自动化已解锁、AI 助手还锁着」的倒挂。
+  if (u.id === 'race_auto_maint' || u.id === 'race_auto') return pitUnlocked() && aiUnlocked();
+  if (u.id === 'race_mem_cap') return pitUnlocked() && raceCarTotal() > 0;
   return true;
 }
 // 渲染与购买同源的 Gate：隐藏项未揭示不能买。
@@ -62,7 +66,7 @@ function dmUpgradeGate(u) {
 }
 function dmLevel(u) { return (S.upgrades && S.upgrades[u.id]) || 0; }
 function dmMaxed(u) { return dmLevel(u) >= dmUpgradeMax(u); }
-const DM_SKIP = ['race_auto_maint', 'race_auto']; // v5.3.1/v5.2.21：P房项只在 #dm-shop 出现，不混进主商店
+const DM_SKIP = ['pit_garage', 'infinite_delve', 'race_auto_maint', 'race_auto', 'race_mem_cap']; // v5.3.2：P房/无限下探也只在 #dm-shop 出现；主商店仓储区不再重复列出 // v5.3.1/v5.2.21：P房项只在 #dm-shop 出现，不混进主商店
 // v3.4.8 反馈⑦：「消耗优化」整组（subsist1/2/3、mem、cache）已删除，线程强化只剩产出强化两项
 const THREAD_IDS = ['cpu', 'gpu'];
 
@@ -89,7 +93,7 @@ const purchase = createShopPurchase({
 });
 export const buyUpgrade = u => purchase.buyUpgrade(u);
 export const buyThreadUpgrade = u => purchase.buyThreadUpgrade(u);
-export const buyVehicle = u => purchase.buyVehicle(u);
+export const buyVehicle = (u, costOverride) => purchase.buyVehicle(u, costOverride);
 export const buyDmUpgrade = u => purchase.buyDmUpgrade(u);
 function threadCost(u) { return purchase.threadCost(u); }
 function drainBlocked(u) { return purchase.drainBlocked(u); }
@@ -350,13 +354,14 @@ export function renderAtriumDistill(container) {
   const stopped = owned && (!converterEnabled('atrium') || (S.rp || 0) >= rpCap() || S._atriumStalled);
   const epPerSec = stopped ? 0 : (owned ? epRate * n * n : epRate);
   const rpPerSec = stopped ? 0 : (owned ? rpProdPerSec() * flowMultiplier('rp', { S }) : rate);
-  const desc = `-${fmtRateValue(epPerSec)} EP/天  +${fmtRateValue(rpPerSec)} RP/天`;
+  const desc = `-${fmtRateValue(epPerSec)} EP/天<br>+${fmtRateValue(rpPerSec)} RP/天`;
   if (!el) {
     el = document.createElement('div');
     el.className = 'atrium-distill item';
     el.dataset.atriumUpg = '1'; // 整卡点击购买/升级（设施区共用容器委托，避开 [data-buy] 建筑口径）
-    const hatchEl = container.querySelector('.hatch-upg');
-    if (hatchEl) container.insertBefore(el, hatchEl); else container.appendChild(el); // 顺序稳定：灵感工坊在孵化工坊前
+    // 解锁顺序：灵感工坊 → 探采平台 → 孵化工坊（灵感工坊插在探采/孵化之前）
+    const nextEl = container.querySelector('.probe-platform-upg') || container.querySelector('.hatch-upg');
+    if (nextEl) container.insertBefore(el, nextEl); else container.appendChild(el);
     if (!container._atriumDelegated) {
       container._atriumDelegated = true;
       container.addEventListener('click', (ev) => {
@@ -483,8 +488,8 @@ export function renderHatchUpgrade(container) {
   const hBoost = converterThreadBoost('hatch');
   const hMult = flowMultiplier('pt', { S });
   const desc = unlocked
-    ? `-${fmtRateValue(hEp * lv * hBoost)} EP/天 → +${fmtRateValue(hPt * lv * hBoost * hMult)} PT/天`
-    : `-${fmtRateValue(hEp)} EP/天 → +${fmtRateValue(hPt)} PT/天`;
+    ? `-${fmtRateValue(hEp * lv * hBoost)} EP/天<br>+${fmtRateValue(hPt * lv * hBoost * hMult)} PT/天`
+    : `-${fmtRateValue(hEp)} EP/天<br>+${fmtRateValue(hPt)} PT/天`;
   if (!el) {
     el = document.createElement('div');
     el.className = 'hatch-upg item';
@@ -534,8 +539,8 @@ function probeNextVehicle() {
   const owned = id => ((S.upgrades || {})[id]) || 0;
   const missing = accessible.find(u => !owned(u.id));
   if (missing) return missing;
-  // 四档都已拥有：继续买当前最便宜的一档（价格真源仍是 bulkCostCalc，不改汇率曲线）。
-  return accessible.reduce((a, b) => (bulkCostCalc(b, 1) < bulkCostCalc(a, 1) ? b : a));
+  // 四档都已拥有：固定扩最便宜的底层档位；对外售价统一走设施曲线。
+  return accessible[0];
 }
 let probeCardEl = null;
 export function renderProbeUpgrade(container) {
@@ -549,17 +554,17 @@ export function renderProbeUpgrade(container) {
     return;
   }
   const next = probeNextVehicle();
-  const cost = next ? bulkCostCalc(next, 1) : Infinity;
+  const cost = next ? probePlatformCost(S) : Infinity;
   // 名义速率（开关关闭时也显示潜能，与灵感工坊卡同口径）；结算仍走 probeFlowPerSec 真源。
   const dmPerSec = vehicleDmPerMin(S, true) / 60;
   const epPerSec = dmPerSec * vehicleEpPerDm(S);
-  const desc = `-${fmtRateValue(epPerSec)} EP/天  +${fmtRateValue(dmPerSec)} DM/天`;
+  const desc = `-${fmtRateValue(epPerSec)} EP/天<br>+${fmtRateValue(dmPerSec)} DM/天`;
   if (!el) {
     el = document.createElement('div');
     el.className = 'probe-platform-upg item';
     el.dataset.probeUpg = '1';
     const hatchEl = container.querySelector('.hatch-upg');
-    if (hatchEl) hatchEl.after(el); else container.appendChild(el);
+    if (hatchEl) container.insertBefore(el, hatchEl); else container.appendChild(el); // 顺序稳定：探采平台在孵化工坊前
     if (!container._probeDelegated) {
       container._probeDelegated = true;
       container.addEventListener('click', (ev) => {
@@ -567,17 +572,18 @@ export function renderProbeUpgrade(container) {
         if (!t) return;
         const target = probeNextVehicle();
         if (!target) return;
-        if (buyVehicle(target)) {
+        const price = probePlatformCost(S);
+        if (buyVehicle(target, price)) {
           dirty.shop = true; dirty.top = true;
           renderProbeUpgrade(container);
-        } else shopToast(`EP 不足：探采平台需要 ${fmt(bulkCostCalc(target, 1))} EP`);
+        } else shopToast(`EP 不足：探采平台需要 ${fmt(price)} EP`);
       });
     }
   }
   el.innerHTML = `<div class="name"><span>探采平台</span>${total ? `<span class="count mono">×${total}</span>` : ''}</div>
     <div class="desc">${desc}</div>
     <div class="cost mono">${Number.isFinite(cost) ? `${fmt(cost)} EP` : '未解锁'}</div>`;
-  el.title = next ? `点击探采平台：购入下一辆${next.name}` : '探采平台未解锁';
+  el.title = next ? '点击升级探采平台' : '探采平台未解锁';
   el.classList.toggle('cant', !(Number.isFinite(cost) && (S.ep || 0) >= cost));
   probeCardEl = el;
 }
@@ -676,7 +682,7 @@ const { storageDesc, deltaStr } = createShopDesc({
   staffOutputPerSec: () => staffOutputPerSec(),
   withTempLv: (bucket, id, fn) => withTempLv(bucket, id, fn),
   vaultCaps: { rp_vault: () => rpCap(), dm_vault: () => dmCap(), pt_vault: () => ptCap(), faith_vault: () => faithCap() },
-  vaultParts: { rp_vault: () => rpCapParts(), pt_vault: () => ptCapParts(), dm_vault: () => dmCapParts() },
+  // 仓库卡只展示本级容量增量，不再拼内部机制术语。
 });
 
 // v2.8.18 ③：购后满级/一次性已购 → 移入组最下侧「已升级」折叠区（不重建列表，无闪烁）
@@ -743,6 +749,13 @@ export function renderThreadShop(container) {
   renderChainedGroups(container, split, [
     { title: '补能间', test: () => true }, // v4.2.9 反馈④：原「产出强化」——CPU 超频 / GPU 加速（设施区尾部合并分组）
   ], makeThreadItem, (u, el) => threadItemEls.set(u.id, el), { verb: '升级' }); // v2.8.18 ③：已购终态收折叠
+  // v5.3.2（用户 12-16）：补能间与效能建筑满级卡共用一个「已升级」折叠区——
+  //   即使补能间暂时没有已升级项，也先建好空折叠壳，供 renderV21Buildings 复用，避免出现第二个折叠栏。
+  if (container.__ownedBoxes && !container.__ownedBoxes[0]) {
+    const sec = buildOwnedSection('owned-补能间', container, '升级');
+    sec.updateCount(0);
+    container.__ownedBoxes[0] = sec.box;
+  }
   applyGroupFold(container); // v4.0.9 反馈⑦：产出强化组支持收起（对齐研究点/效能建筑 rp-group-title）
   bindDelegate(container, (id) => {
     const u = UPGRADES.find(x => x.id === id);
@@ -1070,7 +1083,7 @@ export function refreshShopAffordability() {
   // v5.2.3：设施区探采平台卡灰态/成本每帧同步（价仍走 bulkCostCalc 真源）
   if (probeCardEl && probeCardEl.isConnected) {
     const u = probeNextVehicle();
-    const cost = u ? bulkCostCalc(u, 1) : Infinity;
+    const cost = u ? probePlatformCost(S) : Infinity;
     probeCardEl.classList.toggle('cant', !(Number.isFinite(cost) && (S.ep || 0) >= cost));
     const c = probeCardEl.querySelector('.cost');
     const txt = Number.isFinite(cost) ? `${fmt(cost)} EP` : '未解锁';
@@ -1144,7 +1157,6 @@ export function refreshShopAffordability() {
 // ========== 渲染：v2.1 效能建筑（科技=钥匙，成长靠等级，数量受控红线） ==========
 let v21Container = null;
 let v21ItemEls = new Map();  // id -> el（未解锁 / 已解锁未满级）
-let v21Section = null;
 
 function keyTechName(id) {
   const t = getTechs().find(x => x.id === id);
@@ -1201,6 +1213,13 @@ function v21Desc(b) {
 }
 function makeV21Item(b) {
   const div = document.createElement('div');
+  // v5.5：满级项作为「已学」折叠区卡片渲染（与补能间已升级卡一致），不再挂 data-v21 可购标识。
+  if (v21Maxed(b, S)) {
+    div.className = 'item owned-item';
+    div.dataset.v21Owned = '1';
+    div.innerHTML = ownedItemHtml(b.name, v21Desc(b), '已满级', `Lv.${capOf(b, S)}/${capOf(b, S)} 满`);
+    return div;
+  }
   div.dataset.v21 = b.id;
   if (!v21UnlockedMark(b)) {
     const cost = v21BuildingCost(b);
@@ -1279,13 +1298,24 @@ function isFoldStop(el) {
   return el.classList.contains('group-title') || el.classList.contains('rp-group-title') || el.tagName === 'H3';
 }
 function setGroupFold(t, hide) {
-  // v5.0 反馈：被移到组内底部（标题在卡片下方）的组，折叠目标是「之前的兄弟」；
-  //   向上走到组标题 / 已拥有区（owned-header/box）为止，避免误收别组内容。
-  if (t.dataset.foldAfter === '1') {
-    let sib = t.previousElementSibling;
-    while (sib && !isFoldStop(sib) && !sib.classList.contains('owned-header') && !sib.classList.contains('owned-box')) {
-      sib.style.display = hide ? 'none' : '';
-      sib = sib.previousElementSibling;
+  // renderChainedGroups 给每个组内卡片/已学区打了 data-group-key，
+  //   折叠直接按组归属定位成员，不会吞掉相邻组。
+  const key = t.dataset.rpFold || t.textContent.trim();
+  const root = t.parentElement || t.parentNode;
+  const members = root && root.children
+    ? Array.from(root.children).filter(el => el && el.dataset && el.dataset.groupKey === key)
+    : [];
+  if (members.length) {
+    for (const el of members) {
+      if (hide) {
+        if (el.dataset.foldPrevDisplay === undefined) el.dataset.foldPrevDisplay = el.style.display || '';
+        el.style.display = 'none';
+      } else if (el.dataset.foldPrevDisplay !== undefined) {
+        el.style.display = el.dataset.foldPrevDisplay;
+        delete el.dataset.foldPrevDisplay;
+      } else {
+        el.style.display = '';
+      }
     }
     return;
   }
@@ -1302,13 +1332,6 @@ function applyGroupFold(container) {
     if (t.dataset.v21FoldBound) continue; // 整面板重建后元素为新建，不会带此标记
     t.dataset.v21FoldBound = '1';
     const key = t.textContent.trim();
-    // v5.0 反馈：「线程与职级」的收起控件从类目上方移到类目内部（卡片列表末尾）。
-    if (key === '线程与职级') {
-      let end = t.nextElementSibling;
-      while (end && !isFoldStop(end)) end = end.nextElementSibling;
-      if (end) container.insertBefore(t, end); else container.appendChild(t);
-      t.dataset.foldAfter = '1';
-    }
     t.classList.add('rp-group-title'); // 复用研究点分组折叠样式（箭头居左 + 整行可点）
     t.dataset.rpFold = key;
     const arrow = document.createElement('span');
@@ -1387,22 +1410,14 @@ export function renderV21Buildings(container) {
   if (!v21Shown) { container.innerHTML = ''; v21ItemEls.clear(); return; }
   container.innerHTML = '';
   v21ItemEls.clear();
-  v21Section = buildOwnedSection('v21-bld-list', container, '满级'); // v2.8.18：verb 去重复「已」
   // v4.8.12 反馈①：晋升未开启时，「线程与职级」（E/I）与「研究与事件」（F/H）整组不进入列表
   //   （含已拥有卡），避免提前露出晋升期内容。
   const prestigeOn = prestigePanelVisible(S);
   const real = v21RealList().filter(b => prestigeOn || !['E', 'F', 'H', 'I'].includes(b.cat || ''));
-  const maxed = real.filter(b => v21Maxed(b, S));
-  maxed.sort((a, b) => boughtOrderIndex(S, b.id) - boughtOrderIndex(S, a.id));
-  for (const b of maxed) {
-    const div = document.createElement('div');
-    div.className = 'item owned-item';
-    div.innerHTML = ownedItemHtml(b.name, v21Desc(b), '已满级', `Lv.${capOf(b, S)}/${capOf(b, S)} 满`); // v2.2 动态上限 // v3.4.9 ③：数量受限项统一「当前/上限」
-    v21Section.box.appendChild(div);
-  }
-  v21Section.updateCount(maxed.length);
   // 可购区：已解锁未满级按当前级成本升序置前；未解锁按解锁 RP 价升序殿后
   const avail = real.filter(b => !v21Maxed(b, S));
+  const maxed = real.filter(b => v21Maxed(b, S));
+  maxed.sort((a, b) => boughtOrderIndex(S, b.id) - boughtOrderIndex(S, a.id));
   const open = avail.filter(v21UnlockedMark);
   // v4.3.31 反馈③：里程碑未达的项**不进入链序**——第一章买完 3 栋 m0 建筑后，
   //   链条原本会把「下一项」机会感知器（里程碑 5 / cps 1e6）露出来，造成「第一章就解锁了
@@ -1414,13 +1429,17 @@ export function renderV21Buildings(container) {
   locked.sort((a, b) => v21BuildingCost(a) - v21BuildingCost(b)); // v2.8.8：纯 EP 成本排序
   // v2.3.1 ⑤（rev18 9.3）：链序 = 可购区既有序（open 前 locked 后）；窗口 K = p + 1，
   // 已解锁=已购永不隐藏；按 cat 分组渲染（分组纯显示不拆链，组内可见 0 项整组不渲染）
-  const chainList = [...open, ...locked];
+  // 满级项也进入链序，交给 renderChainedGroups 的 doneOf 分到各组「已学」折叠区；
+  // 只取 split.visible 中可见的项，不影响渐进披露窗口。
+  const chainList = [...open, ...locked, ...maxed];
   const split = chainSplit('v21', chainList, b => v21UnlockedMark(b), S);
   const groups = [
     ...V21_GROUPS.map(g => ({ title: g.title, test: b => g.cats.includes(b.cat || '') })),
     { title: '其他', test: () => true }, // 兜底组：未命中 cat 谓词的条目归入，条目永不丢
   ];
-  renderChainedGroups(container, split, groups, makeV21Item, (b, el) => v21ItemEls.set(b.id, el));
+  // v5.5：满级项收进各自分组的「已学」折叠区（参考补能间「已升级」），不再全部挤进补能间。
+  renderChainedGroups(container, split, groups, makeV21Item, (b, el) => v21ItemEls.set(b.id, el),
+    { verb: '学', doneOf: b => v21Maxed(b, S), listIdPrefix: 'v21-owned-' });
   bindV21Delegate(container);
   applyV21GroupFold(container); // v3.12.13 反馈②：分组收起/展开（对齐研究点 rp-group-title）
 }
@@ -1444,10 +1463,7 @@ function bindV21Delegate(container) {
       pushBoughtOrder(S, b.id);
       save(S);
       if (v21Maxed(b, S)) {
-        delete el.dataset.v21;
-        el.className = 'item just-bought';
-        el.innerHTML = ownedItemHtml(b.name, v21Desc(b), '已满级', `Lv.${capOf(b, S)}/${capOf(b, S)} 满`); // v2.2 动态上限 // v3.4.9 ③
-        scheduleMoveToOwned(el, v21Section.box, () => v21Section.updateCount(v21RealList().filter(x => v21Maxed(x, S)).length));
+        renderV21Buildings(container); // 满级后移入本组「已学」折叠区
       } else {
         updateV21Item(b);
       }
@@ -1560,7 +1576,15 @@ export const RESEARCH_RES_ANCHORS = Object.freeze({ faith: 'faith' });
 //   谓词只读已持久化字段（与 policies unlock 同口径），模块解锁当帧由既有门控刷新链带动重建。
 // v4.8.14（用户 12-07）：AI 助手面板与「购买助手」解锁同步——研究 ai_core 后立刻开放「助手扩编协议」，
 //   不再等「深渊协议」累计 4 级；其余 AI 相关升级（拟我协议等）仍按原节奏后续解锁。
-const RES_GROUP_IDS = ['rp_dm', 'rp_faith', 'rp_policy', 'rp_crew', 'rp_singularity', 'rp_offline'];
+const RES_GROUP_IDS = ['rp_dm', 'rp_faith', 'rp_policy', 'rp_crew', 'rp_singularity'];
+const AUTO_EXPLORE_RESEARCH_GALAXY = {
+  rp_auto_moon: 'moon',
+  rp_auto_mars: 'mars',
+  rp_auto_jupiter: 'jupiter',
+  rp_auto_centauri: 'centauri',
+  rp_auto_edge: 'edge',
+  rp_auto_andromeda: 'andromeda',
+};
 const RESEARCH_MODULE_GATES = {
   // v4.2.8：星尘精炼门控收紧——裂隙触发只解锁探采平台，DM 真实入账（顶栏出现）才显示该项；
   //   旧口径 _riftSeen 会在玩家尚未购入载具时提前摆出（用户实测：DM 未解锁即见「星尘精炼」）
@@ -1572,10 +1596,7 @@ const RESEARCH_MODULE_GATES = {
   rp_dm:         (s) => converterUnlocked('vehicles', s),               // 载具 DM：已购任一载具（采集真实可用）
   // v4.8.14：拟我协议（AI 效率）仍在「深渊协议」累计 4 级后开放；助手扩编协议在 ai_core 后立即开放（见 rp_ai_unit.requiresTech）。
   rp_ai:         (s) => !!(s.tech && s.tech.ai_core) && RES_GROUP_IDS.reduce((n, id) => n + ((s.rpTheories && s.rpTheories[id]) || 0), 0) >= 4,
-  // v4.3.5 反馈②：未解锁资源的同源研究项补门控——离线协议挂「远程协作」
-  //   远程协作未研究时离线收益本体都未解锁，+12%/级 提前摆出）；深渊观测挂深潜解锁、
-  //   裂隙数学挂裂隙已触发（深渊两轴的消费主体未出现时升级卡不提前）。
-  rp_offline:    (s) => !!(s.tech && s.tech.offline1),                  // 离线协议：科技树「远程协作」
+  // v5.3.3 反馈⑩：移除离线效率研究项（rp_offline）及旧门控。
   rp_delve:      (s) => !!(s.delve && s.delve.unlocked),                // 深渊观测：深潜已解锁
   // v4.3.35 反馈①：律令演绎（政策效果 +6%/级）改挂「周期政策」章节门禁——
   //   深渊协议组由「产能研究累计 4 级」解锁，第 1~2 章就够；而政策本体第 3 章才开放，
@@ -1592,7 +1613,20 @@ export function researchResourceUnlocked(u, state = S) {
   if (gate && !gate(state)) return false;
   // v3.10.5 ③：研究项可要求前置科技（如星图同调要求「深空探测」），未解锁科技不显示也不可购
   if (u && u.requiresTech && !hasTech(u.requiresTech)) return false;
+  // v5.8：每个星球的自动探索研究随对应星际探索解锁。
+  const autoGalaxy = u && AUTO_EXPLORE_RESEARCH_GALAXY[u.id];
+  if (autoGalaxy) {
+    const g = GALAXIES.find(x => x.id === autoGalaxy);
+    if (!g || !galaxyUnlocked(g, state)) return false;
+  }
   return true;
+}
+// v5.7（用户 12-18）：所有已解锁研究点都满级后，不再刷「理论推演」任务。
+export function researchUpgradeAvailable(u, state = S) {
+  return !!u && researchResourceUnlocked(u, state) && ((state.rpTheories || {})[u.id] || 0) < u.cap;
+}
+export function anyResearchUpgradeAvailable(state = S) {
+  return (BALANCE.researchUpgs || []).some(u => researchUpgradeAvailable(u, state));
 }
 export function researchUpgCost(id) {
   const u = (BALANCE.researchUpgs || []).find(x => x.id === id);
@@ -1606,6 +1640,9 @@ export function buyResearchUpgrade(id) {
   if (!researchResourceUnlocked(u)) return { ok: false, reason: '对应资源尚未解锁' };
   const lv = (S.rpTheories && S.rpTheories[id]) || 0;
   if (lv >= u.cap) return { ok: false, reason: '已达上限' };
+  if (u.id === 'rp_ai_unit' && assistantCount() >= assistantCap()) {
+    return { ok: false, reason: `AI 助手已达上限（${assistantCap()}）` };
+  }
   const cost = researchUpgCost(id);
   if ((S.rp || 0) < cost) return { ok: false, reason: `RP 不足（需 ${fmt(cost)}）` };
   S.rp -= cost; spendRes('rp', cost); buyRes('rp');
@@ -1648,7 +1685,7 @@ export const RP_GROUPS = [ // v3.6.0：导出供单测校验「研究项全部�
   // v3.12.0 反馈⑤：本组需要「研究点已解锁 + 星图已开启」双门控，过去只看前组累计 4 级，
   //   导致星图还没开，研究点里就冒出「星际」一整组。
   // v3.12.12 ⑧：拟我移入独立 AI 组后，本组更名「星际」（v3.6.0 时旧名「星际与拟我」）。
-  { key: 'star',  name: '星际',      anchor: 'rp', requireStar: true, ids: ['rp_sync'],                      unlock: { prev: 'res', need: 4 } },
+  { key: 'star',  name: '星际',      anchor: 'rp', requireStar: true, ids: ['rp_sync', 'rp_troop', 'rp_fleet_cap', 'rp_hero_cap', 'rp_auto_moon', 'rp_auto_mars', 'rp_auto_jupiter', 'rp_auto_centauri', 'rp_auto_edge', 'rp_auto_andromeda'], unlock: { prev: 'res', need: 4 } },
 ];
 let rpFold = {}; // 类目折叠状态（会话级，不落盘）
 
@@ -1664,8 +1701,13 @@ function rpGroupShown(g) {
   if (g.anchor && !anchorDone(g.anchor, S)) return false;
   if (g.requireStar && !starChartUnlocked(S)) return false;
   if (g.requireTech && !hasTech(g.requireTech)) return false; // v4.3.1 反馈②：AI 组等科技前置
-  if (!g.unlock) return true;
-  return rpGroupLv(g.unlock.prev) >= g.unlock.need;
+  if (g.unlock && rpGroupLv(g.unlock.prev) < g.unlock.need) return false;
+  // v5.3.3 反馈⑧：组内暂无任何可见项时整组不渲染（例如扩展坞已解锁但深潜尚未开放），
+  //   不再出现「只见分类标题、没有任何升级项」的空壳。
+  return g.ids.some(id => {
+    const u = (BALANCE.researchUpgs || []).find(x => x.id === id);
+    return !!u && researchResourceUnlocked(u);
+  });
 }
 // v3.0.9 反馈④：研究升级文案改为「计算后变化量」——临时 +1 级重算差值，
 // 展示「买入这一级实际 +多少」而非复读「+5%/级 → 下一级 +5%」；
@@ -1751,10 +1793,10 @@ export function renderResearchUpgrades(container) {
       div.className = 'item' + (rpOk ? '' : ' cant');
       div.dataset.autoBuildActivate = '1';
       div.title = rpOk
-        ? `消耗 ${fmt(cost)} 研究点一次性激活「自动购建」——AI 将在每个决策周期自动购建建筑（消耗 EP，遵守预留线）`
+        ? `消耗 ${fmt(cost)} 研究点一次性激活「自动购建」——AI 将在每个决策周期自动购买仓储区（消耗 EP，遵守预留线）`
         : `研究点不足（需 ${fmt(cost)} RP）；还需全部资源点解锁后才可激活`;
       div.innerHTML = `<div class="name"><span>🛠 自动购建</span><span class="count mono">未激活</span></div>
-        <div class="desc">一次性激活：AI 每决策周期自动购建建筑（消耗 EP）；需全部资源点解锁</div>
+        <div class="desc">一次性激活：AI 每决策周期自动购买仓储区（消耗 EP）；需全部资源点解锁</div>
         <div class="cost mono">${fmt(cost)} RP</div>`;
       grid.appendChild(div);
     }
@@ -1774,8 +1816,8 @@ export function renderResearchUpgrades(container) {
         <div class="cost mono">${fmt(cost)} RP</div>`;
       grid.appendChild(div);
     }
-    // v5.2.22（第 6 轮反馈）：自动买内存激活卡——与自动买粮同款（需 AI 已解锁 ∧ P房已开放 ∧ 未激活）
-    if (g.key === 'ai' && pitUnlocked(S) && !autoMemUnlocked()) {
+    // v5.3.2（用户 12-16）：自动买内存激活卡只在可激活时出现——不满足条件直接不开放，也不把要求写进卡面。
+    if (g.key === 'ai' && autoMemActivable()) {
       const cost = autoMemActivateCost();
       const rpOk = (S.rp || 0) >= cost;
       const div = document.createElement('div');
@@ -1783,9 +1825,9 @@ export function renderResearchUpgrades(container) {
       div.dataset.autoMemActivate = '1';
       div.title = rpOk
         ? `消耗 ${fmt(cost)} 研究点一次性激活「自动买内存」——P房待维护赛车缺内存时 AI 自动购买（消耗 DM）`
-        : `研究点不足（需 ${fmt(cost)} RP）；还需 P房已开放`;
-      div.innerHTML = `<div class="name"><span>🧠 自动买内存</span><span class="count mono">未激活</span></div>
-        <div class="desc">一次性激活：P房待维护赛车缺内存时 AI 自动购买（消耗 DM）；需 P房已开放</div>
+        : `研究点不足（需 ${fmt(cost)} RP）`;
+      div.innerHTML = `<div class="name"><span>${MEM_ICON} 自动买内存</span><span class="count mono">未激活</span></div>
+        <div class="desc">一次性激活：P房待维护赛车缺内存时 AI 自动购买（消耗 DM）</div>
         <div class="cost mono">${fmt(cost)} RP</div>`;
       grid.appendChild(div);
     }

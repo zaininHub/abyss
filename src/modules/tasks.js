@@ -1,5 +1,5 @@
 // 章节职守 / 隐藏回响（v4.5.0）
-// 设计：晋升需要「EP 累计 + 本章职守全清」；章节推进需要「职守全清 + 本章内至少晋升一次」。
+// 设计：晋升需要「EP 累计 + 本章职守全清」；章节在满足职守/引导链条件后，由玩家点击晋升推进。
 // 隐藏回响只提供晋升加成（每个 +15%，最多计 3 个），永不阻塞流程。
 import { S } from '../state.js';
 import { chapterTasks, prestigeGate, chapterEp } from '../data/tasks.js';
@@ -106,7 +106,7 @@ export function syncTasks(s = S) {
   if (!s) return;
   const st = store(s);
   const ch = chapterId(s);
-  // 本章第一次被观察到时记下晋升基准，用于「本章内至少晋升一次」
+  // 本章第一次被观察到时记下晋升基准（兼容旧档字段；章节推进现由点击晋升触发）
   if (s._taskChapter !== ch) {
     s._taskChapter = ch;
     s.chapterPrestigeAt = Number(s.prestige) || 0;

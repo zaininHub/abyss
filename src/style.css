@@ -22,7 +22,7 @@
   /* 四列主网格唯一真源：.grid 基础规则与宽屏媒体查询共用，避免改列宽时手动同步两处。
      v4.0.8 反馈①：第二列 1.30fr → 0.90fr（班组卡 2 列自然宽 201px，≥430px 即不换行），
      让出宽度给右侧编排/班组列——班组一行放满、右两列模块一行收齐。 */
-  --grid-cols-4: minmax(300px, 0.76fr) minmax(300px, 0.90fr) minmax(0, 1.55fr) minmax(280px, 0.80fr);
+  --grid-cols-4: minmax(350px, 0.86fr) minmax(300px, 0.90fr) minmax(0, 1.55fr) minmax(280px, 0.80fr);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -50,7 +50,7 @@ body {
 /* ========== 顶部栏 ========== */
 .topbar {
   display: flex;
-  gap: 14px;
+  gap: 8px;
   align-items: center;
   padding: 8px 12px;
   background: var(--panel);
@@ -64,16 +64,39 @@ body {
 .stat-src { font-size: 9.5px; color: var(--text-3); line-height: 1.3; margin-top: 1px; max-width: 170px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stat {
   display: flex;
-  gap: 4px;
+  gap: 3px;
   align-items: center;
   font-size: 12px;
   position: relative; /* v2.8.21 ⑦：来源悬浮气泡锚点 */
 }
+/* v5.4.0：顶栏资源固定宽度——数值变长不再挤压后续资源位。
+   v5.4.6：收紧留白，数值贴近标签，CPS 等短数值不再与后续资源隔出一大段空白。 */
+.topbar > .stat { flex: 0 0 auto; }
+.topbar > .stat > b { flex: 0 0 auto; white-space: nowrap; }
+.topbar > .stat > span:not(.drain-warn) {
+  display: inline-block;
+  min-width: 40px;
+  flex: 0 0 auto;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+}
+#h-drain-stat { padding-right: 14px; }
+/* v5.6：CPS 数值短时不再占满 40px，避免与右侧 DM 之间出现大段空白 */
+#starcps-stat > #h-starcps { min-width: 0; }
+#h-drain-stat > .drain-warn {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 12px;
+  text-align: center;
+}
 /* v3.10.4 ③：统一悬浮气泡——.stat / .item / .btn 共用同一套 [data-tip] 样式，
    政策等面板改用 data-tip 后与其它面板一致（不再用原生 title 或零散内联提示）。 */
 .item[data-tip], .btn[data-tip], .ai-assistant-head[data-tip] { position: relative; }
-/* v5.2.22：赛车标题的四态说明悬浮窗（可见图例行移入标题提示） */
-#race-title[data-tip] { position: relative; width: max-content; cursor: help; }
 /* v4.3.3 反馈⑦：所有「带悬浮说明」的触发元素统一 help 光标（问号），非特殊说明一律适用。
    例外：本身是操作按钮/可点击项的保留 pointer（特异性 0,2,0 > 下方 [data-tip] 的 0,1,0）。 */
 [data-tip], [data-ai-head], .wage-help-zone, .tide-stat, #h-output-stat, #h-drain-stat, .drain-warn { cursor: help; }
@@ -83,8 +106,7 @@ body {
 .stat[data-tip]:hover::after,
 .item[data-tip]:hover::after,
 .btn[data-tip]:hover::after,
-.ai-assistant-head[data-tip]:hover::after,
-#race-title[data-tip]:hover::after {
+.ai-assistant-head[data-tip]:hover::after {
   content: attr(data-tip);
   position: absolute; top: 100%; left: 0; z-index: 999;
   background: var(--tip-bg); border: 1px solid var(--border); border-radius: 4px;
@@ -235,7 +257,7 @@ html.theme-light .wage-tip-pop .w-bad, html.theme-mint .wage-tip-pop .w-bad, htm
 
 /* v3.3.9 反馈①：列内面板保持自然高度（不被压缩变形），超出由列滚动承担 */
 .first-col > .panel, .left-col > .panel, .side-col > .panel { flex: 0 0 auto; }
-/* v3.12.7 ③：右列四段（日志 / 故事线 / 岔路口 / 晋升）此前合计 ≈1060px，
+/* v3.12.7 ③：右列四段（任务版 / 日志 / 晋升 / 故事线）此前合计 ≈1060px，
    常规窗口里「晋升」会被顶出视口——玩家看到的正是「晋升底部与左列不齐」。
    现在日志弹性伸缩（96~240）、故事线正文固定占位、岔路口封顶 180 内部滚动、
    晋升自然高度收尾；短窗口再收一档，整列因此放得下，晋升下边框与左列齐平。
@@ -243,13 +265,35 @@ html.theme-light .wage-tip-pop .w-bad, html.theme-mint .wage-tip-pop .w-bad, htm
 .side-col > .log-panel { flex: 0 0 auto; min-height: 96px; display: flex; flex-direction: column; } /* v4.0.2 反馈②：高度由 inline style 控制（bindLogResize 拖拽），故 flex-grow:0 让拖拽高度生效 */
 .side-col > .log-panel .log-content { flex: 1 1 auto; height: auto; min-height: 0; }
 .side-col > #tab-storyline > #crossroad-list { max-height: clamp(112px, 15vh, 190px); overflow-y: auto; }
-/* v5.2.18：晋升面板把回响/职级/深度/记忆拆去「档案」后内容变短——面板仍吃满右列剩余高度，
-   改为弹性列：任务区自适应伸缩并在内部滚动，状态 / 晋升按钮 / 提示贴底，消除面板底部大片空白。 */
-.side-col > #tab-prestige { flex: 1 0 auto; margin-top: auto; display: flex; flex-direction: column; min-height: 0; }
-.side-col > #tab-prestige > h3 { flex: 0 0 auto; }
-.side-col > #tab-prestige > #prestige-panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.side-col > #tab-prestige #prg-tasks { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.side-col > #tab-prestige > #prestige-panel > :not(#prg-tasks) { flex: 0 0 auto; }
+/* v5.4.1：右列三段为任务版 / 日志 / 故事线——任务版限高内滚，日志可拖拽固定高度，故事线吃掉剩余空间；
+   晋升面板迁入顶栏「档案」的晋升子页。 */
+.side-col > .projects-panel { flex: 0 0 auto; max-height: none; display: flex; flex-direction: column; }
+.side-col > .projects-panel > #projects { flex: 0 0 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.side-col > #tab-storyline { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.side-col > #tab-storyline > #storyline-panel { flex: 1 1 auto; height: auto; min-height: 120px; }
+.side-col > #tab-storyline.sl-collapsed { flex: 0 0 auto; }
+
+#btn-archive[data-prestige-ready="1"]::after {
+  content: '!';
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #0b0e14;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
+  animation: policy-pending-pulse 1.6s ease-in-out infinite;
+}
+.prg-prestige-head { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); margin-bottom: 4px; }
+.prg-prestige-head #prg-title-count { margin-left: auto; font-size: 11.5px; font-weight: 400; color: var(--text-2); }
+#prestige-panel { display: flex; flex-direction: column; }
+#prestige-panel #prg-tasks { max-height: min(46vh, 420px); overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; }
 
 /* v3.3.9 反馈①：中列标签内容独立滚动，页面本身不动 */
 .right-col { overflow: hidden; }
@@ -257,7 +301,7 @@ html.theme-light .wage-tip-pop .w-bad, html.theme-mint .wage-tip-pop .w-bad, htm
 
 /* 右列常驻面板：原 tab-pane 从标签页迁出，脱离 .on 显隐机制 */
 .side-col .panel { margin: 0; }
-.side-col #tab-storyline { display: block; }
+/* v5.4.1：故事线在右列改为弹性列（display 由上方 .side-col > #tab-storyline 设 flex） */
 /* v3.3.3 反馈②：成就常驻第一列（原 .side-col 规则同步） */
 .first-col .panel { margin: 0; }
 .first-col #tab-achievement { display: block; }
@@ -547,8 +591,13 @@ html.theme-light .wage-tip-pop .w-bad, html.theme-mint .wage-tip-pop .w-bad, htm
   letter-spacing: 2px;
 }
 
-/* v4.2.0 反馈②：政策 tab 有「可选未选」政策时挂感叹号，选定后消失（伪元素不碰 textContent） */
-#btn-policy[data-pending="1"]::after {
+/* v4.2.0 反馈②：大模块 tab 有可执行动作时挂感叹号（政策可选未选 / 宗教可对抗 / 星际可探索 /
+   深渊内赛车可参赛或维护），动作消失后自动撤下（伪元素不碰 textContent） */
+#btn-policy[data-pending="1"]::after,
+#btn-religion[data-pending="1"]::after,
+#btn-expedition[data-pending="1"]::after,
+#btn-rift-tab[data-pending="1"]::after,
+#abyss-subtabs [data-abyss-subtab="race"][data-pending="1"]::after {
   content: "!";
   display: inline-block;
   margin-left: 4px;
@@ -564,6 +613,7 @@ html.theme-light .wage-tip-pop .w-bad, html.theme-mint .wage-tip-pop .w-bad, htm
   vertical-align: middle;
   animation: policy-pending-pulse 1.8s ease-in-out infinite;
 }
+
 @keyframes policy-pending-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 
 /* ========== 商店网格 ========== */
@@ -720,24 +770,26 @@ html.theme-autumn .group-title-badge { color: #7a5200; }
 .bz-card .dealer-cost { white-space: nowrap; }
 
 /* v3.12.0 反馈②：AI 动作卡网格（五个动作同款卡面）
-   v4.0.0 反馈⑦：固定一行两个，与班组档案卡两列布局一致（窄屏由 @media 兜底回落单列）。 */
-.ai-action-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-@media (max-width: 520px) { .ai-action-grid { grid-template-columns: 1fr; } }
-.ai-action { background: var(--panel); border: 1px solid var(--border); border-radius: 5px; padding: 6px 8px; }
+   v4.0.0 反馈⑦：固定一行两个，与班组档案卡两列布局一致。
+   v5.4.0：恢复两列，同时收紧步进器，保证「＋」不越出卡框。 */
+/* v5.4.6：删掉自动采购后仍保持两列，不再把奇数末卡拉满整行。 */
+.ai-action-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.ai-action { background: var(--panel); border: 1px solid var(--border); border-radius: 5px; padding: 5px 6px; min-width: 0; overflow: hidden; }
 .ai-action-locked { border-style: dashed; opacity: .78; }
 /* v3.12.5 反馈②：名称与步进器同处一行——卡片高度从两行压到一行 */
-.ai-action-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.ai-crew { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
-.ai-crew > b { min-width: 26px; text-align: center; font-size: 13px; color: var(--text-2); }
+.ai-action-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }
+.ai-crew { display: flex; align-items: center; justify-content: flex-end; gap: 3px; flex: 0 0 auto; min-width: 78px; }
+.ai-crew > b { min-width: 28px; text-align: center; font-size: 12px; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* v3.12.3 反馈⑦：动作卡改为「名称 + 占编步进器」，占编 > 0 时左缘亮起表示正在执行 */
-.ai-action-name { font-size: 12px; color: var(--text-1); font-weight: 600; white-space: nowrap; }
+.ai-action-name { font-size: 12px; color: var(--text-1); font-weight: 600; white-space: nowrap; min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .ai-action.on { border-color: rgba(80,220,140,.45); box-shadow: inset 2px 0 0 var(--good); }
 /* v4.2.2 反馈②：＋/− 号此前 line-height:1 + padding:0 8px，全角字符字面顶满按钮上下缘
    （视觉上「碰到块的边缘」），且按钮净高 ~15px 不满足 ≥24×24 触控纪律。
    改为 inline-flex 居中 + min 尺寸，字符不再贴边。 */
 .ai-action .ai-crew-btn {
-  padding: 0 8px; font-size: 13px; line-height: 1;
-  min-width: 24px; min-height: 24px;
+  padding: 0; font-size: 12px; line-height: 1;
+  width: 22px; min-width: 22px; min-height: 22px;
+  flex: 0 0 22px;
   display: inline-flex; align-items: center; justify-content: center;
 }
 .ai-lock-hint { font-size: 11px; color: var(--text-3); margin-top: 3px; line-height: 1.6; }
@@ -1119,6 +1171,7 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
 .prg-task-tag { font-size:10px; padding:1px 5px; border-radius:3px; border:1px solid var(--border); color:var(--text-3); }
 .prg-task-num { margin-left:auto; font-size:11px; color:var(--text-3); font-variant-numeric: tabular-nums; }
 .prg-task-desc { font-size:11px; color:var(--text-2); line-height:1.6; margin:4px 0 6px; }
+.prg-task-desc:empty { display: none; }
 .prg-task-bar { height:4px; background:var(--border); border-radius:2px; overflow:hidden; }
 .prg-task-fill { height:100%; width:0%; background:linear-gradient(90deg,var(--accent),var(--purple)); transition:width .3s; }
 
@@ -1130,10 +1183,13 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
 }
 
 /* v5.2.17：顶栏「档案」大模块（与异兽平级）——回响/职级/深度/记忆 四子页签；晋升任务留在右列晋升面板 */
-.prg-aux { margin-top: 14px; border: 1px solid var(--border); border-radius: 8px; background: rgba(255,255,255,.02); padding: 10px; }
-.prg-aux-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-.prg-aux-head > span:first-child { font-size: 12px; font-weight: 600; color: var(--accent); letter-spacing: .5px; }
-.prg-aux-sum { font-size: 10.5px; color: var(--text-3); white-space: nowrap; }
+/* v5.4.0：档案去掉内嵌盒壳与重复标题，只保留一行资源摘要。 */
+.prg-aux-sum { display: block; margin-bottom: 8px; font-size: 10.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prg-rank-title { font-size: 12px; color: var(--text-2); line-height: 1.9; }
+.prg-rank-effects { margin-top: 5px; }
+.prg-rank-label { font-size: 11px; color: var(--text-3); line-height: 1.9; margin-bottom: 1px; }
+.prg-rank-effect { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 12px; line-height: 2; color: var(--text-2); }
+.prg-rank-effect b { color: var(--text-1); font-variant-numeric: tabular-nums; }
 .prg-subtabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 8px; }
 .prg-subpane { display: none; }
 .prg-subpane.on { display: block; }
@@ -1209,19 +1265,19 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
 .star-overview-mod > .religion-sec-head:first-child { margin-top: 0; }
 
 /* ========== 任务版 ========== */
-/* v3.3.7 反馈③：任务版尺寸固定——任务完成/新增时面板高度不再跳动（内容超出内部滚动） */
-/* v3.7.3 反馈④：高度缩到刚好放下 3 个任务——真实 Chrome 实测进行中卡 76px + 下边距 6px，
-   3 × (76 + 6) = 246px；第 4 个及以后（平行台扩容）在内部滚动。固定高度保留防跳动语义。 */
+/* v5.5.4（用户 12-16）：固定为恰好 3 张任务卡的高度（单卡 71.25px + 4px 间距 = 75.25px，3 张 225.75px → 226px），
+   超出内部滚动——不再撑高右列导致整页布局失效，也不裁掉第 3 张任务卡。 */
 #projects {
-  height: 246px;
+  height: 226px;
+  min-height: 226px;
   overflow-y: auto;
 }
 #projects .proj {
-  padding: 8px;
+  padding: 6px;
   border: 1px solid var(--border);
   border-radius: 4px;
-  margin-bottom: 6px;
-  font-size: 12px;
+  margin-bottom: 4px;
+  font-size: 11.5px;
 }
 
 #projects .pn {
@@ -1815,9 +1871,93 @@ body.paused .pet-grid .pet-card {
   margin: 10px 0 6px; font-size: 11px; color: var(--accent); font-weight: 600;
 }
 .religion-sec-total { margin-left: auto; color: var(--text-2); font-weight: 400; white-space: nowrap; }
+/* v5.4.1：线页签做视觉分级——一级线页签是实底胶囊，二级分类（建筑/宗室/编年史）是下划线页签，
+   避免两层长得一样像重复按钮。 */
+.religion-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 6px; }
+.religion-tab {
+  padding: 4px 12px; font-size: 12px; cursor: pointer; border-radius: 999px;
+  border: 1px solid var(--border); background: rgba(255,255,255,.04); color: var(--text-2);
+}
+.religion-tab:hover { border-color: var(--accent); color: var(--text-1); }
+.religion-tab.on {
+  background: var(--accent); border-color: var(--accent); color: #0b0e14; font-weight: 600;
+}
+.religion-subtabs { display: flex; gap: 6px 14px; row-gap: 10px; flex-wrap: wrap; margin: 10px 0 12px; border-bottom: 1px solid var(--border); }
+.religion-subtab {
+  background: none; border: none; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  padding: 9px 12px; font-size: 13px; line-height: 1.4; color: var(--text-3); cursor: pointer;
+  border-radius: 6px 6px 0 0;
+}
+.religion-subtab:hover { background: rgba(255,255,255,.04); }
+.religion-subtab:hover { color: var(--text-1); }
+.religion-subtab.on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.religion-duty-total { font-size: 11px; color: var(--text-3); margin: 2px 0 4px; }
+.duty-help { margin: 2px 0 4px; }
+.religion-overview-res {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px;
+  padding: 8px 10px; margin-bottom: 10px;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--bg-2, #141821);
+  font-size: 12px; color: var(--text-2);
+}
+.religion-overview-res b { color: var(--text-1); font-variant-numeric: tabular-nums; }
+.religion-res-cap { font-size: 11px; color: var(--text-3); }
+.religion-duty-summary {
+  margin-bottom: 8px; padding: 8px 10px;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--bg-2, #141821);
+}
+/* v5.5 星球大战：星区/船坞/英雄统一商店式卡面，等宽等高、按钮底部对齐 */
+.shop-grid.star-war-grid {
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  grid-auto-rows: 1fr;
+  align-items: stretch;
+}
+.shop-grid .item.star-war-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 132px;
+  cursor: default;
+}
+.shop-grid .item.star-war-card .btn { cursor: pointer; }
+.shop-grid .item.star-war-card .desc,
+.shop-grid .item.star-war-card .cost { margin-bottom: 0; }
+.shop-grid .item.star-war-card.owned { opacity: .72; }
+.star-war-act {
+  margin-top: auto;
+  padding-top: 2px;
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+}
+.star-war-act .btn { font-size: 11px; padding: 2px 10px; }
+.star-war-done { color: var(--good, #3fb950); font-size: 11px; }
+/* v5.5（第 25 轮）：星区进攻占用线程并消耗天数，卡面显示进度条与剩余天数 */
+.star-war-progress { width: 100%; display: flex; flex-direction: column; gap: 3px; }
+.star-war-progress-track { height: 6px; border-radius: 3px; overflow: hidden; background: var(--border); }
+.star-war-progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent, #4a9eff), var(--purple, #bc8cff)); transition: width .3s linear; }
+.star-war-progress-text { font-size: 10.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.religion-duty-summary > .duty-help { margin: 0 0 6px; font-size: 10.5px; color: var(--text-3); line-height: 1.7; }
+.religion-duty-stats { display: flex; flex-direction: column; gap: 4px; }
+.religion-duty-stat-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 11.5px; color: var(--text-2); line-height: 1.6; }
+.religion-duty-stat-row > b { color: var(--text-1); }
+.religion-subtabs + .religion-subpane > .religion-sec-head:first-child { margin-top: 2px; }
 /* v4.2.0：章节门禁未达标的区块角标（如「第 6 章解锁」） */
 .religion-gated { margin-left: auto; font-size: 10px; font-weight: 400; color: var(--warn); white-space: nowrap; }
 .religion-sec-off { color: var(--text-3); font-weight: 400; }
+/* v5.5：宗室对决按钮靠左，最近战果显示在按钮左侧，冷静期内保留到结束 */
+.religion-rival-row { display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.religion-rival-row > .btn { margin-left: 0; }
+.religion-rival-result { font-size: 11px; color: var(--text-2); line-height: 1.5; }
+.religion-tug { margin: 6px 0 4px; }
+.religion-tug-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 11px; color: var(--text-2); margin-bottom: 3px; }
+.religion-tug-head b { color: var(--text-1); }
+.religion-tug-track { position: relative; height: 12px; border-radius: 6px; overflow: hidden; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.08); }
+.religion-tug-track i { position: absolute; top: 0; bottom: 0; transition: width .3s linear; }
+.religion-tug-fill-a { left: 0; background: linear-gradient(90deg, rgba(63,185,80,.55), rgba(63,185,80,.25)); }
+.religion-tug-fill-b { right: 0; background: linear-gradient(270deg, rgba(248,81,73,.55), rgba(248,81,73,.25)); }
+.religion-tug-knot { position: absolute; top: 50%; width: 12px; height: 12px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--text-1); box-shadow: 0 0 0 2px rgba(0,0,0,.35); transition: left .3s linear; }
 #religion-panel { line-height: 1.6; }
 
 #religion-panel .off-stat { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; margin: 4px 0; background: rgba(255,255,255,.04); border-radius: 8px; font-size: 13px; }
@@ -2403,6 +2543,19 @@ h3.foldable-h3 b { color: var(--purple); font-weight: 600; }
 .orch-block + .orch-block { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border); }
 .orch-block-title { display: flex; align-items: baseline; gap: 6px; font-size: 12px; font-weight: 600; color: var(--accent); margin-bottom: 4px; }
 .orch-block-note { margin-left: auto; font-size: 10.5px; font-weight: 400; color: var(--text-3); white-space: nowrap; }
+/* v5.4.3：相位共鸣行用高亮表示当前相位/焦点，不再追加「当前 / 焦点」文字 */
+.res-phase-row { padding: 1px 4px; border-radius: 3px; }
+.res-phase-row.current { background: rgba(88, 166, 255, .14); color: var(--accent); }
+.res-phase-row.focused { box-shadow: inset 0 0 0 1px rgba(88, 166, 255, .45); }
+.res-layer-info { position: relative; cursor: help; }
+.res-layer-info:hover::after {
+  content: attr(data-tip);
+  position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 999;
+  width: max-content; max-width: 260px; white-space: normal;
+  background: var(--tip-bg); border: 1px solid var(--border); border-radius: 4px;
+  padding: 6px 8px; font-size: 11px; color: var(--tip-fg); line-height: 1.5;
+  pointer-events: none; box-shadow: 0 4px 12px rgba(0, 0, 0, .4);
+}
 /* v4.2.7 反馈①：卡片重设计——一行身份 + 一行数值/操作，杜绝旧三段式的纵向散乱与 baseline 错位。
    密度匹配数据型 UI：相关信息紧贴（gap 4~6px），行间仅一道细分隔，弱化卡片边框噪音。 */
 .crew-card { display: flex; flex-direction: column; gap: 3px; border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; background: var(--panel); border-left: 2px solid var(--border); min-width: 0; }
@@ -2560,8 +2713,8 @@ h3.foldable-h3 b { color: var(--purple); font-weight: 600; }
 .qs-fab:hover::after { pointer-events: auto; }
 .qs-fab:hover .qs-fab-pop,
 .qs-fab.kbd-open .qs-fab-pop { display: flex; }
-.save-actions { display: flex; gap: 4px; flex-wrap: wrap; } /* v4.2.3：四个入口（存快照/新建/导入/清档）改 2×2，窄下拉不再挤成一行 */
-.save-actions .btn { width: auto; flex: 1 1 calc(50% - 4px); padding: 4px 6px; font-size: 11px; white-space: nowrap; }
+.save-actions { display: flex; gap: 4px; flex-wrap: nowrap; } /* v5.x 反馈：存快照/新建/导入保持同一行（清档同排，暂停态由挂载样式隐藏） */
+.save-actions .btn { width: auto; flex: 1 1 0; min-width: 0; padding: 4px 4px; font-size: 11px; white-space: nowrap; }
 .save-list-label { font-size: 11px; color: var(--text-3); margin: 6px 0 4px; }
 .save-list { display: flex; flex-direction: column; gap: 6px; }
 .save-empty { font-size: 12px; color: var(--text-2); padding: 8px; border: 1px dashed var(--border); border-radius: 5px; }
@@ -2658,6 +2811,12 @@ html.theme-autumn body {
 
 /* v4.6.22 反馈③：已选政策不仅要「能看见」，还要一眼看出「已锁定、本周期不可改」
    v4.6.31 反馈⑤：最外层绿框去除（总表只剩标题文字），颜色下沉到每一行——每组一个专属色 */
+.policy-cooldown {
+  margin: 0 0 8px; padding: 6px 8px; border-radius: 4px;
+  border: 1px solid rgba(210,153,34,.35); background: rgba(210,153,34,.10);
+  color: var(--warn, #d29922); font-size: 12px; line-height: 1.5;
+}
+.policy-cooldown b { color: var(--warn, #d29922); }
 .policy-summary { margin: 10px 0 6px; }
 .policy-summary-head { font-size: 12px; color: var(--text-1); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .policy-summary-head b { color: var(--green); font-size: 13px; }
@@ -2823,9 +2982,7 @@ html.theme-autumn body {
 }
 /* v5.2.21（用户 12-15 第 5 轮反馈）：compact 条旧高 6px 会把条内 10px「剩余 X 天」裁掉 → 加高到 15px */
 .gd-bar.gd-bar-compact { height: 15px; margin: 4px 0 0; }
-/* v5.2.24（第 7 轮反馈④）：多车各一条进度条时纵向紧排，保持单条为 15px 可读高度 */
-.race-bars { display: flex; flex-direction: column; gap: 2px; }
-.race-bars .gd-bar.gd-bar-compact { margin: 0; }
+/* v5.3.2（用户 12-16）：多车接力成一条总进度条，不再纵向堆叠多条 */
 /* v5.2.5（用户 12-12）：纵向 flex 容器里 `flex:1 1 100%` 的基数解析为父容器高度，
    父高 auto 时塌成 0——残页/战线的条与「剩余 X 天」因此整条不可见。
    改成不参与 flex 分配 + 横向拉满，高度仍由上面的 8px 给定。 */
@@ -2848,17 +3005,35 @@ html.theme-autumn .gd-bar .gd-bar-label { color: #10151c; text-shadow: none; }
 .race-card { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; background: rgba(255, 255, 255, .02); }
 .race-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 20px; }
 .race-head b { color: var(--cyan); font-size: 13px; }
+.race-cars { display: flex; flex-direction: column; gap: 3px; }
+.race-car-state { display: flex; align-items: center; gap: 5px; font-size: 11px; line-height: 1.45; color: var(--text-2); }
+.race-car-state > i { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 7px; background: currentColor; box-shadow: 0 0 4px currentColor; }
+.race-car-state .race-car-level { flex: 0 0 auto; color: var(--text-3); font-weight: 700; }
+.race-car-state .race-car-state-label { flex: 1 1 auto; }
+.race-car-state .race-car-eta { flex: 0 0 auto; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.race-car-state.racing { color: var(--cyan); }
+.race-car-state.idle { color: var(--green); }
+.race-car-state.rest { color: var(--warn, #c8a24a); }
+.race-car-state.maint { color: var(--red, #f85149); }
+.race-car-state .race-car-state-label, .race-car-state .race-car-eta { color: inherit; }
 /* v5.2.18：购车卡在 P房 #race-car-shop（卡片不可点，仅「购车」按钮可点） */
 #race-car-shop .item { cursor: default; display: flex; flex-direction: column; gap: 6px; }
 #race-car-shop .item .name { margin-bottom: 0; }
 #race-car-shop .item .btn.tiny { align-self: flex-start; padding: 2px 10px; font-size: 11px; cursor: pointer; }
 #race-car-shop .item .btn.tiny:disabled { cursor: not-allowed; }
 #race-car-shop .item.cant { cursor: not-allowed; }
-.race-nums { display: flex; justify-content: space-between; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.race-num.racing { color: var(--cyan); }
-.race-num.idle { color: var(--green); }
-.race-num.rest { color: var(--warn, #c8a24a); }
-.race-num.maint { color: var(--red, #f85149); }
+/* v5.3.2（用户 12-16）：删卡片四态分类数字；顶部四盏彩灯 + 当前预计余烬收入 */
+.race-dash { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
+.race-lights { display: inline-flex; align-items: center; gap: 12px; }
+.race-light { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.race-light i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: currentColor; box-shadow: 0 0 6px currentColor; }
+.race-light b { color: inherit; font-size: 13px; font-weight: 700; }
+.race-light.racing { color: var(--cyan); }
+.race-light.idle { color: var(--green); }
+.race-light.rest { color: var(--warn, #c8a24a); }
+.race-light.maint { color: var(--red, #f85149); }
+.race-expected { margin-left: auto; color: var(--text-2); font-size: 12px; }
+.race-expected b { color: var(--purple); font-variant-numeric: tabular-nums; }
 /* v5.2.21：动作图标移到卡片右上角（与档位名同一行），放大到 17px；
    可点 = 亮边框 + hover 高亮，不可点 = disabled + .cant 置灰去色 + not-allowed 光标（差异一眼可辨） */
 .race-acts { display: inline-flex; align-items: center; gap: 4px; }
@@ -2881,3 +3056,16 @@ html.theme-autumn .gd-bar .gd-bar-label { color: #10151c; text-shadow: none; }
 html.theme-light .race-card,
 html.theme-mint .race-card,
 html.theme-autumn .race-card { background: rgba(0, 0, 0, .03); }
+
+
+/* v5.4.0：编年史升级项的故事/线索文案 */
+.chron-story {
+  margin: 2px 0 6px;
+  padding: 5px 8px;
+  border-left: 2px solid rgba(200, 162, 74, .55);
+  border-radius: 0 4px 4px 0;
+  background: rgba(255, 255, 255, .025);
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 1.7;
+}

@@ -53,7 +53,7 @@ export function defaultState() {
     // 晋升/永恒
     prestige: 0, prestigePoints: 0, runTalent: null,
     // 5.3 晋升层：PP 开局协议（本局）、记忆碎片（跨局）、拾取记忆窗口、ES 玩法深度节点
-    ppProtocol: null, memoryShards: 0, memoryPick: null, depthNodes: {},
+    ppProtocol: {}, memoryShards: 0, memoryPick: null, depthNodes: {},
     eternal: {},
     // v2.8.4：湮灭残片（崩溃转生 +1，暂无消费用途，仅保留）+ 深渊遗存（轮回携带）+ RP 研究升级
     abyssSplinter: 0, relicLegacy: {}, rpTheories: {},
@@ -72,7 +72,7 @@ export function defaultState() {
     _petBuys: {}, // v4.8.9：口粮/零食分档解锁计数（dry/meat/brew/snack，跨晋升保留）
     _projOnce: {}, // v2.8.0 反馈⑥：一次性任务 kind 的已刷记录（key = `${res}.${metric}`）
     // 探索/宗教
-    expeditions: [], expeditionsDone: 0, galaxyDone: {}, // v3.12.7 ⑦：按星系的探索回数（深空殖民入口门槛；星际里程碑已并入成就）
+    expeditions: [], expeditionsDone: 0, galaxyDone: {}, expeditionAuto: {}, // v3.12.7 ⑦：按星系的探索回数（深空殖民入口门槛；星际里程碑已并入成就）
     cosmos: { lv: {} }, // v3.0.3 后续反馈④：宇宙探索工程等级（本局制，晋升重置）
     chaptersUnlocked: {}, // v2.8.5 A3：故事线章节解锁持久化（图鉴）
     devotion: 0, transcend: 0, secretSanctums: {}, // v2.8.6 B1a：虔诚/超验/隐密圣学（跨周期）
@@ -111,7 +111,7 @@ export function defaultState() {
     riftEmber: 0, riftUpgrades: {}, riftExpedition: null,
     riftLevelTech: 0, // v3.3.9 反馈⑤：裂隙等级科技（EP+DM，科技树无限升级；跨转生保留）
     // v5.2.1：P房 / 深渊赛车（本局制）——每档车实例、内存、自动解锁、20 场胜负窗口
-    racing: { cars: {}, mem: 0, auto: {}, autoMaint: false, rng: 1, round: { n: 0, wins: 0 }, totalRaces: 0, totalWins: 0 },
+    racing: { cars: {}, chain: {}, mem: 0, auto: {}, autoMaint: false, rng: 1, round: { n: 0, wins: 0 }, totalRaces: 0, totalWins: 0 },
     // v5.2.2：裂隙强化 / 遗物「逐项游戏天工期」——每条记录 { startMs, durDays }，按 track:id 索引。
     abyssWork: { rift: {}, relic: {} },
     starCps: 0, fuelMode: false, // v3.4.6 反馈③：星际燃料 CPS（星图探索产出 · 宇宙探索/殖民升级货币 · 燃料模式持续燃烧加速全局）
@@ -150,7 +150,8 @@ export function defaultState() {
     // v3.11.3：crew = 每个动作「绑定（占编）」的助手数；开启自动占编 crewSize，关闭/解绑释放，不消耗。
     ai: { autoUpgrade: false, autoHire: false, autoClaim: false, reserve: BALANCE.ai.defaultReserve, timer: 0,
         autoBuild: false, autoBuildUnlocked: false,
-        autoTech: false, autoFeed: false, autoFeedUnlocked: false, autoMem: false, autoMemUnlocked: false, assistants: 0, crew: {}, actionCounts: {}, _stallWarnAt: 0 },
+        autoTech: false, autoFeed: false, autoFeedUnlocked: false, autoMem: false, autoMemUnlocked: false,
+        autoSnack: false, autoSnackFeed: false, assistants: 0, crew: {}, actionCounts: {}, _stallWarnAt: 0 },
     // v2.8.21 ③：自动研究开关默认字段；v3.10.5：alloc 改 assistants（助手=一次性消耗品，无编队/槽位/按类型分配）
     // v3.11.2：删除 assistantsSpent / supplyTimer（不再消耗 / 不再补给）；_stallWarnAt 复用于「编制不足」告警节流。
     // 随 NESTED_DEFAULT_KEYS 里的 'ai' 自动兜底旧档，SAVE_VERSION 保持 6。
@@ -395,6 +396,13 @@ export function load() {
       }
     }
     const out = { ...defs, ...normalizeCrew(migrated), _version: SAVE_VERSION };
+    // 5.3 开局协议多选：旧档的单协议 { id, tier, gameplay } 迁移为映射表；空值归一为 {}
+    if (out.ppProtocol && typeof out.ppProtocol === 'object' && out.ppProtocol.id) {
+      const legacy = out.ppProtocol;
+      out.ppProtocol = legacy.id ? { [legacy.id]: { tier: Math.max(1, Math.floor(Number(legacy.tier) || 1)), gameplay: legacy.gameplay || null } } : {};
+    } else if (!out.ppProtocol || typeof out.ppProtocol !== 'object' || Array.isArray(out.ppProtocol)) {
+      out.ppProtocol = {};
+    }
     // v4.0.5：职级点必须是整数。历史版本 ppMult() 的 √2 / ×3 曾写出 1.41421356…，
     //   只在结算侧 round 挡不住已经落盘的旧档小数（顶栏会一直显示长小数），
     //   所以读取侧再收敛一次：旧档一次性变整数，新档本就不会产生小数。

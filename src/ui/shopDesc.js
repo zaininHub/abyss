@@ -31,7 +31,6 @@ export function stripPct(desc) {
  * @param {()=>number} deps.staffOutputPerSec
  * @param {(bucket:string, id:string, fn:()=>number)=>number} deps.withTempLv
  * @param {Record<string, ()=>number>} deps.vaultCaps      rp_vault/dm_vault/pt_vault/faith_vault → 当前上限
- * @param {Record<string, ()=>{floor:number, ratio:number}>} deps.vaultParts  产出基座明细（可选）
  */
 export function createShopDesc(deps) {
   const vaultRes = [
@@ -50,13 +49,7 @@ export function createShopDesc(deps) {
     const before = capFn();
     const after = deps.withTempLv('upgrades', u.id, capFn);
     if (after <= before) return `${label} 上限 ${deps.fmt(before)}`;
-    let s = `${label} 上限 +${deps.fmt(after - before)}`;
-    const partsFn = deps.vaultParts && deps.vaultParts[u.id];
-    if (partsFn) {
-      const p = partsFn();
-      if (p && p.floor > 0) s += ` · 产出基座 ${deps.fmt(p.floor)}（EP 上限 +${Math.round(p.ratio * 100)}%）`;
-    }
-    return s;
+    return `${label} 上限 +${deps.fmt(after - before)}`;
   }
 
   function threadEffectDesc(u) {

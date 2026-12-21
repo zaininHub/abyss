@@ -19,6 +19,7 @@ import {
 import { lineRule, lineFlag, LINE_RULE_KEYS as K } from '../core/lineRules.js';
 import { researchMult } from '../core/research.js';
 import { orchestrationMult } from '../core/orchestration.js';
+import { resonanceEffectMult } from '../core/resonance.js';
 import { V21_BUILDINGS, buildingCostV21 } from '../data/buildings.js';
 import { esCapForChapter, ppQuotaLeft, esQuotaLeft } from '../data/rewardCaps.js';
 import { prestigeNeedFor, compressCps, cpsCapFor } from '../data/curve.js';
@@ -26,6 +27,9 @@ import { prestigeGainOf, esGainOf } from '../core/prestigeMath.js';
 import { rankOf, rankPassivePoints, protocolEffects } from '../core/meta.js'; // 5.3：职级被动 / PP 开局协议
 import { relicMult } from '../data/relics.js';
 import { mirrorGlobalMult, mirrorOfflineMult } from './mirror.js';
+import {
+  shapeGlobalMult, shapeRpMult, shapeOfflineMult, shapeDmMult, shapeCapMult,
+} from '../data/shapes.js';
 import {
   threadBindOutputFactor, threadBindSalaryFactor, converterThreadBoost,
   leaderGlobalMult, threadLevel, threadLevelMult, converterEnabled, leaderLvOf,
@@ -122,19 +126,40 @@ export function tidePhaseInfo(idx, st = S) {
   return phases[idx % phases.length];
 }
 
-export function tideMult(key, st = S) {
-  const ph = tidePhaseInfo(st.tidePhase, st);
+// 相位共鸣：增强当前相位的增益、削弱减益。
+//   - 增益：产出/薪资/正面事件时长向上放大，科技价/航行时间/负面事件权重向下放大；
+//   - 减益：以 boost 为分母向 1 收敛（负面更轻），不反向超过 1。
+function amplifyTideBenefit(key, m, boost) {
+  if (!(boost > 1) || m === 1) return m;
+  const higherBetter = key === 'ep' || key === 'salary' || key === 'eventGoodDur';
+  const lowerBetter = key === 'techCost' || key === 'expeditionTime' || key === 'eventBad';
+  if (!higherBetter && !lowerBetter) return m;
+  if (higherBetter) {
+    return m > 1 ? 1 + (m - 1) * boost : 1 - (1 - m) / boost;
+  }
+  return m < 1 ? 1 - (1 - m) * boost : 1 + (m - 1) / boost;
+}
+export function tideMultForPhase(key, phaseIdx, st = S) {
+  const ph = tidePhaseInfo(phaseIdx, st);
   // v2.8.4：零熵协议——潮汐负面效果减半（不再免疫，只减缓）
   // v3.7.0：秩序线「逻辑稳流」在此叠加规则（与科技取同一 soften 通道，不重复乘算）
   const soften = lineRule(K.TIDE_NEGATIVE, hasTech('zero_entropy', st) ? 0.5 : 0, st);
   const halve = (m) => (soften > 0 && m !== 1) ? (m < 1 ? 1 - (1 - m) * soften : 1 + (m - 1) * soften) : m;
-  if (key === 'ep') return halve(ph.epMult);
-  if (key === 'salary') return halve(ph.salaryMult);
-  if (key === 'techCost') return halve(ph.techCostMult);
-  if (key === 'eventBad') return halve(ph.eventBadWeight);
-  if (key === 'eventGoodDur') return halve(ph.eventGoodDur);
-  if (key === 'expeditionTime') return halve(ph.expeditionTimeMult ?? 1);
-  return 1;
+  let m = 1;
+  if (key === 'ep') m = halve(ph.epMult);
+  else if (key === 'salary') m = halve(ph.salaryMult);
+  else if (key === 'techCost') m = halve(ph.techCostMult);
+  else if (key === 'eventBad') m = halve(ph.eventBadWeight);
+  else if (key === 'eventGoodDur') m = halve(ph.eventGoodDur);
+  else if (key === 'expeditionTime') m = halve(ph.expeditionTimeMult ?? 1);
+  const cur = ((Number(st && st.tidePhase) || 0) % 4 + 4) % 4;
+  const target = ((Number(phaseIdx) || 0) % 4 + 4) % 4;
+  if (target !== cur) return m;
+  return amplifyTideBenefit(key, m, resonanceEffectMult(st));
+}
+
+export function tideMult(key, st = S) {
+  return tideMultForPhase(key, st.tidePhase, st);
 }
 
 // ========== 矩阵腐化（v2.0 §3） ==========
@@ -339,6 +364,7 @@ export function globalMult(st = S) {
   //   旧版信仰线 ×3 写在压缩之后，等于绕过防无限滚钳制（本次 review 修复的数值缺陷）。
   m *= lineRule(K.GLOBAL_MULT, 1, st);
   if (lineFlag(K.SYMBIOSIS, st)) m *= 1.05; // 深渊线「共生」：高腐化时的小额回报
+  m *= shapeGlobalMult(st); // v5.x 异形·拂泽：随组织解锁显形，固定全局加成
   if (m > B.softCapThreshold) {
     m = B.softCapThreshold + Math.sqrt(m - B.softCapThreshold) * B.softCapFactor;
   }
@@ -363,7 +389,7 @@ export function rpProdPerSec(st = S) {
   // （十几条绑定线程 ×14 时实际汇率被压到 1/14，RP 获取过快且卡面显示 +0 RP/s），现钳制后口径自洽
   // v3.12.0 反馈⑫：职级点同样加速 RP 这类独立资源产出（不只 EP）
   // 5.3：PP 开局协议「研究优先」改写 RP 产出乘区
-  return (BALANCE.atrium.rate || 0.15) * n * Math.min(converterThreadBoost('atrium'), 2) * prestigeBoost(st) * protocolEffects(st).rpMult;
+  return (BALANCE.atrium.rate || 0.15) * n * Math.min(converterThreadBoost('atrium'), 2) * prestigeBoost(st) * protocolEffects(st).rpMult * shapeRpMult(st);
 }
 export function rpDistillRate(st = S) {
   const lv = st.upgrades['rp_distill'] || 0;
@@ -441,7 +467,7 @@ export function offlineCap(st = S) {
 // v3.2.4 反馈⑤：离线效率统一口径 = 基础率（天赋/永恒离线/遗物等）× 离线协议研究（+12%/级）——
 // 原面板展示/暂停预览/暂停结算漏乘 researchMult('offline')，「离线协议」升级后当前离线效率不涨
 export function offlineEffRate(st = S) {
-  return offlineRate(st) * researchMult('offline') * mirrorOfflineMult(); // v2.5.0：冷存储 + 静谧议席
+  return offlineRate(st) * researchMult('offline') * mirrorOfflineMult() * shapeOfflineMult(st); // v2.5.0：冷存储 + 静谧议席；v5.x 异形·约印
 }
 
 export function ppMult(st = S) {
@@ -612,7 +638,7 @@ export function vehicleDmPerMin(st = S, ignoreSwitch = false) {
   // 两轨不同步 → 页头显示「探采中」但 rate=0（永不采集）、关掉也不影响消耗。
   // v5.2.3：ignoreSwitch 仅供「设施卡展示名义速率」使用，结算链路一律保持原口径（不带第二参）。
   if (!ignoreSwitch && !converterEnabled('vehicles')) return 0;
-  return vehicleBaseDmPerMin(st) * vehicleRateMult(st, ignoreSwitch);
+  return vehicleBaseDmPerMin(st) * vehicleRateMult(st, ignoreSwitch) * shapeDmMult(st);
 }
 // 单次采集到账（确定性按速率计算，60s 节拍由 vehicles.tickVehicleCollect 承担；小数累加进 st.dm）
 export function collectVehicleDm(st = S) {
@@ -626,6 +652,16 @@ export function vehicleEpPerDm(st = S) {
   // v3.6.1：几何单价（不取整）委托 pricing.js
   const raw = geomCostRaw({ base: BALANCE.vehicles.epPerDm, growth: BALANCE.vehicles.epPerDmGrowth || 1, owned: 0, qty: total, mult: 1 });
   return raw;
+}
+
+/** v5.4.0：探采平台对外售价——按设施等级走单条几何曲线（灵感工坊口径）。 */
+export function probePlatformCost(st = S) {
+  const owned = BALANCE.vehicles.ids.reduce((n, id) => n + (((st.upgrades || {})[id]) || 0), 0);
+  return geomCostBase({
+    base: BALANCE.vehicles.platformBase,
+    growth: BALANCE.vehicles.platformGrowth,
+    owned, qty: 0,
+  });
 }
 // ========== v1.3 L1：科技成本潮汐乘数 ==========
 // v2.8.7：科技树成本多资源（综合产物齐耗，量最大）——cost 为 {rp,ep,dm...} 对象；退潮乘数仅作用于 RP 部分
@@ -861,13 +897,14 @@ function capParts(base, per, ratio, key, st = S) {
   const lv = (st.upgrades && st.upgrades[key]) || 0;
   const vault = vaultCap(0, per, lv, st);
   const floor = ratio ? prodCapFloor(ratio, st) : 0;
-  return { base, vault, floor, ratio: ratio || 0, total: Math.round(base + vault + floor) };
+  return { base, vault, floor, ratio: ratio || 0, total: Math.round((base + vault + floor) * shapeCapMult(st)) };
 }
-export function rpCap(st = S) { return capParts(2500, 400, 0.25, 'rp_vault', st).total; } // v2.8.30 ⑤：RP 上限首给减少（5000→2500）
+// v5.5（用户 12-16）：星际同调数值过高，RP/PT 基座比例大幅下调（0.25→0.05 / 0.18→0.03）。
+export function rpCap(st = S) { return capParts(2500, 400, 0.05, 'rp_vault', st).total; } // v2.8.30 ⑤：RP 上限首给减少（5000→2500）
 export function dmCap(st = S) { return capParts(1000, 100, 0, 'dm_vault', st).total; }
-export function ptCap(st = S) { return capParts(1000, 200, 0.18, 'pt_vault', st).total; }
-export function rpCapParts(st = S) { return capParts(2500, 400, 0.25, 'rp_vault', st); }
-export function ptCapParts(st = S) { return capParts(1000, 200, 0.18, 'pt_vault', st); }
+export function ptCap(st = S) { return capParts(1000, 200, 0.03, 'pt_vault', st).total; }
+export function rpCapParts(st = S) { return capParts(2500, 400, 0.05, 'rp_vault', st); }
+export function ptCapParts(st = S) { return capParts(1000, 200, 0.03, 'pt_vault', st); }
 export function dmCapParts(st = S) { return capParts(1000, 100, 0, 'dm_vault', st); }
 // v3.12.13：资源增减全局统计（任务进度口径：累计获得 / 累计花费）。
 // 任务系统据此为「已解锁资源」生成 获取 / 消耗 / 相关升级 三类任务，未解锁资源绝不刷出。
@@ -993,6 +1030,8 @@ export function multBreakdown(st = S) {
   const lineG = lineRule(K.GLOBAL_MULT, 1, st);
   if (lineG !== 1) parts.push(`线专属全局 ×${lineG.toFixed(2)}`);
   if (lineFlag(K.SYMBIOSIS, st)) parts.push('共生 ×1.05');
+  const shapeG = shapeGlobalMult(st);
+  if (shapeG !== 1) parts.push(`异形·拂泽 ×${shapeG.toFixed(2)}`);
   // v4.6.51 反馈②：补全 globalMult 尾段与 computeCps 层的漏列乘区——此前弹窗只列到共生，
   //   镜像/深渊之心/回响/虔敬/政策（EP·全局）/班组研究/燃料模式/薪资状态/懒惰/数据中心/
   //   临时增益/休眠补偿/暴击/腐化/潮汐/效能编排/研究（EP·全局）/遗存/长线科技全部缺席，
@@ -1087,7 +1126,7 @@ export function displayedDrainBreakdown(st = S) {
   if (sal > 0.005) parts.push(`线程薪资 -${fmtRatePerDay(sal)}`);
   // v4.3.23 反馈①：领导津贴行删除（津贴机制整体下线，领导消耗并入普通薪资）
   const probe = probeDrainPerSec(st);
-  if (probe > 0.005) parts.push(`载具探采 -${fmtRatePerDay(probe)}`);
+  if (probe > 0.005) parts.push(`探采平台 -${fmtRatePerDay(probe)}`);
   const faith = faithDrainNow(st); // v2.8.30 ③：信仰生产消耗（圣所产出时）
   if (faith > 0.005) parts.push(`信仰生产 -${fmtRatePerDay(faith)}`);
   const hatch = hatchDrainPerSec(st); // v3.2.1 反馈⑥：异兽孵化 EP 扣减计入消耗值
@@ -1312,7 +1351,7 @@ export function epStorageCap(st = S) {
     const floor = Math.min(Math.max(timeFloor, baseCap * mult), baseCap * hardRatio);
     if (isFinite(floor) && floor > 0 && isFinite(cap) && cap > 0) cap = Math.max(cap, floor);
   }
-  return Math.round(cap);
+  return Math.round(cap * shapeCapMult(st));
 }
 
 // ========== v3.0.8：存储类文案统一口径 ==========

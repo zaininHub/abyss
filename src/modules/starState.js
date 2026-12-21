@@ -29,6 +29,8 @@ export function starState() {
   if (typeof st.fuelUnlocked !== 'boolean') st.fuelUnlocked = !!S.fuelMode;
   if (!st.papers || typeof st.papers !== 'object') st.papers = {};
   if (!Number.isFinite(st.starCore)) st.starCore = 0;
+  // v5.8：兵营产兵消耗能量，能量来源为星际探索；旧档按已完成探索次数补发。
+  if (!Number.isFinite(st.energy)) st.energy = Math.max(0, (Number(S.expeditionsDone) || 0) * 10);
   if (!st.gacha || typeof st.gacha !== 'object') {
     st.gacha = { pity5: 0, pity4: 0, total: 0, seed: 0, owned: {} };
   }
@@ -68,13 +70,21 @@ export function galacticState() {
   if (g.faction === undefined) g.faction = null;
   if (!Number.isFinite(g.credits)) g.credits = 0;
   if (!Number.isFinite(g.kyber)) g.kyber = 0;
+  if (!Number.isFinite(g.troops)) g.troops = 0; // v5.5：兵员（军队资源，来自星际线程）
+  if (!Number.isFinite(g.barrackLv)) g.barrackLv = 0; // v5.7：兵营等级（军事转化升级）
   if (!g.sectors || typeof g.sectors !== 'object') g.sectors = {};
   if (!g.fleet || typeof g.fleet !== 'object') g.fleet = {};
   if (!g.heroes || typeof g.heroes !== 'object') g.heroes = {};
   if (!Array.isArray(g.builds)) g.builds = [];
+  if (!g.attacks || typeof g.attacks !== 'object') g.attacks = {}; // v5.5：进行中的星区进攻
   if (!g.tasks || typeof g.tasks !== 'object') g.tasks = {};
   if (!Number.isFinite(g.lastRaidDay)) g.lastRaidDay = 0;
   if (!Number.isFinite(g.raidsRepelled)) g.raidsRepelled = 0;
+  if (g.raid === undefined) g.raid = null; // v5.8：待迎战的敌方卷土重来任务
+  if (g.raid && typeof g.raid !== 'object') g.raid = null;
+  if (!Number.isFinite(g.raidHintAt)) g.raidHintAt = -1; // 上一次已给出隐晦反攻预警的 lastRaidDay
+  if (!Number.isFinite(g.wounded)) g.wounded = 0; // 伤兵营
+  if (!Number.isFinite(g.drillLv)) g.drillLv = 0; // 转化训练等级
   if (!g.deathStar || typeof g.deathStar !== 'object') g.deathStar = { progress: 0, phase: 0, won: false, penalized: false, assaulted: false };
   const ds = g.deathStar;
   if (!Number.isFinite(ds.progress)) ds.progress = 0;

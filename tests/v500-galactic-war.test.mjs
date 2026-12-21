@@ -32,19 +32,30 @@ test('W1 战争线解锁：12 次探索 ∧ 第 5 章', () => {
   assert.equal(W.warUnlocked(), false);
 });
 
-test('W2 阵营：首次免费选择，星区母港默认控制', () => {
+test('W2 阵营：首次免费选择，星区母港也需进攻攻占', () => {
   base();
   assert.equal(W.faction(), null);
   assert.equal(W.chooseFaction('rebel').ok, true);
   assert.equal(W.faction(), 'rebel');
-  assert.equal(W.sectorState('local').controlled, true, '母港默认控制');
+  assert.equal(W.sectorState('local').controlled, false, '母港不再默认控制');
   assert.equal(W.sectorState('mars').controlled, false);
+  starState().threads = { st_luke: { lv: 1, active: false, mood: '正常' } };
+  galacticState().fleet.scout = 1;
+  const r = W.attackSector('local');
+  assert.equal(r.ok, true, '本地泡需要进攻');
+  assert.equal(r.started, true, '进攻占用线程并按天数推进');
+  starState().day += 1;
+  W.tickGalactic(0);
+  assert.equal(W.sectorState('local').controlled, true, '打掉本地守备队后控制');
 });
 
 test('W3 舰队：建造扣信用点/CPS，游戏天推进后入列，战力生效', () => {
   base();
   W.chooseFaction('rebel');
+  // v5.5：船坞按外星星区数逐步解锁，突击舰需已控制 3 个外星星区
+  for (const id of ['mars', 'jupiter', 'centauri']) W.sectorState(id).controlled = true;
   galacticState().credits = 10000;
+  starState().threads.st_luke = { lv: 1, active: false, mood: '正常' };
   const before = W.fleetPower();
   assert.equal(W.buildShip('assault').ok, true);
   starState().day += 3; // assault 建造 2 天
@@ -57,10 +68,16 @@ test('W3 舰队：建造扣信用点/CPS，游戏天推进后入列，战力生�
 test('W4 星区：进攻削减驻军，归零后控制并产生收益', () => {
   base();
   W.chooseFaction('rebel');
+  starState().threads = { st_luke: { lv: 1, active: false, mood: '正常' } };
   galacticState().fleet.assault = 5; // 450 战力
   const income0 = W.sectorIncomePerSec();
+  assert.equal(W.attackSector('local').ok, true, '先攻占本地泡');
+  starState().day += 1;
+  W.tickGalactic(0);
   const r = W.attackSector('mars'); // 驻军 30
   assert.equal(r.ok, true);
+  starState().day += 2;
+  W.tickGalactic(0);
   assert.equal(W.sectorState('mars').controlled, true);
   assert.ok(W.sectorIncomePerSec() > income0);
 });
@@ -88,19 +105,25 @@ test('W5 基础任务：首次征召后开放，需空闲线程并扣 CPS，完�
 test('W6 帝国反攻：防御不足丢星区，防御足够计入击退次数', () => {
   base({ chapter: '8' });
   W.chooseFaction('rebel');
+  W.sectorState('local').controlled = true;
   W.attackSector('mars');
   galacticState().sectors.mars.controlled = true;
   galacticState().lastRaidDay = -100;
   // 无舰队 → 反攻成功，火星失守
   starState().day = 0;
   W.tickGalactic(0);
+  assert.ok(galacticState().raid, '反攻先刷成待迎战任务');
+  assert.equal(W.sectorState('mars').controlled, true, '未迎战前星区不会自动丢失');
+  assert.equal(W.fightRaid().won, false, '无舰队迎战失败');
   assert.equal(W.sectorState('mars').controlled, false);
-  // 有强大舰队 → 击退
+  // 有强大舰队 → 主动迎战击退
   galacticState().sectors.mars.controlled = true;
   galacticState().fleet.destroyer = 5;
   galacticState().lastRaidDay = -100;
   const repelled0 = galacticState().raidsRepelled || 0;
   W.tickGalactic(0);
+  assert.ok(galacticState().raid, '再次刷出迎战任务');
+  assert.equal(W.fightRaid().won, true, '强大舰队主动迎战成功');
   assert.equal(galacticState().raidsRepelled, repelled0 + 1);
 });
 
@@ -147,6 +170,7 @@ test('W9 战争线只使用星际货币：不直接改动大世界资源', () =>
   galacticState().credits = 1e6;
   galacticState().fleet.assault = 5;
   const main = { ep: S.ep, rp: S.rp, pt: S.pt, dm: S.dm, faith: S.faith, es: S.es, vs: S.vs };
+  W.sectorState('local').controlled = true;
   W.attackSector('mars');
   W.buildShip('scout');
   W.tickGalactic(0);

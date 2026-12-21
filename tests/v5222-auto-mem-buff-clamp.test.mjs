@@ -109,14 +109,14 @@ test('v5222-6 自动买内存：注册表 + 激活卡 + 执行器（缺内存才
   AI.setCrew('mem', 2);
   assert.equal(S.ai.crew.mem, 2);
   const dm0 = S.dm;
-  assert.equal(AI.tickAI(5), true, '决策周期触发自动买内存');
+  assert.equal(AI.tickAI(150), true, '决策周期触发自动买内存');
   assert.equal(S.racing.mem, t4.memPerMaint, '按缺口补足 1 份');
   assert.equal(S.dm, dm0 - RACE.memDmCost, '消耗 1 份 DM');
   assert.equal(AI.actionCounts().mem, 1);
 
   // 已补足 → 不再购买
   const dm1 = S.dm;
-  AI.tickAI(5);
+  AI.tickAI(150);
   assert.equal(S.dm, dm1, '缺口为 0 不重复购买');
   assert.equal(AI.actionCounts().mem, 1);
 
@@ -131,7 +131,7 @@ test('v5222-6 自动买内存：注册表 + 激活卡 + 执行器（缺内存才
   car.s = 'maint'; car.task = null;
   S.dm = 0;
   const c0 = AI.actionCounts().mem;
-  AI.tickAI(5);
+  AI.tickAI(150);
   assert.equal(AI.actionCounts().mem, c0, 'DM 不足不执行');
   assert.equal(S.racing.mem, 0);
 
@@ -145,7 +145,7 @@ test('v5222-6 自动买内存：注册表 + 激活卡 + 执行器（缺内存才
   const shop = stripJs(read('src/modules/shop.js'));
   assert.match(shop, /dataset\.autoMemActivate = '1'/, '商城研究点有激活卡');
   assert.match(shop, /data-auto-mem-activate/, '激活卡点击委托');
-  assert.match(shop, /if \(g\.key === 'ai' && pitUnlocked\(S\) && !autoMemUnlocked\(\)\)/, '激活卡门控');
+  assert.match(shop, /if \(g\.key === 'ai' && autoMemActivable\(\)\)/, '激活卡门控：条件不满足直接不渲染');
   const aiSrc = stripJs(read('src/modules/ai.js'));
   assert.match(aiSrc, /a\.id !== 'mem' \|\| autoMemUnlocked\(\)/, '面板按激活态渲染动作卡');
   assert.match(aiSrc, /mem: \(\) => !!\(S\.ai && S\.ai\.autoMemUnlocked && pitUnlocked\(S\)\)/, '执行前置');
@@ -164,12 +164,15 @@ test('v5222-6b 自动买内存受注册表统一占编/一键全关管理', () =
   assert.equal(AI.crewOf('mem'), 0, '占编释放');
 });
 
-test('v5222-3/2 赛车 UI：四态说明移入标题悬浮窗，图例行移除，内存按钮去悬浮', () => {
+test('v5222-3/2 赛车 UI：顶部四色状态灯 + 预计余烬，逐车图例行移除', () => {
   const src = stripJs(read('src/modules/racingPanel.js'));
   assert.ok(!/function legendHtml/.test(src), '图例行函数已删除');
   assert.ok(!/race-legend/.test(src), '面板不再渲染可见图例行');
-  assert.match(src, /const RACE_STATUS_TIP = '四色数字依次：比赛中 \/ 空闲 \/ 休息 \/ 待维护';/, '状态说明精简成一句');
-  assert.match(src, /if \(shown\) title\.dataset\.tip = RACE_STATUS_TIP; else delete title\.dataset\.tip;/, '挂到 #race-title 悬浮窗');
+  assert.match(src, /const RACE_STATE_LABEL = Object\.freeze\(\{ idle: '空闲', racing: '比赛中', rest: '休息', maint: '待维护' \}\)/, '状态说明覆盖四色灯');
+  assert.match(src, /data-race-light-n="\$\{k\}"/, '顶部按颜色渲染四盏状态灯');
+  assert.match(src, /data-race-car="\$\{t\.id\}:\$\{c\.idx\}"/, '逐车状态行带数据标记');
+  assert.match(src, /race-car-eta/, '逐车状态显示剩余天数');
+  assert.match(src, /data-race-expected/, '顶部展示当前预计余烬收入');
   assert.match(src, /<span class="race-ico-ico">🏁<\/span><\/button>/, '参赛图标包内层，置灰不影响气泡');
   assert.match(src, /<span class="race-ico-ico">🔧<\/span><\/button>/, '维护图标包内层');
   const b0 = src.indexOf('data-race-mem-buy');
@@ -177,6 +180,6 @@ test('v5222-3/2 赛车 UI：四态说明移入标题悬浮窗，图例行移除�
   assert.ok(!/data-tip=/.test(buy), '内存购买按钮去除悬浮');
   assert.match(buy, /aria-label="购买 1 份内存/, '可读性保留在 aria-label');
   const css = read('src/style.css');
-  assert.match(css, /#race-title\[data-tip\]/, '标题悬浮窗样式');
+  assert.ok(!/#race-title/.test(css), '已移除赛车标题样式');
   assert.ok(!/\.race-legend/.test(css), '旧图例样式已清理');
 });

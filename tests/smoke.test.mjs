@@ -209,15 +209,15 @@ t('R1：线程裸产出不再叠加全局乘数（单线程基础 3 × 0.8 = 2.4
   assert.ok(Math.abs(staffOutputPerSec() - 2.4) < 1e-9, `线程产出 ${staffOutputPerSec()}`);
   S.prestigePoints = 0; S.cultists = [];
 });
-t('v4.8.10：存储节点/备用粮仓曲线保持，EP 门槛统一下调（粮仓 9.6K/20 级；存储节点 36K/无限）', () => {
+t('v5.5：存储节点/深井仓储涨价并压低容量（粮仓保持 9.6K/20 级；存储节点 120K/无限、+6,000 起 ×1.10）', () => {
   const st = UPGRADES.find(u => u.id === 'storage');
   const rb = UPGRADES.find(u => u.id === 'reserve_bin');
   assert.ok(st && rb, 'UPGRADES 应含 storage/reserve_bin 项');
-  assert.equal(st.base, 36000); // v4.8.10 反馈⑥：存储节点 base ×0.8
-  assert.equal(st.growth, 1.20);
+  assert.equal(st.base, 120000); // v5.5：存储节点过于便宜 → 涨价
+  assert.equal(st.growth, 1.30);
   assert.ok(!st.maxLevel, '存储节点无限升级');
-  assert.equal(BALANCE.storage.capPer, 12000);
-  assert.equal(BALANCE.storage.capGrowth, 1.15); // v3.4.7 反馈②：存储节点加成也逐级 ×1.15 递增
+  assert.equal(BALANCE.storage.capPer, 6000);
+  assert.equal(BALANCE.storage.capGrowth, 1.10); // v5.5：加值压低并放缓增幅
   assert.equal(rb.base, 9600); // v4.8.10 反馈⑥：粮仓 base ×0.8
   assert.equal(rb.growth, 1.45);
   assert.equal(rb.maxLevel, 20);
@@ -499,12 +499,12 @@ t('A：三开关——预留线拦截 / net<0 停止招募 / 关闭后无动作�
   const line = cap * 0.3;
   S.ep = line - 1; // 高于任何便宜项成本，但低于预留线+成本
   const upg0 = { ...(S.upgrades) };
-  assert.equal(tickAI(5), false, '低于预留线不应有动作');
+  assert.equal(tickAI(150), false, '低于预留线不应有动作');
   assert.deepEqual(S.upgrades, upg0, '不应发生购买');
   // 2) 自动升级正常执行：EP 充足时买到回本最短项（常驻班组，每执行次数 = 分配工人数，不消耗助手）
   S.ep = cap; S.ai.timer = 0;
   const before = S.ep;
-  const acted = tickAI(5);
+  const acted = tickAI(150);
   assert.equal(acted, true, 'EP 充足应执行购买');
   const bought = Object.keys(S.upgrades).filter(k => (S.upgrades[k] || 0) > (upg0[k] || 0));
   assert.ok(bought.length > 0, '应有购入记录');
@@ -517,13 +517,13 @@ t('A：三开关——预留线拦截 / net<0 停止招募 / 关闭后无动作�
   S.cultists = [{ id: 1, name: 't', output: 0.01, mood: '正常', moodTimer: 60 }];
   S.lazySince = Date.now() - 120000; // 怠工 ≥60s → lazyCostMult ×2.5 → 薪资 > 产出
   S.ai = { autoUpgrade: false, autoHire: true, autoClaim: false, reserve: 0.3, timer: 0, assistants: 5, crew: { hire: 5 } };
-  tickAI(5);
+  tickAI(150);
   assert.equal(S.cultists.length, 1, 'net<0 不应招募');
   S.lazySince = 0;
   // 4) 全关 → 无新动作
   S.ai = { autoUpgrade: false, autoHire: false, autoClaim: false, reserve: 0.3, timer: 0, assistants: 5 };
   S.ep = 1e9;
-  assert.equal(tickAI(10), false, '开关全关不应有动作');
+  assert.equal(tickAI(150), false, '开关全关不应有动作');
   delete S.tech['ai_core'];
   S.cultists = []; S.ai = { autoUpgrade: false, autoHire: false, autoClaim: false, reserve: 0.3, timer: 0, assistants: 0 };
 });

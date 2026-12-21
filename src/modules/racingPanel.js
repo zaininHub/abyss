@@ -11,15 +11,17 @@
 // 交互纪律：容器级一次委托 + 结构签名判定重建，避免每帧重建让按钮失焦；
 //   计时进度条走 core/timed.js 原地刷新（游戏天、一位小数）。
 import { S } from '../state.js';
-import { fmt } from './economy.js';
-import { gdBar, fmtRemainDays } from '../core/timed.js';
+import { fmt, fmtRes } from './economy.js';
+import { gdBar, fmtRemainDays, timedRemainDays } from '../core/timed.js';
 import { toast, dirty } from '../core/runtime.js';
 import { switchHtml } from '../core/uiSwitch.js';
 import { RACE, RACE_TIERS } from '../data/racing.js';
+import { MEM_ICON } from '../data/resources.js';
 import {
   ensureRacing, pitUnlocked, delveUnlocked, racesOpen, autoRaceUnlocked, autoRaceOn, setAutoRaceOn,
   autoMaintUnlocked, autoMaintOn, setAutoMaint, raceTierUnlocked, raceTierUnlockProgress, raceTierVisible,
-  raceCounts, raceProgressList, raceActState, buyRaceCar, buyRaceMem, unlockAutoRace,
+  raceCounts, raceTotalCounts, raceProgressSummary, raceStatusList, raceExpectedEmberTotal, raceCarCost, raceActState, raceMemCap,
+  buyRaceCar, buyRaceMem, unlockAutoRace,
   startRace, maintainRace,
 } from './racing.js';
 
@@ -31,16 +33,16 @@ import {
 let _sig = '';
 let _pitSig = '';
 
-/** 卡片四色数字依次对应的状态；说明只在标题悬浮窗展示一次。 */
+/** 卡片四色数字依次对应的状态；说明在状态灯区常驻展示。 */
 const LEGEND = Object.freeze([
   ['racing', '比赛中'], ['idle', '空闲'], ['rest', '休息'], ['maint', '待维护'],
 ]);
-const RACE_STATUS_TIP = '四色数字依次：比赛中 / 空闲 / 休息 / 待维护';
+const RACE_STATE_LABEL = Object.freeze({ idle: '空闲', racing: '比赛中', rest: '休息', maint: '待维护' });
 
 // ---- v5.2.21：悬浮文案精简成一行 ----
-/** 内存说明：各档维护耗量从 RACE_TIERS 现算（如 F4 1 / F3 2 / F2 4 / F1 8）。 */
+/** 内存说明：v5.3.2 移除括号内各档消耗，只保留用途。 */
 function memTip() {
-  return `内存：维护消耗（${RACE_TIERS.map(t => `${t.name} ${t.memPerMaint}`).join(' / ')}）`;
+  return '内存：维护消耗';
 }
 
 function startTip(t, act) {
@@ -51,15 +53,23 @@ function maintTip(t, act) {
 }
 
 function cardHtml(t, st) {
-  const c = raceCounts(t.id, st);
   const arOn = autoRaceOn(st); // 全局自动参赛滑块：开启后所有卡片「参赛」图标隐藏
   const amOn = autoMaintOn(st); // 全局自动维护滑块：开启后所有卡片「维护」图标隐藏
   const act = raceActState(t.id, st);
-  // v5.2.24：多车同时有计时任务（参赛/冷静/维护）时逐车各画一条进度条，按剩余天数升序排列。
-  const prs = raceProgressList(t.id, st);
-  const bar = prs.length
-    ? `<div class="race-bars">${prs.map(pr => gdBar(pr.pct, `剩余 ${fmtRemainDays(pr.remainDays)}`, 'gd-bar-compact', `data-race-bar="${t.id}:${pr.idx}"`)).join('')}</div>`
+  // v5.3.2（用户 12-16）：多车接力成一条总进度，条内只显示总剩余天数。
+  const ps = raceProgressSummary(t.id, st);
+  const bar = ps.cars
+    ? gdBar(ps.pct, `剩余 ${fmtRemainDays(ps.remainDays)}`, 'gd-bar-compact', `data-race-bar="${t.id}"`)
     : '';
+  // v5.4.3：逐车状态行——所有车（含空闲/休息/待维护/候场）都显示；每辆车用编号命名，档位由卡片标题表达。
+  const carRows = raceStatusList(t.id, st).map(c => {
+    const label = c.queued ? '候场' : (RACE_STATE_LABEL[c.state] || c.state);
+    const eta = c.state === 'racing' && Number.isFinite(c.remainDays) ? `剩余 ${fmtRemainDays(c.remainDays)}` : '';
+    return `<div class="race-car-state ${c.state}${c.queued ? ' queued' : ''}" data-race-car="${t.id}:${c.idx}">
+      <i></i><span class="race-car-level">${c.idx + 1}号车</span><span class="race-car-state-label">${label}</span><span class="race-car-eta">${eta}</span>
+    </div>`;
+  }).join('');
+  const carsHtml = carRows ? `<div class="race-cars">${carRows}</div>` : '';
   // v5.2.21：图标放大、区分可点/不可点（disabled + .cant 置灰），说明精简成一行。
   // v5.2.22：图标包进 .race-ico-ico——置灰只作用于图标本身，悬浮气泡保持不透明可读。
   const startBtn = !arOn
@@ -71,9 +81,8 @@ function cardHtml(t, st) {
   const acts = startBtn || maintBtn ? `<div class="race-acts">${startBtn}${maintBtn}</div>` : '';
   return `<div class="race-card" data-race-tier="${t.id}">
     <div class="race-head"><b>${t.name}</b>${acts}</div>
-    <div class="race-nums">${LEGEND.map(([k]) =>
-      `<span class="race-num ${k}" data-race-n="${t.id}:${k}">${c[k]}</span>`).join('')}</div>
     ${bar}
+    ${carsHtml}
   </div>`;
 }
 
@@ -83,15 +92,25 @@ function visibleTiers(st) {
 
 function buildHtml(st) {
   const r = ensureRacing(st);
+  const cap = raceMemCap(st);
+  const memFull = r.mem >= cap;
+  const tc = raceTotalCounts(st);
+  const expected = raceExpectedEmberTotal(st);
   // v5.2.21：自动参赛 / 自动维护都是 P房升级项解锁后的顶栏无文字滑块（图标 + 开关，说明走悬浮气泡）。
   const arU = autoRaceUnlocked(st);
   const amU = autoMaintUnlocked(st);
   return `<div class="race-wrap">
     <div class="race-top">
-      <span class="race-mem" data-tip="${memTip()}">🧠 内存 <b data-race-mem>${r.mem}</b></span>
-      <button class="btn tiny" data-race-mem-buy="1" data-race-cost="${RACE.memDmCost}" aria-label="购买 1 份内存（${fmt(RACE.memDmCost)} DM）">+1 · ${fmt(RACE.memDmCost)} DM</button>
+      <span class="race-mem" data-tip="${memTip()}">${MEM_ICON} 内存 <b data-race-mem>${r.mem}</b>/<span data-race-mem-cap>${cap}</span></span>
+      <button class="btn tiny${memFull ? ' cant' : ''}" data-race-mem-buy="1" data-race-cost="${RACE.memDmCost}" aria-label="购买 1 份内存（${fmt(RACE.memDmCost)} DM）"${memFull ? ' disabled' : ''}>${memFull ? '已满' : `+1 · ${fmt(RACE.memDmCost)} DM`}</button>
       ${arU ? `<span class="race-top-switch" data-tip="自动参赛：空闲车自动上场"><span class="race-top-ico">🏁</span>${switchHtml({ on: autoRaceOn(st), attrs: 'data-race-auto-toggle="1"', aria: '自动参赛开关' })}</span>` : ''}
       ${amU ? `<span class="race-top-switch" data-tip="自动维护：满场自动维护"><span class="race-top-ico">🔧</span>${switchHtml({ on: autoMaintOn(st), attrs: 'data-race-automaint-toggle="1"', aria: '自动维护开关' })}</span>` : ''}
+    </div>
+    <div class="race-dash">
+      <div class="race-lights" aria-label="赛车状态灯">
+        ${LEGEND.map(([k, label]) => `<span class="race-light ${k}" data-race-light="${k}" data-tip="${label}"><i></i>${label}<b data-race-light-n="${k}">${tc[k]}</b></span>`).join('')}
+      </div>
+      <span class="race-expected" data-tip="当前在途赛车全部胜出的期望收益（按当前胜率与余烬倍率估算）">预计余烬 <b data-race-expected>${fmtRes(expected)}</b></span>
     </div>
     <div class="race-grid">${visibleTiers(st).map(t => cardHtml(t, st)).join('')}</div>
   </div>`;
@@ -103,11 +122,15 @@ function pitShopHtml(st) {
   const dm = Number(st.dm) || 0;
   return visibleTiers(st).map(t => {
     const owned = r.cars[t.id].length;
-    const cant = dm < t.carDm;
+    const cost = raceCarCost(t.id, st);
+    const full = owned >= RACE.carCap;
+    const cant = dm < cost || full;
     return `<div class="item race-pit-car${cant ? ' cant' : ''}" data-pit-car="${t.id}">
       <div class="name"><span>${t.name}</span><span class="count mono">已有 ×${owned}</span></div>
-      <div class="cost mono" style="color:var(--purple)">${fmt(t.carDm)} DM</div>
-      <button class="btn tiny${cant ? ' cant' : ''}" data-race-buy="${t.id}" data-race-cost="${t.carDm}"${cant ? ' disabled' : ''}>购车</button>
+      <div class="cost mono" style="color:var(--purple)">${fmt(cost)} DM</div>
+      ${full
+        ? `<span class="count mono">已满 ${RACE.carCap}/${RACE.carCap}</span>`
+        : `<button class="btn tiny${cant ? ' cant' : ''}" data-race-buy="${t.id}" data-race-cost="${cost}"${cant ? ' disabled' : ''}>购车</button>`}
     </div>`;
   }).join('');
 }
@@ -120,11 +143,15 @@ function pitSig(st) {
 
 function refreshPitShop(host, st) {
   const dm = Number(st.dm) || 0;
+  const r = ensureRacing(st);
   host.querySelectorAll('[data-race-cost]').forEach(btn => {
-    const cant = dm < Number(btn.dataset.raceCost);
+    const tier = btn.dataset.raceBuy;
+    const full = tier ? (r.cars[tier] || []).length >= RACE.carCap : false;
+    const cant = dm < Number(btn.dataset.raceCost) || full;
+    if (tier) btn.textContent = full ? `已满 ${RACE.carCap}/${RACE.carCap}` : '购车';
     btn.classList.toggle('cant', cant);
     btn.disabled = cant;
-    if (btn.dataset.raceBuy) {
+    if (tier) {
       const card = btn.closest('.race-pit-car');
       if (card) card.classList.toggle('cant', cant);
     }
@@ -134,13 +161,13 @@ function refreshPitShop(host, st) {
 /** 结构签名：只含会改变 HTML 结构的量；计时进度不计入（单独原地刷新）。 */
 function signature(st) {
   const r = ensureRacing(st);
-  const parts = [pitUnlocked(st) ? 1 : 0, delveUnlocked(st) ? 1 : 0,
+  const parts = [pitUnlocked(st) ? 1 : 0, delveUnlocked(st) ? 1 : 0, raceMemCap(st),
     autoRaceUnlocked(st) ? 1 : 0, autoRaceOn(st) ? 1 : 0,
     autoMaintUnlocked(st) ? 1 : 0, autoMaintOn(st) ? 1 : 0];
   for (const t of RACE_TIERS) {
     const c = raceCounts(t.id, st);
     const act = raceActState(t.id, st);
-    parts.push(c.racing, c.idle, c.rest, c.maint, raceProgressList(t.id, st).length,
+    parts.push(c.racing, c.idle, c.rest, c.maint, raceProgressSummary(t.id, st).cars,
       raceTierVisible(t.id, st) ? 1 : 0, act.canStart ? 1 : 0, act.canMaint ? 1 : 0,
       act.startReason, act.maintReason);
   }
@@ -151,20 +178,43 @@ function refreshInPlace(st, container) {
   const r = ensureRacing(st);
   const memEl = container.querySelector('[data-race-mem]');
   if (memEl && memEl.textContent !== String(r.mem)) memEl.textContent = String(r.mem);
+  const cap = raceMemCap(st);
+  const capEl = container.querySelector('[data-race-mem-cap]');
+  if (capEl && capEl.textContent !== String(cap)) capEl.textContent = String(cap);
+  const memBuy = container.querySelector('[data-race-mem-buy]');
+  if (memBuy) {
+    const full = r.mem >= cap;
+    memBuy.disabled = full;
+    memBuy.classList.toggle('cant', full);
+    const label = full ? '已满' : `+1 · ${fmt(RACE.memDmCost)} DM`;
+    if (memBuy.textContent !== label) memBuy.textContent = label;
+  }
+  const tc = raceTotalCounts(st);
+  for (const [k] of LEGEND) {
+    const el = container.querySelector(`[data-race-light-n="${k}"]`);
+    if (el && el.textContent !== String(tc[k])) el.textContent = String(tc[k]);
+  }
+  const exEl = container.querySelector('[data-race-expected]');
+  if (exEl) {
+    const expected = fmtRes(raceExpectedEmberTotal(st));
+    if (exEl.textContent !== expected) exEl.textContent = expected;
+  }
   for (const t of RACE_TIERS) {
-    const c = raceCounts(t.id, st);
-    for (const [k] of LEGEND) {
-      const el = container.querySelector(`[data-race-n="${t.id}:${k}"]`);
-      if (el && el.textContent !== String(c[k])) el.textContent = String(c[k]);
-    }
-    for (const pr of raceProgressList(t.id, st)) {
-      const bar = container.querySelector(`[data-race-bar="${t.id}:${pr.idx}"]`);
-      if (!bar) continue;
+    const ps = raceProgressSummary(t.id, st);
+    const bar = container.querySelector(`[data-race-bar="${t.id}"]`);
+    if (bar) {
       const i = bar.querySelector('i');
-      if (i) i.style.width = `${pr.pct.toFixed(1)}%`;
-      bar.setAttribute('aria-valuenow', pr.pct.toFixed(1));
+      if (i) i.style.width = `${ps.pct.toFixed(1)}%`;
+      bar.setAttribute('aria-valuenow', ps.pct.toFixed(1));
       const lb = bar.querySelector('.gd-bar-label');
-      if (lb) lb.textContent = `剩余 ${fmtRemainDays(pr.remainDays)}`;
+      if (lb) lb.textContent = `剩余 ${fmtRemainDays(ps.remainDays)}`;
+    }
+    for (const row of container.querySelectorAll(`[data-race-car^="${t.id}:"]`)) {
+      const idx = Number(row.dataset.raceCar.split(':')[1]);
+      const car = (r.cars[t.id] || [])[idx];
+      const eta = row.querySelector('.race-car-eta');
+      if (!eta) continue;
+      eta.textContent = car && car.s === 'racing' && car.task ? `剩余 ${fmtRemainDays(timedRemainDays(car.task, st))}` : '';
     }
   }
 }
@@ -196,13 +246,7 @@ function bind(container) {
 
 export function renderRacingPanel(container) {
   if (typeof document === 'undefined' || !container) return;
-  const title = document.getElementById('race-title');
   const shown = pitUnlocked(S);
-  if (title) {
-    title.style.display = shown ? '' : 'none';
-    // v5.2.22：四态说明收进标题悬浮窗（不占面板可见行）
-    if (shown) title.dataset.tip = RACE_STATUS_TIP; else delete title.dataset.tip;
-  }
   container.style.display = shown ? '' : 'none';
   const pitHost = document.getElementById('race-car-shop');
   if (!shown) {
@@ -235,5 +279,6 @@ export function renderRacingPanel(container) {
 export const racePanelActions = Object.freeze({
   buyRaceCar, buyRaceMem, unlockAutoRace, autoRaceUnlocked, autoRaceOn, setAutoRaceOn, setAutoMaint,
   startRace, maintainRace, raceCounts, raceTierUnlocked, raceTierUnlockProgress, raceTierVisible,
-  raceActState, autoMaintUnlocked, autoMaintOn,
+  raceActState, autoMaintUnlocked, autoMaintOn, raceCarCost, raceProgressSummary, raceTotalCounts,
+  raceExpectedEmberTotal, raceMemCap,
 });

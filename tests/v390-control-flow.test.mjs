@@ -207,7 +207,7 @@ test('C2 系统声明与 FRAME_SYSTEM_IDS 清单双向对齐', () => {
   const listed = [...idBlock.matchAll(/'([a-z0-9-]+)'/g)].map(m => m[1]);
   assert.equal(new Set(declared).size, declared.length, '系统 id 重复注册');
   assert.equal(new Set(listed).size, listed.length, '清单内有重复 id');
-  assert.equal(declared.length, 47); // v5.2.11：crossroad 帧系统随岔路口下线移除（原 48）
+  assert.equal(declared.length, 48); // v5.2.11：crossroad 移除（47）；v5.5：新增 war-progress 进攻进度倒计时（48）
   assert.deepEqual(new Set(declared), new Set(listed), '声明与清单不一致（漏注册 / 幽灵 id）');
   assert.ok(listed.includes('tide-schedule'), '新玩法「潮汐预案同步」以新增一条系统注册落地');
   assert.ok(listed.includes('render') && listed.includes('affordability'));
@@ -381,10 +381,13 @@ test('E1 新增章节进入真实章节链，防「data 层同名双实现」陷
     riftEmber: 1e9, tech: {}, buildings: {}, unlockedBuildings: {}, upgrades: {}, religion: {},
     wageState: { state: 'ok' }, resonance: { enabled: true, layers: 20, focus: 'rp' } };
   let cur = story.currentChapter(rich);
+  assert.equal(Number.parseInt(String(cur.id), 10), 32, '未点击晋升时停在当前章节');
   for (let i = 0; i < 40 && parseInt(String(cur.id), 10) < 51; i++) {
-    rich.chapter = String(cur.id);
+    const next = story.nextChapterOnPrestige(rich);
+    if (!next) break;
+    rich.chapter = String(next.id);
     rich.chapterEnteredAt = Date.now() - 30 * 86400000;
-    cur = story.currentChapter(rich);
+    cur = next;
   }
   assert.equal(Number.parseInt(String(cur.id), 10), 51, `真实推进应能走完新增章节，实际 ${cur.id}`);
   provider._resetProvider();

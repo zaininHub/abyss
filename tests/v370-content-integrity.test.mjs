@@ -56,7 +56,7 @@ function compact(n) {
 console.log('[D] 内容完整性与卡面数值');
 
 test('D1 研究项全部归属 RP_GROUPS 且无幽灵 id', () => {
-  assert.equal(BALANCE.researchUpgs.length, 13); // 5.3：20→14；v5.2.0（反馈 5）：删除「裂隙数学」rp_rift →13
+  assert.equal(BALANCE.researchUpgs.length, 21); // v5.7：自动探索拆成每星球一项 →21
   const grouped = RP_GROUPS.flatMap(g => g.ids);
   const defined = BALANCE.researchUpgs.map(u => u.id);
   assert.equal(new Set(grouped).size, grouped.length, '分组内 id 不重复');

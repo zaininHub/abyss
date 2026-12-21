@@ -62,10 +62,12 @@ export function renderPolicyPanel(container) {
     container.innerHTML = `<div class="religion-desc">周期政策：按当前章节与跨周期资产开放政策槽位，组内互斥单选——让每次游戏周期走向不同。</div>`;
     return;
   }
-  // v5.2.2 反馈：组间冷却的整行倒计时文案下线（冷却机制本身保留）——
-  //   冷却仍由 policyPickCooldown() 门禁 + 卡面「冷却中」角标表达，不再单列一条倒计时文案。
+  // 组间冷却倒计时显示在政策面板最顶部；卡面仍保留「冷却中」角标。
   const pickCd = policyPickCooldown();
   let html = '';
+  if (pickCd.active) {
+    html += `<div class="policy-cooldown" data-policy-cooldown="${pickCd.remain}">⏳ 政策冷却：还需 <b>${pickCd.remain}</b> 天可选择下一项</div>`;
+  }
   const stateBadge = (kind) => {
     const M = {
       on:   ['policy-state-on', '✓ 当前生效'],

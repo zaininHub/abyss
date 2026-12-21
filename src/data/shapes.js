@@ -1,59 +1,36 @@
-// v4.1.0 异形：根据宗教线组织解锁的常驻异兽模块（数据层，纯函数零副作用）。
+// v5.x 异形：随组织解锁显形的常驻异兽模块（数据层，纯函数零副作用）。
 // 规格（用户拍板）：
-//   1. 首次解锁组织后解锁该模块（模块解锁谓词 = 任一斋志战线已归槽组织）；
-//   2. 模块内容根据组织来定——每组织一体异形，机制互不重叠；
-//   3. 必须完成本组织所在战线的「斋志 · 残页链」补全（chainComplete）才可购买，
-//      未解锁前名称显示「??？」、图标正常显示；
-//   4. 购买消耗 FP，效果是影响线程心境（wages 心境游走），常驻（在册即生效、不可出战），
-//      存活维持与升级均消耗 FP；断供 → 休眠（效果暂停，FP 恢复自动显形，不死亡）。
-// 经济：购买 1500 FP；升级 600×2^(lv-1)，上限 5 级；存活维持 0.02×lv FP/s。
-// 组织改名（12-03 用户修正）：欧陆线 = 圣殿骑士（原天启密会）/ 刺客（原月影修道会），
-//   内部 id（tianqi/yueying）不变以保旧档；西线补齐两组织（3 线 × 每线 2 组织），
-//   西线组织暂无分支迁移映射（LEGACY_BRANCH_MAP 待西线分支落地时扩展）。
-
+//   1. 随组织解锁自动显形：不再消耗 FP 购买/精进/维持；组织发源建成并派驻线程即可生效；
+//   2. 每组织一体异形，保留六体与主题；不再单独升级，也不再跟随最高异兽等级；
+//   3. 维持与异兽同源：与异兽共享口粮（S.petFood），按异兽果腹逻辑进食/消耗，
+//      断粮果腹归零 → 休眠（效果暂停，补粮后自动恢复，不死亡）；
+//   4. 效果为固定加成（不显示成长规则），不再改写线程心境（wages 心境游走恢复基础规则）。
 import { BUILDINGS } from './faithBuildings.js';
+import { HUNGER_MAX } from './pets.js';
 
-export const SHAPE_BUY_COST = 1500;   // 显形（购买）FP
-export const SHAPE_UPG_BASE = 600;    // 精进（升级）基础 FP，600×2^(lv-1)
-export const SHAPE_MAX_LV = 5;        // 精进上限
-export const SHAPE_UPKEEP_BASE = 0.02; // 存活维持 FP/s 基数，×lv
-
-// 心境阶梯（wages 心境游走的池/比较真源；与 src/data/threads.js MOOD_MULT 对应）。
+// 心境阶梯仍由异兽/线程模块与基础工资心境游走使用。
 export const MOOD_POOL = Object.freeze(['超频', '优化', '高效', '正常']);
 export const MOOD_RANK = Object.freeze({ '死锁': 0, '阻塞': 1, '正常': 2, '高效': 3, '优化': 4, '超频': 5 });
 
-// 六体异形注册表（每组织一体；kind 决定 wages 心境游走的改写方式）。
-//   drift   拂泽（玄门 · 顺应天时）：心境游走更快——重掷概率 0.1×(1+0.5×lv)
-//   ratchet 晷轮（永生日轮 · 免除重复）：心境只向更高处重掷，不再回落
-//   memory  圣库（圣殿骑士 · 替人保管遗忘）：记住线程达到过的「超频」，欠薪跌落后复薪自动归还
-//   sync    信条（刺客 · 分散守约）：全员同拍——掷一次判定，全队非「超频」线程共变同一心境；
-//           概率 0.1+0.04×lv
-//   hunt    猎手之眼（灰谷赏金行会 · 追讨旧债）：专猎低迷——「正常/死锁」线程重掷概率
-//           min(0.6, 0.1+0.1×lv)，其余照常
-//   floor   约印（孤星圣约堂 · 替人保管誓言）：守约托底——全员心境不低于「高效」，
-//           游走池亦只含「高效/超频」
+// 六体异形各自对应一条固定效果。
+export const SHAPE_BONUS = Object.freeze({
+  xuanmen: Object.freeze({ key: 'global', value: 0.025, label: '全局产出' }),
+  riyue: Object.freeze({ key: 'rp', value: 0.05, label: 'RP 产出' }),
+  tianqi: Object.freeze({ key: 'cap', value: 0.025, label: '资源上限' }),
+  yueying: Object.freeze({ key: 'faith', value: 0.05, label: '信仰产出' }),
+  shangjin: Object.freeze({ key: 'dm', value: 0.05, label: 'DM 产出' }),
+  guxing: Object.freeze({ key: 'offline', value: 0.10, label: '离线收益' }),
+});
+
+// 六体异形注册表（每组织一体）。主题保留，效果统一走 SHAPE_BONUS。
 export const SHAPES = Object.freeze([
-  { org: 'xuanmen', line: 'zhongtu', icon: '🍃', name: '拂泽', kind: 'drift',
-    story: '顺应天时：山雾昼夜轮转不止，线程心境也随之加快流转。' },
-  { org: 'riyue', line: 'zhongtu', icon: '⏳', name: '晷轮', kind: 'ratchet',
-    story: '免除重复：日轮不落第二次，心境一旦攀高便不再回落。' },
-  { org: 'tianqi', line: 'oulu', icon: '🛡️', name: '圣库', kind: 'memory',
-    story: '替人保管遗忘：圣殿封存每个线程抵达过的「超频」，欠薪跌落后复薪即归还。' },
-  { org: 'yueying', line: 'oulu', icon: '🗡️', name: '信条', kind: 'sync',
-    story: '分散守约：兄弟会同拍而动——一次判定，全员共担同一心境。' },
-  { org: 'shangjin', line: 'west', icon: '🎯', name: '猎手之眼', kind: 'hunt',
-    story: '追讨旧债：猎手只盯低迷的猎物——心境跌至谷底的线程会被更快地「讨回来」。' },
-  { org: 'guxing', line: 'west', icon: '⭐', name: '约印', kind: 'floor',
-    story: '替人保管誓言：约印烙在每个人身上——心境不许低于「高效」，这是堂里的底线。' },
+  { org: 'xuanmen', line: 'zhongtu', icon: '🍃', name: '拂泽', bonus: SHAPE_BONUS.xuanmen },
+  { org: 'riyue', line: 'zhongtu', icon: '⏳', name: '晷轮', bonus: SHAPE_BONUS.riyue },
+  { org: 'tianqi', line: 'oulu', icon: '🛡️', name: '圣库', bonus: SHAPE_BONUS.tianqi },
+  { org: 'yueying', line: 'oulu', icon: '🗡️', name: '信条', bonus: SHAPE_BONUS.yueying },
+  { org: 'shangjin', line: 'west', icon: '🎯', name: '猎手之眼', bonus: SHAPE_BONUS.shangjin },
+  { org: 'guxing', line: 'west', icon: '⭐', name: '约印', bonus: SHAPE_BONUS.guxing },
 ]);
-
-export function shapeUpgradeCost(lv) {
-  return Math.round(SHAPE_UPG_BASE * Math.pow(2, Math.max(0, (lv || 1) - 1)));
-}
-
-export function shapeUpkeepPerSec(lv) {
-  return SHAPE_UPKEEP_BASE * (lv || 1);
-}
 
 // 组织任务口径（用户拍板）：本组织所在战线的斋志残页链补全（按该线残页总数）。
 // 注意：FAITH_LINES 是数组（条目 {id, relics[], …}），按 id 查找，不能下标直取。
@@ -69,39 +46,41 @@ export function shapeGateOpen(st, def) {
   return (st.cultists || []).some(c => c.org === def.org);
 }
 
-// 模块解锁谓词：任一异形所在战线已归槽组织（规格 1「首次解锁组织后解锁该模块」）。
+// 模块解锁谓词：任一异形所在战线已归槽组织或已满足自动显形条件。
 export function shapesUnlocked(st) {
   const chron = st && st.religion && st.religion.chron;
   if (!chron || !chron.lines) return false;
   return SHAPES.some(def => {
     const line = chron.lines[def.line];
-    return !!(line && line.org === def.org);
+    return !!(line && line.org === def.org) || shapeGateOpen(st, def);
   });
 }
 
-// 当前显形异形（每名信众同一时间至多一体生效；多体在册时取注册序第一体非休眠者）。
-export function activeShape(st) {
-  const recs = st && st.religion && st.religion.shapes;
-  if (!recs) return null;
-  for (const def of SHAPES) {
-    const rec = recs[def.org];
-    if (rec && !rec.dormant) return { def, rec };
-  }
-  return null;
+// 异形是否处于生效状态：已解锁且未休眠（无记录视为初始满果腹状态）。
+export function shapeActive(st, def) {
+  if (!shapeGateOpen(st, def)) return false;
+  const rec = st && st.religion && st.religion.shapes && st.religion.shapes[def.org];
+  return !(rec && rec.dormant);
 }
 
-// wages 心境游走参数包（纯数据，wages.js 不读宗教状态机，避免跨环依赖）。
-// kind='none' 时 chance/pool 与基础行为完全一致（0.1 / 四池）。
-export function shapeMoodPlan(st) {
-  const a = activeShape(st);
-  if (!a) return { kind: 'none', chance: 0.1, pool: MOOD_POOL };
-  const lv = a.rec.lv || 1;
-  const plan = { kind: a.def.kind, lv, chance: 0.1, pool: MOOD_POOL };
-  if (a.def.kind === 'drift') plan.chance = 0.1 * (1 + 0.5 * lv);
-  else if (a.def.kind === 'ratchet') plan.ratchet = true;
-  else if (a.def.kind === 'memory') plan.memoryBest = true;
-  else if (a.def.kind === 'sync') plan.chance = 0.1 + 0.04 * lv;
-  else if (a.def.kind === 'hunt') plan.huntLow = Math.min(0.6, 0.1 + 0.1 * lv);
-  else if (a.def.kind === 'floor') { plan.floor = true; plan.floorPool = ['超频', '高效']; }
-  return plan;
+// 读取指定效果乘区（多个同键异形相乘；当前每键唯一）。
+function shapeMult(st, key) {
+  let m = 1;
+  for (const def of SHAPES) {
+    if (def.bonus.key !== key || !shapeActive(st, def)) continue;
+    m *= 1 + def.bonus.value;
+  }
+  return m;
+}
+
+export function shapeGlobalMult(st) { return shapeMult(st, 'global'); }
+export function shapeRpMult(st) { return shapeMult(st, 'rp'); }
+export function shapeCapMult(st) { return shapeMult(st, 'cap'); }
+export function shapeFaithMult(st) { return shapeMult(st, 'faith'); }
+export function shapeDmMult(st) { return shapeMult(st, 'dm'); }
+export function shapeOfflineMult(st) { return shapeMult(st, 'offline'); }
+
+// 异形卡面展示用：固定加成百分比文本。
+export function shapeBonusPct(def) {
+  return def.bonus.value * 100;
 }

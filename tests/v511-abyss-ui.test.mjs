@@ -10,33 +10,33 @@ const read = p => readFileSync(new URL(p, root), 'utf8');
 const stripHtml = s => s.replace(/<!--[\s\S]*?-->/g, '');
 const stripJs = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
-test('v511-U1 深渊页子页签结构：总览 / 赛车 / 裂隙 / 遗物（v5.2.18 撤探采、P房移入赛车），各分区 id 保留', () => {
+test('v511-U1 深渊页子页签结构：总览 / 赛车 / 裂隙（v5.3.3 遗物并入总览），各分区 id 保留', () => {
   const html = stripHtml(read('index.html'));
   const pane = html.slice(html.indexOf('id="tab-rift-tab"'), html.indexOf('id="tab-mirror"'));
-  // v5.2.11：参照星际做局部子页签；v5.2.18：「探采」并入总览、P房移入赛车 → 四个 subpane 顺序固定
-  const subs = ['overview', 'race', 'rift', 'relics'];
+  // v5.2.11：参照星际做局部子页签；v5.3.3：遗物并入总览 → 三个 subpane 顺序固定
+  const subs = ['overview', 'race', 'rift'];
   const subPos = subs.map(k => pane.indexOf(`data-abyss-subtab="${k}"`));
   assert.ok(subPos.every(p => p >= 0), `深渊子页签缺失：${JSON.stringify(subs.map((k, i) => [k, subPos[i]]))}`);
   for (let i = 1; i < subPos.length; i++) assert.ok(subPos[i] > subPos[i - 1], `${subs[i]} 子页签应在 ${subs[i - 1]} 之后`);
   assert.ok(!pane.includes('data-abyss-subtab="probe"'), '「探采」小分类应撤掉');
   assert.ok(pane.includes('id="abyss-subtabs"'), '应有子页签挂载点');
-  // 分区归属：总览 = 子资源行 + 探采平台；赛车 = 赛车 + P房（含购车入口）；裂隙 / 遗物各自独立
+  // 分区归属：总览 = 子资源行 + 探采平台 + 遗物；赛车 = 赛车 + P房（含购车入口）；裂隙独立
   const paneAt = id => pane.indexOf(`data-abyss-subtab="${id}"`);
   const seg = (a, b) => pane.slice(paneAt(a), paneAt(b));
   const overview = seg('overview', 'race');
   const race = seg('race', 'rift');
-  const rift = seg('rift', 'relics');
-  const relics = seg('relics');
+  const rift = pane.slice(paneAt('rift'));
   for (const id of ['abyss-subres', 'probe-title', 'probe-switch-host', 'vehicle-title', 'vehicle-collect', 'vehicle-shop']) {
     assert.ok(overview.includes(`id="${id}"`), `探采平台分区 ${id} 应并入总览子页`);
   }
-  for (const id of ['race-title', 'race-panel', 'dm-shop-title', 'race-car-shop', 'dm-shop']) {
+  assert.ok(overview.includes('id="relic-title"') && overview.includes('id="relics-panel"'), '遗物分区应并入总览子页');
+  for (const id of ['race-panel', 'dm-shop-title', 'race-car-shop', 'dm-shop']) {
     assert.ok(race.includes(`id="${id}"`), `P房 / 赛车分区 ${id} 应在赛车子页`);
   }
   assert.ok(rift.includes('id="abyss-rift-sec-title"') && rift.includes('id="rift-tab-panel"'), '裂隙子页分区保留');
-  assert.ok(relics.includes('id="relic-title"') && relics.includes('id="relics-panel"'), '遗物子页分区保留');
+  assert.ok(!pane.includes('data-abyss-subtab="relics"'), '遗物不再单独占子页签');
   // 全部内部 id 保留（分区归属变化，但 id 不丢）
-  const ids = ['abyss-subres', 'vehicle-title', 'abyss-rift-sec-title', 'rift-tab-panel', 'dm-shop-title', 'dm-shop', 'relic-title', 'relics-panel', 'race-title', 'race-panel'];
+  const ids = ['abyss-subres', 'vehicle-title', 'abyss-rift-sec-title', 'rift-tab-panel', 'dm-shop-title', 'dm-shop', 'relic-title', 'relics-panel', 'race-panel'];
   const pos = ids.map(id => pane.indexOf(`id="${id}"`));
   assert.ok(pos.every(p => p >= 0), `深渊 pane 缺分区：${JSON.stringify(ids.map((id, i) => [id, pos[i]]))}`);
   assert.match(pane, /id="abyss-rift-sec-title">裂隙强化</, '裂隙类目应改「裂隙强化」');

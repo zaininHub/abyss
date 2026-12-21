@@ -28,7 +28,7 @@ test('顶栏 buff 结构不变：增益 buff-on / 减益 buff-off 两态都还�
 
 test('哨站卡文案与真实下限对齐（1 游戏天），且无「10 分钟」残留', () => {
   const balance = stripComments(read('../src/data/balance.js'));
-  assert.match(balance, /sentinel: \{ name: '裂隙哨站'[\s\S]{0,80}最短 1 游戏天/, '哨站描述按实际下限写');
+  assert.match(balance, /sentinel: \{ name: '裂隙哨站'[\s\S]{0,80}最短 1 天/, '哨站描述按实际下限写');
   assert.ok(!balance.includes('下限 10 分钟'), '旧「下限 10 分钟」既残留分钟口径又与实现不符');
   // 真实下限：6 游戏天一次，逐级 -25% 五级 → 落到下限 1 游戏天
   assert.match(balance, /spawnSec: 6 \* 600/, 'spawnSec 仍以游戏天（×600）定义');

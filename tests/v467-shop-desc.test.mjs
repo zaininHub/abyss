@@ -18,15 +18,15 @@ function mk(over = {}) {
     withTempLv: (_b, id, fn) => fn() + (id === 'rp_vault' ? 400 : 0) + (id === 'cache' ? 1 : 0)
       + (['cpu', 'gpu', 'subsist1', 'subsist2', 'subsist3', 'mem'].includes(id) ? 0.5 : 0),
     vaultCaps: Object.fromEntries(Object.entries(caps).map(([k, v]) => [k, () => v])),
-    vaultParts: { rp_vault: () => ({ floor: 5000, ratio: 0.25 }) },
     ...over,
   });
 }
 
-test('v4.6.2 仓库卡：本级增量口径 + 产出基座附注', () => {
+test('v4.6.2 仓库卡：只展示本级增量，不再拼产出基座等内部术语', () => {
   const d = mk();
   const s = d.storageDesc({ id: 'rp_vault' });
-  assert.equal(s, 'RP 上限 +400 · 产出基座 5.00K（EP 上限 +25%）');
+  assert.equal(s, 'RP 上限 +400');
+  assert.ok(!s.includes('产出基座'));
 });
 
 test('v4.6.2 仓库卡：增量被钳住时中性展示当前上限（v5.1 下线否定式文案）', () => {

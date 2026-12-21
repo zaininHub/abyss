@@ -118,21 +118,24 @@ test('S6 分宗祝祷：团结路线强化 FP/宗室，对抗路线强化残页/
   assert.ok(Math.abs(data.coreTraitMult('zhongtu', 'loyal', S) - 1.2) < 1e-9);
 });
 
-test('S7 NPC 对决：玩家略占优时赢下对决，进入冷却', () => {
+test('S7 NPC 对决：手动发起，玩家略占优时赢下对决，进入冷却', () => {
   fresh(6);
   FC.ensureChron();
   FC.splitLine('zhongtu', 'xuanmen');
   S.religion.buildings.xuelang.lv = 10;
   S.cultists = [cultist('a', 'xuanmen'), cultist('b', 'xuanmen')];
   S.religion.orgs.xuanmen = { lv: 0, startedAt: null, chips: 100, wins: 0, epBonus: 0, loyalty: 0 };
-  S.religion.rivalry.zhongtu = { diff: 299, coolUntil: 0 };
+  S.religion.rivalry.zhongtu = { diff: 300, coolUntil: 0 };
   const oldRandom = Math.random;
   Math.random = () => 0.5;
   try {
-    FC.stepRivalry(SEC_PER_DAY, S);
+    const res = FC.duelRivalry('zhongtu', S);
+    assert.equal(res.ok, true, res.reason || '');
   } finally {
     Math.random = oldRandom;
   }
+  S.religion.duty.days += data.RIVALRY.duelDays;
+  FC.stepRivalry(SEC_PER_DAY, S);
   const npc = S.religion.npc.zhongtu;
   assert.equal((npc.wins || 0) + (npc.losses || 0), 1, '发生一场对决');
   assert.ok((S.religion.orgs.xuanmen.wins || 0) > 0, '玩家获胜计胜场');
@@ -152,22 +155,27 @@ test('S9 通用建筑循序渐进：前置 2 级才解锁下一座', () => {
   assert.ok(FC.buyCoreBuilding('zt_cangjing').ok, '解锁后可开工');
 });
 
-test('S10 NPC 对决：玩家无战力时也会输，形成互有胜负', () => {
+test('S10 NPC 对决：玩家无战力时手动对决也会输，且不逐出线程', () => {
   fresh(6);
   FC.ensureChron();
   FC.splitLine('zhongtu', 'xuanmen');
   S.cultists = [];
   S.religion.orgs.xuanmen = { lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0, loyalty: 0 };
-  S.religion.rivalry.zhongtu = { diff: 0, coolUntil: 0 };
+  S.religion.npc.zhongtu.power = 50;
+  S.religion.rivalry.zhongtu = { diff: 300, coolUntil: 0 };
   const oldRandom = Math.random;
   Math.random = () => 0.5;
   try {
-    FC.stepRivalry(8 * SEC_PER_DAY, S);
+    const res = FC.duelRivalry('zhongtu', S);
+    assert.equal(res.ok, true, res.reason || '');
   } finally {
     Math.random = oldRandom;
   }
+  S.religion.duty.days += data.RIVALRY.duelDays;
+  FC.stepRivalry(SEC_PER_DAY, S);
   const npc = S.religion.npc.zhongtu;
   assert.equal((npc.wins || 0) + (npc.losses || 0), 1, '发生一场对决');
   assert.equal(npc.wins, 1, '玩家无战力时落败');
   assert.equal((S.religion.orgs.xuanmen.wins || 0), 0, '败方没有胜场');
+  assert.ok(S.religion.rivalry.zhongtu.coolUntil > 0, '败方进入冷静期');
 });

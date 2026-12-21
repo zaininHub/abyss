@@ -27,7 +27,7 @@ function clickPrestige(S, gain = 1) {
   S.prestigePoints = (Number(S.prestigePoints) || 0) + gain;
 }
 
-test('第 1 章 → 第 2 章（5.3 世界指标门）：不再要求手动晋升，补齐即达标', async () => {
+test('第 1 章 → 第 2 章：补齐条件后先不自动推章，等玩家点一次晋升才进入下一章', async () => {
   const S = defaultState();
   const before = S.chapter;
   const r = fillChapterPromotion(S, 1);
@@ -43,11 +43,12 @@ test('第 1 章 → 第 2 章（5.3 世界指标门）：不再要求手动晋�
   assert.ok(S._epRate5d > 0, '应补齐 EP 速率');
   assert.equal(CHAPTERS[1].cond(S), true, '世界指标补齐后第 2 章 cond 成立');
   assert.equal(currentChapter(S).id, 2, '条件满足 → 数据层推进到第 2 章');
-  const { currentChapter: storyChapter } = await import('../src/modules/story.js');
-  assert.equal(storyChapter(S).id, 2, '真实调用链：职守已清 → 第 2 章');
+  const { currentChapter: storyChapter, nextChapterOnPrestige } = await import('../src/modules/story.js');
+  assert.equal(storyChapter(S).id, 1, '未点击晋升前 S.chapter 不变，真实故事层仍停在第 1 章');
+  assert.equal(nextChapterOnPrestige(S).id, 2, '条件满足后，下一次晋升应进入第 2 章');
 });
 
-test('第 2 → 第 3 章：世界指标门直接成立，不需要手动晋升', async () => {
+test('第 2 → 第 3 章：条件满足也只在点击晋升时推进', async () => {
   const S = defaultState();
   S.chapter = '2';
   const r = fillChapterPromotion(S, 2);
@@ -58,8 +59,9 @@ test('第 2 → 第 3 章：世界指标门直接成立，不需要手动晋升'
   assert.equal(CHAPTERS[2].cond(S), true, '世界指标补齐后第 3 章 cond 成立');
   assert.ok(Object.keys(r.fields).length > 0, '应有字段被改写');
   assert.equal(currentChapter(S).id, 3, '条件成立 → 数据层推进到第 3 章');
-  const { currentChapter: storyChapter } = await import('../src/modules/story.js');
-  assert.equal(storyChapter(S).id, 3, '真实调用链：职守已清 → 第 3 章');
+  const { currentChapter: storyChapter, nextChapterOnPrestige } = await import('../src/modules/story.js');
+  assert.equal(storyChapter(S).id, 2, '未点击晋升前仍停在第 2 章');
+  assert.equal(nextChapterOnPrestige(S).id, 3, '满足条件后，下一次晋升进入第 3 章');
 });
 
 test('第 6 → 第 7 章：世界指标门补齐即成立（5.3 不再要求 15 次晋升）', () => {

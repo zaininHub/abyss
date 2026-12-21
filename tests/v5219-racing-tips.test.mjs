@@ -17,14 +17,15 @@ const seg = (a, b) => {
   return src.slice(s, e);
 };
 
-test('v5219-1 赛车「🧠 内存」：可见写「内存」，用途与档位消耗从 RACE_TIERS 现算', () => {
+test('v5219-1 赛车内存：称号用内存条图标，悬浮只写用途', () => {
   const build = seg('function memTip', 'function pitShopHtml');
   assert.match(build, /function memTip\(\)/, '内存说明由 memTip() 统一产出');
-  assert.match(build, /RACE_TIERS\.map\(t => `\$\{t\.name\} \$\{t\.memPerMaint\}`\)/, '档位消耗必须从 RACE_TIERS 现算（不写死数字）');
-  assert.match(build, /<span class="race-mem" data-tip="\$\{memTip\(\)\}">🧠 内存 <b data-race-mem>/, '🧠 旁有可见「内存」字样 + 悬浮说明');
+  assert.match(build, /return '内存：维护消耗';/, '悬浮只保留用途，不再嵌套括号说明');
+  assert.match(build, /<span class="race-mem" data-tip="\$\{memTip\(\)\}">\$\{MEM_ICON\} 内存 <b data-race-mem>/, '内存条图标旁有可见「内存」字样 + 悬浮说明');
   const buy = build.slice(build.indexOf('data-race-mem-buy'));
   assert.match(buy, /.+/, '+1 按钮存在');
-  assert.match(buy.slice(0, buy.indexOf('</button>')), /\+1 · \$\{fmt\(RACE\.memDmCost\)\} DM$/, '+1 按钮文案精简为「+1 · 40 DM」');
+  const btn = buy.slice(0, buy.indexOf('</button>'));
+  assert.ok(btn.includes("${memFull ? '已满' : `+1 · ${fmt(RACE.memDmCost)} DM`}"), '按钮在未满时显示「+1 · 40 DM」，满上限显示「已满」');
   assert.ok(!/data-race-mem-buy="1"[^>]*data-tip=/.test(build), '+1 按钮不再带悬浮气泡（v5.2.22）');
 });
 

@@ -56,8 +56,8 @@ test('A1 清单内无孤儿键，defaultState 字段全集稳定', () => {
   // 5.3 章节世界指标：_epRate5d / _rpRate5d / _chTaskBase → 170；游戏时钟 gameMs → 171
   // v5.1.8：回归礼包 returnGift（离线升级下线，改一次性限时加成）→ 172
   // v5.2.1：旧转化器下线、赛车状态改挂 racing（顶层键数不变）→ 173
-  // v5.2.2：裂隙强化 / 遗物逐项工期 abyssWork → 174
-  assert.equal(keys.length, 174, 'v5.2.2：深渊逐项工期状态字段');
+  // v5.2.2：裂隙强化 / 遗物逐项工期 abyssWork → 174；v5.6：ex expeditionAuto → 175
+  assert.equal(keys.length, 175, 'v5.6：新增 expeditionAuto 自动探索状态字段');
   assert.equal(d.moduleUnlocks, undefined, 'v5.3：模块买断下线');
 });
 
@@ -309,34 +309,33 @@ test('D2 非法存档一律回落安全值，绝不放大数值', () => {
   assert.equal(bad.acc, 0);
 });
 
-test('D3 倍率：未解锁 / 关闭 / 0 层 / 非法键一律 1，增益与代价成对', () => {
+test('D3 相位共鸣：未解锁 / 关闭 / 0 层 / 未对齐相位一律 1，只增强当前相位有利效果', () => {
   // v4.2.0：共鸣绑第 10 章——本文件验「共鸣数值读侧」，故注入已过线章节。
-  const base = { chapter: '10', projectsDone: 50, prestige: 0,
-    resonance: { enabled: true, layers: 10, focus: 'ep', phase: 1, acc: 0 } };
-  assert.equal(res.resonanceMult('ep', { ...base, projectsDone: 0, prestige: 0 }), 1);
-  assert.equal(res.resonanceMult('ep', { ...base, resonance: { ...base.resonance, enabled: false } }), 1);
-  assert.equal(res.resonanceMult('ep', { ...base, resonance: { ...base.resonance, layers: 0 } }), 1);
-  assert.equal(res.resonanceMult('not_a_key', base), 1);
-  assert.ok(Math.abs(res.resonanceMult('ep', base) - 1.15) < 1e-9);
-  assert.ok(Math.abs(res.resonanceMult('rp', base) - 0.98) < 1e-9);
+  const base = { chapter: '10', tidePhase: 0, projectsDone: 50, prestige: 0,
+    resonance: { enabled: true, layers: 10, focus: 'ep', phase: 0, acc: 0 } };
+  assert.equal(res.resonanceEffectMult({ ...base, projectsDone: 0, prestige: 0 }), 1);
+  assert.equal(res.resonanceEffectMult({ ...base, resonance: { ...base.resonance, enabled: false } }), 1);
+  assert.equal(res.resonanceEffectMult({ ...base, resonance: { ...base.resonance, layers: 0 } }), 1);
+  assert.ok(Math.abs(res.resonanceEffectMult(base) - 1.10) < 1e-9, '固定焦点同相位 10 层 ×1.10');
+  assert.equal(res.resonanceEffectMult({ ...base, tidePhase: 1 }), 1, '不同相位不增强');
   const capped = { ...base, resonance: { ...base.resonance, layers: 20 } };
-  assert.ok(Math.abs(res.resonanceMult('ep', capped) - 1.30) < 1e-9);
-  assert.ok(Math.abs(res.resonanceMult('dm', capped) - 0.96) < 1e-9);
-  assert.ok(res.resonanceMult('dm', capped) >= res.RESONANCE_TUNING.sideFloor);
-  // CPS 显示 / 卡面倍率 / 真实入账共享同一乘区：orchestrationMult 必须 = base × resonanceMult
+  assert.ok(Math.abs(res.resonanceEffectMult(capped) - 1.20) < 1e-9, '20 层固定焦点 ×1.20');
+  const follow = { ...base, tidePhase: 2, resonance: { ...base.resonance, focus: 'tide', layers: 20 } };
+  assert.ok(Math.abs(res.resonanceEffectMult(follow) - 1.10) < 1e-9, '随潮汐共鸣 20 层 ×1.10');
+  assert.equal(res.resonanceTideRate(follow), 1, '旧计时读侧恒为 1，不再延长潮汐');
+  // 相位共鸣不再进入资源乘区：orchestrationMult 恒等于纯编排倍率
   const S = { ...base, orchestration: { mode: 'balanced', autoTide: false } };
   const off = { ...S, projectsDone: 0, prestige: 0,
     resonance: { ...base.resonance, enabled: false } };
   for (const k of ['ep', 'rp', 'pt', 'dm']) {
-    assert.ok(Math.abs(orch.orchestrationMult(k, S)
-      - orch.orchestrationMult(k, off) * res.resonanceMult(k, S)) < 1e-12,
-    `${k} 乘区口径不一致`);
+    assert.equal(orch.orchestrationMult(k, S), orch.orchestrationMult(k, off), `${k} 不应被共鸣放大/缩小`);
+    assert.equal(res.resonanceMult(k, S), 1, '旧 QA 钩子恒为 1');
   }
 });
 
-test('D4 每 12 秒叠一层、上限 20、换相位减半；累加器静默写入不置脏', () => {
-  const mk = () => ({ chapter: '10', tidePhase: 1, projectsDone: 50, prestige: 0,
-    resonance: { enabled: true, layers: 0, focus: 'ep', phase: 1, acc: 0 } });
+test('D4 固定焦点只在对应相位叠层、上限 20、换相位减半；累加器静默写入不置脏', () => {
+  const mk = () => ({ chapter: '10', tidePhase: 0, projectsDone: 50, prestige: 0,
+    resonance: { enabled: true, layers: 0, focus: 'ep', phase: 0, acc: 0 } });
   const S = mk();
   let r = res.tickResonance(S, 11);
   assert.equal(r.changed, false, '不足一层不重建面板 DOM');
@@ -348,11 +347,18 @@ test('D4 每 12 秒叠一层、上限 20、换相位减半；累加器静默写�
   assert.equal(S.resonance.layers, 1);
   for (let i = 0; i < 400; i++) res.tickResonance(S, 12);
   assert.equal(S.resonance.layers, res.RESONANCE_TUNING.maxLayers);
-  S.tidePhase = 2;
+  S.tidePhase = 1;
   const ph = res.tickResonance(S, 0);
   assert.equal(ph.phaseChanged, true);
   assert.equal(ph.layers, 10);
   assert.equal(S.resonance.layers, 10);
+  // 焦点 ep 但当前相位 1：不叠层
+  res.tickResonance(S, 12);
+  assert.equal(S.resonance.layers, 10, '未对齐相位不叠层');
+  // 随潮汐共鸣：任意相位叠层
+  S.resonance.focus = 'tide'; S.resonance.acc = 0;
+  res.tickResonance(S, 12);
+  assert.equal(S.resonance.layers, 11, '随潮汐共鸣任意相位叠层');
   const off = mk();
   off.resonance.enabled = false; off.resonance.layers = 7; off.tidePhase = 3;
   const ro = res.tickResonance(off, 12);
@@ -365,7 +371,7 @@ test('D5 开关与焦点入口严格校验，非法输入不写状态', () => {
   const locked = { projectsDone: 0, prestige: 0, resonance: {} };
   assert.equal(res.setResonanceEnabled(locked, true), false);
   assert.equal(locked.resonance.enabled, undefined);
-  const S = { chapter: '10', projectsDone: 50, prestige: 0,
+  const S = { chapter: '10', tidePhase: 3, projectsDone: 50, prestige: 0,
     resonance: { ...res.DEFAULT_RESONANCE, phase: 2, layers: 4 } };
   assert.equal(res.toggleResonanceEnabled(S), true);
   assert.equal(S.resonance.enabled, true);
@@ -373,24 +379,29 @@ test('D5 开关与焦点入口严格校验，非法输入不写状态', () => {
   assert.equal(S.resonance.focus, 'ep');
   assert.equal(res.setResonanceFocus(S, 'dm'), true);
   assert.equal(S.resonance.focus, 'dm');
-  assert.ok(Math.abs(res.resonanceMult('dm', S) - (1 + 4 * 0.015)) < 1e-9);
+  assert.ok(Math.abs(res.resonanceEffectMult(S) - 1.04) < 1e-9);
 });
 
-test('D6 面板摘要四管线与数值读侧同源', () => {
-  const S = { chapter: '10', projectsDone: 50, prestige: 0,
-    resonance: { enabled: true, layers: 5, focus: 'rp', phase: 0, acc: 0 } };
+test('D6 面板摘要四相位与数值读侧同源', () => {
+  const S = { chapter: '10', tidePhase: 0, projectsDone: 50, prestige: 0,
+    resonance: { enabled: true, layers: 5, focus: 'ep', phase: 0, acc: 0 } };
   const sm = res.resonanceSummary(S);
   assert.equal(sm.unlocked, true);
   assert.equal(sm.enabled, true);
   assert.equal(sm.layers, 5);
   assert.equal(sm.rows.length, 4);
   assert.equal(sm.rows.filter(x => x.focused).length, 1);
-  for (const row of sm.rows) assert.equal(row.mult, res.resonanceMult(row.key, S));
+  assert.equal(sm.currentFocus, 'ep');
+  assert.equal(sm.phaseMatches, true);
+  assert.ok(Math.abs(sm.effectMult - 1.05) < 1e-9);
+  for (const row of sm.rows) assert.equal(row.current, row.key === 'ep');
 });
 
-test('D7 声明 → 求值 → 消费：帧系统 / 乘区 / 面板 / QA 四处接上', () => {
+test('D7 声明 → 求值 → 消费：帧系统 / 相位效果 / 面板 / QA 四处接上', () => {
   assert.match(SYS_FULL, /tickResonance\(S, ctx\.dt\)/);
-  assert.match(ORCH_SRC, /resonanceMult\(key, S\)/);
+  assert.doesNotMatch(ORCH_SRC, /resonanceMult/);
+  assert.match(MAIN, /S\.tideTimer -= dt;/);
+  assert.match(ECONOMY_SRC, /resonanceEffectMult\(st\)/);
   assert.match(ECONOMY_SRC, /orchestrationMult\('ep', (?:S|st)\)/);
   assert.match(ECONOMY_SRC, /orchestrationMult\('dm', (?:S|st)\)/);
   assert.match(MAIN, /data-res-toggle/);
@@ -432,7 +443,7 @@ test('E3 红包数值回归数据表单一真源', () => {
 test('E4 内容扩充数量与 UI 分组一一对应（无死数据）', () => {
   assert.equal(CHAPTERS.length, 51); // v3.12.9 并行审查内容扩充：46→51 章
   assert.equal(EVENTS.length, 82);    // v3.12.9：74→82 事件
-  assert.equal(BALANCE.researchUpgs.length, 13); // 5.3：删除 6 项…→14；v5.2.0（反馈 5）：删除「裂隙数学」rp_rift →13
+  assert.equal(BALANCE.researchUpgs.length, 21); // v5.7：自动探索拆成每星球一项 →21
   assert.equal(BALANCE.miles.length, 16);
   assert.equal(WIKI_SECTIONS.length, 31); // v5.3：集市移除 32→31
   assert.equal(POLICY_GROUPS.length, 12);
@@ -503,6 +514,8 @@ test('F4 方案 A 边界：数值入口与交互绑定保持原样', () => {
   // 编排模式按钮入口 data-orch-mode= 随之落到 frameSystems.js；资源切换入口 data-res-toggle 仍在主入口。
   assert.ok(MAIN.includes('data-res-toggle="1"') && SYS_SRC.includes('data-orch-mode='),
     '资源切换入口在 main.js，编排模式按钮入口已迁移至帧系统构建');
-  assert.match(read('core/orchestration.js'), /return base \* resonanceMult\(key, S\)/,
-    '编排乘区仍与共鸣合并，口径澄清不得改数值');
+  assert.match(read('core/orchestration.js'), /const base = Number\.isFinite\(v\) && v > 0 \? v : 1;[\s\S]*?return base;/,
+    '相位共鸣已改为增强相位效果，编排乘区只返回自身策略倍率');
+  assert.ok(!/resonanceMult/.test(read('core/orchestration.js')),
+    '编排不再叠加相位共鸣资源乘区，避免玩法重复');
 });

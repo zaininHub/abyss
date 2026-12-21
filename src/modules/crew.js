@@ -4,7 +4,7 @@
 // v3.7.2 反馈③：卡面不再展示共事时长（信息噪音，且与岗位调度无关）。
 // 流水 st.crewFeed 持久化（cap 40，随存档落盘），跨刷新保留——流失的线程不会被遗忘。
 import { S } from '../state.js';
-import { STAR_TASKS } from '../data/galacticWar.js';
+import { STAR_TASKS, SECTORS } from '../data/galacticWar.js';
 import { fmtMultDelta } from '../core/format.js';
 import { dutyPool, orgActive, orgLineOf, loyaltyPerSecOf } from './faithChronicle.js'; // v4.6.28：宗教编制子页 // v4.6.64：宗室只读展示（操作集中在宗教面板） // v4.6.66b：班组侧宗室不再显示编制/堂口/忠诚行 // v4.8.7：分宗后只显示本线可经营组织
 import { religionUnlocked } from '../data/religions.js'; // v4.6.28：宗教子 tab 显隐
@@ -19,7 +19,7 @@ import { BALANCE } from '../data/balance.js';
 // v5.0：星际线程独立池（参考宗室，不占本职班组、不与宗室抢人）
 import {
   starThreadsUnlocked, ownedStarThreads, starLineUnlocked,
-  starThreadEffectiveOutput, assignStarThreadLine, starThreadRestDays,
+  starThreadEffectiveOutput, assignStarThreadLine, starThreadRestDays, starThreadResting,
 } from './starThreads.js';
 import { STAR_LINES } from '../data/starLines.js';
 import { starThreadDrain } from '../data/starThreads.js';
@@ -133,14 +133,18 @@ function renderFaithSub(container, st = S) {
 
 // v5.0：班组第三子页「星际」——抽卡获得的独立线程池，参考宗室只读/调度语义。
 function renderStarSub(container, st = S) {
+  if (container._crewSelectOpen) return; // 原生下拉展开时冻结重绘，避免每秒快刷把 select 重建导致秒收起
   const owned = ownedStarThreads();
   const unlockedLines = STAR_LINES.filter(l => starLineUnlocked(l.id));
   const list = owned;
   const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   if (starPage > pageCount) starPage = pageCount;
   const shown = list.slice(0, starPage * PAGE_SIZE);
-  const idleCount = list.filter(x => !x.t.active).length;
-  const bound = new Set(Object.values((st.galactic && st.galactic.tasks) || {}).flatMap(t => (t && t.threadIds) || []));
+  const bound = new Set([
+    ...Object.values((st.galactic && st.galactic.tasks) || {}).flatMap(t => (t && t.threadIds) || []),
+    ...Object.values((st.galactic && st.galactic.attacks) || {}).map(a => a && a.threadId).filter(Boolean),
+  ]);
+  const idleCount = list.filter(x => !x.t.active && !bound.has(x.def.id) && !starThreadResting(x.t)).length;
   const keep = container._starKeepScroll != null ? container._starKeepScroll : container.scrollTop;
   container._starKeepScroll = null;
   container._starTotal = list.length;
@@ -159,6 +163,12 @@ function renderStarSub(container, st = S) {
     const lvColor = def.rarity === 5 ? 'var(--gold,#e3b341)' : def.rarity === 4 ? 'var(--purple,#bc8cff)' : 'var(--cyan,#4a9eff)';
     const taskEntry = Object.entries((st.galactic && st.galactic.tasks) || {}).find(([, tk]) => tk && (tk.threadIds || []).includes(def.id));
     const taskName = taskEntry ? ((STAR_TASKS[taskEntry[0]] && STAR_TASKS[taskEntry[0]].name) || '任务') : '';
+    const attackEntry = Object.entries((st.galactic && st.galactic.attacks) || {}).find(([, a]) => a && a.threadId === def.id);
+    const attackName = attackEntry ? ((SECTORS.find(s => s.id === attackEntry[0]) || {}).name || attackEntry[0]) : '';
+    const gameDay = (st.starchart && st.starchart.day) || 0;
+    const attackLeft = attackEntry && attackEntry[1]
+      ? Math.max(0, Math.ceil((Number(attackEntry[1].durDays) || 0) - (gameDay - (Number(attackEntry[1].startDay) || 0))))
+      : 0;
     return `<div class="crew-card" style="border-color:${lvColor};border-left:3px solid ${lvColor};box-shadow:inset 0 0 0 1px ${lvColor}">
       <div class="crew-line crew-line-id">
         <span class="crew-avatar" title="${escAttr(def.name)} · Lv.${t.lv}">${def.icon}</span>
@@ -166,7 +176,9 @@ function renderStarSub(container, st = S) {
       </div>
       <div class="crew-line crew-line-num">
         ${isBound
-          ? `<span class="crew-num" style="color:var(--cyan)">任务中：${escAttr(taskName)}</span>`
+          ? (attackEntry
+            ? `<span class="crew-num" style="color:var(--cyan)">进攻中：${escAttr(attackName)}（${attackLeft} 天）</span>`
+            : `<span class="crew-num" style="color:var(--cyan)">任务中：${escAttr(taskName)}</span>`)
           : rest > 0
           ? `<span class="crew-num" style="color:var(--warn,#d29922)">休息中 ${Math.ceil(rest)} 天</span>`
           : working
@@ -645,4 +657,3 @@ function refreshCrewDyn(container, start = 0, pageCultists = null, st = S) {
     if (salEls[i]) salEls[i].textContent = fmt(staffSalaryFor(c, st));
   }
 }
-

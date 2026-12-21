@@ -6,7 +6,7 @@ import { log, toast, dirty } from '../core/runtime.js';
 import { starState, expeditionsDone } from './starState.js';
 import { chapterAtLeast } from '../core/chapterGates.js';
 import { STAR_THREADS, STAR_THREAD_BY_ID, starThreadOutput, starThreadDrain } from '../data/starThreads.js';
-import { STAR_LINE_BY_ID, lineUpgradeCost, lineSlots, lineBonus, MAX_LINE_LEVEL } from '../data/starLines.js';
+import { STAR_LINES, STAR_LINE_BY_ID, lineUpgradeCost, lineSlots, lineBonus, MAX_LINE_LEVEL } from '../data/starLines.js';
 import { moodMultFor } from '../data/threads.js';
 
 // v5.0 反馈：班组「星际」子页参考宗室——真正拥有星际线程后才出现。
@@ -26,10 +26,25 @@ export function starLineState(lineId) {
 }
 
 export function starLineUnlocked(lineId) {
+  return starLineLockReason(lineId) === '';
+}
+
+/** 线路未解锁原因（空字符串 = 已解锁）；按「章节 → 探索次数 → 前一条线路 Lv.1」逐级校验。 */
+export function starLineLockReason(lineId) {
+  const idx = STAR_LINES.findIndex(l => l.id === lineId);
   const def = STAR_LINE_BY_ID[lineId];
-  if (!def) return false;
+  if (!def || idx < 0) return '未知航线';
   // v5.0 反馈：参考宗教——剧情（章节）与探索里程碑双条件，未到章不提前出现。
-  return chapterAtLeast(def.chapter || 1, S) && expeditionsDone() >= def.unlock;
+  if (!chapterAtLeast(def.chapter || 1, S)) return `第 ${def.chapter} 章开放`;
+  if (expeditionsDone() < def.unlock) return `累计完成 ${def.unlock} 次探索后开放`;
+  // v5.5（用户 12-16）：线路逐步解锁——需先将前一条线路升至 Lv.1（旧档已升级过的线路不回退）。
+  if (idx > 0) {
+    const prev = STAR_LINES[idx - 1];
+    const ownLv = starLineState(lineId).lv || 0;
+    const prevLv = starLineState(prev.id).lv || 0;
+    if (ownLv < 1 && prevLv < 1) return `需先将「${prev.name}」线升至 Lv.1`;
+  }
+  return '';
 }
 
 export function starLineSlots(lineId) {
@@ -54,6 +69,13 @@ function taskBound(id) {
   const g = S.galactic;
   if (!g || !g.tasks) return false;
   return Object.values(g.tasks).some(t => t && Array.isArray(t.threadIds) && t.threadIds.includes(id));
+}
+
+// 星区进攻同样占用线程：进攻结束（结算）后才释放。
+function attackBound(id) {
+  const g = S.galactic;
+  if (!g || !g.attacks) return false;
+  return Object.values(g.attacks).some(a => a && a.threadId === id);
 }
 
 // v5.0 反馈②：任务结束后的线程休息（按在线游戏天）。
@@ -87,6 +109,7 @@ export function assignStarThreadLine(id, lineId) {
   const def = STAR_THREAD_BY_ID[id];
   if (!def || !t) return { ok: false, reason: '尚未拥有该星际线程' };
   if (taskBound(id)) return { ok: false, reason: '线程正在执行星际任务，无法调整航线' };
+  if (attackBound(id)) return { ok: false, reason: '线程正在执行星区进攻，无法调整航线' };
   const rest = starThreadRestDays(t);
   if (rest > 0) return { ok: false, reason: `线程休息中（还需 ${Math.ceil(rest)} 天）` };
   if (!lineId) {
@@ -98,7 +121,10 @@ export function assignStarThreadLine(id, lineId) {
   }
   const line = STAR_LINE_BY_ID[lineId];
   if (!line) return { ok: false, reason: '未知航线' };
-  if (!starLineUnlocked(lineId)) return { ok: false, reason: `「${line.name}」线尚未解锁` };
+  if (!starLineUnlocked(lineId)) {
+    const reason = starLineLockReason(lineId);
+    return { ok: false, reason: `「${line.name}」线尚未解锁：${reason}` };
+  }
   const slots = starLineSlots(lineId);
   const used = activeStarThreadsInLine(lineId).filter(x => x.def.id !== id).length;
   if (used >= slots) return { ok: false, reason: `「${line.name}」线槽位已满（${slots} 个），先升级线路` };
@@ -113,7 +139,7 @@ export function assignStarThreadLine(id, lineId) {
 export function upgradeStarLine(lineId) {
   const def = STAR_LINE_BY_ID[lineId];
   if (!def) return { ok: false, reason: '未知线路' };
-  if (!starLineUnlocked(lineId)) return { ok: false, reason: `累计完成 ${def.unlock} 次探索后开放` };
+  if (!starLineUnlocked(lineId)) return { ok: false, reason: starLineLockReason(lineId) };
   const st = starState();
   const line = st.lines[lineId];
   if (line.lv >= MAX_LINE_LEVEL) return { ok: false, reason: '线路已满级' };

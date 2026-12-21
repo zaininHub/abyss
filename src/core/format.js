@@ -74,12 +74,13 @@ export function fmtLongDuration(sec) {
   return fmtTime(sec);
 }
 
-// 顶栏净流为负时的「预期 EP 耗尽时间」：0 / 负数 / 非法值显式兜底，其余复用长时段口径。
-// 命名刻意避开 rift.js 的 fmtEta（那是分钟级裂隙倒计时），本函数可输出天 / 小时级。
+// 顶栏净流为负时的「预期 EP 耗尽时间」：0 / 负数 / 非法值显式兜底。
+// 展示统一按游戏天口径（1 游戏天 = SEC_PER_DAY = 600 游戏秒），与顶栏速率 / 玩法计时一致。
 export function fmtDepletionEta(sec) {
   if (!Number.isFinite(sec)) return '—';
   if (sec <= 0) return '已耗尽';
-  return fmtLongDuration(sec);
+  const days = sec / SEC_PER_DAY;
+  return `${Math.max(0.01, days).toFixed(2)} 天`;
 }
 
 // 顶栏净流为负时的耗尽秒数：EP 余额 / 每秒净亏空。非有限或已耗尽返回 0（文案由 fmtEta 兜底）。

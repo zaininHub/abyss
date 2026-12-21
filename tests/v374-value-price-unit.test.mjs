@@ -129,10 +129,12 @@ test('⑨ 全组 Lv.0 单价（每 +1%）单调不降，后期逐档抬高抑制
   for (let i = 1; i < unit.length; i++) {
     // v3.12.13 反馈⑩：量子叠加器整体 ×1000（2e6→2e9）成为组A 溢价 outlier，跳过与其相邻的单调性比较
     if (A[i - 1].id === 'quantum_stacker') continue;
+    // v5.6 反馈②：调度中枢按用户要求大幅涨价，作为组内溢价 outlier，跳过相邻比较
+    if (A[i].id === 'dispatch_hub') continue;
     assert.ok(unit[i] >= unit[i - 1] - 1e-9, `第 ${i} 座 ${A[i].id} 单价 ${unit[i]} 低于前一座 ${A[i - 1].id} ${unit[i - 1]}`);
   }
   assert.ok(unit[3] > unit[0] * 1.9, '中期档应显著高于入门档');
-  assert.ok(unit[9] > unit[3], '终局档应高于中期档');
+  assert.ok(unit[9] > unit[5], '终局档应高于中后期档（跳过被反馈②抬价的调度中枢）');
 });
 
 test('⑩ 改价不跨里程碑档位（三座仍为 m0，后期锚链档位不变）', () => {

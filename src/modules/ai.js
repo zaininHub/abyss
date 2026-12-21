@@ -6,8 +6,7 @@
 // 规范（设计 §5）：
 //   - 各开关默认全关，独立可关；关闭后无新动作
 //   - 自动升级：每决策周期买「回本最短」产出项（payback = 成本 ÷ 边际 CPS 含全局乘数），EP ≥ 预留线才买
-//   - v2.8.0 效用购买：回本模型只对「直接产 EP」的卡成立，载具（产 DM）与净化器（压腐化）永远算不出回本，
-//     于是自动玩家从不买它们 → 早局 EP 攒着也不出 DM。这里加一层「有明确下一步价值」的直购规则（仍受预留线约束）。
+//   - 自动采购已按用户反馈删除；载具与净化节点只保留玩家手动购买入口。
 //   - 自动招募：staffNetPerSec() > 0 且 EP ≥ staffCost×2（net<0 自然停）
 //   - 自动领取：任务 pending 即领（EP 类奖励走 addEp 上限口径，由 claimProject 内部处理）
 //   - 自动购建 / 自动研究：各自需额外解锁，开启后需 AI 助手编制
@@ -21,22 +20,22 @@ import { SEC_PER_DAY } from '../core/time.js'; // v4.6.44：自动买粮按游�
 import { UPGRADES } from '../data/upgrades.js';
 import {
   hasTech, computeCps, globalMult, epStorageCap, staffCost, staffNetPerSec,
-  fmt, unitCost, costMult, addEp, techCostOf, researchMult, elv, spendRes, // v2.8.22 ②：自动研究按多资源成本购买；v3.10.5：「拟我协议」rp_ai 提升助手性价比（摊薄购买价）；v3.12.12 ⑥：永恒拟我缩短决策间隔
-  buyRes, // v2.8.0 ⑦：效用购买（净化节点）计入 DM 购买计数，与手动购买同口径
+  fmt, unitCost, costMult, addEp, techCostOf, researchMult, elv, spendRes, totalDrainPerSec, // v2.8.22 ②：自动研究按多资源成本购买；v3.10.5：「拟我协议」rp_ai 提升助手性价比（摊薄购买价）；v3.12.12 ⑥：永恒拟我缩短决策间隔
 } from './economy.js';
+import { gateOpen } from '../core/chapterGates.js';
 import { claimProject } from './projects.js';
 // v2.5.5：AI 自动购建（全部资源点解锁后可激活，大量 EP 激活，可调速率，严格限速防竞争）
 import { V21_BUILDINGS, v21Level, v21Maxed, capOf } from '../data/buildings.js';
 import { policyMult } from '../data/policies.js';
 import { v21BuildingCost } from './economy.js';
-import { relicLevel, PURIFIER_DEFS } from '../data/relics.js'; // v2.7.0：混沌触须——AI 决策间隔 // v2.8.0：净化节点价目（效用购买层）
+import { relicLevel } from '../data/relics.js'; // v2.7.0：混沌触须——AI 决策间隔
 import { accessCheck } from '../core/access.js'; // v2.3.0：AI 助手购买走访问层（ai_core 科技）
 import { rollProfession, aiSuggestedProfession } from './threadBinding.js'; // v3.3.0 ⑤：AI 招募与线程职业联动
 import { getTechs } from '../core/provider.js'; // v2.8.4：自动研究（科技树 RP 购买）
 import { pushBoughtOrder } from './listkit.js'; // v2.8.4：自动研究（已购顺序登记）
-import { buyFoodPack, petFoodCap } from './pets.js'; // v4.6.31 反馈②：自动买粮
+import { buyFoodPack, petFoodCap, buySnack, buySnackSpecial, feedPet, petFeedBatch } from './pets.js'; // v4.6.31 反馈②：自动买粮；v5.6：自动买/喂零食
 import { RACE } from '../data/racing.js'; // v5.2.22：自动买内存单价
-import { buyRaceMem, pitUnlocked, raceMemNeed } from './racing.js'; // v5.2.22：自动买内存（P房待维护车缺内存时补足）
+import { buyRaceMem, pitUnlocked, raceMemNeed, raceMemCap } from './racing.js'; // v5.2.22：自动买内存（P房待维护车缺内存时补足）
 // v3.11.0：自动化动作声明层——「哪些动作消耗助手 / 开关 / 分组 / 一键全关」的单一真源。
 import {
   AI_ACTIONS, AI_ACTION_GROUPS, AI_ACTION_IDS, AI_ACTION_SWITCH_KEYS,
@@ -64,6 +63,7 @@ export function aiUnlocked() { return hasTech('ai_core'); }
 // 每动作每周期执行次数 = 该动作「绑定」的助手数（越多越强）；关闭或 − 解绑即释放占编回空闲池，不消耗。
 // 删除 v3.10.5 的「消耗品 + 自动补给流」，以及 v3.11.2 的「自动均分分配」（改由玩家显式绑定，见用户示例）。
 export function assistantCount() { return (S.ai && S.ai.assistants) || 0; }
+export function assistantCap() { return (BALANCE.ai && BALANCE.ai.assistants && BALANCE.ai.assistants.cap) || 30; }
 export function assistantCost() {
   const c = BALANCE.ai.assistants;
   const n = assistantCount();
@@ -82,7 +82,7 @@ export function crewBoundTotal() {
 }
 export function crewIdle() { return Math.max(0, assistantCount() - crewBoundTotal()); }
 // 调整某动作占编数：clamp 到 [0, min(当前 + 空闲, 动作占编上限)]。
-// v3.12.5 反馈②：基础三项 crewMax = 1——一次决策周期本来就只跑一次，多绑只是白占人手。
+// 每个动作不设占编上限：每多绑定 1 名助手，一潮汐（150 秒）内多触发 1 次。
 export function setCrew(id, n) {
   if (!actionById(id)) return false;
   if (!S.ai.crew) S.ai.crew = {};
@@ -204,6 +204,29 @@ function aiShopUnlocked(u) {
   return owned > 0 || S.ep >= u.base * 0.3 || S.runEarned >= u.base * 0.3;
 }
 
+// v5.x：自动购建改为主商店「仓储区」建筑（与商店分组同口径：排除工位 / 载具 / 线程 / DM / 净化节点 / 灵感工坊等）。
+const WAREHOUSE_SKIP_IDS = [
+  ...VEHICLE_IDS, ...THREAD_IDS,
+  // 与主商店 DM_SKIP 同口径：P房 / 无限下探 / 自动比赛开关只在 #dm-shop 出现
+  'pit_garage', 'infinite_delve', 'race_auto_maint', 'race_auto', 'race_mem_cap',
+  'rp_distill', 'faith_vault', 'atrium',
+];
+function isWarehouseDistrictUpgrade(u) {
+  if (!u || WAREHOUSE_SKIP_IDS.includes(u.id) || u.cat === 'purifier') return false;
+  if (u.cps > 0 && !u.produces && !u.cat) return false; // 工位（基础产出）归自动升级
+  return true;
+}
+// 与主商店 shopUnlocked / vaultForced 同口径：仓储区建筑必须先解锁才允许自动购买。
+function aiWarehouseUnlocked(u) {
+  const owned = S.upgrades[u.id] || 0;
+  if (owned > 0) return true;
+  if (u.id === 'reserve_bin') return true;
+  if (u.id === 'rp_vault') return !!(S._rpOverflowSeen || (S.resDiscovered && S.resDiscovered.rp)) && epStorageCap() >= unitCost(u, 0);
+  if (u.id === 'dm_vault') return !!((S.upgrades && S.upgrades.scooter) || (S.resDiscovered && S.resDiscovered.dm)) && epStorageCap() >= unitCost(u, 0);
+  if (u.id === 'pt_vault') return (gateOpen('pets', S) || !!(S.resDiscovered && S.resDiscovered.pt) || !!(S.upgrades && S.upgrades.petland)) && epStorageCap() >= unitCost(u, 0);
+  return aiShopUnlocked(u);
+}
+
 // v2.8.3：AI 自动升级白名单——仅基础产出模块（无 cat 标签的纯产出卡；资源/线程/存储/DM/净化/载具全部排除）
 function isBaseProduction(u) {
   if (u.cat) return false;                 // 任何带类别的（线程/存储/DM/净化）都不是基础产出
@@ -232,32 +255,6 @@ function bestPaybackItem() {
   return best ? { u: best, cost: unitCost(best, 0), payback: bestPayback } : null;
 }
 
-// v2.8.0 反馈⑦：效用购买层——两类「算不出 CPS 回本但明显该买」的东西：
-//   ① 探采基础载具：一辆都没有 + 裂隙已触发 → 先出 DM 出口（DM 是遗物/净化节点/深渊商店的唯一来源）；
-//   ② 净化节点：腐化 ≥20% 且 DM 够 → 买得起的最便宜一档（腐化直接压 CPS）。
-// 两者都走访问层判定（vehicle.buy / purifier.buy），与手动购买同一真源。
-const AI_PURIFY_CORRUPTION = 20;
-function aiUtilityPick(ctx) {
-  const vehOwned = VEHICLE_IDS.reduce((a, id) => a + (S.upgrades[id] || 0), 0);
-  if (!vehOwned && accessCheck('vehicle.buy', S).ok) {
-    const scooter = UPGRADES.find(u => u.id === 'scooter');
-    if (scooter) {
-      const cost = unitCost(scooter, 0);
-      if (S.ep >= cost && S.ep - cost >= ctx.line) return { kind: 'vehicle', u: scooter, cost };
-    }
-  }
-  if ((S.corruption || 0) >= AI_PURIFY_CORRUPTION && accessCheck('purifier.buy', S).ok) {
-    for (const [id, nm, base] of PURIFIER_DEFS) {
-      const lv = S.upgrades[id] || 0;
-      if (lv >= 3) continue;
-      const cost = Math.ceil(base * Math.pow(1.8, lv));
-      if ((S.dm || 0) >= cost) return { kind: 'purifier', id, name: nm, cost };
-      break; // 一档买不起就先不买更贵的
-    }
-  }
-  return null;
-}
-
 function aiHireOne() {
   // 与 main.js hireCultist 同构的最小招募（[AI] 日志口径独立，避免循环依赖）
   S.ep -= staffCost();
@@ -279,13 +276,16 @@ function aiHireOne() {
 // 执行器只负责「本周期实际执行了几次动作 + 日志正文」，绝不碰助手扣费 / 台账 / 日志后缀；
 // 这些横切关注点统一由 tickAI 的注册表遍历处理。新增动作 = 注册表一行 + 这里一个执行器。
 // budget = 当前助手余额可负担的最大动作次数（assistantCost=0 时为 Infinity）。
-const ACTION_PREREQS = {
+  const ACTION_PREREQS = {
   build: () => !!(S.ai && S.ai.autoBuildUnlocked && policyMult('aiCap') > 0),
   tech: () => !!(S.tech && S.tech.auto_tech),
   // v4.6.33 反馈：自动买粮需先在 RP 商店购买激活（与自动购建同款）；养了异兽才可用
   feed: () => !!(S.ai && S.ai.autoFeedUnlocked && Object.keys(S.pets || {}).length > 0),
   // v5.2.22：自动买内存需先购买激活，且 P房已开放
   mem: () => !!(S.ai && S.ai.autoMemUnlocked && pitUnlocked(S)),
+  // v5.6：零食类动作只在已拥有异兽时出现/生效
+  snack: () => Object.keys(S.pets || {}).length > 0,
+  snackFeed: () => Object.keys(S.pets || {}).length > 0,
 };
 export function actionAvailable(id) {
   const p = ACTION_PREREQS[id];
@@ -296,27 +296,10 @@ export function actionAvailable(id) {
 // （越多越强，对标班组「线程越多产出越高」）。执行器只负责「本周期实际执行了几次 + 日志正文」，
 // 占编 / 分配 / 台账 / 日志由 tickAI 统一处理。新增动作 = 注册表一行 + 这里一个执行器。
 const EXECUTORS = {
-  // a. 自动升级：回本最短项，EP ≥ 预留线才买；每工人买 1 次
+  // a. 自动升级：只买主商店「工位」分类里回本最短的一项；EP ≥ 预留线才买；每工人买 1 次
   upgrade(ctx, workers) {
     let count = 0; const messages = [];
     for (let i = 0; i < workers; i++) {
-      // v2.8.0 反馈⑦：效用购买优先（载具 / 净化节点），买不起或不需要时回落回本排序
-      const util = aiUtilityPick(ctx);
-      if (util) {
-        if (util.kind === 'vehicle') {
-          S.ep -= util.cost; spendRes('ep', util.cost);
-          S.upgrades[util.u.id] = (S.upgrades[util.u.id] || 0) + 1;
-          S.totalBuys++;
-          aiUiRefresh({ kind: 'upgrade', u: util.u });
-          messages.push({ text: `自动探采：购入 ${util.u.name}（-${fmt(util.cost)} EP）`, cls: 'good' });
-        } else {
-          S.dm -= util.cost; spendRes('dm', util.cost); buyRes('dm');
-          S.upgrades[util.id] = (S.upgrades[util.id] || 0) + 1;
-          messages.push({ text: `自动净化：${util.name} 升至 Lv.${S.upgrades[util.id]}（-${fmt(util.cost)} DM）`, cls: 'good' });
-        }
-        count++;
-        continue;
-      }
       const pick = bestPaybackItem();
       if (!(pick && S.ep - pick.cost >= ctx.line && S.ep >= pick.cost)) break;
       S.ep -= pick.cost;
@@ -341,11 +324,10 @@ const EXECUTORS = {
     }
     return count > 0 ? { count, messages } : null;
   },
-  // c. 自动领取：每工人领取 1 个 pending 任务（不超过 pending 数量）
+  // c. 自动领取：最多绑定 1 名助手；任务完成即领取全部 pending（不受决策周期限制）
   claim(ctx, workers) {
     const messages = []; let count = 0;
     for (const p of S.projects) {
-      if (count >= workers) break;
       if (p.status !== 'pending') continue;
       claimProject(p);
       count++;
@@ -366,11 +348,39 @@ const EXECUTORS = {
     }
     return count > 0 ? { count, messages: [{ text: `自动买粮：${lastName}×${added}`, cls: 'good' }] } : null;
   },
+  // c2b. 自动买零食（v5.6）：每执行周期把通用零食与每只已拥有异兽的专用零食各尝试买一次
+  snack(ctx, workers) {
+    let total = 0;
+    for (let i = 0; i < workers; i++) {
+      let bought = 0;
+      if (buySnack()) { total++; bought++; }
+      for (const id of Object.keys(S.pets || {})) {
+        if (buySnackSpecial(id)) { total++; bought++; }
+      }
+      if (!bought) break; // 全买不动 → 资源/库存见底，后续工人不再空转
+    }
+    return total > 0 ? { count: total, messages: [{ text: `自动买零食：+${total} 份`, cls: 'good' }] } : null;
+  },
+  // c2c. 自动喂零食（v5.6）：每执行周期给每只可投喂的异兽投喂一次（沿用 petFeedBatch 的批量规则）
+  snackFeed(ctx, workers) {
+    let total = 0;
+    for (let i = 0; i < workers; i++) {
+      let fed = 0;
+      for (const id of Object.keys(S.pets || {})) {
+        const n = petFeedBatch(S.pets[id], id);
+        const r = feedPet(id, n);
+        if (r && r.count) { total += r.count; fed += r.count; }
+      }
+      if (!fed) break;
+    }
+    return total > 0 ? { count: total, messages: [{ text: `自动喂零食：投喂 ${total} 份`, cls: 'good' }] } : null;
+  },
   // c3. 自动买内存（v5.2.22 第 6 轮反馈）：P房待维护且未起工的赛车缺多少内存就补多少（DM 消耗），
   //   每名绑定助手每次最多买 1 份；DM 不足 / 不缺口自然停。
   mem(ctx, workers) {
     const r = S.racing || {};
-    const short = Math.max(0, raceMemNeed(S) - (Number(r.mem) || 0));
+    const room = Math.max(0, raceMemCap(S) - (Number(r.mem) || 0));
+    const short = Math.min(room, Math.max(0, raceMemNeed(S) - (Number(r.mem) || 0)));
     if (short <= 0) return null;
     const count = Math.min(workers, short, Math.floor((Number(S.dm) || 0) / RACE.memDmCost));
     if (count <= 0) return null;
@@ -378,23 +388,31 @@ const EXECUTORS = {
     if (!res || !res.ok) return null;
     return { count, messages: [{ text: `自动买内存：+${count} 份（-${fmt(count * RACE.memDmCost)} DM）`, cls: 'good' }] };
   },
-  // d. 自动购建：节拍与自动升级一致（每个 AI 决策周期结算一次），每名助手购建 1 栋（成本升序、不低于预留线）
+  // d. 自动购买仓储区建筑：节拍与自动升级一致（每个 AI 决策周期结算一次），每名助手购买 1 栋已解锁仓储区建筑（成本升序、不低于预留线）
   build(ctx, workers) {
-    const cands = V21_BUILDINGS
-      .filter(b => b.via !== 'upgrade' && S.unlockedBuildings && S.unlockedBuildings[b.id] && !v21Maxed(b, S))
-      .map(b => ({ b, cost: v21BuildingCost(b) }))
-      .sort((a, b2) => a.cost - b2.cost);
     let built = 0; const messages = [];
-    for (const { b, cost } of cands) {
-      if (built >= workers) break;
-      if (S.ep < cost || S.ep - cost < ctx.line) continue;
-      S.ep -= cost;
-      S.buildings[b.id] = v21Level(b.id, S) + 1;
-      S.totalBuys = (S.totalBuys || 0) + 1;
-      const cap = capOf(b, S);
-      aiUiRefresh({ kind: 'building', b });
-      built++;
-      messages.push({ text: `自动购建：${b.name} 升至 Lv.${v21Level(b.id, S)}/${isFinite(cap) ? cap : '∞'}（-${fmt(cost)} EP）`, cls: 'good' });
+    for (let i = 0; i < workers; i++) {
+      const cands = UPGRADES
+        .filter(isWarehouseDistrictUpgrade)
+        .filter(u => (S.upgrades[u.id] || 0) < (u.maxLevel || Infinity))
+        .filter(aiWarehouseUnlocked)
+        .map(u => ({ u, cost: unitCost(u, 0) }))
+        .sort((a, b2) => a.cost - b2.cost);
+      let bought = false;
+      for (const { u, cost } of cands) {
+        if (S.ep < cost || S.ep - cost < ctx.line) continue;
+        if (u.produces && computeCps() - totalDrainPerSec() <= 0) continue; // 转化类建筑同购买入口的禁购保护
+        S.ep -= cost;
+        S.upgrades[u.id] = (S.upgrades[u.id] || 0) + 1;
+        S.totalBuys = (S.totalBuys || 0) + 1;
+        S.lazySince = null;
+        aiUiRefresh({ kind: 'upgrade', u });
+        built++; bought = true;
+        const lv = S.upgrades[u.id];
+        messages.push({ text: `自动购建：${u.name} 升至 Lv.${lv}${u.maxLevel ? `/${u.maxLevel}` : ''}（-${fmt(cost)} EP）`, cls: 'good' });
+        break;
+      }
+      if (!bought) break;
     }
     return built > 0 ? { count: built, messages } : null;
   },
@@ -431,8 +449,19 @@ export function tickAI(dt) {
   }
   const ai = S.ai;
   hiredFlag = false; // v2.7.2：每 tick 重置招募标志（main 消费后判定线程区刷新）
+  // 自动领取：占编上限 1 名助手，不受 AI 决策周期影响；绑定后任务进入 pending 即领。
+  let claimedNow = false;
+  if (ai.autoClaim && actionAvailable('claim') && crewOf('claim') > 0) {
+    const claimCtx = { dt, line: reserveLine() };
+    const claimResult = EXECUTORS.claim(claimCtx, crewOf('claim'));
+    if (claimResult && claimResult.count > 0) {
+      recordAction('claim', claimResult.count);
+      for (const m of claimResult.messages) ailog(m.text, m.cls);
+      claimedNow = true;
+    }
+  }
   // v3.11.0：开关总闸由注册表派生（此前手写 5 个 key，新增动作必漏）。
-  if (!isAnyActionEnabled(ai)) return false;
+  if (!isAnyActionEnabled(ai)) return claimedNow;
   ai.timer = (ai.timer || 0) + dt;
   // v2.6.0 深潜：拟态矩阵——决策间隔 -20%/级（下限 40% 原间隔）
   const matLv = (S.delve && S.delve.up && S.delve.up.matrix) || 0;
@@ -443,10 +472,10 @@ export function tickAI(dt) {
   // v3.12.12 反馈⑥：永恒拟我——AI 能力提升：决策间隔 -8%/级（与其他间隔缩减同口径，下限 40% 原间隔）
   const aiEt = elv('ai');
   if (aiEt > 0) interval = Math.max(BALANCE.ai.interval * 0.4, interval * (1 - 0.08 * aiEt));
-  if (ai.timer < interval) return false;
+  if (ai.timer < interval) return claimedNow;
   ai.timer -= interval;
 
-  let acted = false;
+  let acted = claimedNow;
   const ctx = { dt, line: reserveLine() };
 
   // v3.11.3：每个动作的执行次数 = 其绑定的助手数（手动占编，常驻不消耗）。
@@ -454,6 +483,7 @@ export function tickAI(dt) {
   //   全部动作统一「绑定后才执行」——占编 0 = 该周期不跑，无任何提示文案；
   //   绑定 N 名 → 每周期执行 N 次，解绑到 0 由 setCrew 派生关掉开关。
   for (const a of AI_ACTIONS) {
+    if (a.id === 'claim') continue; // 自动领取已在决策周期外即时处理
     if (!ai[a.switchKey] || !actionAvailable(a.id)) continue;
     const workers = crewOf(a.id);
     if (workers <= 0) continue;
@@ -519,13 +549,16 @@ function chaosIntuitionTick(dt) {
 // v3.11.3：助手购买可购态（常驻班组，购买即扩编；绑定后才执行，不消耗）
 export function assistantBuyState() {
   const cost = assistantCost();
+  const cap = assistantCap();
+  const atCap = assistantCount() >= cap;
   const afford = (S.ep || 0) >= cost;
   const gate = accessCheck('assistant.buy', S); // v2.3.0：ai_core 科技门禁与购买路径同源
-  const disabled = !gate.ok || !afford;
-  const label = `购买助手（${fmt(cost)} EP）`;
+  const disabled = !gate.ok || !afford || atCap;
+  const label = atCap ? `助手已满（${cap}/${cap}）` : `购买助手（${fmt(cost)} EP）`;
   const title = !gate.ok ? gate.reason
-    : afford ? `消耗 ${fmt(cost)} EP 扩编 1 名 AI 助手（常驻班组，绑定到开启的自动化动作，不消耗）`
-      : `EP 不足：还需 ${fmt(Math.max(0, cost - (S.ep || 0)))} EP`;
+    : atCap ? `AI 助手已达上限（${assistantCount()}/${cap}）`
+      : afford ? `消耗 ${fmt(cost)} EP 扩编 1 名 AI 助手（常驻班组，绑定到开启的自动化动作，不消耗）`
+        : `EP 不足：还需 ${fmt(Math.max(0, cost - (S.ep || 0)))} EP`;
   return { cost, afford, disabled, label, title, sig: `${disabled}|${label}|${title}` };
 }
 
@@ -584,19 +617,19 @@ export function refreshAssistantAffordability() {
   // v4.0.1 反馈①：预留线从标题行移出，独立成行（data-ai-reserve-line），避免与标题挤在一行把按钮挤出面板。
   function renderAssistantSection() {
   const n = assistantCount();
+  const cap = assistantCap();
   const idle = crewIdle();
-  const bound = crewBoundTotal();
-  const counts = actionCounts();
   // v4.6.41 用户拍板：不再渲染「已开启但未绑定助手…」提示盒（m09707 要求不要此类文案；
   // v4.6.39 曾保留给基础三项，v4.6.41 全域统一「绑定后才执行」后无中间态可提示）。
   const unstaffedHtml = '';
-  // v3.12.5 反馈④：台账数值改为悬浮在助手行上，需要时才看，不占版面。
-  const ledgerTip = `空闲 ${idle} · 占编 ${bound} · 共 ${n} 名｜本局已执行 ${totalActionCount(counts)} 次 · ${AI_ACTIONS.map(a => `${a.name} ${counts[a.id] || 0}`).join(' / ')}｜助手来自研究点「助手扩编协议」（每级 +1 名）`;
+  // 悬浮窗只显示当前绑定动作对应的「自动购买xx」。
+  const activeBuys = AI_ACTIONS.filter(a => crewOf(a.id) > 0).map(a => a.tipLabel || a.name);
+  const ledgerTip = activeBuys.length > 0 ? activeBuys.join(' / ') : '未开启自动购买';
   // v3.12.7 ⑤：助手信息收成一行——只留「空闲/总数」（4/7），落进面板标题 <h3>。
   // v3.12.13 ⑤：移除常驻「研究点扩编」提示，扩编入口说明收敛到悬浮框（见 ledgerTip）。
   // v4.3.2 反馈①：去掉 data-tip（CSS ::after 在 40px 窄锚点下 shrink-to-fit 成竖排窄条），
   //   改由 main.js bindAiTipPop 读 aria-label 渲染 fixed DOM 气泡（与 wage/flow/tide 同范式）。
-  const head = `<span class="ai-assistant-head" data-ai-head aria-label="${ledgerTip}"><b style="color:var(--cyan)" data-ai-assistant-count>${idle}</b><span class="ai-assist-sep">/</span><span style="color:var(--text-3)" data-ai-assistant-total>${n}</span></span>`;
+  const head = `<span class="ai-assistant-head" data-ai-head aria-label="${ledgerTip} · 已拥有 ${n}/${cap} · 空闲 ${idle}">已拥有 <b style="color:var(--cyan)" data-ai-assistant-count>${n}</b><span class="ai-assist-sep">/</span><span style="color:var(--text-3)" data-ai-assistant-cap>${cap}</span><span style="color:var(--text-3);margin-left:4px" data-ai-assistant-idle>· 空闲 ${idle}</span></span>`;
   // v4.0.2 反馈⑤：预留线并入标题行 h3 内（与助手数量同处一行），百分比改为 <select> 下拉框。
   const ai = S.ai;
   const reserveOpts = BALANCE.ai.reserveOptions.map(r =>
@@ -642,7 +675,7 @@ export function renderAiPanel(container) {
     </div>`;
   };
   const actionCard = (a, extra = '') => `
-    <div class="ai-action ${crewOf(a.id) > 0 ? 'on' : ''}" data-ai-action="${a.id}" title="${a.desc}">
+    <div class="ai-action ${crewOf(a.id) > 0 ? 'on' : ''}" data-ai-action="${a.id}" title="${a.tipLabel ? (a.desc ? `${a.tipLabel}：${a.desc}` : a.tipLabel) : (a.desc || a.name)}">
       <div class="ai-action-row">
         <span class="ai-action-name">${a.name}</span>
         ${crewRow(a.id)}
@@ -660,8 +693,13 @@ export function renderAiPanel(container) {
   const techHtml = actionAvailable('tech') ? actionCard(techAction) : '';
   const buildHtml = autoBuildUnlocked() ? actionCard(buildAction) : '';
   // v4.6.33 反馈：自动买粮卡片只在购买激活后出现（与自动购建同款；激活入口在 RP 商店「AI 助手」类目）
-  const basicHtml = actionsByGroup('basic').filter(a => (a.id !== 'feed' || autoFeedUnlocked()) && (a.id !== 'mem' || autoMemUnlocked())).map(a => actionCard(a)).join('');
-  const advancedHtml = (techHtml || buildHtml) ? `<div class="ai-action-grid">${techHtml}${buildHtml}</div>` : '';
+  // v5.4.7：所有动作共用一个两列网格，按注册表顺序从左到右、从上到下排——
+  // 删掉自动采购后，基础 / 进阶分成两个网格会让「自动买内存」右侧空出来。
+  const basics = actionsByGroup('basic')
+    .filter(a => (a.id !== 'feed' || autoFeedUnlocked()) && (a.id !== 'mem' || autoMemUnlocked())
+      && (a.id !== 'snack' || actionAvailable('snack')) && (a.id !== 'snackFeed' || actionAvailable('snackFeed')))
+    .map(a => actionCard(a)).join('');
+  const actionCards = `${basics}${buildHtml}${techHtml}`;
   const section = renderAssistantSection();
   // v3.12.7 ⑤：助手行（4/7 + 购买）落进面板标题行，卡片区只留动作卡与未绑定提示
   const card = container.parentElement && container.parentElement.classList.contains('ai-card')
@@ -675,8 +713,7 @@ export function renderAiPanel(container) {
   if (rslot) rslot.innerHTML = section.reserveHtml;
   container.innerHTML = `
     ${(S.tech && S.tech.prophecy && S.prophecyNext) ? `<div style="margin-bottom:8px;padding:8px 10px;border:1px solid var(--purple,#9c27b0);border-radius:6px;background:rgba(156,39,176,.12);font-size:12px;line-height:1.6">🔮 <b>神谕广播</b>：下一个事件将是「${S.prophecyNext.name}」<span style="color:var(--text-2)">——${S.prophecyNext.desc || '效果未知'}</span></div>` : ''}
-    <div class="ai-action-grid">${basicHtml}</div>
-    ${advancedHtml}
+    <div class="ai-action-grid">${actionCards}</div>
     ${section.stallHtml}`;
 
   // 点击委托挂在 #ai-card 上（助手行 + 标题行预留线下拉框都在 #ai-card 内，不在 #ai-panel 内，否则收不到事件）

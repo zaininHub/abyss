@@ -145,9 +145,9 @@ test('B1 纯函数：epDepletionSec / fmtDepletionEta / fmtLongDuration', () => 
   assert.equal(fmt.epDepletionSec(1000, 0, 0), 0);
   assert.equal(fmt.fmtDepletionEta(0), '已耗尽');
   assert.equal(fmt.fmtDepletionEta(Number.NaN), '—');
-  assert.equal(fmt.fmtDepletionEta(100), '01:40');
-  assert.equal(fmt.fmtDepletionEta(7200), '2 小时');
-  assert.equal(fmt.fmtDepletionEta(172800), '2 天');
+  assert.equal(fmt.fmtDepletionEta(100), '0.17 游戏天', 'EP 耗尽预估按游戏天显示（1 天 = 600s）');
+  assert.equal(fmt.fmtDepletionEta(7200), '12.00 游戏天');
+  assert.equal(fmt.fmtDepletionEta(172800), '288.00 游戏天');
   assert.equal(fmt.fmtLongDuration(86400), '1 天', '长时段格式化已下沉公共内核');
 });
 
@@ -258,7 +258,7 @@ test('D2 行为：转生 / 轮回后上限回落 2500，隐式保留的余额同
   S.rpTheories = { rp_sync: 1 }; // v3.10.5 ③：产出基座联动由「星图同调」门控，需已购才出现高上限
   S.rp = 9e9; S.pt = 5e9; S.dm = 1e6;
   const capBefore = eco.rpCap();
-  assert.ok(capBefore > 1e5, '重置前上限显著高于新档（复现钳制场景）');
+  assert.ok(capBefore > 1e4, '重置前上限显著高于新档（复现钳制场景）');
   // v3.12.0 反馈③：EP 上限改「相对硬顶 + 取 max」后，产能快照不再把上限撑到亿级，
   // 旧断言 > 1e8 编码的是已修复的缺陷本身，改为验证「不再复现」。
   assert.ok(capBefore < 1e8, '产能快照不得再把 RP 上限撑到亿级');
@@ -317,7 +317,7 @@ test('D5 接线：晋升注入 clamp，startApp 有旧档兜底', () => {
 console.log('[E] 文案与注释口径');
 
 test('E1 Wiki / RP 说明写出产出基座与晋升回落，过期注释已修正', () => {
-  assert.ok(WIKI.includes('产出基座「当前 EP 上限 ×25%」'));
+  assert.ok(WIKI.includes('产出基座「当前 EP 上限 ×5%」'));
   // v4.2.X：轮回移除，wiki 口径统一为晋升。
   assert.ok(WIKI.includes('晋升后，本局扩容与产出基座一起归零'));
   // v4.3.1 反馈⑤：研究点页「研究点（RP）」标题与 ⓘ 说明弹框已删——RP 说明只留 wiki 承载。

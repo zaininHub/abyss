@@ -30,7 +30,8 @@ test('v3.6.0 ① 现存研究项齐全且 fx.key 正确', () => {
     assert.ok(u.cap >= 5 && u.cap <= 10, `${id} cap 在 5~10 区间`);
   }
   // 5.3：只保留作用于 EP/RP 的研究，删除直接放大玩法资源的研究项
-  assert.ok(BALANCE.researchUpgs.length >= 13, `研究点至少 13 项，实际 ${BALANCE.researchUpgs.length}`); // v5.2.0（反馈 5）：删除裂隙数学 rp_rift
+  assert.ok(BALANCE.researchUpgs.length >= 12, `研究点至少 12 项，实际 ${BALANCE.researchUpgs.length}`); // v5.3.3：删除离线协议 rp_offline
+  assert.ok(!BALANCE.researchUpgs.some(u => u.id === 'rp_offline'), 'v5.3.3：离线效率研究项应删除');
   for (const gone of ['rp_jump', 'rp_starres', 'rp_colony2', 'rp_fleet', 'rp_expedition', 'rp_bazaar']) {
     assert.ok(!BALANCE.researchUpgs.some(u => u.id === gone), `5.3 应删除 ${gone}`);
   }
@@ -132,12 +133,12 @@ test('v3.6.0 ④ 专属星际资源按星系群产出，全局研究不再加成
 });
 
 // ===== T4b 跃迁引擎：相对论 β/γ 硬顶 + 专属资源燃料闭环 =====
-test('v3.6.0 ⑧ 跃迁 β 恒为相对论基线且 <c（5.3：不再吃 rp_jump）', () => {
+test('v3.6.0 ⑧ 跃迁 β 恒为相对论基线且 <c（5.3：不再吃 rp_jump；v5.4.6 γ=2）', () => {
   S.rpTheories = {};
-  assert.ok(Math.abs(E.jumpBeta() - 0.6) < 1e-9, '基础巡航 0.6c');
-  assert.ok(Math.abs(E.jumpGamma() - 1.25) < 1e-9, 'γ = 1/√(1-0.36) = 1.25');
+  assert.ok(Math.abs(E.jumpBeta() - Math.sqrt(3) / 2) < 1e-9, '基础巡航 √3/2 c');
+  assert.ok(Math.abs(E.jumpGamma() - 2) < 1e-9, 'γ = 2');
   S.rpTheories = { rp_jump: 8 };
-  assert.ok(Math.abs(E.jumpBeta() - 0.6) < 1e-9, '大世界研究不再改变 β（星际科技线接管）');
+  assert.ok(Math.abs(E.jumpBeta() - Math.sqrt(3) / 2) < 1e-9, '大世界研究不再改变 β（星际科技线接管）');
   assert.ok(E.jumpSpeedKmS() < 299792.458, '跃迁速度恒低于真空光速');
   S.rpTheories = {};
 });
@@ -155,7 +156,7 @@ test('v3.6.0 ⑧ 跃迁消耗专属资源并压缩在途等待（γ 倍，游戏
   assert.equal(r.ok, true, '跃迁成功');
   assert.equal(E.starResAmount('stardust'), beforeRes - cost, '扣除该星系群专属资源');
   const left = durDays - (E.starDay() - S.expeditions[0].startDay);
-  assert.ok(left < durDays / 1.2 && left > 0, `剩余等待由 γ=1.25 压缩（${left.toFixed(3)}天 < ${durDays}天）`);
+  assert.ok(left < durDays / 1.8 && left > 0, `剩余等待由 γ=2 减半（${left.toFixed(3)}天 < ${durDays}天）`);
   assert.ok(E.warpCost(moon) > cost, '跃迁次数递增使燃料成本上涨');
   S.starRes = { stardust: 0 };
   assert.equal(E.warpExpedition(0).ok, false, '专属资源不足时拒绝跃迁');
@@ -173,7 +174,7 @@ test('v3.11.2 ④ AI：无助手时自动升级/招募/领取不执行（基础�
   seedAiBase();
   S.ai.autoUpgrade = true;
   const before = S.totalBuys || 0;
-  const acted = tickAI(10);
+  const acted = tickAI(150);
   assert.equal(acted, false, '基础动作（upgrade）占编 0 不执行');
   assert.equal(S.totalBuys || 0, before, '无占编时不应购入任何升级');
 });
@@ -183,7 +184,7 @@ test('v3.11.2 ④ AI：有助手时自动升级买入且不消耗助手', () => 
   S.ai.assistants = 3;
   S.ai.crew = { upgrade: 3 };
   const before = S.totalBuys || 0;
-  const acted = tickAI(10);
+  const acted = tickAI(150);
   assert.equal(acted, true, '有助手（有编制）时 tickAI 返回 true');
   assert.ok((S.totalBuys || 0) > before, '至少自动购入 1 个升级项');
   assert.equal(S.ai.assistants || 0, 3, '自动升级不消耗助手（常驻班组）');
@@ -191,6 +192,5 @@ test('v3.11.2 ④ AI：有助手时自动升级买入且不消耗助手', () => 
 test('v3.10.5 ④ AI：无开关 → tickAI 返回 false（不动作）', () => {
   seedAiBase();
   S.ai.assistants = 5;
-  assert.equal(tickAI(10), false, '无开关 → 不动作，助手不消耗');
+  assert.equal(tickAI(150), false, '无开关 → 不动作，助手不消耗');
 });
-

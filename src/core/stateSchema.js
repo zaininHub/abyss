@@ -26,7 +26,8 @@ export const CROSS_RUN_KEYS = Object.freeze([
   '_purifierSeen', // v3.12.6 ⑤：净化节点族「见过就永久可见」——熵减协议是本局科技，晋升后重置
   '_petBuys', // v4.8.9：口粮/零食分档解锁计数（跨晋升保留，一次解锁长期有效）
   // 5.3 晋升层：记忆碎片与 ES 深度节点是元资源/永久解锁，跨晋升保留
-  'memoryShards', 'depthNodes',
+  // 开局协议是跨局元进度（可多选、独立升档），也随晋升保留；拾取窗口 memoryPick 仍随本局重置。
+  'memoryShards', 'depthNodes', 'ppProtocol',
 ]);
 
 // ② 旧档补齐：字段缺失时用默认值填上（与 ① 语义不同，允许重叠：保留 vs 补齐）
@@ -53,6 +54,7 @@ export const COMPAT_KEYS = Object.freeze([
   // v3.12.13：资源增减 / 升级购买统计（与 RUN_RUNTIME_KEYS 同源，旧档兜底补齐）
   '_gainRes', '_spentRes', '_buyRes', '_projOnce', '_petActs', '_petBuys',
   'galaxyDone', // v3.12.7 ⑦：按星系的探索回数（与 colonies 同寿命，跨本局保留）
+  'expeditionAuto', // v5.6：每星球自动探索开关（旧档缺省 {}）
   'mirrorRun', // v2.5.0：镜像本局层（契约 / 议席 / 战功基准），旧档兜底补齐
   '_purchaseQueues', // v5.1 5.3：建造队列（旧档缺省由 NESTED 兜底为空对象）
   // 5.3 晋升层：协议/拾取窗口为旧档补齐（缺省 null/0）
@@ -114,8 +116,8 @@ export const RUN_RESET_KEYS = Object.freeze([
   'mirrorRun',
   // v5.1 5.3：建造队列随本局重置
   '_purchaseQueues',
-  // 5.3 晋升层：开局协议与拾取窗口是本局决策，随本局重置（记忆碎片/深度节点跨局保留）
-  'ppProtocol', 'memoryPick',
+  // 5.3 晋升层：拾取窗口是本局决策，随本局重置（记忆碎片/深度节点/开局协议跨局保留）
+  'memoryPick',
 ]);
 
 // ⑤-b 本局运行时快照：EP 上限「时间基座」与孵化消耗 EMA。

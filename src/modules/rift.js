@@ -35,12 +35,12 @@ let riftSig = null;      // v2.1 R2：当前已渲染裂隙签名，避免 100ms
 let delegateBound = false; // v2.1 R2：容器级事件委托只绑一次
 
 // v5.2.11：深渊页局部子页签（星际范式）。只切显示层，各分区原有渲染入口与 id 全部不动。
-// v5.2.18（用户 12-15）：撤掉「探采」小分类并入总览；P房移入赛车子页 → 四个子页签。
+// v5.2.18（用户 12-15）：撤掉「探采」小分类并入总览；P房移入赛车子页。
+// v5.3.3（用户 12-16）：遗物并入总览 → 三个子页签。
 const ABYSS_SUBTABS = [
   { id: 'overview', name: '总揽' },
   { id: 'race', name: '赛车' },
   { id: 'rift', name: '裂隙' },
-  { id: 'relics', name: '遗物' },
 ];
 let abyssSubTab = 'overview';
 const ABYSS_SUB_SEL = {
@@ -82,6 +82,12 @@ export function setupAbyssSubTabs() {
     applyAbyssSubTab();
     dirty.riftTab = true;
   });
+  applyAbyssSubTab();
+}
+/** v5.3.3：供路由/任务锚点强制切回总揽（遗物并入总览后，遗物任务仍落在总揽）。 */
+export function setAbyssSubTab(id) {
+  if (!ABYSS_SUBTABS.some(t => t.id === id)) return;
+  abyssSubTab = id;
   applyAbyssSubTab();
 }
 
@@ -267,7 +273,7 @@ export function fmtEta(sec) {
 //   不改触发间隔、提前概率、在场时长或任何数值，只让玩家一眼看出还要等几个游戏天。
 export function fmtRiftEtaDays(sec) {
   const days = Math.max(0, Number(sec) || 0) / SEC_PER_DAY;
-  return `${days.toFixed(2)} 游戏天`;
+  return `${days.toFixed(2)} 天`;
 }
 // v5.1.9 反馈：裂隙卡与深入状态的时长一律按游戏天展示（游戏内不收秒/分口径）。
 //   深入探索 60 秒 = 0.1 游戏天、拥抱 60 秒 = 0.1 游戏天，换算后仍能一眼看出「还剩几成天」。
@@ -275,7 +281,7 @@ export function fmtRiftEtaDays(sec) {
 export function fmtSecDays(sec) {
   const days = Math.max(0, Number(sec) || 0) / SEC_PER_DAY;
   const shown = days > 0 && days < 0.01 ? 0.01 : days;
-  return `${shown.toFixed(2)} 游戏天`;
+  return `${shown.toFixed(2)} 天`;
 }
 // v5.1.13：哨站间隔文案改为走 fmtSecDays（游戏天）——旧 fmtSpawnMin 是最后一处「分钟」口径，已下线。
 export function riftDmMult() {
@@ -323,7 +329,7 @@ export function applyRiftUpgrade(id, st = S) {
 export function delveRift() {
   if (!S.activeRift) return { ok: false, reason: '裂隙已闭合' };
   if (S.riftExpedition) return { ok: false, reason: '已在深入探索中' };
-  if (!S.resDiscovered || !S.resDiscovered.dm) return { ok: false, reason: '需先发现深渊之力（DM）——购入首辆载具后经探采获得' }; // v4.3.13 反馈④：首裂不再送 DM，提示同步去掉「裂隙封印获得」路径
+  if (!S.resDiscovered || !S.resDiscovered.dm) return { ok: false, reason: '需先发现深渊之力（DM）——升级探采平台后经探采获得' }; // v4.3.13 反馈④：首裂不再送 DM，提示同步去掉「裂隙封印获得」路径
   const r = S.activeRift;
   const epCost = Math.ceil(r.sealCost * 0.5); // v2.8.30 ⑤：深入只消耗 EP（去 DM 门槛）
   if (S.ep < epCost) return { ok: false, reason: `EP 不足（需 ${fmt(epCost)}）` };
@@ -664,7 +670,7 @@ export function renderRift(container) {
       <div style="display:flex;gap:6px">
         <button class="btn" id="seal-rift" style="flex:1;font-size:12px">封印</button>
         <button class="btn" id="embrace-rift" style="flex:1;font-size:12px;background:rgba(163,113,247,.15);border-color:var(--purple)">拥抱</button>
-        <button class="btn" id="delve-rift" ${dmUnlock ? '' : 'disabled'} title="${dmUnlock ? `深入裂隙：${fmtSecDays(BALANCE.rift.delveDurSec)}探索 · 消耗 启动 ${fmt(Math.ceil(r.sealCost * 0.5))} EP + 探索期约 ${fmt(riftDelveTotalEp(r.level))} EP` : '需先发现深渊之力（DM）——购入首辆载具或封印裂隙获得'}" style="flex:1;font-size:12px;background:rgba(248,81,73,.12);border-color:var(--red, #f85149)">深入</button>
+        <button class="btn" id="delve-rift" ${dmUnlock ? '' : 'disabled'} title="${dmUnlock ? `深入裂隙：${fmtSecDays(BALANCE.rift.delveDurSec)}探索 · 消耗 启动 ${fmt(Math.ceil(r.sealCost * 0.5))} EP + 探索期约 ${fmt(riftDelveTotalEp(r.level))} EP` : '需先发现深渊之力（DM）——升级探采平台或封印裂隙获得'}" style="flex:1;font-size:12px;background:rgba(248,81,73,.12);border-color:var(--red, #f85149)">深入</button>
       </div>`;
     if (!delegateBound) {
       container.addEventListener('click', (e) => {

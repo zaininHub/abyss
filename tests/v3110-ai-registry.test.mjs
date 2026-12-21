@@ -65,7 +65,7 @@ console.log('[A] 自动化动作注册表：声明 → 占编 双向审计');
 
 test('A1 注册表结构完整：id / 开关 / 分组唯一且互相对应', () => {
   const ids = REG.AI_ACTION_IDS;
-  assert.equal(ids.length, 7, '七项自动化动作（v5.2.22 新增自动买内存）');
+  assert.equal(ids.length, 9, '九项自动化动作（升级/招募/领取/买粮/买内存/买零食/喂零食/购建/研究）');
   assert.equal(new Set(ids).size, ids.length, 'id 不重复');
   assert.equal(new Set(REG.AI_ACTION_SWITCH_KEYS).size, ids.length, 'switchKey 不重复');
   for (const a of REG.AI_ACTIONS) {
@@ -83,13 +83,13 @@ test('A1 注册表结构完整：id / 开关 / 分组唯一且互相对应', () 
 test('A2 AI_CREW_REQUIRED_IDS ↔ crewSize>0 严格对齐', () => {
   const derived = REG.AI_ACTIONS.filter(a => a.crewSize > 0).map(a => a.id);
   assert.deepEqual([...REG.AI_CREW_REQUIRED_IDS], derived);
-  assert.equal(REG.AI_CREW_REQUIRED_IDS.length, 7, '七项动作全部需占编');
+  assert.equal(REG.AI_CREW_REQUIRED_IDS.length, 9, '九项动作全部需占编');
 });
 
 test('A3 ALL_OFF_SWITCH_KEYS 覆盖全部开关（含 autoTech，修 v3.10.5 漏项）', () => {
   assert.deepEqual([...REG.ALL_OFF_SWITCH_KEYS], [...REG.AI_ACTION_SWITCH_KEYS]);
   assert.ok(REG.ALL_OFF_SWITCH_KEYS.includes('autoTech'), '一键全关必须包含自动研究');
-  for (const k of ['autoUpgrade', 'autoHire', 'autoClaim', 'autoBuild', 'autoTech', 'autoFeed', 'autoMem']) {
+  for (const k of ['autoUpgrade', 'autoHire', 'autoClaim', 'autoBuild', 'autoTech', 'autoFeed', 'autoMem', 'autoSnack', 'autoSnackFeed']) {
     assert.ok(REG.ALL_OFF_SWITCH_KEYS.includes(k), `缺 ${k}`);
   }
 });
@@ -140,7 +140,7 @@ test('B1 自动升级：5 名助手，仅开启自动升级 → 自动占编 1�
   AI.setAiSwitch('autoUpgrade', true);
   assert.equal(AI.crewOf('upgrade'), 1, '开启自动占编 crewSize（1）');
   assert.equal(AI.crewIdle(), 4, '其余 4 名留在空闲池');
-  assert.equal(AI.tickAI(5), true);
+  assert.equal(AI.tickAI(150), true);
   assert.equal(AI.assistantCount(), 5, '常驻班组不消耗助手');
   assert.equal(AI.actionCounts().upgrade, 1, '执行次数 = 绑定工人数（1）');
   assert.equal(AI.totalActionCount(AI.actionCounts()), 1);
@@ -148,64 +148,64 @@ test('B1 自动升级：5 名助手，仅开启自动升级 → 自动占编 1�
   assert.ok(!logs.some(l => l.m.includes('消耗 1 名助手')), '不再有「消耗助手」文案');
 });
 
-// v3.12.5 反馈②：基础三项占编上限 1（一次决策周期只结算一次，多绑是白占人手）
-test('B2 自动领取：基础动作占编上限 1（绑 2 名被钳制），每周期领 1 个', () => {
+// 自动领取上限 1 名助手：绑定后完成的任务仍立即全部领取
+test('B2 自动领取：占编上限 1 名，任务完成立即领取全部 pending', () => {
   reset({ assistants: 5 });
   AI.setAiSwitch('autoClaim', true);
   AI.setCrew('claim', 2);
-  assert.equal(AI.crewOf('claim'), 1, 'crewMax=1：申请 2 名被钳到 1');
+  assert.equal(AI.crewOf('claim'), 1, '占编上限钳制为 1');
   assert.equal(AI.crewIdle(), 4);
   S.projects = [
     { status: 'pending', name: '任务甲', reward: { kind: 'ep', amount: 1 } },
     { status: 'pending', name: '任务乙', reward: { kind: 'ep', amount: 1 } },
     { status: 'active', name: '未达标', reward: { kind: 'ep', amount: 1 } },
   ];
-  assert.equal(AI.tickAI(5), true);
+  assert.equal(AI.tickAI(150), true);
   assert.equal(AI.assistantCount(), 5, '常驻班组不消耗');
-  assert.equal(AI.actionCounts().claim, 1, '占编 1 → 每周期只领 1 个');
-  assert.equal(S.projects.filter(p => p.status === 'claimed').length, 1, 'active 任务不领');
+  assert.equal(AI.actionCounts().claim, 2, '占编 2 → 每周期领 2 个');
+  assert.equal(S.projects.filter(p => p.status === 'claimed').length, 2, 'active 任务不领');
 });
 
 test('B3 执行次数受真实条件约束（pending 清空后不再累加台账）', () => {
   reset({ assistants: 5 });
   AI.setAiSwitch('autoClaim', true);
-  AI.setCrew('claim', 5); // crewMax=1 → 实际只绑 1 名
-  assert.equal(AI.crewOf('claim'), 1);
+  AI.setCrew('claim', 5); // 实际只有 1 个 pending → 执行 1 次
+  assert.equal(AI.crewOf('claim'), 1, '占编上限钳制为 1');
   S.projects = [
     { status: 'pending', name: '任务甲', reward: { kind: 'ep', amount: 1 } },
     { status: 'active', name: '未达标', reward: { kind: 'ep', amount: 1 } },
   ];
-  AI.tickAI(5);
+  AI.tickAI(150);
   assert.equal(AI.assistantCount(), 5, '助手不消耗');
   assert.equal(AI.actionCounts().claim, 1, '只有 1 个待领 → 只领 1 个');
-  AI.tickAI(5);
+  AI.tickAI(150);
   assert.equal(AI.actionCounts().claim, 1, '没有新的 pending 不再累加');
 });
 
-test('B4 自动招募：占编上限 1，每周期招 1 条、助手不消耗', () => {
+test('B4 自动招募：绑 2 名 → 每周期招 2 条、助手不消耗', () => {
   reset({ assistants: 5 });
   AI.setAiSwitch('autoHire', true);
   AI.setCrew('hire', 2);
-  assert.equal(AI.crewOf('hire'), 1, 'crewMax=1');
+  assert.equal(AI.crewOf('hire'), 2, '不再钳制，占编 2');
   const before = S.cultists.length;
-  assert.equal(AI.tickAI(5), true);
-  assert.equal(S.cultists.length, before + 1, '每周期招 1 条');
+  assert.equal(AI.tickAI(150), true);
+  assert.equal(S.cultists.length, before + 2, '每周期招 2 条');
   assert.equal(AI.assistantCount(), 5, '常驻班组不消耗');
-  assert.equal(AI.actionCounts().hire, 1);
+  assert.equal(AI.actionCounts().hire, 2);
 });
 
 test('B5 自动研究 / 自动购建（进阶动作）同样绑定、不消耗，每周期执行 = 绑定工人数', () => {
   reset({ assistants: 5 });
   AI.setAiSwitch('autoTech', true);
   AI.setCrew('tech', 1);
-  assert.equal(AI.tickAI(5), true, '自动研究应买到科技');
+  assert.equal(AI.tickAI(150), true, '自动研究应买到科技');
   assert.equal(AI.assistantCount(), 5, '常驻班组不消耗');
   assert.ok(AI.actionCounts().tech >= 1, '至少买到 1 个科技');
 
   reset({ assistants: 5 });
   AI.setAiSwitch('autoBuild', true);
   AI.setCrew('build', 1);
-  assert.equal(AI.tickAI(60), true, '自动购建应买到已解锁建筑');
+  assert.equal(AI.tickAI(150), true, '自动购建应买到已解锁建筑');
   assert.equal(AI.assistantCount(), 5, '常驻班组不消耗');
   assert.ok(AI.actionCounts().build >= 1, '至少购建 1 栋');
 });
@@ -216,7 +216,7 @@ test('B7 自动购建与自动升级同节拍：首个决策周期即购建，�
   reset({ assistants: 5 });
   AI.setAiSwitch('autoBuild', true);
   AI.setCrew('build', 1);
-  assert.equal(AI.tickAI(5), true, '首个决策周期（5s）即购建，不再等 10s 独立间隔');
+  assert.equal(AI.tickAI(150), true, '首个决策周期（150s）即购建，不再等独立间隔');
   assert.equal(AI.actionCounts().build, 1, '每周期 1 栋');
   assert.equal(REG.actionById('build').cadence, 'decision', '注册表节拍声明与实现一致');
   assert.ok(!AI_SRC.includes('data-ai-build-rate'), '秒数档位按钮已移除');
@@ -235,22 +235,22 @@ test('B6 绑定后才执行：自动买粮未绑定（占编 0）不买粮，无
   S.pt = 100000;
   S.petFood = 0;
   assert.equal(AI.crewOf('feed'), 0, '未绑定');
-  AI.tickAI(5);
+  AI.tickAI(150);
   assert.equal(AI.actionCounts().feed, 0, '占编 0 → 该周期不执行');
   assert.equal(S.petFood, 0, '粮仓不变');
   // 绑定 1 名 → 立即执行（首次检查不等待）
   AI.setCrew('feed', 1);
-  AI.tickAI(5);
+  AI.tickAI(150);
   assert.equal(AI.actionCounts().feed, 1, '绑定 1 名 → 买 1 包');
   assert.equal(S.petFood, 50, '粮仓 0→50');
   // v4.6.44：天级节流——紧接着的决策周期不再买（每游戏天才检查一次）
   S.petFood = 0;
-  AI.tickAI(5);
+  AI.tickAI(150);
   assert.equal(AI.actionCounts().feed, 1, '节流期内不重复检查');
   assert.equal(S.petFood, 0, '粮仓未动');
   // 把计时器推到到期 → 再检查
   S.ai.feedTimer = 600;
-  AI.tickAI(5);
+  AI.tickAI(150);
   assert.equal(AI.actionCounts().feed, 2, '到期后再次补粮');
   assert.equal(S.petFood, 50, '粮仓 0→50');
   // 单条聚合日志「自动买粮：干粮袋×50」
@@ -272,24 +272,24 @@ test('B7 绑定加量：占编决定每周期执行次数（feed 确定性计数
   S.petFood = 0; // 粮仓 cap 200、半仓线 100：每包 50
   AI.setAiSwitch('autoFeed', true); // 开关开启会自动占编默认 1 名
   S.ai.crew.feed = 0; S.ai.autoFeed = true; // 强制「开关开、占编 0」的中间态（不经 setCrew，占编派生会关开关）
-  AI.tickAI(5);
+  AI.tickAI(150);
   assert.equal(AI.actionCounts().feed, 0, '占编 0 → 不执行');
   AI.setCrew('feed', 2);
-  AI.tickAI(5);
+  AI.tickAI(150);
   assert.equal(AI.actionCounts().feed, 2, 'v4.6.44 不限绑定人数：占编 2 → 本周期 2 包（0→100）');
   assert.equal(S.petFood, 100, '50→100（达半仓线停）');
   // 天级节流：紧邻的决策周期不检查；推到到期且低于半仓才再买
   S.petFood = 0;
-  AI.tickAI(5);
+  AI.tickAI(150);
   assert.equal(AI.actionCounts().feed, 2, '节流期内不重复检查');
   S.ai.feedTimer = 600;
-  AI.tickAI(5);
+  AI.tickAI(150);
   assert.equal(AI.actionCounts().feed, 4, '到期后 2 名助手再囤 2 包（0→100）');
   assert.equal(S.petFood, 100);
   AI.setCrew('feed', 0);
   assert.equal(S.ai.autoFeed, false, '解绑到 0 → 开关由占编派生关闭（占编 > 0 即开启语义）');
   S.petFood = 0; S.ai.feedTimer = 600;
-  AI.tickAI(5);
+  AI.tickAI(150);
   assert.equal(AI.actionCounts().feed, 4, '解绑后不再执行（计数停在 4）');
 });
 
@@ -301,7 +301,7 @@ test('B8 关闭开关释放占编：绑定后关闭 → 占编归零、空闲恢
   AI.setAiSwitch('autoUpgrade', false);
   assert.equal(AI.crewOf('upgrade'), 0, '关闭释放占编');
   assert.equal(AI.crewIdle(), 9, '空闲池恢复');
-  AI.tickAI(5);
+  AI.tickAI(150);
   assert.equal(AI.actionCounts().upgrade, 0, '关闭后不执行');
 });
 
@@ -309,7 +309,7 @@ test('B9 混沌心智旁路不消耗助手（明确的边界口径）', () => {
   reset({ assistants: 5 });
   AI.setAiSwitch('autoUpgrade', true);
   S.tech.chaos_mind = true;
-  AI.tickAI(60);
+  AI.tickAI(150);
   assert.equal(AI.assistantCount(), 5, '接管期间助手冻结不消耗');
   assert.equal(AI.totalActionCount(AI.actionCounts()), 0, '混沌直觉走独立路径，不写动作台账');
   S.tech.chaos_mind = false;
@@ -354,7 +354,7 @@ test('C3 allOffActions 关闭全部 5 个开关（一键全关不再漏 autoTech
   assert.equal(REG.isAnyActionEnabled(S.ai), false);
 });
 
-test('C4 助手定价显著涨价但长期可负担、无数量上限', () => {
+test('C4 助手定价显著涨价但长期可负担、上限 30', () => {
   const cfg = BALANCE.ai.assistants;
   assert.equal(cfg.costGrowth, 1.28, 'v3.12.0 反馈⑥：助手大幅涨价（1.12 → 1.28）');
   assert.equal(cfg.baseCost, 8e6, 'v3.12.0 反馈⑥：首价 2e6 → 8e6（×4）；5e7 经 30 天实测会把首购推到 D20');
@@ -363,7 +363,11 @@ test('C4 助手定价显著涨价但长期可负担、无数量上限', () => {
   S.ai.assistants = 40;
   const c40 = AI.assistantCost();
   assert.ok(c40 > c0 && c40 < c0 * 1e5, '递增但不会指数爆炸到不可购买');
-  assert.equal(AI.assistantCount(), 40, '购买数量不受上限约束');
+  assert.equal(AI.assistantCap(), 30, 'v5.6：助手上限统一为 30');
+  S.ai.assistants = 30;
+  S.ep = 1e15;
+  assert.equal(AI.assistantBuyState().disabled, true, '达到上限后禁止继续购买');
+  assert.match(AI.assistantBuyState().label, /30\/30/);
 });
 
 test('C5 旧档无 actionCounts 时惰性建槽，不产生 undefined/NaN', () => {
@@ -408,7 +412,7 @@ test('D3 面板源码：编制不足提示已废除（v4.6.41），台账 DOM �
   assert.match(AI_SRC, /data-ai-head[^>]*aria-label=/, '台账数值挂在助手行 aria-label 上');
   assert.match(AI_SRC, /dataset\.aiLedgerTip/, '台账文案写入稳定宿主供气泡读取');
   assert.ok(!/data-ai-head[^>]*data-tip=/.test(AI_SRC), '旧 data-tip 竖排气泡已移除');
-  assert.match(AI_SRC, /本局已执行/, '台账读侧容错');
+  assert.match(AI_SRC, /自动购买/, '助手悬浮窗只显示自动购买项');
   assert.match(AI_SRC, /stalledActions\(\)/, '编制不足提示由派生谓词驱动');
   assert.match(AI_SRC, /actionCounts\(\)/, '台账读侧容错');
   assert.ok(!AI_SRC.includes('ai-assistant-note'), '面板不再有「常驻班组/涨价」整段说明');
@@ -444,7 +448,7 @@ test('E3 一次决策周期内：三个开启动作各自动占编 1，执行 1 
   assert.equal(AI.crewOf('hire'), 1);
   assert.equal(AI.crewOf('tech'), 1);
   assert.equal(AI.crewIdle(), 2, '开启 3 动作各占编 1，剩 2 空闲');
-  AI.tickAI(5);
+  AI.tickAI(150);
   const c = AI.actionCounts();
   const executed = AI.totalActionCount(c);
   assert.equal(AI.assistantCount(), 5, '常驻班组余额不变');

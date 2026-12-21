@@ -76,7 +76,7 @@ async function readChapterState(page) {
       'familyUpgrades','resDiscovered','delve','vs','riftEmber','riftUpgrades',
       'riftLevelTech','_religionHintSeen','relics','abyssGazeUnlocked',
       '_purifierSeen','mirror','_petBuys','memoryShards','depthNodes',
-      'prestige','chapter','chapterEnteredAt','expeditions','expeditionsDone',
+      'ppProtocol','prestige','chapter','chapterEnteredAt','expeditions','expeditionsDone',
       'milesDone','projectsDone','totalBuys','totalClicks',
       'upgrades','tech','policies','cultists','wageState','ep',
       'colonies','galaxyDone','starCps','starchart'];

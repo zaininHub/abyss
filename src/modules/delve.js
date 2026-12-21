@@ -254,22 +254,22 @@ export function renderDelvePanel(container) {
       <div class="delve-lv-bar"><i style="width:${pct.toFixed(1)}%"></i></div>
     </div>
     <div class="delve-cycle">
-      <div class="delve-cycle-row"><span>产出 / ${DELVE.cycleSec / SEC_PER_DAY} 游戏天</span><b style="color:var(--green,#3fb950)">+${fmt(c.vs)} VS</b></div>
-      <div class="delve-cycle-row"><span>消耗 / ${DELVE.cycleSec / SEC_PER_DAY} 游戏天</span><b style="color:var(--warn,#d29922)">-${fmt(c.ep)} EP</b></div>
-      ${active ? `<div class="delve-cycle-row"><span>腐化 / ${DELVE.cycleSec / SEC_PER_DAY} 游戏天</span><b style="color:var(--red,#f85149)">+${c.corrupt.toFixed(1)}%</b></div>` : ''}
+      <div class="delve-cycle-row"><span>产出 / ${DELVE.cycleSec / SEC_PER_DAY} 天</span><b style="color:var(--green,#3fb950)">+${fmt(c.vs)} VS</b></div>
+      <div class="delve-cycle-row"><span>消耗 / ${DELVE.cycleSec / SEC_PER_DAY} 天</span><b style="color:var(--warn,#d29922)">-${fmt(c.ep)} EP</b></div>
+      ${active ? `<div class="delve-cycle-row"><span>腐化 / ${DELVE.cycleSec / SEC_PER_DAY} 天</span><b style="color:var(--red,#f85149)">+${c.corrupt.toFixed(1)}%</b></div>` : ''}
     </div>
     <div class="delve-actions">
       <button class="btn ${canInject ? '' : 'disabled'}" data-delve-inject="1" ${canInject ? '' : 'disabled'}
         title="把虚空碎片注入经验条，填满即升 1 级（产出与消耗同步抬高）">注入 ${fmt(injectTake)} VS → Lv.${depth + 1}</button>
       <button class="btn" data-delve-toggle="1"
-        title="${active ? '上浮：停止深潜（等级与经验保留）' : `开始深潜：每 ${DELVE.cycleSec / SEC_PER_DAY} 游戏天 +${fmt(c.vs)} VS / -${fmt(c.ep)} EP`}">${active ? '上浮' : '开始深潜'}</button>
+        title="${active ? '上浮：停止深潜（等级与经验保留）' : `开始深潜：每 ${DELVE.cycleSec / SEC_PER_DAY} 天 +${fmt(c.vs)} VS / -${fmt(c.ep)} EP`}">${active ? '上浮' : '开始深潜'}</button>
     </div>
     <div class="delve-state">${active
       ? (muted
         ? '<span style="color:var(--red,#f85149)">腐化已满：先净化再继续</span>'
-        : `下次结算 <b>${Math.max(0, left / SEC_PER_DAY).toFixed(2)} 游戏天</b> 后`)
+        : `下次结算 <b>${Math.max(0, left / SEC_PER_DAY).toFixed(2)} 天</b> 后`)
       : '已上浮：不产出也不消耗'}</div>
-    <div class="delve-hint">等级只吃虚空碎片：每 ${DELVE.cycleSec / SEC_PER_DAY} 游戏天结算一次，越深赚得越多、烧得也越多。</div>
+    <div class="delve-hint">等级只吃虚空碎片：每 ${DELVE.cycleSec / SEC_PER_DAY} 天结算一次，越深赚得越多、烧得也越多。</div>
     <div style="margin:12px 0 6px;font-size:11px;color:var(--text-2)">终局升级（虚空碎片）</div>`;
   for (const [id, u] of Object.entries(DELVE.upgrades)) {
     const lv = delveUpgradeLv(id);

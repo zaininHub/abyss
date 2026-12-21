@@ -6,14 +6,16 @@ import { log, toast, dirty } from '../core/runtime.js'; // v3.0.0 测试性解�
 import { panelShell } from '../ui/widgets.js'; // v3.6.1 抽出共性 UI 构件（面板壳）
 import { fmtLongDuration, fmtMultDelta } from '../core/format.js';
 import { accessCheck } from '../core/access.js'; // v2.3.0：出发/殖民权限唯一出口
+import { chapterAtLeast } from '../core/chapterGates.js';
 // v4.8.14：相对论论文链（纯数据/纯函数，避免与 shop 循环依赖）
 import {
   RELATIVITY_PAPERS, relPaperLearned, relativityLearnedCount, nextRelativityPaper,
-  relativityLegacy, warpMastered as relWarpMastered, relativityJumpBonus, relativityWarpCostMult,
+  warpMastered as relWarpMastered, relativityComplete as relRelativityComplete, relativityJumpBonus, relativityWarpCostMult,
 } from '../data/relativity.js';
 // v4.4：一天 = 10 分钟的唯一真源（航行时间不能再按 86400s 算）
 // v4.8.13：远征改「在线游戏天」——只随在线帧 dt 推进，暂停/离线都冻结
 import { SEC_PER_DAY, MS_PER_DAY } from '../core/time.js';
+import { researchMult } from '../core/research.js';
 // v5.0 星际：独立线程池 + 抽卡 + 四线 + 战争线
 import {
   starState, starCoreCount, addStarCore, gachaUnlocked, starTasksUnlocked,
@@ -22,13 +24,18 @@ import {
 import { pullStarGacha, gachaPityInfo, upgradeStarThread } from './starGacha.js';
 import {
   ownedStarThreads, starLineState, starLineUnlocked, starLineSlots, starLineBonusOf,
-  starThreadLine, starDrainPerSec, starLinePerSec, activeStarThreadsInLine, upgradeStarLine,
+  starThreadLine, starDrainPerSec, starLinePerSec, activeStarThreadsInLine, upgradeStarLine, starLineLockReason,
 } from './starThreads.js';
 import {
   warUnlocked, faction, chooseFaction, sectorState, controlledSectors,
-  fleetPower, fleetCapacity, fleetUsed, shipCost, buildShip,
+  fleetPower, fleetCapacity, fleetUsed, fleetCount, shipCost, shipBuildState, buildShip,
   pendingBuilds, attackSector, recruitHero, sectorIncomePerSec,
   taskState, startStarTask, deathStarStatus, assaultDeathStar, freeStarThreads,
+  sectorUnlocked, shipUnlocked, heroUnlocked, heroCount, heroCapacity,
+  troopCount, troopPower, troopLevyPerDay, troopCap, attackInfo, attackDays, attackPower, defensePower,
+  barrackLevel, barrackMaxLevel, barrackPowerMult, barrackLevyMult, barrackCapacityBonus,
+  barrackUpgradeState, upgradeBarrack, fightRaid,
+  woundedCount, healWounded, energyRefillState, refillEnergy, drillLevel, drillMaxLevel, drillUpgradeState, upgradeDrill, drillLevyMult,
 } from './galacticWar.js';
 import { STAR_LINES, STAR_LINE_BY_ID, MAX_LINE_LEVEL, lineUpgradeCost } from '../data/starLines.js';
 import { STAR_THREAD_BY_ID, STAR_RESOURCE_CARD_BY_ID, STAR_THREADS, STAR_RESOURCE_CARDS, STAR_THREAD_MAX_LV, starThreadUpgradeCost } from '../data/starThreads.js';
@@ -45,13 +52,23 @@ export { fmtLongDuration }; // 保留原有导出路径，外部模块无需改�
 export const GALAXIES = [
   // 5.3：门票只保留 EP+RP（整表删除 PT）；ES 不再作为门票或奖励，仅由晋升产出；
   //   殖民地不再持续产 RP（删除 colonyRp），只保留探索折扣 / 航行时间缩短 / 每殖民地 +10% 探索奖励。
-  { id: 'moon',      name: '月球基地',   icon: '🌙', group: 'g6', durDays: 1,  minChapter: 4, cost: { ep: 3e5,  rp: 50 },   cps: 2,    starCore: 8,  res: ['stardust', 'exo'],     resBase: 20,   colonyCps: 200,   desc: '近地深空前哨' },
-  { id: 'mars',      name: '火星前哨',   icon: '🔴', group: 'g1', durDays: 2,  minChapter: 5, cost: { ep: 1e7,  rp: 1e6 },  cps: 10,   starCore: 12, res: ['stardust', 'voidcrystal'], resBase: 60, colonyCps: 1500,  desc: '红色行星采样' },
-  { id: 'jupiter',   name: '木星轨道',   icon: '🪐', group: 'g4', durDays: 4,  minChapter: 5, cost: { ep: 1e8,  rp: 1e7 },  cps: 40,   starCore: 18, res: ['voidcrystal', 'stardust'], resBase: 200, colonyCps: 1.2e4, desc: '气态巨行星勘探' },
-  { id: 'centauri',  name: '半人马座',   icon: '⭐', group: 'g2', durDays: 7,  minChapter: 6, cost: { ep: 1e9,  rp: 1e8 },  cps: 200,  starCore: 28, res: ['voidcrystal', 'exo'],   resBase: 600, colonyCps: 1e5,   desc: '恒星际远航' },
-  { id: 'edge',      name: '银河边缘',   icon: '🌌', group: 'g3', durDays: 14, minChapter: 6, cost: { ep: 1e10, rp: 1e9 },  cps: 800,  starCore: 45, res: ['exo', 'stardust'], resBase: 2000, colonyCps: 8e5, desc: '银河边缘深空' },
-  { id: 'andromeda', name: '仙女座',     icon: '🌠', group: 'g5', durDays: 30, minChapter: 7, cost: { ep: 1e11, rp: 1e10 }, cps: 3000, starCore: 70, res: ['voidcrystal', 'exo'],  resBase: 8000, colonyCps: 6e6, desc: '河外远征' },
+  { id: 'moon',      name: '月球基地',   icon: '🌙', group: 'g6', durDays: 1,  minChapter: 4, cost: { ep: 3e5,  rp: 50 },   cps: 50,   starCore: 8,  res: ['stardust', 'exo'],     resBase: 20,   colonyCps: 200,   energy: 10,   desc: '近地深空前哨' },
+  { id: 'mars',      name: '火星前哨',   icon: '🔴', group: 'g1', durDays: 2,  minChapter: 5, cost: { ep: 1e7,  rp: 1e6 },  cps: 250,  starCore: 12, res: ['stardust', 'voidcrystal'], resBase: 60, colonyCps: 1500,  energy: 15,   desc: '红色行星采样' },
+  { id: 'jupiter',   name: '木星轨道',   icon: '🪐', group: 'g4', durDays: 4,  minChapter: 5, cost: { ep: 1e8,  rp: 1e7 },  cps: 1000, starCore: 18, res: ['voidcrystal', 'stardust'], resBase: 200, colonyCps: 1.2e4, energy: 40,   desc: '气态巨行星勘探' },
+  { id: 'centauri',  name: '半人马座',   icon: '⭐', group: 'g2', durDays: 7,  minChapter: 6, cost: { ep: 1e9,  rp: 1e8 },  cps: 5000, starCore: 28, res: ['voidcrystal', 'exo'],   resBase: 600, colonyCps: 1e5,   energy: 100,  desc: '恒星际远航' },
+  { id: 'edge',      name: '银河边缘',   icon: '🌌', group: 'g3', durDays: 14, minChapter: 6, cost: { ep: 1e10, rp: 1e9 },  cps: 20000, starCore: 45, res: ['exo', 'stardust'], resBase: 2000, colonyCps: 8e5, energy: 300,  desc: '银河边缘深空' },
+  { id: 'andromeda', name: '仙女座',     icon: '🌠', group: 'g5', durDays: 30, minChapter: 7, cost: { ep: 1e11, rp: 1e10 }, cps: 75000, starCore: 70, res: ['voidcrystal', 'exo'],  resBase: 8000, colonyCps: 6e6, energy: 800,  desc: '河外远征' },
 ];
+
+// v5.7：每个星系单独解锁自动探索，不再用一条全局研究解锁所有星球。
+const AUTO_EXPLORE_RESEARCH = Object.freeze({
+  moon: 'rp_auto_moon',
+  mars: 'rp_auto_mars',
+  jupiter: 'rp_auto_jupiter',
+  centauri: 'rp_auto_centauri',
+  edge: 'rp_auto_edge',
+  andromeda: 'rp_auto_andromeda',
+});
 
 export const FUEL_BURN_PER_SEC = 2;   // 燃料模式：每秒燃烧 CPS
 export const FUEL_UNLOCK_COST = 120;  // v4.8.13：燃料模式改为 CPS 一次性买断（不再开局免费）
@@ -102,13 +119,23 @@ function stepPaperResearch() {
   if (!cur || cur.remain > 0) return;
   const st = starState();
   ensureRelPapers();
+  const wasMastered = relWarpMastered(S);
+  const wasComplete = relRelativityComplete(S);
   S.starchart.papers[cur.paper.id] = 1;
   st.paperResearch = null;
   save(S);
   dirty.expedition = true;
   dirty.rp = true; // 掌握跃迁后研究点「跃迁理论」当帧显现
   log(`📄 论文完成：《${cur.paper.title}》· ${cur.paper.desc}`, 'good');
-  if (relWarpMastered(S)) toast('⚡ 已掌握跃迁：跃迁加速已开放');
+  // 3/6 掌握被动「跃迁涌动」；6/6 才开放手动「跃迁加速」。
+  if (!wasMastered && relWarpMastered(S)) {
+    log('⚡ 已掌握跃迁：跃迁涌动已开放', 'good');
+    toast('⚡ 已掌握跃迁：跃迁涌动已开放');
+  }
+  else if (!wasComplete && relRelativityComplete(S)) {
+    log('🌌 相对论全部完成：手动跃迁已开放', 'good');
+    toast('🌌 相对论全部完成：手动跃迁已开放');
+  }
   else toast(`📄 相对论研究 ${relativityLearnedCount(S)}/${RELATIVITY_PAPERS.length}：${cur.paper.title}`);
 }
 
@@ -123,7 +150,7 @@ export function buyRelativityPaper(id) {
   }
   const cur = paperResearchState();
   if (cur) {
-    return { ok: false, reason: `正在研读《${cur.paper.title}》（剩余 ${Math.max(1, Math.ceil(cur.remain))} 游戏天）` };
+    return { ok: false, reason: `正在研读《${cur.paper.title}》（剩余 ${Math.max(1, Math.ceil(cur.remain))} 天）` };
   }
   const cost = relativityPaperCost(p);
   if ((S.starCps || 0) < cost) return { ok: false, reason: `星际燃料 CPS 不足（需 ${fmt(cost)}）` };
@@ -133,7 +160,7 @@ export function buyRelativityPaper(id) {
   starState().paperResearch = { id: p.id, startDay: starDay(), durDays: days };
   save(S);
   dirty.expedition = true;
-  toast(`📖 开始研读《${p.title}》：需 ${days} 游戏天`);
+  toast(`📖 开始研读《${p.title}》：需 ${days} 天`);
   return { ok: true, days };
 }
 export function buyFuelMode() {
@@ -167,6 +194,39 @@ function expeditionPct(ex, day) {
   const dur = ex.durDays || 0;
   if (dur <= 0) return 100;
   return Math.min(100, Math.max(0, ((day - (ex.startDay || 0)) / dur) * 100));
+}
+// v5.4.7：跃迁掌握后的被动加速——进度条按游戏天概率转黄，黄色期间探索速度 ×2。
+// 只改探索进度，不抢玩家手动「跃迁加速」按钮的主权。
+export const WARP_SURGE = Object.freeze({ chance: 0.25, days: 2, mult: 2 });
+export function tickWarpSurge(ex, day, dtDays, rng = Math.random) {
+  if (!ex) return false;
+  if (!relWarpMastered(S)) {
+    delete ex.warpSurge;
+    delete ex.warpUntil;
+    delete ex.warpNextRoll;
+    return false;
+  }
+  const d = Number(day) || 0;
+  if (ex.warpSurge && d >= (Number(ex.warpUntil) || 0)) {
+    ex.warpSurge = false;
+    ex.warpUntil = 0;
+    ex.warpNextRoll = d + 1;
+  }
+  if (!ex.warpSurge) {
+    if (!Number.isFinite(ex.warpNextRoll)) ex.warpNextRoll = d;
+    if (d >= ex.warpNextRoll) {
+      ex.warpNextRoll = d + 1;
+      if (rng() < WARP_SURGE.chance) {
+        ex.warpSurge = true;
+        ex.warpUntil = d + WARP_SURGE.days;
+      }
+    }
+  }
+  if (ex.warpSurge) {
+    ex.startDay = (Number(ex.startDay) || 0) - Math.max(0, Number(dtDays) || 0) * (WARP_SURGE.mult - 1);
+    return true;
+  }
+  return false;
 }
 // v5.0 反馈：进行中天数显示在探索按钮上
 function leftLabel(days) {
@@ -221,12 +281,12 @@ export function expeditionTideTimeMult() { return tideMult('expeditionTime'); }
 //   以此类推（半人马座 → 银河边缘 → 仙女座）。不再用「当前 CPS 余额」做解锁门槛：
 //   CPS 是会被殖民/宇宙工程/燃料模式花掉的消耗货币，用余额当门槛会出现「花完就消失」，
 //   且旧数值 1e5/1e6/1e8 与远征 CPS 收入（2~3000/趟）完全不在一个量级。
-export function galaxyUnlocked(g) {
-  const ch = parseInt(String(S.chapter || '1'), 10) || 1;
+export function galaxyUnlocked(g, state = S) {
+  const ch = parseInt(String(state.chapter || '1'), 10) || 1;
   if (ch < (g.minChapter || 1)) return false;
   const idx = GALAXIES.indexOf(g);
   if (idx <= 0) return true;
-  return galaxyDone(GALAXIES[idx - 1].id) > 0;
+  return ((state.galaxyDone && state.galaxyDone[GALAXIES[idx - 1].id]) || 0) > 0;
 }
 
 // 未解锁原因：先章节，再上一站——给 launchExpedition 与 UI 提示共用。
@@ -255,12 +315,21 @@ export function expeditionStarCoreReward(g) {
   const base = g.starCore || 0;
   return Math.round(base * (1 + (exploreLineBonus().core || 0)));
 }
+// v5.8：探索是兵营能量的来源。
+export function expeditionEnergyReward(g) {
+  return Math.max(0, Number(g.energy) || 0);
+}
 export function starResLabel(key) { return (BALANCE.starRes && BALANCE.starRes.labels && BALANCE.starRes.labels[key]) || key; }
 export function starResAmount(key) { return (S.starRes && S.starRes[key]) || 0; }
-export function addStarRes(key, n) { S.starRes = S.starRes || {}; S.starRes[key] = (S.starRes[key] || 0) + n; }
+export function addStarRes(key, n) {
+  // v5.7（用户 12-18）：星资源获取与跃迁玩法同步解锁，未解锁时折算为燃料。
+  if (!relRelativityComplete(S)) { S.starCps = (S.starCps || 0) + (Number(n) || 0); return; }
+  S.starRes = S.starRes || {};
+  S.starRes[key] = (S.starRes[key] || 0) + n;
+}
 
 // ===== v3.6.0 方向⑧：跃迁引擎（狭义相对论） =====
-// β = v/c：基础 0.6c，研究「跃迁理论」每级 +5%c，硬顶 0.99c（光速不可超越）。
+// β = v/c：基础 √3/2 c（γ=2，剩余航行时间减半），硬顶 0.99c（光速不可超越）。
 // γ = 1/√(1-β²) 洛伦兹因子：高速飞船自身固有时变慢，玩家等待的剩余航行时间按 1/γ 压缩。
 // 跃迁以该星系所属星系群的专属资源为燃料——专属资源至此形成「探索产出 → 跃迁加速」闭环。
 export function jumpBeta() {
@@ -276,8 +345,8 @@ export function warpCost(g) {
   return Math.ceil((g.resBase || 20) * 0.5 * Math.pow(1.35, uses) * relativityWarpCostMult(S) * tech);
 }
 export function warpExpedition(idx) {
-  // v4.8.14：未掌握相对论 → 不放行跃迁（UI 不显示按钮，此处兜底防绕过）
-  if (!relWarpMastered(S)) return { ok: false, reason: '尚未掌握跃迁：完成相对论论文链后开放' };
+  // 手动跃迁要等 6/6 全部论文；3/6 只开放被动「跃迁涌动」。
+  if (!relRelativityComplete(S)) return { ok: false, reason: `尚未完成相对论：需 ${RELATIVITY_PAPERS.length}/${RELATIVITY_PAPERS.length} 篇论文后开放` };
   const ex = S.expeditions[idx];
   if (!ex) return { ok: false, reason: '该探索任务已不存在' };
   const g = GALAXIES.find(x => x.id === ex.galaxyId);
@@ -296,6 +365,7 @@ export function warpExpedition(idx) {
   ex.startDay = st.day - ((ex.durDays || 0) - newLeft); // 等效提前出发 → 剩余游戏天缩短
   save(S);
   dirty.expedition = true;
+  log(`⚡ 手动跃迁：${g.name} 剩余时间压缩至 ${Math.round(100 / gamma)}%`, 'good');
   toast(`⚡ 跃迁完成：${g.name} 剩余时间压缩至 ${Math.round(100 / gamma)}%`);
   return { ok: true };
 }
@@ -307,6 +377,20 @@ export function maxExpeditions() { return hasTech('deep_space') ? 2 : 1; }
  * 此前这段逻辑只存在于闭包里——30 天推演/AI/QA 无法复用，只能伪造 S 绕过（v4.2.X 已因此删掉
  * aiBuyCheapestColony 那段死代码）。现在 UI 点击与自动化共用同一函数。
  */
+/** 是否有可立即派遣的星际探索（星图门 + 已解锁星系 + 未在探索 + 队列有空位 + EP/RP 足够）。
+ *  供顶栏「星际」大模块感叹号使用；不产生任何副作用。 */
+export function expeditionActionable() {
+  if (!accessCheck('expedition.launch', S).ok) return false;
+  if (S.expeditions.length >= maxExpeditions()) return false;
+  for (const g of GALAXIES) {
+    if (!galaxyUnlocked(g)) continue;
+    if (S.expeditions.some(ex => ex.galaxyId === g.id)) continue;
+    const c = galaxyCost(g);
+    if ((S.ep || 0) >= c.ep && (S.rp || 0) >= c.rp) return true;
+  }
+  return false;
+}
+
 export function launchExpedition(galaxyId) {
   const gate = accessCheck('expedition.launch', S);
   if (!gate.ok) return { ok: false, reason: gate.reason };
@@ -418,6 +502,17 @@ export function refreshExpeditionAffordability() {
     el.classList.toggle('cant', !afford);
     el.disabled = !afford;
   }
+  // v5.6：星际线程升级按钮与线路升级同口径——CPS 不足时即时灰显，够了自动点亮。
+  for (const el of panel.querySelectorAll('[data-star-up]')) {
+    const t = starState().threads[el.dataset.starUp];
+    if (!t) continue;
+    const maxed = (t.lv || 1) >= STAR_THREAD_MAX_LV;
+    const cost = maxed ? 0 : starThreadUpgradeCost(t.lv || 1);
+    const afford = !maxed && (S.starCps || 0) >= cost;
+    el.classList.toggle('cant', !afford);
+    el.disabled = !afford;
+    el.title = afford ? '' : `星际燃料 CPS 不足（需 ${fmt(cost)}）`;
+  }
 }
 function renderColoniesHtml() {
   // v3.12.7 ⑦：未购「深空探测」时整块不渲染（不再输出锁定说明）；解锁后也只列
@@ -442,14 +537,13 @@ function renderColoniesHtml() {
   return html + `</div>`;
 }
 
-// v4.8.14：星图内「相对论研究」区块——6 篇论文顺序学习，全部完成才掌握跃迁。
+// v4.8.14：星图内「相对论研究」区块——6 篇论文顺序学习，研读到 3/6 即掌握跃迁。
 // 渐进露出：只展示已完成论文与当前下一篇，后续论文不提前剧透。
 function relativityBlockHtml() {
   ensureRelPapers();
   const total = RELATIVITY_PAPERS.length;
   const learned = relativityLearnedCount(S);
   const mastered = relWarpMastered(S);
-  const legacy = relativityLegacy(S);
   const next = nextRelativityPaper(S);
   const cur = paperResearchState(); // v5.1.0-alpha：进行中的研读（有则只展示这一篇）
   let rows = '';
@@ -469,13 +563,13 @@ function relativityBlockHtml() {
             <br><span style="color:var(--text-3)">获得：${p.desc}</span>
             <div style="margin-top:5px;height:8px;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden"><div data-paper-fill style="height:100%;width:${cur.pct.toFixed(1)}%;background:linear-gradient(90deg,var(--cyan,#22d3ee),var(--accent,#a855f7))"></div></div>
           </span>
-          <button class="btn disabled" disabled>剩余 <b data-paper-eta>${Math.max(0.1, cur.remain).toFixed(1)}</b> 游戏天</button>
+          <button class="btn disabled" disabled>剩余 <b data-paper-eta>${Math.max(0.1, cur.remain).toFixed(1)}</b> 天</button>
         </div>`;
       } else {
         rows += `<div class="off-upg${afford ? '' : ' cant'}" style="margin-top:6px;align-items:flex-start">
           <span><b style="color:var(--cyan)">《${p.title}》</b>
             <br><span style="color:var(--text-3)">获得：${p.desc}</span>
-            <br><span style="color:var(--text-2)">消耗：${fmt(cost)} CPS · 工期 ${p.days || 1} 游戏天</span>
+            <br><span style="color:var(--text-2)">消耗：${fmt(cost)} CPS · 工期 ${p.days || 1} 天</span>
           </span>
           <button class="btn${afford ? '' : ' disabled'}" data-rel-paper="${p.id}" ${afford ? '' : 'disabled'}>研读</button>
         </div>`;
@@ -483,9 +577,6 @@ function relativityBlockHtml() {
       break;
     }
     break; // 后续论文不提前露出
-  }
-  if (mastered) {
-    rows += `<div style="font-size:10.5px;color:var(--good,#3fb950);margin-top:6px">⚡ 跃迁加速已开放${legacy && learned < total ? '（旧档继承；仍可继续研读论文获得加成）' : ''}</div>`;
   }
   return panelShell({
     title: `🧠 相对论研究（${learned}/${total}）${mastered ? ' · 已掌握跃迁' : ''}`,
@@ -527,13 +618,15 @@ function renderExpeditionContent(container, extraHtml = '') {
     `<span style="font-size:12.5px;color:var(--purple)">🧩 星核：<b class="mono">${fmt(starCoreCount())}</b></span>`,
   ];
   const seenRes = new Set();
-  for (const grp of (BALANCE.starRes.groups || [])) {
-    // 只展示「已有星系解锁」的资源，未抵达的星系群不提前露出
-    if (!GALAXIES.some(x => x.group === grp.id && galaxyUnlocked(x))) continue;
-    for (const k of grp.res) {
-      if (seenRes.has(k)) continue;
-      seenRes.add(k);
-      resChips.push(`<span style="font-size:12.5px;color:var(--text-2)">${starResLabel(k)}：<b class="mono" style="color:var(--cyan)">${fmt(starResAmount(k))}</b></span>`);
+  if (relRelativityComplete(S)) {
+    for (const grp of (BALANCE.starRes.groups || [])) {
+      // 只展示「已有星系解锁」的资源，未抵达的星系群不提前露出
+      if (!GALAXIES.some(x => x.group === grp.id && galaxyUnlocked(x))) continue;
+      for (const k of grp.res) {
+        if (seenRes.has(k)) continue;
+        seenRes.add(k);
+        resChips.push(`<span style="font-size:12.5px;color:var(--text-2)">${starResLabel(k)}：<b class="mono" style="color:var(--cyan)">${fmt(starResAmount(k))}</b></span>`);
+      }
     }
   }
   // v5.0：燃料模式滑块直接跟在「星际燃料（CPS）」这一排，掌握后出现，默认关闭。
@@ -550,11 +643,12 @@ function renderExpeditionContent(container, extraHtml = '') {
   //   探索进度直接嵌在卡片底部，进行中时按钮显示剩余天数。
   html += starSectionHead('🚀 星际探索', `进行中 ${S.expeditions.length}/${maxExpeditions()}`);
   const gamma = jumpGamma();
-  const showWarp = starResSeen() && relWarpMastered(S);
+  const showWarp = starResSeen() && relRelativityComplete(S);
   for (const g of GALAXIES) {
     if (!galaxyUnlocked(g)) continue;
     const exIdx = S.expeditions.findIndex(ex => ex.galaxyId === g.id);
     const ex = exIdx >= 0 ? S.expeditions[exIdx] : null;
+    const warpSurge = !!(ex && ex.warpSurge);
     if (ex) normalizeExpedition(ex, day);
     const c = galaxyCost(g);
     const dur = galaxyDurDays(g) * expeditionTideTimeMult();
@@ -565,6 +659,8 @@ function renderExpeditionContent(container, extraHtml = '') {
     const core = expeditionStarCoreReward(g);
     const rewardParts = [`${fmt(expeditionCpsReward(g))} CPS`];
     if (core) rewardParts.push(`${fmt(core)} 星核`);
+    const energy = expeditionEnergyReward(g);
+    if (energy) rewardParts.push(`${fmt(energy)} 能量`);
     const canAfford = (S.ep || 0) >= c.ep && (S.rp || 0) >= c.rp;
     // v5.2.20：不可派遣时按钮写明原因（队列已满 / EP 不足 / RP 不足 / 资源不足），不再只剩灰色「派遣」。
     const reason = ex ? '' : expeditionBtnReason(g, c);
@@ -576,17 +672,22 @@ function renderExpeditionContent(container, extraHtml = '') {
     const btnTip = ex
       ? ' data-tip="探索中：到点自动返航，期间不能再次派遣该星球"'
       : (reason ? ` data-tip="${expeditionBlockTip(g, c, reason)}"` : '');
+    const autoOn = !!(S.expeditionAuto && S.expeditionAuto[g.id]);
     html += `<div class="off-upg${!canAfford && !ex ? ' cant' : ''}" style="flex-wrap:wrap">
       <span style="line-height:1.45">${g.icon} ${g.name}${colonized ? ' · 🏴 已殖民' : ''}${galaxyDone(g.id) > 0 ? ` · 已探索 ${galaxyDone(g.id)} 次` : ''}
         <br><span style="color:var(--text-3)">${g.desc} · 用时 ${durDaysLabel(dur)}</span>
         <br><span style="color:var(--text-2)">消耗：${costParts.join(' + ')}</span>
         <br><span style="color:var(--cyan)">获得：${rewardParts.join(' · ')}</span>
       </span>
-      <button class="btn${blocked ? ' disabled' : ''}" data-galaxy="${g.id}"${ex ? ` data-exp-left="${exIdx}"` : ''}${btnTip} ${blocked ? 'disabled' : ''}>${ex ? leftLabel(left) : (reason || '派遣')}</button>
+      <span style="display:inline-flex;align-items:center;gap:6px;margin-left:auto">
+        <button class="btn${blocked ? ' disabled' : ''}" data-galaxy="${g.id}"${ex ? ` data-exp-left="${exIdx}"` : ''}${btnTip} ${blocked ? 'disabled' : ''}>${ex ? leftLabel(left) : (reason || '派遣')}</button>
+      </span>
       <div style="flex-basis:100%;height:18px;margin-top:3px;display:flex;align-items:center;gap:8px${ex ? '' : ';visibility:hidden'}">
-        <div style="height:8px;flex:1;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden"><div data-exp-fill="${exIdx}" style="height:100%;width:${pct.toFixed(1)}%;background:var(--cyan)"></div></div>
+        <div style="height:8px;flex:1;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden"><div data-exp-fill="${exIdx}" style="height:100%;width:${pct.toFixed(1)}%;background:${warpSurge ? 'var(--warn)' : 'var(--cyan)'};transition:background .2s" title="${warpSurge ? '跃迁涌动：探索进度 ×2' : ''}"></div></div>
+        ${relWarpMastered(S) ? `<span data-exp-warp="${exIdx}" style="display:${warpSurge ? 'inline' : 'none'};font-size:10px;color:var(--warn);white-space:nowrap">⚡ 跃迁涌动</span>` : ''}
         ${showWarp ? `<button class="btn-mini" data-warp="${exIdx}" style="cursor:pointer;border:1px solid var(--border);border-radius:4px;padding:1px 8px;font-size:10px;${canWarp ? 'color:var(--cyan)' : 'opacity:.45;color:var(--text-3)'}">⚡ 跃迁加速（${fmt(wc)} ${starResLabel(wkey)} · 剩余 ×${Math.round(100 / gamma)}%）</button>` : ''}
       </div>
+      ${autoExploreUnlocked(g.id) ? `<div style="flex-basis:100%;display:flex;justify-content:flex-end;align-items:center;gap:4px;font-size:11px;color:var(--text-3)">自动探索 ${switchHtml({ on: autoOn, attrs: `data-expedition-auto="${g.id}"`, title: '自动探索：资源足够且队列有空时自动派遣该星球，探索中也可开关', aria: `自动探索 ${g.name}` })}</div>` : ''}
     </div>`;
   }
   html += renderColoniesHtml();
@@ -608,6 +709,19 @@ function renderExpeditionContent(container, extraHtml = '') {
       const r = launchExpedition(div.dataset.galaxy);
       if (!r.ok) { toast(r.reason); return; }
       renderExpeditions(container);
+    });
+  });
+  // v5.6：每星球自动探索滑块（需先学会对应研究）。
+  container.querySelectorAll('[data-expedition-auto]').forEach(el => {
+    el.addEventListener('click', () => {
+      const id = el.getAttribute('data-expedition-auto');
+      if (!id || !autoExploreUnlocked(id)) return;
+      S.expeditionAuto = S.expeditionAuto || {};
+      S.expeditionAuto[id] = !S.expeditionAuto[id];
+      save(S);
+      const on = !!S.expeditionAuto[id];
+      el.classList.toggle('on', on);
+      el.setAttribute('aria-checked', on ? 'true' : 'false');
     });
   });
   if (!container._fuelDelegated) {
@@ -635,9 +749,11 @@ function renderExpeditionContent(container, extraHtml = '') {
 //   远征到期判定改为「在线游戏天」而不是 Date.now() 真实毫秒。
 export function tickExpeditions(dt = 0) {
   const st = starState();
-  st.day += Math.max(0, Number(dt) || 0) / SEC_PER_DAY;
+  const dtDays = Math.max(0, Number(dt) || 0) / SEC_PER_DAY;
+  st.day += dtDays;
   // v5.1.0-alpha：相对论研读按在线游戏天推进——放在「无远征早退」之前，否则没在飞的舰队永远不会结题
   stepPaperResearch();
+  autoLaunchExpeditions();
   // 旧档若残留 fuelMode 但未标记解锁，按「已在用」视为已解锁（避免老玩家加成被吞）
   if (!st.fuelUnlocked && S.fuelMode) st.fuelUnlocked = true;
   if (S.expeditions.length === 0) return;
@@ -645,25 +761,47 @@ export function tickExpeditions(dt = 0) {
   const done = [];
   S.expeditions = S.expeditions.filter(ex => {
     normalizeExpedition(ex, day);
+    tickWarpSurge(ex, day, dtDays);
     if (remainingDays(ex, day) <= 0) { done.push(ex); return false; }
     return true;
   });
-  // v2.8.3 深空殖民：每殖民等级 探索收益 +10%
-  const colonyLv = starColonyLevel();
-  const expBonus = 1 + (BALANCE.colonyExploreBonus || 0) * colonyLv;
   for (const ex of done) {
     const g = GALAXIES.find(x => x.id === ex.galaxyId);
     if (!g) continue;
     // v3.4.6 反馈③：奖励改星际燃料 CPS（5.3：取消异兽随队与 ES 奖励）
-    const gain = Math.round(g.cps * expBonus * fuelModeMult());
+    // v5.5（第 26 轮）：结算与面板共用 expeditionCpsReward，补齐探索线 CPS 加成。
+    const gain = expeditionCpsReward(g);
     S.starCps = (S.starCps || 0) + gain;
     const core = expeditionStarCoreReward(g);
     if (core > 0) addStarCore(core);
-    const msg = `探索返回：${g.name}，+${fmt(gain)} 星际燃料 CPS${core > 0 ? `、+${fmt(core)} 星核` : ''}`;
+    const energy = expeditionEnergyReward(g);
+    if (energy > 0) st.energy = (Number(st.energy) || 0) + energy;
+    const msg = `探索返回：${g.name}，+${fmt(gain)} 星际燃料 CPS${core > 0 ? `、+${fmt(core)} 星核` : ''}${energy > 0 ? `、+${fmt(energy)} 能量` : ''}`;
     log(msg, 'good');
     S.expeditionsDone++;
     markGalaxyDone(g.id); // v3.12.7 ⑦：该星系探索过 → 深空殖民入口解锁
-    toast(`探索完成：${g.name}（+${fmt(gain)} CPS）`);
+    toast(`探索完成：${g.name}（+${fmt(gain)} CPS${energy > 0 ? ` · +${fmt(energy)} 能量` : ''}）`);
+  }
+}
+
+// v5.7：每个星球单独学会自动探索研究后才出现滑块；旧档的 rp_auto_explore 保留全局解锁兼容。
+export function autoExploreUnlocked(galaxyId) {
+  const legacy = !!(S.rpTheories && S.rpTheories.rp_auto_explore);
+  if (legacy) return true;
+  const owned = (id) => ((S.rpTheories && S.rpTheories[id]) || 0) > 0;
+  if (galaxyId) {
+    const rid = AUTO_EXPLORE_RESEARCH[galaxyId];
+    return !!rid && owned(rid);
+  }
+  return Object.values(AUTO_EXPLORE_RESEARCH).some(owned);
+}
+function autoLaunchExpeditions() {
+  const flags = S.expeditionAuto || {};
+  for (const g of GALAXIES) {
+    if (!flags[g.id] || !galaxyUnlocked(g) || !autoExploreUnlocked(g.id)) continue;
+    if (S.expeditions.some(ex => ex.galaxyId === g.id)) continue;
+    if (S.expeditions.length >= maxExpeditions()) break;
+    launchExpedition(g.id);
   }
 }
 
@@ -686,7 +824,32 @@ export function updateExpeditionProgress() {
     const leftEl = panel.querySelector(`[data-exp-left="${idx}"]`);
     if (leftEl) leftEl.textContent = leftLabel(remainingDays(ex, day));
     const fillEl = panel.querySelector(`[data-exp-fill="${idx}"]`);
-    if (fillEl) fillEl.style.width = `${expeditionPct(ex, day).toFixed(1)}%`;
+    const warped = !!ex.warpSurge;
+    if (fillEl) {
+      fillEl.style.width = `${expeditionPct(ex, day).toFixed(1)}%`;
+      fillEl.style.background = warped ? 'var(--warn)' : 'var(--cyan)';
+      fillEl.title = warped ? '跃迁涌动：探索进度 ×2' : '';
+    }
+    const warpEl = panel.querySelector(`[data-exp-warp="${idx}"]`);
+    if (warpEl) warpEl.style.display = warped ? 'inline' : 'none';
+  }
+}
+
+// 星区进攻进度条/剩余天数原地刷新（每秒一次，不重建 DOM）。
+export function updateWarProgress() {
+  if (typeof document === 'undefined' || !document) return;
+  const panel = document.getElementById('expedition-panel');
+  if (!panel) return;
+  const attacks = (S.galactic && S.galactic.attacks) || {};
+  const day = starDay();
+  for (const [sid, a] of Object.entries(attacks)) {
+    if (!a) continue;
+    const total = Math.max(0.1, Number(a.durDays) || 1);
+    const elapsed = Math.max(0, day - (Number(a.startDay) || 0));
+    const fill = panel.querySelector(`[data-war-fill="${sid}"]`);
+    if (fill) fill.style.width = `${Math.max(0, Math.min(100, elapsed / total * 100)).toFixed(1)}%`;
+    const left = panel.querySelector(`[data-war-left="${sid}"]`);
+    if (left) left.textContent = String(Math.max(0, Math.ceil(total - elapsed)));
   }
 }
 
@@ -701,7 +864,10 @@ function starSubTabs() {
   if (gachaUnlocked()) tabs.push({ id: 'gacha', name: '征召' });
   // v5.0：研究解锁类内容单独成页，排在征召右侧。
   if ((S.expeditionsDone || 0) >= 1) tabs.push({ id: 'research', name: '研究' });
-  if (warUnlocked()) tabs.push({ id: 'war', name: '星球大战' });
+  if (warUnlocked()) {
+    tabs.push({ id: 'barrack', name: '兵营' });
+    tabs.push({ id: 'war', name: '星球大战' });
+  }
   return tabs;
 }
 
@@ -781,11 +947,11 @@ function albumSectionHtml() {
   const hasVoid = album.void > 0;
   const voidCard = albumEntryHtml('虚空', hasVoid ? `虚空 ${album.void}` : '?', hasVoid ? `等级 ${album.void}` : '未解锁',
     hasVoid ? 'var(--purple,#bc8cff)' : 'var(--text-3)', !hasVoid);
-  return `${starSectionHead('📖 征召图册', '每个物品收录最高级')}
+  return `${starSectionHead('📖 征召图册')}
     <div class="gacha-album-group"><div class="gacha-album-group-title">资源</div><div class="gacha-album-grid">${res}</div></div>
     <div class="gacha-album-group"><div class="gacha-album-group-title">星际线程</div><div class="gacha-album-grid">${th}</div></div>
     <div class="gacha-album-group"><div class="gacha-album-group-title">虚空</div><div class="gacha-album-grid">${voidCard}</div></div>
-    <div class="gacha-album-hint">资源按物品收录最高档（星核/燃料分小份与大份）；未获得的显示 ?。虚空等级为后续玩法预留，当前暂无来源。</div>`;
+    <div class="gacha-album-hint">未获得的显示 ?。虚空等级为后续玩法预留，当前暂无来源。</div>`;
 }
 
 function gachaResultCardHtml(r) {
@@ -844,19 +1010,24 @@ function gachaSectionHtml() {
   return html;
 }
 
-function tasksSectionHtml() {
+export function tasksSectionHtml() {
   const freeCount = freeStarThreads().length;
   let html = starSectionHead('📦 星际任务', `空闲线程 ${freeCount}`);
   // v5.0 反馈②：任务卡改等宽网格——此前 flex-wrap 按内容宽度排布，长短不齐。
   // v5.0 反馈⑤：任务绑定空闲线程并消耗 CPS，产出只保留星核（与探索拆分）。
   html += `<div class="star-task-grid">`;
+  html += raidTaskCardHtml();
   for (const id of STAR_TASK_IDS) {
     const def = STAR_TASKS[id];
     const task = taskState(id);
     const left = task ? Math.max(0, def.durDays - (starDay() - task.startDay)) : 0;
     const need = def.threads || 1;
     const blocked = !task && (freeCount < need || (S.starCps || 0) < def.cps);
-    const resTxt = def.reward.starRes ? ` · +${fmt(def.reward.starRes.n)} ${starResLabel(def.reward.starRes.key)}` : '';
+    const resTxt = def.reward.starRes
+      ? (relRelativityComplete(S)
+        ? ` · +${fmt(def.reward.starRes.n)} ${starResLabel(def.reward.starRes.key)}`
+        : ` · +${fmt(def.reward.starRes.n)} 燃料 CPS`)
+      : '';
     html += `<div class="star-task-card"${task ? ' style="opacity:.7"' : ''}>
       <div><b>${def.icon} ${def.name}</b> <span style="color:var(--text-3)">· ${def.durDays} 天</span></div>
       <div class="star-task-reward">需 ${need} 线程 · -${fmt(def.cps)} CPS · +${fmt(def.reward.starCore)} 星核${resTxt} · 休 ${def.restDays} 天</div>
@@ -867,6 +1038,19 @@ function tasksSectionHtml() {
   }
   html += `</div>`;
   return html;
+}
+
+/** 敌方卷土重来作为待迎战任务：玩家主动点迎战，逾期默认失守。 */
+function raidTaskCardHtml() {
+  const raid = S.galactic && S.galactic.raid;
+  if (!raid) return '';
+  const sec = SECTORS.find(s => s.id === raid.sectorId);
+  const left = Math.max(0, Math.ceil(raid.dueDay - starDay()));
+  return `<div class="star-task-card" style="border-color:var(--bad,#f85149)">
+    <div><b>⚠️ 敌方卷土重来</b> <span style="color:var(--text-3)">· ${sec ? sec.name : raid.sectorId} · 限时任务</span></div>
+    <div class="star-task-reward">来袭 ${fmt(raid.power)} · 我方防御 ${fmt(defensePower())} · ${left <= 0 ? '即将判定' : `剩 ${left} 天`}，逾期默认失守</div>
+    <button class="btn" data-raid-fight>迎战</button>
+  </div>`;
 }
 
 function lineBonusText(lineId, lv) {
@@ -898,78 +1082,208 @@ function linesSectionHtml() {
       <div style="font-size:10.5px;color:var(--text-3);margin-top:2px">${def.desc}</div>
       <div style="font-size:10.5px;color:var(--purple);margin-top:2px">${lineBonusText(def.id, line.lv)}</div>
       <div style="font-size:10.5px;color:var(--text-3);margin-top:2px">上阵 ${active.length}/${slots} · ${active.length ? active.map(x => x.def.name).join('、') : '暂无线程'} · ${starLinePerSec(def.id).toFixed(1)} 进度/s</div>
-      ${threads.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${threads.map(({ def: td, t }) => `<span style="font-size:10px;color:var(--text-3)">${td.icon}${td.name} Lv.${t.lv}${t.lv < STAR_THREAD_MAX_LV ? ` <button class="btn" data-star-up="${td.id}" style="font-size:10px;padding:0 6px">升级 · ${fmt(starThreadUpgradeCost(t.lv))}</button>` : ''}</span>`).join('')}</div>` : ''}
+      ${threads.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${threads.map(({ def: td, t }) => { const upCost = t.lv < STAR_THREAD_MAX_LV ? starThreadUpgradeCost(t.lv) : 0; const upOk = (S.starCps || 0) >= upCost; return `<span style="font-size:10px;color:var(--text-3)">${td.icon}${td.name} Lv.${t.lv}${t.lv < STAR_THREAD_MAX_LV ? ` <button class="btn${upOk ? '' : ' cant'}" data-star-up="${td.id}"${upOk ? '' : ' disabled'} title="${upOk ? '' : `星际燃料 CPS 不足（需 ${fmt(upCost)}）`}" style="font-size:10px;padding:0 6px">升级 · ${fmt(starThreadUpgradeCost(t.lv))} CPS</button>` : ''}</span>`; }).join('')}</div>` : ''}
       ${line.lv < MAX_LINE_LEVEL
         ? `<button class="btn${canUp ? '' : ' cant'}" data-line-up="${def.id}"${canUp ? '' : ' disabled'} style="margin-top:6px;font-size:11px;padding:2px 10px">升级 · ${fmt(cost)} 进度点</button>`
         : ''}
     </div>`;
   }
+  // v5.5：下一条未解锁线路只提示条件，不渲染可操作卡（逐步解锁）。
+  const next = STAR_LINES.find(d => !starLineUnlocked(d.id));
+  if (next) {
+    html += `<div style="font-size:10.5px;color:var(--text-3);margin-top:2px">下一条线路：${next.icon}${next.name}线（${starLineLockReason(next.id)}）</div>`;
+  }
   return html;
 }
 
-function warSectionHtml() {
+function starStatHtml(label, value, color = 'var(--text)') {
+  return `<div style="border:1px solid var(--border);border-radius:5px;padding:5px 8px;background:var(--bg-2,#141821)"><div style="font-size:10px;color:var(--text-3)">${label}</div><div class="mono" style="font-size:12px;color:${color}">${value}</div></div>`;
+}
+
+function warCardHtml({ name, tag = '', desc, cost, action = '', owned = false }) {
+  return `<div class="item star-war-card${owned ? ' owned' : ''}">
+    <div class="name"><span>${name}</span>${tag ? `<span class="count mono">${tag}</span>` : ''}</div>
+    <div class="desc">${desc}</div>
+    <div class="cost mono">${cost}</div>
+    <div class="star-war-act">${action}</div>
+  </div>`;
+}
+
+// v5.7（用户 12-18）：兵员单独成页，明确「线程 → 兵员」的转化与敌我口径。
+// v5.8（用户 12-18）：兵营改为属性面板，补充伤兵营、修复补能、转化训练。
+export function barrackSectionHtml() {
+  const threads = ownedStarThreads().length;
+  const perDay = troopLevyPerDay();
+  const lv = barrackLevel();
+  const maxLv = barrackMaxLevel();
+  const cap = troopCap();
+  const energy = Math.max(0, Number(starState().energy) || 0);
+  const costEnergy = Math.max(1, WAR.troopEnergyCost || 1);
+  const room = Math.max(0, cap - Math.floor(troopCount()));
+  const actualPerDay = Math.min(perDay, room, energy / costEnergy);
+  const up = barrackUpgradeState();
+  const cost = up.cost || { credits: 0, cps: 0 };
+  const wounded = woundedCount();
+  const healCost = Math.max(1, WAR.woundedHealEnergy || 1);
+  const healMax = Math.min(wounded, room, Math.floor(energy / healCost));
+  const healDisabled = healMax <= 0;
+  const healReason = wounded <= 0 ? '没有伤兵' : room <= 0 ? '兵员已达上限' : '能量不足';
+  const refill = energyRefillState();
+  const drill = drillUpgradeState();
+  const dCost = drill.cost || { credits: 0, cps: 0 };
+  const levyRate = researchMult('troop') * barrackLevyMult() * drillLevyMult();
+  let html = starSectionHead('🪖 兵营', `兵营 Lv.${lv}/${maxLv}`);
+  html += `<div class="star-war-stats" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px;margin-bottom:8px">
+    ${starStatHtml('我方兵员', `${fmt(Math.floor(troopCount()))} / 上限 ${fmt(cap)}`, 'var(--green,#3fb950)')}
+    ${starStatHtml('兵员战力', fmt(troopPower()), 'var(--cyan)')}
+    ${starStatHtml('能量', fmt(energy), 'var(--cyan)')}
+    ${starStatHtml('伤兵', fmt(wounded), 'var(--bad,#f85149)')}
+    ${starStatHtml('星际线程', threads)}
+    ${starStatHtml('每日产兵', `${fmt(perDay)} 兵员/天`, 'var(--green,#3fb950)')}
+    ${starStatHtml('实际日产', `${fmt(actualPerDay)} 兵员/天`)}
+    ${starStatHtml('转化效率', `${(levyRate * 100).toFixed(0)}%`)}
+    ${starStatHtml('船坞容量', `+${barrackCapacityBonus()}`)}
+  </div>`;
+  html += `<div style="border:1px solid var(--border);border-radius:6px;padding:8px 10px;margin-bottom:10px;background:var(--bg-2,#141821);font-size:11.5px;display:grid;gap:7px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <span>伤兵营：${fmt(wounded)} 名伤兵 · 治疗 ${healCost} 能量/名</span>
+      <button class="btn${healDisabled ? ' cant' : ''}" data-wounded-heal="1"${healDisabled ? ' disabled' : ''} title="${healDisabled ? healReason : ''}" style="font-size:11px;padding:2px 10px">治疗伤兵${healMax > 0 ? `（${healMax}）` : ''}</button>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <span>修复补能：${fmt(refill.cost)} 信用点 → +${fmt(refill.gain)} 能量</span>
+      <button class="btn${refill.disabled ? ' cant' : ''}" data-energy-refill="1"${refill.disabled ? ' disabled' : ''} title="${refill.disabled ? refill.reason : ''}" style="font-size:11px;padding:2px 10px">修复补能</button>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <span>转化训练 Lv.${drill.lv}/${drill.max} · 每级 +${Math.round((WAR.drillLevyPerLv || 0) * 100)}%</span>
+      <button class="btn${drill.disabled ? ' cant' : ''}" data-drill-up="1"${drill.disabled ? ' disabled' : ''} title="${drill.disabled ? drill.reason : ''}" style="font-size:11px;padding:2px 10px">强化转化${drill.disabled ? '' : ` · ${fmt(dCost.credits)} 信用点 + ${fmt(dCost.cps)} CPS`}</button>
+    </div>
+    <div>${lv >= maxLv
+      ? '<span style="color:var(--text-3)">兵营已满级</span>'
+      : `<button class="btn${up.disabled ? ' cant' : ''}" data-barrack-up="1"${up.disabled ? ' disabled' : ''} title="${up.disabled ? up.reason : ''}">扩建兵营${up.disabled ? '' : ` · ${fmt(cost.credits)} 信用点 + ${fmt(cost.cps)} CPS`}</button>`}</div>
+  </div>`;
+  return html;
+}
+
+export function warSectionHtml() {
   const g = S.galactic || {};
   const credits = g.credits || 0;
   const kyber = g.kyber || 0;
   const cur = faction();
-  let html = starSectionHead('🌌 星球大战');
+  const building = pendingBuilds().length > 0;
+  const dmg = attackPower();
+  const def = defensePower();
+  // v5.7（用户 12-18）：删除顶部「星球大战」文案，兵员信息移入独立兵营页。
+  let html = '';
+  const raidWait = cur && chapterAtLeast(WAR.raidMinChapter, S)
+    ? Math.max(0, WAR.raidIntervalDays - (starDay() - (Number(g.lastRaidDay) || 0)))
+    : null;
+  const raid = g.raid;
+  const raidSec = raid ? SECTORS.find(s => s.id === raid.sectorId) : null;
+  const raidLeft = raid ? Math.max(0, raid.dueDay - starDay()) : 0;
   html += `<div style="border:1px solid var(--border);border-radius:6px;padding:10px;margin-bottom:10px;background:var(--bg-2,#141821)">
-    <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px">
-      <span style="color:var(--warn,#c8a24a)">💳 信用点：<b class="mono">${fmt(credits)}</b></span>
-      <span style="color:var(--purple)">💎 凯伯：<b class="mono">${fmt(kyber)}</b></span>
-      <span style="color:var(--cyan)">🚀 舰队战力：<b class="mono">${fmt(fleetPower())}</b></span>
-      <span style="color:var(--text-3)">星区 ${controlledSectors().length}/${SECTORS.length} · 收益 ${sectorIncomePerSec().toFixed(2)}/s</span>
+    <div class="star-war-stats" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px;margin-bottom:8px">
+      ${starStatHtml('信用点', fmt(credits), 'var(--warn,#c8a24a)')}
+      ${starStatHtml('凯伯', fmt(kyber), 'var(--purple)')}
+      ${starStatHtml('舰队战力', fmt(fleetPower()), 'var(--cyan)')}
+      ${starStatHtml('进攻伤害', fmt(dmg), 'var(--cyan)')}
+      ${starStatHtml('反攻防御', fmt(def), 'var(--cyan)')}
+      ${starStatHtml('我方兵员', `${fmt(Math.floor(troopCount()))}/${fmt(troopCap())}`, 'var(--green,#3fb950)')}
     </div>
+    ${raid
+      ? `<div style="color:var(--bad,#f85149);font-size:12px;margin-bottom:6px">⚠️ 敌方卷土重来任务：<b class="mono">${raidSec ? raidSec.name : raid.sectorId}</b> 告急 · 来袭 <b class="mono">${fmt(raid.power)}</b> · ${raidLeft <= 0 ? '即将判定' : `剩余 <b class="mono">${Math.ceil(raidLeft)}</b> 天`}，逾期默认失守 <button class="btn" data-raid-fight style="padding:1px 10px;margin-left:4px">迎战</button></div>`
+      : (raidWait !== null && raidWait <= (WAR.raidCountdownDays || 3)
+        ? `<div style="color:var(--warn,#c8a24a);font-size:12px;margin-bottom:6px">⚠️ 敌方卷土重来：<b class="mono">${raidWait <= 0 ? '即将来袭' : `约 ${Math.ceil(raidWait)} 天后`}</b></div>`
+        : '')}
+    <div style="color:var(--text-3);font-size:11px">空闲线程 ${freeStarThreads().length} · 星区 ${controlledSectors().length}/${SECTORS.length} · 收益 ${sectorIncomePerSec().toFixed(2)}/s</div>
   </div>`;
   if (!cur) {
-    html += starSectionHead('🏳️ 选择阵营', `换边 ${fmt(FACTION_SWITCH_COST.ep)} EP + ${FACTION_SWITCH_COST.credits} 信用点 + ${FACTION_SWITCH_COST.cps} CPS`);
-    html += `<div style="display:flex;flex-wrap:wrap;gap:8px">`;
+    html += starSectionHead('🏳️ 选择阵营', `换边：${FACTION_SWITCH_COST.credits} 信用点 + ${FACTION_SWITCH_COST.cps} CPS`);
+    html += `<div class="shop-grid star-war-grid">`;
     for (const f of Object.values(FACTIONS)) {
-      html += `<div class="off-upg" style="min-width:150px">
-        <span>${f.icon} ${f.name}<br><span style="color:var(--text-3)">${f.desc}</span></span>
-        <button class="btn" data-faction-pick="${f.id}">加入</button>
-      </div>`;
+      html += warCardHtml({
+        name: `${f.icon} ${f.name}`,
+        desc: f.desc,
+        cost: '首次加入：免费',
+        action: `<button class="btn" data-faction-pick="${f.id}">加入</button>`,
+      });
     }
     html += `</div>`;
     return html;
   }
   // 星区
+  const unlockedSectors = SECTORS.filter(s => sectorUnlocked(s.id));
   html += starSectionHead('⚔️ 星区', `${controlledSectors().length}/${SECTORS.length}`);
-  html += `<div style="display:flex;flex-wrap:wrap;gap:6px">`;
-  for (const s of SECTORS) {
+  html += `<div class="shop-grid star-war-grid">`;
+  for (const s of unlockedSectors) {
     const sec = sectorState(s.id);
-    html += `<div class="off-upg" style="min-width:150px;${sec.controlled ? 'opacity:.7' : ''}">
-      <span>${sec.controlled ? '🏴' : '🎯'} ${s.name}<br><span style="color:var(--text-3)">${sec.controlled ? `已控制 · +${s.income}/s` : `驻军 ${fmt(sec.garrison)} · +${s.income}/s`}</span></span>
-      ${sec.controlled ? '<span style="color:var(--good,#3fb950)">✓</span>' : `<button class="btn" data-sector-attack="${s.id}">进攻</button>`}
-    </div>`;
+    const atk = attackInfo(s.id);
+    const atkThread = atk ? STAR_THREAD_BY_ID[atk.threadId] : null;
+    const hasThread = freeStarThreads().length > 0;
+    const canAttack = !atk && hasThread && fleetPower() > 0;
+    const pct = atk ? Math.max(0, Math.min(100, atk.pct * 100)).toFixed(1) : '0.0';
+    html += warCardHtml({
+      name: `${sec.controlled ? '🏴' : '🎯'} ${s.name}`,
+      tag: sec.controlled ? '已控制' : '未控制',
+      desc: `${s.desc}${sec.controlled ? '' : ` · 敌方兵员 ${fmt(sec.garrison)}`}`,
+      cost: `获取：+${s.income} 信用点/s`,
+      action: sec.controlled
+        ? '<span class="star-war-done">✓ 已控制</span>'
+        : atk
+          ? `<div class="star-war-progress">
+              <div class="star-war-progress-track"><div class="star-war-progress-fill" data-war-fill="${s.id}" style="width:${pct}%"></div></div>
+              <div class="star-war-progress-text">进攻中 · 剩余 <span data-war-left="${s.id}">${Math.ceil(atk.remain)}</span> 天${atkThread ? ` · 线程 ${atkThread.name}` : ''}</div>
+            </div>`
+          : `<button class="btn${canAttack ? '' : ' cant'}" data-sector-attack="${s.id}"${canAttack ? '' : ' disabled'} title="${hasThread ? (fleetPower() > 0 ? '' : '舰队战力为 0') : '没有空闲星际线程'}">进攻（${attackDays(s.id)} 天）</button>`,
+      owned: sec.controlled,
+    });
   }
   html += `</div>`;
+  const nextSector = SECTORS.find(s => !sectorUnlocked(s.id));
+  if (nextSector) {
+    const prevIdx = SECTORS.findIndex(s => s.id === nextSector.id) - 1;
+    const prev = prevIdx >= 0 ? SECTORS[prevIdx] : null;
+    html += `<div style="font-size:10.5px;color:var(--text-3);margin-top:6px">下一个星区：${nextSector.name}${prev ? `（需先控制${prev.name}）` : ''}</div>`;
+  }
   // 舰船
-  html += starSectionHead('🚀 船坞', `${fleetUsed()}/${fleetCapacity()}`);
-  html += `<div style="display:flex;flex-wrap:wrap;gap:6px">`;
-  for (const id of SHIP_IDS) {
+  const unlockedShips = SHIP_IDS.filter(id => shipUnlocked(id));
+  html += starSectionHead('🚀 船坞', `${fleetUsed()}/${fleetCapacity()} · 已解锁 ${unlockedShips.length}/${SHIP_IDS.length}`);
+  html += `<div class="shop-grid star-war-grid">`;
+  for (const id of unlockedShips) {
     const def = SHIPS[id];
     const cost = shipCost(id);
-    html += `<div class="off-upg" style="min-width:150px">
-      <span>${def.icon} ${def.name}<br><span style="color:var(--text-3)">战力 ${def.power} · ${cost.durDays} 天 · ${fmt(cost.credits)} 信用点 / ${fmt(cost.cps)} CPS</span></span>
-      <button class="btn" data-ship-build="${id}">建造</button>
-    </div>`;
+    const st = shipBuildState(id);
+    html += warCardHtml({
+      name: `${def.icon} ${def.name}`,
+      tag: `×${fleetCount(id)}`,
+      desc: `获取：战力 ${fmt(def.power)} · 建造 ${cost.durDays} 天`,
+      cost: `消耗：${fmt(cost.credits)} 信用点 + ${fmt(cost.cps)} CPS`,
+      action: building
+        ? '<button class="btn cant" disabled>建造中</button>'
+        : `<button class="btn${st.disabled ? ' cant' : ''}" data-ship-build="${id}"${st.disabled ? ' disabled' : ''} title="${st.disabled ? st.reason : '占用 1 名空闲线程监造'}">建造</button>`,
+    });
   }
   html += `</div>`;
   const builds = pendingBuilds();
   if (builds.length) {
-    html += `<div style="font-size:10.5px;color:var(--text-3);margin-top:6px">建造中：${builds.map(b => `${SHIPS[b.id].name}（${Math.max(0, Math.ceil(b.doneDay - starDay()))} 天）`).join('、')}</div>`;
+    html += `<div style="font-size:10.5px;color:var(--text-3);margin-top:6px">建造中：${builds.map(b => `${SHIPS[b.id].name}（${Math.max(0, Math.ceil(b.doneDay - starDay()))} 天${b.threadId ? ` · 线程 ${(STAR_THREAD_BY_ID[b.threadId] || {}).name || b.threadId}` : ''}）`).join('、')}</div>`;
   }
   // 英雄
-  html += starSectionHead('🎖️ 英雄');
-  html += `<div style="display:flex;flex-wrap:wrap;gap:6px">`;
-  for (const id of HERO_IDS) {
+  const unlockedHeroes = HERO_IDS.filter(id => heroUnlocked(id));
+  const ownedHeroes = unlockedHeroes.filter(id => !!(S.galactic && S.galactic.heroes[id])).length;
+  html += starSectionHead('🎖️ 英雄', `已解锁 ${unlockedHeroes.length}/${HERO_IDS.length} · 已加入 ${ownedHeroes}/${heroCapacity()}`);
+  html += `<div class="shop-grid star-war-grid">`;
+  for (const id of unlockedHeroes) {
     const def = HEROES[id];
     const owned = !!(S.galactic && S.galactic.heroes[id]);
-    html += `<div class="off-upg" style="min-width:150px;${owned ? 'opacity:.65' : ''}">
-      <span>${def.icon} ${def.name}<br><span style="color:var(--text-3)">${def.desc} · ${def.kyber} 凯伯</span></span>
-      ${owned ? '<span style="color:var(--good,#3fb950)">✓</span>' : `<button class="btn" data-hero-recruit="${id}">招募</button>`}
-    </div>`;
+    const canRecruit = !owned && kyber >= def.kyber && heroCount() < heroCapacity();
+    html += warCardHtml({
+      name: `${def.icon} ${def.name}`,
+      tag: owned ? '已加入' : '',
+      desc: `获取：${def.desc}`,
+      cost: owned ? '已招募' : `消耗：${def.kyber} 凯伯`,
+      action: owned ? '<span class="star-war-done">✓ 已加入</span>' : `<button class="btn${canRecruit ? '' : ' cant'}" data-hero-recruit="${id}"${canRecruit ? '' : ' disabled'}>招募</button>`,
+      owned,
+    });
   }
   html += `</div>`;
   // 死星
@@ -998,6 +1312,7 @@ export function renderExpeditions(container) {
   }
   const body = starSubTab === 'gacha' ? gachaSectionHtml()
     : starSubTab === 'research' ? `${fuelResearchHtml()}${relativityBlockHtml()}`
+    : starSubTab === 'barrack' ? barrackSectionHtml()
     : starSubTab === 'war' ? warSectionHtml() : '';
   container.innerHTML = bar + body;
 }
@@ -1007,7 +1322,7 @@ function ensureStarDelegation(container) {
   container._starDelegated = true;
   container.addEventListener('click', (ev) => {
     const t = ev.target.closest
-      ? ev.target.closest('[data-star-subtab],[data-gacha-pull],[data-line-up],[data-star-up],[data-faction-pick],[data-sector-attack],[data-ship-build],[data-hero-recruit],[data-star-task],[data-ds-assault],[data-rel-paper]')
+      ? ev.target.closest('[data-star-subtab],[data-gacha-pull],[data-line-up],[data-star-up],[data-faction-pick],[data-sector-attack],[data-ship-build],[data-hero-recruit],[data-star-task],[data-ds-assault],[data-rel-paper],[data-barrack-up],[data-raid-fight],[data-wounded-heal],[data-energy-refill],[data-drill-up]')
       : null;
     if (!t) return;
     let r = { ok: true };
@@ -1030,6 +1345,11 @@ function ensureStarDelegation(container) {
     else if (t.dataset.starTask) r = startStarTask(t.dataset.starTask);
     else if (t.dataset.dsAssault) r = assaultDeathStar();
     else if (t.dataset.relPaper) r = buyRelativityPaper(t.dataset.relPaper);
+    else if (t.dataset.barrackUp) r = upgradeBarrack();
+    else if (t.dataset.raidFight) r = fightRaid();
+    else if (t.dataset.woundedHeal) r = healWounded();
+    else if (t.dataset.energyRefill) r = refillEnergy();
+    else if (t.dataset.drillUp) r = upgradeDrill();
     if (!r.ok) toast(r.reason);
     renderExpeditions(container);
   });
