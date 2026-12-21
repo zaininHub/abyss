@@ -57,9 +57,13 @@ export function evaluateResourceHealth({ daily = [], stats = {}, pageErrors = 0 
     const peak = Math.max(...series.map(x => x.cur));
     const producedDays = series.filter(x => x.cur > 0).length;
     const stallDays = series.filter(x => x.cur / x.cap >= 0.98).length;
-    // 贴顶当天仍有入账 = 产出被上限截断（真浪费）；设计性满仓停产时入账为 0。
-    const wasteDays = series.filter((x, i) => x.cur / x.cap >= 0.98
-      && i > 0 && x.gain > series[i - 1].gain).length;
+    // 先扣掉正常补仓与当天消耗。晋升清零不跨局差分，浮点尾差不算溢出。
+    const wasteDays = series.filter((x, i) => {
+      const prev = series[i - 1];
+      if (!prev || x.cur / x.cap < 0.98 || x.spent < prev.spent) return false;
+      const net = x.gain - prev.gain - (x.spent - prev.spent);
+      return net > Math.max(0, x.cur - prev.cur) + 1e-6;
+    }).length;
     const gainDelta = cumulativeDelta(daily, 'gain', statKey);
     const spentDelta = cumulativeDelta(daily, 'spent', statKey);
     const discovered = daily.some(d => d.discovered && d.discovered[key]);

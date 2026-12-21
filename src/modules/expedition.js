@@ -52,7 +52,7 @@ export { fmtLongDuration }; // 保留原有导出路径，外部模块无需改�
 export const GALAXIES = [
   // 5.3：门票只保留 EP+RP（整表删除 PT）；ES 不再作为门票或奖励，仅由晋升产出；
   //   殖民地不再持续产 RP（删除 colonyRp），只保留探索折扣 / 航行时间缩短 / 每殖民地 +10% 探索奖励。
-  { id: 'moon',      name: '月球基地',   icon: '🌙', group: 'g6', durDays: 1,  minChapter: 4, cost: { ep: 3e5,  rp: 50 },   cps: 50,   starCore: 8,  res: ['stardust', 'exo'],     resBase: 20,   colonyCps: 200,   energy: 10,   desc: '近地深空前哨' },
+  { id: 'moon',      name: '月球基地',   icon: '🌙', group: 'g6', durDays: 1,  minChapter: 4, cost: { ep: 3e4,  rp: 50 },   cps: 50,   starCore: 8,  res: ['stardust', 'exo'],     resBase: 20,   colonyCps: 200,   energy: 10,   desc: '近地深空前哨' },
   { id: 'mars',      name: '火星前哨',   icon: '🔴', group: 'g1', durDays: 2,  minChapter: 5, cost: { ep: 1e7,  rp: 1e6 },  cps: 250,  starCore: 12, res: ['stardust', 'voidcrystal'], resBase: 60, colonyCps: 1500,  energy: 15,   desc: '红色行星采样' },
   { id: 'jupiter',   name: '木星轨道',   icon: '🪐', group: 'g4', durDays: 4,  minChapter: 5, cost: { ep: 1e8,  rp: 1e7 },  cps: 1000, starCore: 18, res: ['voidcrystal', 'stardust'], resBase: 200, colonyCps: 1.2e4, energy: 40,   desc: '气态巨行星勘探' },
   { id: 'centauri',  name: '半人马座',   icon: '⭐', group: 'g2', durDays: 7,  minChapter: 6, cost: { ep: 1e9,  rp: 1e8 },  cps: 5000, starCore: 28, res: ['voidcrystal', 'exo'],   resBase: 600, colonyCps: 1e5,   energy: 100,  desc: '恒星际远航' },
@@ -268,7 +268,7 @@ export function exploreLineBonus() {
 export function galaxyDurDays(g) {
   const div = isColonized(g.id) ? (BALANCE.jump.colonizeTimeDiv) : 1;
   const time = Math.max(0.2, 1 - (exploreLineBonus().time || 0));
-  return g.durDays / (jumpMult() * div * time * fuelModeMult());
+  return g.durDays * time / (jumpMult() * div * fuelModeMult());
 }
 // 旧导出保留「秒」口径（外部/历史测试仍在使用）；面板与内部计时一律用 galaxyDurDays。
 export function galaxyDur(g) { return galaxyDurDays(g) * SEC_PER_DAY; }

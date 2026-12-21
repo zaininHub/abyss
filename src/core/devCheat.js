@@ -29,7 +29,7 @@ import { PRESTIGE_NEED_BASE, PRESTIGE_NEED_GROWTH, prestigeNeedFor } from '../da
 
 /** S.prestige 次晋升时的晋升需求（= 下一次「晋升」按钮的门槛）。 */
 function prestigeNeedOf(S) {
-  return prestigeNeedFor(Number(S && S.prestige) || 0);
+  return prestigeNeedFor(Number(S && S.prestige) || 0, S?.chapter);
 }
 
 // 每章 cond 的数值门槛（与 src/data/chapters.js 的 cond 逐条对应）。

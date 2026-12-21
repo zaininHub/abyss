@@ -946,7 +946,7 @@ export function prestigeNeed(st = S) {
   //   使「每章 ≈ 一次晋升周期」的节奏不随轮次膨胀。
   // v4.4.8（第 1 章节奏补丁）：首升 5e6→8e6（首轮 ≈ 200 游戏天 = 5~7 现实天），
   //   此后每轮 ×1.12（与 prestigeBoost +10%/点 抵消，节奏不随轮次膨胀）。
-  return prestigeNeedFor(st.prestige || 0);
+  return prestigeNeedFor(st.prestige || 0, st.chapter);
 }
 
 export function prestigeGain(st = S) {

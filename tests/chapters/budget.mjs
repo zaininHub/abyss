@@ -82,13 +82,12 @@ export const BUDGET = {
   // 第 14 章：legacy。实测 540 天；legacy body 目标 1.5e20→9e10。
   14: { minPrestige: 1, es: [0, 500], pp: [0, 500], rp: [0, 5000], maxDays: 850, rush: true,
     carry: { prestige: 130, es: 11500, prestigePoints: 130 } },
-  // 第 15~17 章：faith/carry 直通（跨周期携带资源加速本章前期——用户 2026-12-11 口径：合理）。
-  //   实测 57/57/58 天，13 天连跳三章是「faith 满仓 + carry 锚点 260」的自然产物，不是假绿。
-  15: { minPrestige: 1, es: [0, 5000], pp: [0, 500], rp: [0, 5000], maxDays: 150,
+  // v5.7：高晋升旧档仍须攒够本局 EP。独立种子实测 305/287/201 天，另留换章观察期。
+  15: { minPrestige: 1, es: [0, 5000], pp: [0, 500], rp: [0, 5000], maxDays: 420,
     carry: { prestige: 260, es: 20000, prestigePoints: 260 } },
-  16: { minPrestige: 1, es: [0, 5000], pp: [0, 500], rp: [0, 5000], maxDays: 150,
+  16: { minPrestige: 1, es: [0, 5000], pp: [0, 500], rp: [0, 5000], maxDays: 420,
     carry: { prestige: 270, es: 100000, prestigePoints: 270 } },
-  17: { minPrestige: 1, es: [0, 5000], pp: [0, 500], rp: [0, 5000], maxDays: 150,
+  17: { minPrestige: 1, es: [0, 5000], pp: [0, 500], rp: [0, 5000], maxDays: 420,
     carry: { prestige: 290, es: 112000, prestigePoints: 290 } },
   // 第 18 章：终章收尾（封 8 道裂隙 + 章内晋升链）。实测 555 天；legacy body 1e21→8e12。
   18: { minPrestige: 1, es: [0, 5000], pp: [0, 500], rp: [0, 5000], maxDays: 850,

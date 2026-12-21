@@ -38,6 +38,16 @@ test('H2 真溢出：贴顶期间仍持续进账（产出被上限截断）→ �
   assert.ok(h.resources.dm.wasteDays >= OVERFLOW_WASTE_DAYS);
 });
 
+test('满仓时消耗后补齐，或从 998 补到 1000，不是资源浪费', () => {
+  const daily = makeDaily(60, (i, d) => ({
+    res: { ...d.res, dm: i % 2 ? 1000 : 998 },
+    gain: { dm: i * 2 + (i % 2 ? 2 : 0) }, spent: { dm: i * 2 },
+  }));
+  assert.equal(evaluateResourceHealth({ daily }).resources.dm.wasteDays, 0);
+  daily.forEach((d, i) => { d.gain.dm += i; });
+  assert.equal(evaluateResourceHealth({ daily }).ok, false, '多出的入账仍判为浪费');
+});
+
 test('H3 设计性满仓：FP 唤醒灌满后停产（贴顶但无进账）→ 不判溢出', () => {
   const daily = makeDaily(60, (i, d) => ({
     res: { ...d.res, faith: CAPS.faith },

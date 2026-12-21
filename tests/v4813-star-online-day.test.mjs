@@ -43,12 +43,12 @@ test('v4.8.13 远征按在线游戏天完成，不再依赖 Date.now 毫秒', ()
   assert.equal(S.expeditions.length, 1);
   const ex = S.expeditions[0];
   assert.ok(Number.isFinite(ex.startDay) && Number.isFinite(ex.durDays), '记录必须落游戏天字段');
-  assert.equal(ex.durDays, 1, '月球 1 游戏天');
+  assert.equal(ex.durDays, 0.95, '月球远航 Lv1 缩短 5%');
 
-  E.tickExpeditions(599);
+  E.tickExpeditions(569);
   assert.equal(S.expeditions.length, 1, '差 1 秒不返航');
   E.tickExpeditions(1);
-  assert.equal(S.expeditions.length, 0, '满 1 在线游戏天返航');
+  assert.equal(S.expeditions.length, 0, '满 0.95 在线游戏天返航');
   assert.equal(S.expeditionsDone, 1);
   assert.equal(S.galaxyDone.moon, 1);
   assert.ok((S.starCps || 0) > 0, '返航结算 CPS');

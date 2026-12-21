@@ -7,8 +7,8 @@ const read = rel => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 
 test('v566-1 P房满 5 台后不再渲染购车按钮', () => {
   const panel = read('src/modules/racingPanel.js');
-  assert.match(panel, /full\s*\n?\s*\? `?\<span class="count mono"\>已满 \$\{RACE\.carCap\}\/\$\{RACE\.carCap\}/, '满 5 台显示已满而非购车按钮');
-  assert.match(panel, /: `\<button class="btn tiny\$\{cant \? ' cant' : ''\}" data-race-buy=/, '未满时仍由 P房购买按钮购车');
+  assert.match(panel, /full\s*\n?\s*\? `?<span class="count mono">已满 \$\{RACE\.carCap\}\/\$\{RACE\.carCap\}/, '满 5 台显示已满而非购车按钮');
+  assert.match(panel, /: `<button class="btn tiny\$\{cant \? ' cant' : ''\}" data-race-buy=/, '未满时仍由 P房购买按钮购车');
 });
 
 test('v566-2 宗教切换大模块整块重绘后同步应用灰显', () => {

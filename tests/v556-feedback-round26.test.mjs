@@ -54,11 +54,12 @@ test('v556-3 单条 5★ 线程一整天耗速不超过一次月球探索奖励'
 test('v556-4 返航结算与面板共用 expeditionCpsReward（含探索线加成）', () => {
   setup({ starchart: { day: 0, fuelUnlocked: false, lines: { explore: { lv: 3, points: 0 }, fleet: { lv: 0, points: 0 }, war: { lv: 0, points: 0 }, tech: { lv: 0, points: 0 } } } });
   const moon = E.GALAXIES.find(g => g.id === 'moon');
-  assert.equal(E.expeditionCpsReward(moon), 58, '50 × 探索线 Lv3 +16% = 58');
+  assert.equal(E.expeditionCpsReward(moon), 62, '50 × 探索线 Lv3 +24% = 62');
   const r = E.launchExpedition('moon');
   assert.equal(r.ok, true);
-  E.tickExpeditions(1200); // 探索线还缩短航程：月球 < 1 游戏天
-  assert.equal(S.starCps, 58, '结算必须与面板显示一致');
+  assert.equal(S.expeditions[0].durDays, 0.85);
+  E.tickExpeditions(510);
+  assert.equal(S.starCps, 62, '结算必须与面板显示一致');
   assert.equal(S.expeditionsDone, 1);
 });
 

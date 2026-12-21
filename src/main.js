@@ -64,7 +64,7 @@ import { relicsTabOpen } from './core/unlocks.js'; // v2.4.0：遗物/探采 tab
 import { accessStage } from './core/access.js'; // v2.6.0：解锁三态（open / gated=???灰显 / hidden=不显示）
 import { renderPetGrid, renderPetFloat, gainPetExp, activePetIds, refreshPetsAffordability, petStarving, ptHatchUpgCost, petFoodCap, petSnackCap, setPetDeathNotify } from './modules/pets.js'; // v4.6.1：孵化价 QA 钩子 // v2.8.26：PT 灰态每秒刷新 // v3.2.3 反馈⑥：休战过渡日志 // v4.6.30：饿死通知（维持结算移入 resourceFlows，v4.6.42 改「饿了才吃」口径）
 import { renderArchive, renderTalentModal, doPrestige, canPrestige, prestigeEchoGain, prestigePanelVisible } from './modules/prestige.js';
-import { gateTasks, taskDone, taskProgress, prestigeTasksReady, chapterTasksReady, prestigeGateOpen, tasksFor as chapterTasks } from './modules/tasks.js'; // v4.5.0：晋升/章节职守门
+import { tasksNeeded, doneTaskCount, taskProgress, prestigeTasksReady, chapterTasksReady, prestigeGateOpen, tasksFor as chapterTasks } from './modules/tasks.js'; // v4.5.0：晋升/章节职守门
 import { renderEchoShop } from './modules/echoShop.js'; // v4.2.X：轮回移除，回响商店并入晋升面板
 import { isStageUnlocked } from './core/progressive.js';
 import { checkGate, getAllGates } from './core/gates.js';
@@ -2536,7 +2536,7 @@ function bindEvents() {
     }
     // v2.7.3：未达标点击有反馈（不再静默 disabled）——「没反应」观感根治
     if (toast) {
-      const left = gateTasks(parseInt(String(S.chapter || '1'), 10)).filter(t => !taskDone(t)).length;
+      const left = tasksNeeded(S.chapter) - doneTaskCount(S.chapter);
       if (left > 0) { toast(`晋升未就绪：本章职守还差 ${left} 项`); return; }
       const need = prestigeNeed();
       const lack = Math.max(0, need - S.runEarned);

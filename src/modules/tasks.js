@@ -117,26 +117,9 @@ export function syncTasks(s = S) {
     s.chPpAwarded = 0;     // v4.6.0：每章重置奖励配额已发放量
     s.chEsAwarded = 0;
     // 5.3：本章起点计数器快照，供「本章 N 次」类日常/引导任务取增量。
-    s._chTaskBase = {
-      expeditionsDone: Number(s.expeditionsDone) || 0,
-      jumpUses: Number(s.jumpUses) || 0,
-      petFeed: Number((s._petActs && s._petActs.feed) || 0),
-      petCare: Number((s._petActs && s._petActs.care) || 0),
-      // v5.2.10（12-13 ch6）：宗教章「本章首次赞颂 / 超验」需要章内增量口径——
-      //   devotion / transcend 都是跨周期资产，绝对值和会带上之前章节的进度（ch6 开头就完成）。
-      devotion: Number(s.devotion) || 0,
-      transcend: Number(s.transcend) || 0,
-      // v5.2.12（12-14 ch9 链式实锤）：圣所等级是跨章绝对量——上一章把它练到 8/12 级后，
-      //   下一章的「圣所八级 / 十二级」进章即达成，5/7 门槛被白送 → ch9 进章 25 天就推完。
-      //   按「改职守、不动门控」改成章内增量（本章再升几级），节奏回到真实投入。
-      temple: Number((s.religion && s.religion.temple) || 0),
-      // v5.2.13（12-14 第 6 轮链式 · ch11 慢 118 天）：深潜层数也是跨章绝对量——深度 10 层
-      //   在链式里要跑到 D480+（每层 levelNeed 递增、VS 供给受限），而本章产出闸 D276 就清了，
-      //   整章被一条跨章绝对量钉死。ch11 的深度项改成「本章再下潜 2 层」（delta 口径）后
-      //   需要本章起点基线，与 temple 同寿命（晋升帧采样、换章重置）。
-      delveDepth: Number((s.delve && s.delve.depth) || 0),
-    };
+    s._chTaskBase = null;
   }
+  // 换章和旧档首次加载共用一次快照；同章晋升不重置增量。
   if (!s._chTaskBase || typeof s._chTaskBase !== 'object') {
     s._chTaskBase = {
       expeditionsDone: Number(s.expeditionsDone) || 0,

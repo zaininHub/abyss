@@ -12,7 +12,7 @@ import { S } from '../src/state.js';
 const idsAt = (ch, done = {}) => {
   S.chapter = String(ch);
   S.galaxyDone = done;
-  return GALAXIES.filter(galaxyUnlocked).map(g => g.id);
+  return GALAXIES.filter(g => galaxyUnlocked(g)).map(g => g.id);
 };
 
 test('v4.8.12 逐站：ch4 只有月球；章节不会一次放出多站', () => {
@@ -54,8 +54,8 @@ test('v4.8.12 未解锁星域不能通过 launchExpedition 绕过 UI 派出', ()
 
 test('v4.4.6 远征时长与游戏时钟同源（1 游戏天 = 10 分钟，不是 24 小时）', () => {
   const moon = GALAXIES.find(g => g.id === 'moon');
-  assert.equal(galaxyDur(moon), moon.durDays * SEC_PER_DAY);
-  assert.equal(galaxyDur(moon), 600, '月球 1 天 = 600s');
+  assert.equal(galaxyDur(moon), moon.durDays * SEC_PER_DAY * 0.95);
+  assert.equal(galaxyDur(moon), 570, '月球 1 天 × 远航 Lv1 减时 5%');
 });
 
 test('v4.8.12 星图不再用当前 CPS 余额当解锁门槛（避免花掉 CPS 后星域消失）', () => {

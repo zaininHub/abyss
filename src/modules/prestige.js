@@ -18,6 +18,7 @@ import { renderEternal } from './tech.js'; // v5.3.3（用户 12-16）：永恒�
 import { rankOf, rankTitle, rankBonus, PP_PROTOCOLS, DEPTH_NODES, hasDepthNode, buyDepthNode, chooseProtocol, protocolUpgradeInfo, protocolEffects, protocolMap } from '../core/meta.js';
 import { shardsFromRun, openMemoryPick, memoryPickActive, pickMemory, MEMORY_CHOICES, PICK_MEMORY } from '../data/prestigeRewards.js';
 import { GAMEPLAYS } from '../core/gameplayRegistry.js';
+import { RESOURCE_REGISTRY } from '../data/resources.js';
 import { nextChapterOnPrestige, enterChapter } from './story.js';
 
 // v4.8.12 反馈①：晋升在当前局是否已开启（与顶栏晋升 tab 同源）——研究点「晋升 RP 加成」
@@ -230,23 +231,23 @@ export function renderPrestige(container) {
   if (container._prgChapter !== ch) {
     container._prgChapter = ch;
     container.innerHTML = `
+      <div id="prg-task-summary" role="status" aria-atomic="true"></div>
       <div id="prg-tasks">
         <div id="prg-tasks-pending"></div>
         <div id="prg-tasks-done-wrap" style="display:none">
-          <div class="prg-done-head" data-prg-done-fold>
-            <span>已完成 <span data-prg-done-count>0</span> 项</span><span data-prg-done-arrow>▾</span>
-          </div>
+          <button type="button" class="prg-done-head" data-prg-done-fold aria-expanded="false" aria-controls="prg-tasks-done">
+            <span>已完成 <span data-prg-done-count>0</span> 项</span><span data-prg-done-arrow aria-hidden="true">▾</span>
+          </button>
           <div id="prg-tasks-done" class="collapsed"></div>
         </div>
       </div>
       <div class="prestige-status no" id="prg-status">未达标</div>
-      <button class="btn prestige-btn no" id="prestige-btn" title="">剩余 0 项</button>
-      <div style="margin-top:6px;font-size:11px;color:var(--text-3)" id="prg-note"></div>
+      <button class="btn prestige-btn no" id="prestige-btn" aria-describedby="prg-task-summary prg-status prg-note" title="">剩余 0 项</button>
+      <div style="margin-top:6px;font-size:12px;color:var(--text-2)" id="prg-note"></div>
       <div style="margin-top:8px;font-size:11px;color:var(--text-2)" id="talent-display"></div>`;
     // v5.0 反馈②：取消「本章职守 / 隐藏回响」分组——所有本章任务合并为一列，隐藏任务标题统一 ???。
     // v5.0 反馈⑤：已完成任务统一收进「已完成 N 项」折叠组，单个任务不再单独收起。
-    container._prgDoneSig = '';
-    renderPrestigeTaskLists(container, tasksFor(ch));
+    container._prgDoneSig = null;
   }
   // 已完成任务组默认收起，点击组标题展开/收起
   if (!container._prgFoldBound) {
@@ -255,9 +256,11 @@ export function renderPrestige(container) {
       const head = ev.target && ev.target.closest ? ev.target.closest('[data-prg-done-fold]') : null;
       if (!head) return;
       const list = container.querySelector('#prg-tasks-done');
-      if (list) list.classList.toggle('collapsed');
+      if (!list) return;
+      const collapsed = list.classList.toggle('collapsed');
+      head.setAttribute('aria-expanded', String(!collapsed));
       const arrow = container.querySelector('[data-prg-done-arrow]');
-      if (arrow) arrow.textContent = list && list.classList.contains('collapsed') ? '▾' : '▴';
+      if (arrow) arrow.textContent = collapsed ? '▾' : '▴';
     });
   }
   const need = prestigeNeed();
@@ -267,23 +270,29 @@ export function renderPrestige(container) {
   const ready = !abyssLock && tasksReady && gain >= 1;
   const lack = Math.max(0, need - S.runEarned);
   const pct = Math.min(100, (S.runEarned / need) * 100);
-  const set = (sel, text) => { const el = container.querySelector(sel); if (el) el.textContent = text; };
+  const set = (sel, text) => { const el = container.querySelector(sel); if (el && el.textContent !== text) el.textContent = text; };
   // v5.0 反馈②：本章任务合并计数——完成 ceil(总数×5/7) 项即可晋升（7 项 → 5 项）。
   const pool = tasksFor(ch);
-  renderPrestigeTaskLists(container, pool);
-  const doneCount = pool.filter(t => taskDone(t)).length;
+  const pending = pool.filter(t => !taskDone(t));
+  const doneCount = pool.length - pending.length;
   const needCount = tasksNeeded(ch);
+  const guideLeft = pending.filter(t => t.kind === 'guide');
+  const next = guideLeft[0] || (!tasksReady && pending.find(t => !t.hidden));
+  renderPrestigeTaskLists(container, pool, pending, next);
+  const taskStatus = tasksReady ? '晋升任务达标' : `晋升还差 ${needCount - doneCount} 项任务`;
+  const guideStatus = guideLeft.length ? `推进章节还需完成 ${guideLeft.length} 项引导` : '引导已完成';
+  set('#prg-task-summary', pool.length ? `${taskStatus}${pool.some(t => t.kind === 'guide') ? ` · ${guideStatus}` : ''}` : '本章无晋升任务');
   const extra = Math.max(0, doneCount - needCount);
   const bonusTxt = extra > 0 ? `额外完成 ${extra} 项 · 晋升加成 +${Math.round(prestigeEchoBonus() * 100)}%` : '';
   const titleCount = container.parentElement ? container.parentElement.querySelector('#prg-title-count') : null;
   if (titleCount) titleCount.textContent = `${doneCount}/${pool.length}`;
-  for (const t of tasksFor(ch)) updateTaskRow(container, t);
+  for (const t of pending) updateTaskRow(container, t);
   const st = container.querySelector('#prg-status');
   if (st) {
     st.className = 'prestige-status ' + (ready ? 'ok' : 'no');
-    st.style.display = ready || (!tasksReady && !abyssLock) ? 'none' : '';
+    st.style.display = !abyssLock && gain >= 1 ? 'none' : '';
     st.textContent = abyssLock ? '深渊吞噬：已被深渊锁定——转生不可脱离，直面命运抉择'
-      : `产出未达：还差 ${fmt(lack)} EP（${pct.toFixed(0)}%）`;
+      : gain < 1 ? `本局产出还差 ${fmt(Math.ceil(lack))} EP（${Math.floor(pct)}%）` : '';
   }
   const btn = container.querySelector('#prestige-btn');
   if (btn) {
@@ -296,9 +305,9 @@ export function renderPrestige(container) {
   }
   set('#prg-note', abyssLock
     ? '深渊吞噬倒计时/崩溃期间，晋升被深渊锁定。主动净化（消耗 EP）压至满额以下可自救；否则直面终结时的抉择。'
-    : ready ? `条件已满——重写前会先确认可携带资源，确认后再选天赋${bonusTxt ? ` · ${bonusTxt}` : ''}`
-    : tasksReady ? `还差 ${fmt(lack)} EP 本局累计${bonusTxt ? ` · ${bonusTxt}` : ''}`
-    : '');
+    : tasksReady && guideLeft.length ? '引导尚未完成，现在重写会留在本章。'
+    : ready ? `重写前会先确认可携带资源，确认后再选天赋${bonusTxt ? ` · ${bonusTxt}` : ''}`
+    : bonusTxt);
   const td = container.querySelector('#talent-display');
   if (td) {
     const t = S.runTalent ? TALENTS.find(x => x.id === S.runTalent) : null;
@@ -386,63 +395,47 @@ export function renderArchive(container) {
 
 // v5.0 反馈⑤：任务分「待完成」与「已完成」两组渲染；已完成组默认收起，单任务行不再单独折叠。
 //   只有完成态集合发生变化时才重建两组列表，进度条仍由 updateTaskRow 原地刷新。
-function renderPrestigeTaskLists(container, pool) {
+function renderPrestigeTaskLists(container, pool, pending, next) {
   const pendingEl = container.querySelector('#prg-tasks-pending');
   const doneEl = container.querySelector('#prg-tasks-done');
   const wrap = container.querySelector('#prg-tasks-done-wrap');
   if (!pendingEl || !doneEl || !wrap) return;
-  const doneTasks = pool.filter(t => taskDone(t));
-  const sig = pool.map(t => (taskDone(t) ? '1' : '0') + (taskUnlocked(t) ? '1' : '0')).join('');
+  const sig = pending.map(t => t.id).join('|') + ':' + (next?.id || '');
   if (container._prgDoneSig === sig) return;
   container._prgDoneSig = sig;
-  pendingEl.innerHTML = pool.filter(t => !taskDone(t)).map(t => taskRowHtml(t, t.hidden)).join('');
-  doneEl.innerHTML = doneTasks.map(t => taskRowHtml(t, t.hidden)).join('');
+  const doneTasks = pool.filter(t => !pending.includes(t));
+  pendingEl.innerHTML = pending.map(t => taskRowHtml(t, false, next === t)).join('');
+  doneEl.innerHTML = doneTasks.map(t => taskRowHtml(t, true)).join('');
   wrap.style.display = doneTasks.length ? '' : 'none';
   const cnt = wrap.querySelector('[data-prg-done-count]');
   if (cnt) cnt.textContent = doneTasks.length;
 }
 
-function taskRowHtml(t, hidden) {
-  const done = taskDone(t);
-  const name = hidden && !done ? '？？？' : t.name;
-  const desc = hidden && !done ? '尚未共鸣。它不会主动来找你。' : t.desc;
-  const tag = t.capstone ? '<span class="prg-task-tag">里程碑</span>' : '';
-  const locked = !taskUnlocked(t);
-  const go = (t.guide && !done && !locked) ? `<button class="btn prg-task-go" data-task-guide="${t.id}" title="前往：${t.guide.tab}">前往</button>` : '';
-  return `<div class="prg-task${done ? ' done' : ''}${hidden ? ' hidden' : ''}${locked ? ' locked' : ''}" id="prg-task-${t.id}">
-    <div class="prg-task-top"><span class="prg-task-name">${done ? '✓ ' : ''}${locked ? '？？？' : name}</span>${tag}${go}<span class="prg-task-num" id="prg-task-${t.id}-num"></span></div>
-    <div class="prg-task-desc">${locked ? '完成上一步后才会显形。' : desc}</div>
-    <div class="prg-task-bar"><div class="prg-task-fill" id="prg-task-${t.id}-bar"></div></div>
+function taskRowHtml(t, done, next) {
+  const locked = !done && !taskUnlocked(t);
+  const name = locked || (t.hidden && !done) ? '？？？' : t.name;
+  const desc = locked ? '完成上一步引导后解锁。' : t.hidden && !done ? '尚未共鸣。它不会主动来找你。' : t.desc;
+  const kind = t.capstone ? '里程碑' : t.hidden ? '隐藏' : t.kind === 'guide' ? '引导' : t.kind === 'daily' ? '日常' : '职守';
+  const resource = t.reward && RESOURCE_REGISTRY[t.reward.res || t.reward.kind];
+  const reward = resource && !locked && (!t.hidden || done) ? ` · 奖励 ${fmt(t.reward.amount)} ${resource.name}` : '';
+  const dest = GAMEPLAYS.find(g => g.id === resource?.owner)?.name || '';
+  const go = t.guide && !done && !locked ? `<button type="button" class="btn prg-task-go" data-task-guide="${t.id}" aria-label="前往${dest}：${t.hidden ? '隐藏任务' : name}">前往${dest}</button>` : '';
+  return `<div class="prg-task${done ? ' done' : ''}${t.hidden ? ' hidden' : ''}${locked ? ' locked' : ''}${next ? ' next' : ''}" id="prg-task-${t.id}">
+    <div class="prg-task-top"><span class="prg-task-tag">${next ? '下一步 · ' : ''}${kind}</span><span class="prg-task-name">${done ? '✓ ' : ''}${name}</span>${go}</div>
+    <div class="prg-task-desc">${desc}</div>
+    <div class="prg-task-num"><span id="prg-task-${t.id}-num">${done ? '已完成' : locked ? '未解锁' : ''}</span>${reward}</div>
+    ${locked ? '' : `<div class="prg-task-bar" aria-hidden="true"><div class="prg-task-fill" id="prg-task-${t.id}-bar"></div></div>`}
   </div>`;
 }
 
 function updateTaskRow(container, t) {
-  const row = container.querySelector('#prg-task-' + t.id);
-  if (!row) return;
-  const cur = taskProgress(t);
-  const pct = Math.min(100, (cur / t.goal) * 100);
-  const done = cur >= t.goal;
-  row.classList.toggle('done', done);
-  // v5.0：隐藏任务完成后揭晓真实标题（紫色区分普通任务）
-  if (t.hidden && done) {
-    const nameEl = row.querySelector('.prg-task-name');
-    const descEl = row.querySelector('.prg-task-desc');
-    if (nameEl) nameEl.textContent = '✓ ' + t.name;
-    if (descEl) descEl.textContent = t.desc;
-  }
-  const num = container.querySelector(`#prg-task-${t.id}-num`);
-  if (num) num.textContent = done ? '已完成' : `${fmt(cur)} / ${fmt(t.goal)}`;
   const bar = container.querySelector(`#prg-task-${t.id}-bar`);
-  if (bar) bar.style.width = pct + '%';
-  // 隐藏回响未完成时，一旦完成需要把「？？？」换成真名
-  if (t.hidden && done) {
-    const nameEl = row.querySelector('.prg-task-name');
-    if (nameEl && nameEl.textContent.includes('？？？')) {
-      nameEl.textContent = '✓ ' + t.name;
-      const descEl = row.querySelector('.prg-task-desc');
-      if (descEl) descEl.textContent = t.desc;
-    }
-  }
+  if (!bar) return;
+  const cur = taskProgress(t);
+  const num = container.querySelector(`#prg-task-${t.id}-num`);
+  const text = `${fmt(cur)} / ${fmt(t.goal)}${t.goal > 1 ? ` · 还差 ${fmt(t.goal - cur)}` : ''}`;
+  if (num && num.textContent !== text) num.textContent = text;
+  bar.style.width = (cur / t.goal) * 100 + '%';
 }
 
 // ===== 5.3 晋升层面板：职级 / PP 开局协议 / ES 深度节点 / 拾取记忆 =====
@@ -459,6 +452,8 @@ function bindMetaActions(container) {
     // 5.3：职守「前往」——切到玩法 tab 并高亮目标控件。
     const goBtn = target.closest('[data-task-guide]');
     if (goBtn) {
+      // 晋升面板与外层档案都绑定了委托，避免重复切页和高亮。
+      if (goBtn.closest('#prestige-panel') !== container) return;
       const task = tasksFor(chapterId()).find(t => t.id === goBtn.dataset.taskGuide);
       const guide = task && task.guide;
       if (guide) {
@@ -467,7 +462,8 @@ function bindMetaActions(container) {
         setTimeout(() => {
           const el = document.querySelector(guide.anchor);
           if (!el) return;
-          el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          el.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+          if (ev.detail === 0) el.focus({ preventScroll: true });
           const old = el.style.outline;
           el.style.outline = '2px solid var(--purple)';
           setTimeout(() => { el.style.outline = old; }, 1800);

@@ -145,9 +145,9 @@ test('B1 纯函数：epDepletionSec / fmtDepletionEta / fmtLongDuration', () => 
   assert.equal(fmt.epDepletionSec(1000, 0, 0), 0);
   assert.equal(fmt.fmtDepletionEta(0), '已耗尽');
   assert.equal(fmt.fmtDepletionEta(Number.NaN), '—');
-  assert.equal(fmt.fmtDepletionEta(100), '0.17 游戏天', 'EP 耗尽预估按游戏天显示（1 天 = 600s）');
-  assert.equal(fmt.fmtDepletionEta(7200), '12.00 游戏天');
-  assert.equal(fmt.fmtDepletionEta(172800), '288.00 游戏天');
+  assert.equal(fmt.fmtDepletionEta(100), '0.17 天', 'EP 耗尽预估按游戏天显示（1 天 = 600s）');
+  assert.equal(fmt.fmtDepletionEta(7200), '12.00 天');
+  assert.equal(fmt.fmtDepletionEta(172800), '288.00 天');
   assert.equal(fmt.fmtLongDuration(86400), '1 天', '长时段格式化已下沉公共内核');
 });
 

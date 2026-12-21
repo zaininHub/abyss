@@ -45,7 +45,7 @@ test('v4.6.0 门槛覆盖前五章且与各章产量同量级', () => {
   // v5.2.6：epTarget 改「2 × 实测 chEp@372」，门槛随之落到 1e7~3e8 档（不再有亿级以上的空门）
   assert.ok(gs[0] >= 1e6 && gs[0] < 1e8, '第 1 章：千万级（首升 need 6e6 的量级）');
   assert.ok(gs[2] >= 1e7 && gs[2] < 1e9, '第 3 章：千万~亿级');
-  assert.ok(gs[4] >= 1e8 && gs[4] < 1e10, '第 5 章：亿级');
+  assert.equal(gs[4], 8e7, '第五章准入应早于 9000 万产出职守');
   // 门槛必须低于该章 372 天的累计产出上限（否则永远开不了）：用 epTarget/2 与 epTarget 同源保证
   for (let ch = 1; ch <= 5; ch++) assert.ok(prestigeGate(ch) < 5e8);
 });

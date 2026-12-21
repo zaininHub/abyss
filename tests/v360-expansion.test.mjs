@@ -103,21 +103,20 @@ test('v4.5.0 ③ 每章推进都绑定本章职守（节奏由内容量决定）
 });
 
 // ===== T4 星际探索：M 量级消耗 + 殖民降一数量级/时间转小时 =====
-test('v3.6.0 ④ 星系出发消耗起步 M 量级、按数量级递增', () => {
+test('v3.6.0 ④ 月球首航后各星系成本十倍递增', () => {
   const eps = E.GALAXIES.map(g => g.cost.ep);
-  // v4.6.28 压章门：moon 首站 1e6→3e5（ch4 早期产能对齐，实测原值卡首支远征 ~250 天），
-  //   数量级链 3e5 起步、后续 1e7→1e11 递增不变。
-  assert.deepEqual(eps, [3e5, 1e7, 1e8, 1e9, 1e10, 1e11], 'EP 消耗 3e5 起步→1e11 按数量级');
+  // 首站按第四章百万级仓容定价，实付 75 万 EP。
+  assert.deepEqual(eps, [3e4, 1e7, 1e8, 1e9, 1e10, 1e11], 'EP 消耗 3e4 起步→1e11 按数量级');
   for (let i = 2; i < eps.length; i++) assert.equal(eps[i] / eps[i - 1], 10, `第 ${i + 1} 个星系为前一个 10 倍`);
 });
 test('v3.6.0 ④ 星系时间按天计；殖民后消耗 ×0.1、时间 ÷24（天→小时）', () => {
   const moon = E.GALAXIES[0];
   // v4.4.0：1 游戏天 = 600s（src/core/time.js SEC_PER_DAY），不再是 24h
-  assert.ok(Math.abs(E.galaxyDur(moon) - 600) < 1, '月球未殖民航行 = 1 游戏天 = 600s');
+  assert.ok(Math.abs(E.galaxyDur(moon) - 570) < 1, '远航 Lv1 月球航行 = 570s');
   // 模拟殖民
   S.colonies = { moon: true };
-  assert.ok(Math.abs(E.galaxyCost(moon).ep - 7.5e5) < 1, '殖民后月球出发 EP 3e5×0.1×25=7.5e5（殖民降一数量级，v5.2.24 星际探索 EP ×25）');
-  assert.ok(Math.abs(E.galaxyDur(moon) - 25) < 1, '殖民后月球航行 1 天÷24 = 25s（1 游戏小时）');
+  assert.ok(Math.abs(E.galaxyCost(moon).ep - 7.5e4) < 1, '殖民后月球出发 EP 3e4×0.1×25=7.5e4（殖民降一数量级，v5.2.24 星际探索 EP ×25）');
+  assert.ok(Math.abs(E.galaxyDur(moon) - 23.75) < 1, '殖民后月球航行 570s÷24 = 23.75s');
   S.colonies = {};
 });
 test('v3.6.0 ④ 专属星际资源按星系群产出，全局研究不再加成', () => {

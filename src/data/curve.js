@@ -11,9 +11,14 @@ export const PRESTIGE_NEED_GROWTH = 1.12;
 export const PRESTIGE_NEED_MAX = 1e21;
 
 /** 第 prestige 次晋升时的 EP 门槛。 */
-export function prestigeNeedFor(prestige) {
+// 旧档可带着数百次晋升进入后半程。按章限制单局门槛，避免历史次数压过本章产能。
+const RUN_LIMIT = Object.freeze({
+  9: 2e9, 10: 2.4e9, 11: 3.2e9, 12: 5e9,
+  13: 7e9, 14: 1e10, 15: 1.3e10, 16: 1.6e10, 17: 2e10, 18: 2.5e10,
+});
+export function prestigeNeedFor(prestige, chapter) {
   const raw = PRESTIGE_NEED_BASE * Math.pow(PRESTIGE_NEED_GROWTH, Number(prestige) || 0);
-  return Math.floor(Math.min(raw, PRESTIGE_NEED_MAX));
+  return Math.floor(Math.min(raw, RUN_LIMIT[Number(chapter)] ?? PRESTIGE_NEED_MAX));
 }
 
 // v4.6.21：CPS 通胀封顶（对数压缩）。

@@ -38,14 +38,14 @@ test('T1 星际探索消耗大幅提升：EP ×25 / RP ×5，殖民折扣保留�
   const moon = E.GALAXIES[0];
   assert.equal(E.EXPEDITION_EP_MULT, 25, 'EP 倍率 5→25');
   assert.equal(E.EXPEDITION_RP_MULT, 5, 'RP 同步 ×5');
-  assert.equal(E.galaxyCost(moon).ep, 7.5e6, '月球 EP 3e5×25');
+  assert.equal(E.galaxyCost(moon).ep, 7.5e5, '月球 EP 3e4×25');
   assert.equal(E.galaxyCost(moon).rp, 250, '月球 RP 50×5');
   for (const g of E.GALAXIES) {
     assert.equal(E.galaxyCost(g).ep, g.cost.ep * 25, `${g.id} EP 基准 ×25`);
     assert.equal(E.galaxyCost(g).rp, g.cost.rp * 5, `${g.id} RP 基准 ×5`);
   }
   S.colonies = { moon: true };
-  assert.equal(E.galaxyCost(moon).ep, Math.round(3e5 * 0.1 * 25), '殖民后 EP 折 still ×0.1');
+  assert.equal(E.galaxyCost(moon).ep, Math.round(3e4 * 0.1 * 25), '殖民后 EP 折 still ×0.1');
   assert.equal(E.galaxyCost(moon).rp, Math.round(50 * 0.1 * 5), '殖民后 RP 折仍 ×0.1');
   S.colonies = {};
 
@@ -54,14 +54,14 @@ test('T1 星际探索消耗大幅提升：EP ×25 / RP ×5，殖民折扣保留�
   S.tech = { ...(S.tech || {}), deep_space: true };
   S.upgrades = { ...(S.upgrades || {}), rp_vault: 1, pt_vault: 1 };
   S.expeditions = [];
-  S.ep = 1e6; S.rp = 1e4;
+  S.ep = 749999; S.rp = 1e4;
   let r = E.launchExpedition('moon');
   assert.equal(r.ok, false);
   assert.match(String(r.reason), /EP 不足/);
   S.ep = 1e7; S.rp = 1e3;
   r = E.launchExpedition('moon');
   assert.equal(r.ok, true, r.reason || '');
-  assert.equal(S.ep, 1e7 - 7.5e6, '扣 7.5e6 EP');
+  assert.equal(S.ep, 1e7 - 7.5e5, '扣 7.5e5 EP');
   assert.equal(S.rp, 1e3 - 250, '扣 250 RP');
   const wiki = read('src/data/wiki.js');
   assert.ok(wiki.includes('EP 按旧口径 ×25、RP ×5'), 'wiki 同步新消耗倍率');

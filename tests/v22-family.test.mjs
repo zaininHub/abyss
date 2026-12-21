@@ -208,10 +208,10 @@ t('EP 上限曲线（v3.4.6 ⑫ 对调后）：粮仓 20 级封顶 588K，存储
   S.upgrades.deep_bin = 0;
 });
 t('产出族扩展级价格红线（PM §3.4 状态感知口径）：按该级实际可达时刻的上限判，全部 ≤ m=9 期上限', () => {
-  // v5.6 反馈②：线程与职级组基础价 ×5；L8/L12 = 38,125,329 / 138,270,630
+  // 协作大厅基础价 160 万，逐级 ×1.38
   const M9_CAP = 1.5e8;
   const anchors = [
-    { id: 'coop_hall', lv: 8, price: 38125329 }, { id: 'coop_hall', lv: 12, price: 138270630 },
+    { id: 'coop_hall', lv: 8, price: 15250131 }, { id: 'coop_hall', lv: 12, price: 55308252 },
   ];
   for (const a of anchors) {
     const b = V21_BUILDINGS.find(x => x.id === a.id);

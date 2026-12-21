@@ -9,7 +9,7 @@ import { CHAPTER_RHYTHM, rhythmOf } from './chapterRhythm.js';
 import { BUILDINGS } from './faithBuildings.js';
 import { MIRROR_CONTRACTS } from './mirror.js';
 
-const chEp = s => Math.max(0, (s.allTimeEp || 0) - (s.chEpStart || 0));
+
 const sumObj = o => Object.values(o || {}).reduce((a, v) => a + (Number(v) || 0), 0);
 const countObj = o => Object.keys(o || {}).length;
 const baseOf = (s, key) => Number((s._chTaskBase && s._chTaskBase[key]) ?? 0) || 0;
@@ -68,7 +68,7 @@ const BLUEPRINTS = Object.freeze({
       // v5.2.9（12-12 全链重标定）：自动玩家补齐「EP 窒息急救 / 探采欠供关停 / RP 满仓买研究升级 /
       //   子玩法预留降级」四项真人行为后，各章 chEp 曲线整体上移：同样的 1.7e7 从 D~300 提前到 D290，
       //   整章被 daily1 抢成 D290（快于 360 下界）。上调到 2.5e7 后实测推进 D364。
-      { name: '深渊的胃口', desc: '让本章的产出堆到 2500 万。', goal: 2.5e7, progress: s => chEp(s), anchor: '[data-rift-level]' },
+      { name: '深渊的胃口', desc: '让本章的产出堆到 3000 万。', goal: 3e7, progress: chapterEp, anchor: '[data-rift-level]' },
       { name: '再次封印', desc: '再合拢一次裂隙，深渊会记住。', goal: 2, progress: s => (s.riftsSealed || 0), anchor: '[data-rift-buy]' },
     ],
     // v5.2.8：原 hidden「攒下 200 余烬」在余烬年产约 1 的前提下要 200 游戏年，是死数据。
@@ -77,7 +77,7 @@ const BLUEPRINTS = Object.freeze({
     //   goal = 本章 epTarget/2 —— 与 PRESTIGE_GATES[ch] 同口径，也就是「本章产量跑到目标的一半」。
     //   v5.2.6 实测：ch1 的 chEp@D372 ≈ 2.04e7 = 4.1e7/2，所以这条正好在 D330~380 达成，
     //   把整章节奏压回用户口径的 360~384 游戏天（其余 4 项快职守不再决定推进日）。
-    hidden: { name: '堆积如山的产出', desc: '让本章的产出堆到 2800 万。没有人要求你留这么久。', goal: 2.8e7, progress: s => chEp(s), anchor: '[data-relic-buy]' },
+    hidden: { name: '堆积如山的产出', desc: '让本章的产出堆到 3400 万。没有人要求你留这么久。', goal: 3.4e7, progress: chapterEp, anchor: '[data-relic-buy]' },
   }],
   pets: [{
     guide: [
@@ -95,13 +95,13 @@ const BLUEPRINTS = Object.freeze({
       //   goal = epTarget × 0.54（3.5e7 × 0.54 ≈ 1.9e7）；实测 ch2 chEp D200=1.3e7、
       //   D300=1.89e7、D400=2.6e7 → 1.9e7 落在 D300 附近。
       // v5.2.9 重标定（同 ch1）：1.9e7 实测落到 D314 → 上调 2.35e7，实测推进 D377。
-      { name: '觉醒的产能', desc: '让本章的产出堆到 2350 万。', goal: 2.35e7, progress: s => chEp(s), anchor: '[data-pet-up]' },
+      { name: '觉醒的产能', desc: '让本章的产出堆到 2350 万。', goal: 2.35e7, progress: chapterEp, anchor: '[data-pet-up]' },
       { name: '照料两次', desc: '本章照料异兽两次。', goal: 2, progress: delta('petCare', s => ((s._petActs && s._petActs.care) || 0)), anchor: '[data-pet-up]' },
     ],
     // v5.2.8：原 hidden「口粮攒到 100」在 PT 断供时是死数据（实测 ch2 全程 petFood=0），
     //   且它本身是快项。改为更高的产量彩蛋（epTarget × 0.63 ≈ 2.2e7），推进后 chEp 归零
     //   → 正常流程不会达成，属于「继续玩下去才会看到的隐藏回响」。
-    hidden: { name: '满仓的孵化器', desc: '把本章的产出堆到 2700 万。孵化器一直响着，你没关。', goal: 2.7e7, progress: s => chEp(s), anchor: '[data-pet-silo-food]' },
+    hidden: { name: '满仓的孵化器', desc: '把本章的产出堆到 2700 万。孵化器一直响着，你没关。', goal: 2.7e7, progress: chapterEp, anchor: '[data-pet-silo-food]' },
   }],
   religion: [
     {
@@ -124,14 +124,14 @@ const BLUEPRINTS = Object.freeze({
         //   done 赌的是「那一帧 faith 恰好够」，不是全程峰值 → guideDone 断链、整章卡死。
         //   没有 faith 终身累计字段，故改用单调的本章累计 EP（与 daily2 同源、更低阈值），
         //   语义仍是「信仰带来的产出」，且止损/扣余额都打不回进度。
-        { name: '虔诚的回声', desc: '让本章的产出堆到 2600 万。', goal: 2.6e7, progress: s => chEp(s), anchor: '[data-religion-temple]' },
+        { name: '虔诚的回声', desc: '让本章的产出堆到 2600 万。', goal: 2.6e7, progress: chapterEp, anchor: '[data-religion-temple]' },
       ],
       daily: [
         // v5.2.11（12-14 链式实锤）：「圣所 2 级」被子玩家升级守卫 next×2.5≤cps 压住——
         //   ch3 信仰章的 cps 本就吃紧，圣所一路 1 级（全程 p=1/2），同样因 syncTasks 只在晋升帧
         //   锁存而永远差一级。按「改职守、不动门控」换成单调 chEp 的中间阈值，与 guide3/daily2
         //   形成 1.6e7 → 2.3e7 → 3.1e7 阶梯，推进日仍由 daily2 的产量闸决定。
-        { name: '香火渐盛', desc: '让本章的产出堆到 3600 万。', goal: 3.6e7, progress: s => chEp(s), anchor: '[data-religion-temple]' },
+        { name: '香火渐盛', desc: '让本章的产出堆到 3600 万。', goal: 3.6e7, progress: chapterEp, anchor: '[data-religion-temple]' },
         // v5.2.8：原 daily2「赞颂一次」要求 FP ≥ 80% 满仓，实测 ch3 的 faith 在 cap 的 1%~57%
         //   之间波动（D350 峰值 3209/4300），且 devotion 全程 0 —— 不可靠。
         //   换成产量闸（epTarget × 0.4 ≈ 6.8e7）：实测 ch3 chEp D300=47.5M、D350=60.8M、
@@ -140,7 +140,7 @@ const BLUEPRINTS = Object.freeze({
         //   旧口径基于「旧自动玩家」的 chEp 曲线（D300=47.5M、D350=60.8M），换成会花 RP、
         //   会止损转化器的新玩家后 chEp 曲线整体下移（D361=4.92e7、D401=5.75e7，≈2.1e5/天），
         //   6.8e7 要拖到 D446。5.1e7 → 落在 D≈370（目标 360~384）。
-        { name: '信仰的产能', desc: '让本章的产出堆到 5100 万。', goal: 5.1e7, progress: s => chEp(s), anchor: '[data-religion-temple]' },
+        { name: '信仰的产能', desc: '让本章的产出堆到 5100 万。', goal: 5.1e7, progress: chapterEp, anchor: '[data-religion-temple]' },
       ],
       hidden: { name: '初胜', desc: '在组织的第一次对决里压过对手。', goal: 1, progress: s => (faithRivalWin(s) ? 1 : 0), anchor: '[data-split-org]' },
     },
@@ -153,7 +153,7 @@ const BLUEPRINTS = Object.freeze({
       //     宗室把 FP 全吃掉 → faith 恒 0（实测 D400 faith=0、只清 3/6 项）。
       //   · 封存要一整纪（需残页齐），随残页一并不可达。
       //   新结构 = 4 快 + 2 慢（慢项仍由产量决定推进日）：圣所三级 → 赞颂（FP 攒到八成）
-      //   → 超验一层 → 圣所四级，另配两条本章累计产出闸。
+      //   → 圣所四级 → 超验一层，另配两条本章累计产出闸。
       // v5.2.11（12-13 修复圣所开关后续跑，ch6 实测 332 天偏快）：两条产量闸原为 2.1e8 / 2.3e8，
       //   chEp 在 D300 就到 228M —— 闸在 D≈300 就被清掉，推进日实际由**赞颂/超验的信仰周期**
       //   决定（D332 一次赞颂+超验齐活就推进）。实测 chEp 斜率 D300=228.4M、D330=265.1M
@@ -161,16 +161,16 @@ const BLUEPRINTS = Object.freeze({
       guide: [
         { name: '圣所三级', desc: '把圣所升到 3 级，让祈祷有回声。', goal: 3, progress: s => ((s.religion && s.religion.temple) || 0), anchor: '[data-religion-temple]' },
         { name: '第一次赞颂', desc: '完成一次赞颂，把 FP 转为虔诚。', goal: 1, progress: delta('devotion', s => s.devotion || 0), anchor: '[data-religion-praise]' },
-        { name: '超验一层', desc: '用积攒的虔诚完成一次超验。', goal: 1, progress: delta('transcend', s => s.transcend || 0), anchor: '[data-religion-transcend]' },
+        { name: '圣所四级', desc: '把圣所升到 4 级。', goal: 4, progress: s => ((s.religion && s.religion.temple) || 0), anchor: '[data-religion-temple]' },
       ],
       daily: [
-        { name: '圣所四级', desc: '把圣所升到 4 级。', goal: 4, progress: s => ((s.religion && s.religion.temple) || 0), anchor: '[data-religion-temple]' },
+        { name: '超验一层', desc: '用积攒的虔诚完成一次超验。', goal: 1, progress: delta('transcend', s => s.transcend || 0), anchor: '[data-religion-transcend]' },
         // v5.2.14（第 7 轮链式）：2.5e8 实测 D346 清掉（快 20 天）。尾段已过陡升段，
         //   D340=2.403e8、D345=2.494e8（≈1.8M/天且递减）→ D375 ≈ 2.9e8，取 2.85e8；
         //   hidden 3.35e8 仍居其上作备胎。
-        { name: '神格的产能', desc: '让本章的产出堆到 2 亿 8500 万。', goal: 2.85e8, progress: s => chEp(s), anchor: '[data-religion-temple]' },
+        { name: '神格的产能', desc: '让本章的产出堆到 2 亿 8500 万。', goal: 2.85e8, progress: chapterEp, anchor: '[data-religion-temple]' },
       ],
-      hidden: { name: '静默的积累', desc: '让本章的产出堆到 3 亿 3500 万。没有人要求你留下这么久。', goal: 3.35e8, progress: s => chEp(s), anchor: '[data-religion-temple]' },
+      hidden: { name: '静默的积累', desc: '让本章的产出堆到 3 亿 3500 万。没有人要求你留下这么久。', goal: 3.35e8, progress: chapterEp, anchor: '[data-religion-temple]' },
     },
     {
       guide: [
@@ -189,7 +189,7 @@ const BLUEPRINTS = Object.freeze({
         { name: '越过界限', desc: '本章再完成一次超验。', goal: 1, progress: delta('transcend', s => s.transcend || 0), anchor: '[data-religion-transcend]' },
         // 引导链第三环：本章产出中间档（实测 chEp D300=162G、D340=4.45T）→ 5e11 落在 D310 前后，
         //   早于节奏锚，只负责「本章确实在跑」而不夺锚。
-        { name: '深渊的呼吸', desc: '让本章的产出堆到 5000 亿。', goal: 5e11, progress: s => chEp(s), anchor: '[data-religion-temple]' },
+        { name: '深渊的呼吸', desc: '让本章的产出堆到 20 亿。', goal: 2e9, progress: chapterEp, anchor: '[data-religion-temple]' },
       ],
       // v5.2.11（12-13 ch9 预校准）：圣所十级（累计 3e5×1.55^lv ≈ 3.8e7 EP）在本章 EP 量级下
       //   是**快项**，6 项里只剩「超验三层」一个慢项 → 推进日由信仰周期/手速决定（同 ch4/ch5 的病）。
@@ -207,9 +207,9 @@ const BLUEPRINTS = Object.freeze({
         // v5.2.15（第 8 轮链式）：3.3e13 实测 D353 清掉（快 7 天）。真值 D340=2.01e13、D349=2.89e13、
         //   D352=3.28e13（≈1.3e12/天且在加速，日环比 ×1.035）→ D370 ≈ 3.28e13×1.035^18 ≈ 6.1e13。
         //   取 5.5e13（≈D368，落在 360~384 带内）；第二慢项 4e12 仍在其前，不夺锚。
-        { name: '深渊的产能', desc: '让本章的产出堆到 5 万 5000 亿。', goal: 5.5e13, progress: s => chEp(s), anchor: '[data-religion-temple]' },
+        { name: '深渊的产能', desc: '让本章的产出堆到 28 亿。', goal: 2.8e9, progress: chapterEp, anchor: '[data-religion-temple]' },
         // v5.2.12：超验层数同样是跨章绝对量（进章即有 3 层）→ 改成章内增量。
-        { name: '深潜的供物', desc: '让本章的产出堆到 4 万亿。', goal: 4e12, progress: s => chEp(s), anchor: '[data-religion-temple]' },
+        { name: '深潜的供物', desc: '让本章的产出堆到 34 亿。', goal: 3.4e9, progress: chapterEp, anchor: '[data-religion-temple]' },
       ],
       // v5.2.13：第二慢项从「镜渊开启」（纪开启要走残页+守望，波动不可控）换成章内圣所增量——
       //   实测它稳定在 D405 之后才动，永远落在节奏锚之后，等于一个真实的「长线目标」。
@@ -238,14 +238,14 @@ const BLUEPRINTS = Object.freeze({
         //   该章曲线（链式输入 prestige=10/es=320）：D350=95.1M、D372=105.0M、D384=113.0M、
         //   D390=117M（≈0.6M/天）→ 旧闸 1.17e8 正好卡在 D390。按 D372 真值下调到 1.05e8，
         //   预计 D372~375，留 ±10 天链式漂移余量。hidden 1.38e8 保持（第二慢项，不参与推进日）。
-        { name: '星域的胃口', desc: '让本章的产出堆到 1 亿 500 万。', goal: 1.05e8, progress: s => chEp(s), anchor: '[data-galaxy]' },
+        { name: '星域的胃口', desc: '让本章的产出堆到 5500 万。', goal: 5.5e7, progress: chapterEp, anchor: '[data-galaxy]' },
       ],
       // v5.2.9（12-12 ch4 第二次校准）：hidden（原「星尘初页」= starRes>0，D220 就完成）也改成
       //   产量闸。原因是「5/7」算术：6 项要清 5 项，若只剩 1 项慢项、其余 5 项全是快项，
       //   那 5 项快项本身就够 5 项 → 慢项形同虚设（实测 D233 推进，chEp 闸 4400 万 / 目标 8400 万，
       //   gateDone 已满）。ch1~ch3 的已验证配比是 **4 快 + 2 慢**（慢项 2 项里较小的那个决定推进日）。
       //   这里把第二项慢项设得比 daily2 高，于是真正的节奏锚 = daily2 的 8400 万。
-      hidden: { name: '深空的回响', desc: '让本章的产出堆到 1 亿 3800 万。没有人要求你走到这里。', goal: 1.38e8, progress: s => chEp(s), anchor: '[data-star-up]' },
+      hidden: { name: '深空的回响', desc: '让本章的产出堆到 7000 万。没有人要求你走到这里。', goal: 7e7, progress: chapterEp, anchor: '[data-star-up]' },
     },
     {
       guide: [
@@ -293,12 +293,12 @@ const BLUEPRINTS = Object.freeze({
         // v5.2.13（12-14 全链路第 6 轮 · 星钟快照修复后重标定）：星线恢复后 ch5 的 chEp 曲线
         //   （链式输入 prestige=17 / es=900）为 D300=96.9M、D320=108.4M、D340=124.8M
         //   （≈0.82M/天）→ 原 1.3e8 在 D350 清掉（快 10 天）。按 D372 外推取 1.5e8。
-        { name: '星域的胃口', desc: '让本章的产出堆到 1 亿 5000 万。', goal: 1.5e8, progress: s => chEp(s), anchor: '[data-galaxy]' },
+        { name: '星域的胃口', desc: '让本章的产出堆到 9000 万。', goal: 9e7, progress: chapterEp, anchor: '[data-galaxy]' },
       ],
       // v5.2.9：原 hidden「攒 3 枚星核」也是快项（远征回来就有），一并换成产量闸。
       //   3.0 亿 ≈ D395，作为第二慢项——永远不是推进的必要条件（它只会让「5/7」里
       //   可选的那一项更晚到，从而不影响 daily2 定下的节奏）。
-      hidden: { name: '深空的回响', desc: '让本章的产出堆到 3 亿。没有人要求你走到这里。', goal: 3.0e8, progress: s => chEp(s), anchor: '[data-gacha-pull]' },
+      hidden: { name: '深空的回响', desc: '让本章的产出堆到 1.2 亿。没有人要求你走到这里。', goal: 1.2e8, progress: chapterEp, anchor: '[data-gacha-pull]' },
     },
     {
       // v5.2.11（12-13 ch8 校准 · 同 ch7 的「职守撞门控」）：旧 guide 第三环是「死星攻坚」，
@@ -333,7 +333,7 @@ const BLUEPRINTS = Object.freeze({
         //   按既定配比改成 **4 快 + 2 慢**：daily1 从「星区三控」（与 guide 重复的第三档）换成
         //   chEp 产量闸当节奏锚；daily2 1.55e10 保留为第二慢项（备胎，不夺锚）。
         //   闸值取 4.5e9：ch9（紧接本章）链式 D372=5.57G，ch8 产能略低于 ch9 → 预计 D≈370~380。
-        { name: '星域的产能', desc: '让本章的产出堆到 45 亿。', goal: 4.5e9, progress: s => chEp(s), anchor: '[data-sector-attack]' },
+        { name: '星域的产能', desc: '让本章的产出堆到 28 亿。', goal: 2.8e9, progress: chapterEp, anchor: '[data-sector-attack]' },
         // v5.2.11 实测：chEp 在 ch8 是**跨晋升累计**（晋升会清零 runEarned），D406=17.5G、D621=60.5G。
         //   15.5G ≈ D372（目标中段），晋升锯齿轮带来的 ±10% 由 360~384 窗口吸收。
         // v5.2.13（第 6 轮链式）：ch8 实测 chEp D360=12.6G、D372=13.8G、D384=15.7G（≈1.6G/天）
@@ -343,15 +343,15 @@ const BLUEPRINTS = Object.freeze({
         // v5.2.15（第 8→9 轮：ch7 从 416 收紧到 373 后，ch8 的输入变弱，整条曲线下移）：
         //   实测 D240=3.33G、D280=6.59G、D291=8.15G（≈1.4e8/天）→ 8.3e9 在 D292 就清（快 80 天）。
         //   按同斜率外推 D372 ≈ 8.15G + 80×1.4e8 ≈ 1.94e10 → 取 1.95e10（daily1 4.5e9 仍在 D254，是第一档）。
-        { name: '星域的胃口', desc: '让本章的产出堆到 195 亿。', goal: 1.95e10, progress: s => chEp(s), anchor: '[data-galaxy]' },
+        { name: '星域的胃口', desc: '让本章的产出堆到 36 亿。', goal: 3.6e9, progress: chapterEp, anchor: '[data-galaxy]' },
       ],
       hidden: { name: '击退反攻', desc: '击退一次敌方卷土重来。星图边缘会安静很久。', goal: 1, progress: s => ((s.galactic && s.galactic.raidsRepelled) || 0), anchor: '[data-sector-attack]' },
     },
     {
       guide: [
         { name: '第一个殖民地', desc: '在星系里写下自己的第一台服务器。', goal: 1, progress: s => colonies(s), anchor: '[data-galaxy]' },
-        { name: '星系全图', desc: '完成六个星系的探索。', goal: 6, progress: s => sumObj(s.galaxyDone), anchor: '[data-galaxy]' },
-        { name: '第二个殖民地', desc: '再建一个殖民地。', goal: 2, progress: s => colonies(s), anchor: '[data-galaxy]' },
+        { name: '星系巡航', desc: '累计完成六次星系探索。', goal: 6, progress: s => sumObj(s.galaxyDone), anchor: '[data-galaxy]' },
+        { name: '殖民补给', desc: '本章完成五次探索，维持殖民航线。', goal: 5, progress: delta('expeditionsDone', s => s.expeditionsDone || 0), anchor: '[data-galaxy]' },
       ],
       // v5.2.11（12-13 ch12 预校准）：原 6 项全是快项（远征/跃迁/殖民地）→ 推进日=手速。
       //   daily2 换成 chEp 产量闸当节奏锚；hidden 的「六殖民地」保留为第二慢项。
@@ -371,7 +371,7 @@ const BLUEPRINTS = Object.freeze({
         // v5.2.15（第 9 轮 · ch11 定稿 373 后的真实长跑曲线）：ch12 实测 D300=1.19e14、
         //   D340=2.48e14、**D360=2.97e14、D372=3.29e14**、D384=3.75e14 → 取 3.28e14 落 D372。
         //   （探测用的 1.2e15 跑到 D500，整章慢 128 天。）
-        { name: '造物的胃口', desc: '让本章的产出堆到 328 万亿。', goal: 3.28e14, progress: s => chEp(s), anchor: '[data-galaxy]' },
+        { name: '造物的胃口', desc: '让本章的产出堆到 80 亿。', goal: 8e9, progress: chapterEp, anchor: '[data-galaxy]' },
       ],
       hidden: { name: '六殖民地', desc: '把六个星系都变成你的服务器。', goal: 6, progress: s => colonies(s), anchor: '[data-galaxy]' },
     },
@@ -406,7 +406,7 @@ const BLUEPRINTS = Object.freeze({
         //   实测 D340=1.217G、D372=1.51G（≈9M/天）。原 3.4e9 直到 D503 才清 → 整章 516 天。
         // v5.2.14（第 8 轮链式实测复核）：1.40e9 到 D402 才清、1.52e9 到 D416 → 整章 416 天（慢 44）。
         //   实测真值：D360=1.036G、**D372=1.123G**、D400=1.392G（≈9.6M/天）。按 D372 取 1.10e9。
-        { name: '契约的胃口', desc: '让本章的产出堆到 11 亿。', goal: 1.1e9, progress: s => chEp(s), anchor: '[data-mirror-contract]' },
+        { name: '契约的胃口', desc: '让本章的产出堆到 11 亿。', goal: 1.1e9, progress: chapterEp, anchor: '[data-mirror-contract]' },
       ],
       daily: [
         { name: '本章远征三次', desc: '本章派出三支探测队。', goal: 3, progress: delta('expeditionsDone', s => s.expeditionsDone || 0), anchor: '[data-galaxy]' },
@@ -415,15 +415,15 @@ const BLUEPRINTS = Object.freeze({
         //   实测 chEp：D350=1.60G、D360=1.71G、D365=1.77G、**D372=1.84G**、D380=1.93G、D390=2.28G。
         //   取 1.85e9 → 落 D≈372（目标中段）。第二慢项 hidden 2.0e9 只作备胎、不参与推进日。
         // v5.2.14（第 8 轮链式）：按真值 D372=1.123G 下调节奏锚到 1.13e9（≈D373）；hidden 1.25e9 备胎。
-        { name: '镜像的胃口', desc: '让本章的产出堆到 11 亿 3000 万。', goal: 1.13e9, progress: s => chEp(s), anchor: '[data-mirror-war]' },
+        { name: '镜像的胃口', desc: '让本章的产出堆到 11 亿 3000 万。', goal: 1.13e9, progress: chapterEp, anchor: '[data-mirror-war]' },
       ],
-      hidden: { name: '另一条时间线也在数钱', desc: '让本章的产出堆到 12 亿 5000 万。没有人要求你走到这里。', goal: 1.25e9, progress: s => chEp(s), anchor: '[data-mirror-contract]' },
+      hidden: { name: '另一条时间线也在数钱', desc: '让本章的产出堆到 12 亿 5000 万。没有人要求你走到这里。', goal: 1.25e9, progress: chapterEp, anchor: '[data-mirror-contract]' },
     },
     {
       guide: [
         { name: '坐上一席', desc: '在三方议会里选一个席位。', goal: 1, progress: s => (s.mirrorRun && s.mirrorRun.council ? 1 : 0), anchor: '[data-mirror-council]' },
-        { name: '战争科技三级', desc: '把战争科技点到 3 级。', goal: 3, progress: s => sumObj(s.mirror && s.mirror.techs), anchor: '[data-mirror-war]' },
-        { name: '所有席位', desc: '把三席都坐过一遍。', goal: 1, progress: s => (s.mirror && s.mirror.allSeen ? 1 : 0), anchor: '[data-mirror-council]' },
+        { name: '战争科技入门', desc: '研究一级战争科技。', goal: 1, progress: s => sumObj(s.mirror && s.mirror.techs), anchor: '[data-mirror-war]' },
+        { name: '议会战功', desc: '累计入账 20 点战功，已花费的也计入。', goal: 20, progress: meritTotal, anchor: '[data-mirror-war]' },
       ],
       // v5.2.11（12-13 ch10 预校准）：原 6 项全是快项（选席 / 科技等级 / 战功余额 / 图鉴）
       //   → 推进日由手速与点击额度决定（ch4/ch5/ch7 已被这条规律坑过三次）。
@@ -442,7 +442,7 @@ const BLUEPRINTS = Object.freeze({
       //   D350=2.037T、D353=2.328T（≈0.09~0.10T/天、每天加速约 2%）→ 按这个曲率
       //   推到 D≈372 需 4.5e12。
       daily: [
-        { name: '战功累积', desc: '累计入账 30 点战功。', goal: 30, progress: meritTotal, anchor: '[data-mirror-war]' },
+        { name: '科技进阶', desc: '累计研究两级战争科技。', goal: 2, progress: s => sumObj(s.mirror && s.mirror.techs), anchor: '[data-mirror-war]' },
         // v5.2.12（12-14 全链路链式实测，**重大标定错误**）：ch10 跑满 750 天预算仍未推进。
         //   旧闸 4.5e12 是在「单章高产能种子」下标定的（那次 D372 达标），但**链式输入**
         //   （prestige=26 / es=1800，无 ch9 的指数跃变）产能低一个数量级：实测
@@ -466,16 +466,16 @@ const BLUEPRINTS = Object.freeze({
         //   （≈1.4e11/天，早已脱离指数段、转为近线性）。取 1.79e13 直接落 D372。
         //   结构隐患记在此：guide1/2/3 + daily1 全是跨章绝对量（进章即绿），推进日 100% 由本闸决定，
         //   所以这里只能用**实测点**、不能外推。
-        { name: '镜像的席位', desc: '让本章的产出堆到 17 万 9000 亿。', goal: 1.79e13, progress: s => chEp(s), anchor: '[data-mirror-council]' },
+        { name: '镜像的席位', desc: '让本章的产出堆到 32 亿。', goal: 3.2e9, progress: chapterEp, anchor: '[data-mirror-council]' },
       ],
-      hidden: { name: '另一条时间线的账本', desc: '让本章的产出堆到 26 万亿。没有人要求你走到这里。', goal: 2.6e13, progress: s => chEp(s), anchor: '[data-mirror-council]' },
+      hidden: { name: '另一条时间线的账本', desc: '让本章的产出堆到 40 亿。没有人要求你走到这里。', goal: 4e9, progress: chapterEp, anchor: '[data-mirror-council]' },
     },
   ],
   delve: [{
     guide: [
       { name: '唤醒深渊之眼', desc: '在深潜面板里完成第一次下潜。', goal: 1, progress: s => (s.delve && s.delve.unlocked ? 1 : 0), anchor: '[data-delve-unlock]' },
       { name: '首次注入', desc: '把 VS 注入深潜。', goal: 1, progress: s => (((s.delve && s.delve.depth) || 0) >= 1 || ((s.delve && s.delve.xp) || 0) > 0 ? 1 : 0), anchor: '[data-delve-inject]' },
-      { name: '深潜升级', desc: '买下第一项深潜升级。', goal: 1, progress: s => sumObj(s.delve && s.delve.up), anchor: '[data-delve-upg]' },
+      { name: '深潜突破', desc: '本章下潜一层或拥有一项深潜升级。', goal: 1, progress: s => Math.max(sumObj(s.delve && s.delve.up), (s.delve?.depth || 0) - baseOf(s, 'delveDepth')), anchor: '[data-delve-inject]' },
     ],
     // v5.2.11（12-13 ch11 预校准）：原 6 项全是快项（解锁/注入/买升级）→ 推进日=手速。
     //   daily2 换成 chEp 产量闸当节奏锚；hidden 的「走到 20 层」是天然的第二慢项。
@@ -501,7 +501,7 @@ const BLUEPRINTS = Object.freeze({
       // v5.2.15（第 9 轮 · ch10 定稿后的真实长跑曲线）：ch11 实测 D300=1.11e14、D340=2.13e14、
       //   **D360=2.52e14、D372=2.85e14**、D384=3.24e14（≈2.8e12/天，近线性）→ 取 2.85e14 落 D372。
       //   （探测用的 1.2e15 一直跑到 D528，整章慢 156 天——再次证明晚期章只能按实测点定，不能外推。）
-      { name: '虚空的胃口', desc: '让本章的产出堆到 285 万亿。', goal: 2.85e14, progress: s => chEp(s), anchor: '[data-delve-inject]' },
+      { name: '虚空的胃口', desc: '让本章的产出堆到 40 亿。', goal: 4e9, progress: chapterEp, anchor: '[data-delve-inject]' },
     ],
     hidden: { name: '虚空之心', desc: '在深潜里走到 20 层。外面什么都没有，只有你自己的回声。', goal: 20, progress: s => ((s.delve && s.delve.depth) || 0), anchor: '[data-delve-inject]' },
   }],

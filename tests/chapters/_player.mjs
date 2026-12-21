@@ -1197,13 +1197,8 @@ export function playerInit(cfg = {}) {
       //   攒到 cps 达标再开（真实玩家行为：先关着，等有钱了再开）。
       {
         const hasVeh = !!(S.upgrades && S.upgrades.scooter);
-        // v4.6.25：税率用「静态满额口径」——vehicleDmPerMin 在探采关闭时返回 0，
-        // 若直接用它算税，关掉后税=0 → probeAffordable 恒 true → 立刻重开 → 又关……抖动。
-        // nominal perMin = 摩托队每分钟 DM 产出 × 载具加成（v5.2.5：0.05→0.1 DM/min）。
-        // 或简单取「上一帧观测到的税」缓存（首帧用固定 0.1/scooter 近似）。
-        const scooters = (S.upgrades && S.upgrades.scooter) || 0;
-        const nominalPerMin = q.vehicleRateMult ? 0.1 * q.vehicleRateMult() * scooters : 0.1 * scooters;
-        const vehTax = q.vehicleEpPerDm ? (nominalPerMin / 60) * q.vehicleEpPerDm() : 0;
+        // 用设施面板的名义费率，避免关停后误判零消耗或沿用旧版摩托车税率。
+        const vehTax = q.vehicleDmPerMin(S, true) / 60 * q.vehicleEpPerDm();
         const probeAffordable = q.computeCps() >= vehTax * 2;
         // v5.3-ch1：第 1~2 章的 featured 玩法就是深渊——职守「探采之手」要求 dm>0，
         //   而 DM 唯一入口是载具。旧门槛 chapNow>=4 让 1~3 章永远拿不到 DM（裂隙/遗物链断头）。
@@ -1402,7 +1397,7 @@ export function playerInit(cfg = {}) {
           q.sim.switchTab('shop');
         }
       } else if ((S.religion.temple || 0) < 8
-        && S.ep > Math.max(q.epStorageCap() * 0.25, 5e5 * Math.pow(1.7, S.religion.temple || 0) * 1.5)) {
+        && S.ep > Math.max(q.epStorageCap() * 0.25, q.templeCost() * 1.1)) {
         // 圣所升级（信仰唯一稳定产能 0.01/lv/s × 乘区）：目标 8 级（faith 60/90 需要稳定流）。
         // v4.6.25 复盘：原水位 cap×0.5 在心境拉平（产出减半）后永不可达——主购买循环在 EP≥cap×0.9
         //   时持续买 storage 抬高 cap，EP 恒卡水下（ch6 900 天实测 EP 1.74e11 < cap/2 1.93e11，
@@ -1420,6 +1415,10 @@ export function playerInit(cfg = {}) {
         if (window.__tickCount - (st._lastChronTry ?? -99) >= 36) {
           st._lastChronTry = window.__tickCount;
           q.sim.switchTab('religion'); q.sim.render();
+          if (chapNumEarly === 6 || chapNumEarly === 9) {
+            document.querySelector('[data-religion-praise]:not(.disabled)')?.click();
+            document.querySelector('[data-religion-transcend]:not(.disabled)')?.click();
+          }
           const relic = document.querySelector('#religion-panel [data-chron-relic]:not(.disabled)');
           if (relic) { relic.click(); st.chapBuys++; st.relicBuys = (st.relicBuys || 0) + 1; }
           else {
@@ -1500,14 +1499,17 @@ export function playerInit(cfg = {}) {
     } catch (e) { if (st.errors.length < 12) st.errors.push('chapMirror:' + e.message); }
     // ⑦ 深潜（第 12 章职守）：先唤醒深渊之眼，再注资一轮
     try {
-      if (chapZ >= 12) {
+      if (chapZ >= 11) {
         q.sim.switchTab('delve'); q.sim.render();
         const un = document.querySelector('[data-delve-unlock]');
         if (un && !un.disabled) { un.click(); q.sim.render(); st.chapBuys++; }
+        if (chapZ === 11 && !Object.values(S.delve?.up || {}).some(Boolean)) {
+          document.querySelector('[data-delve-upg] button:not(.disabled)')?.click();
+        }
         const inj = document.querySelector('[data-delve-inject]:not([disabled])');
         if (inj) { inj.click(); q.sim.render(); st.chapBuys++; }
       }
-      if (chapZ >= 12) q.sim.switchTab('shop');
+      if (chapZ >= 11) q.sim.switchTab('shop');
     } catch (e) { if (st.errors.length < 12) st.errors.push('chapDelve:' + e.message); }
   };
   return window.__playerCfg;

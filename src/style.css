@@ -1137,7 +1137,7 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
   overflow: hidden;
 }
 
-.prestige-btn.no { opacity: .45; cursor: not-allowed; background: #14161c !important; border-color: var(--border) !important; color: var(--text-3) !important; } /* v2.7.3：晋升未达标暗置（可点击提示原因，非 disabled 静默） */
+.prestige-btn.no { background: var(--bg) !important; border-color: var(--border) !important; color: var(--text-2) !important; } /* 可点击查看未达标原因 */
 .prestige-status { margin-top:8px; font-size:13px; font-weight:600; }
 .prestige-status.ok { color: var(--good); }
 .prestige-status.no { color: var(--bad); }
@@ -1155,25 +1155,37 @@ select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
   margin-top: 6px;
 }
 /* v4.5.0：章节职守 / 隐藏回响（晋升面板） */
-.prg-tasks-head { display:flex; justify-content:space-between; align-items:baseline; margin:14px 0 6px; font-size:12px; font-weight:600; color:var(--text-2); }
-.prg-tasks-head span { font-size:11px; font-weight:400; color:var(--text-3); }
-.prg-task { border:1px solid var(--border); border-radius:6px; padding:8px 10px; margin-bottom:6px; background:#101218; }
+#prg-task-summary { color:var(--text); font-size:12px; line-height:1.6; margin-bottom:8px; }
+.prg-task { border:1px solid var(--border); border-radius:6px; padding:8px 10px; margin-bottom:6px; background:var(--bg); overflow-wrap:anywhere; }
+.prg-task.next { border-color:var(--accent); background:rgba(88,166,255,.06); }
+.prg-task.next :is(.prg-task-tag, .prg-task-go) { border-color:var(--accent); color:var(--accent); }
+.prg-task.locked { border-style:dashed; }
 .prg-task.done { border-color: rgba(63,185,80,.35); background: rgba(63,185,80,.06); }
 /* v5.0 反馈⑤：已完成任务收进可折叠组，单任务行不再单独收起 */
-.prg-done-head { display:flex; justify-content:space-between; align-items:baseline; margin:10px 0 6px; font-size:11.5px; color:var(--text-2); cursor:pointer; user-select:none; }
-.prg-done-head:hover { color:var(--text-1); }
+.prg-done-head { display:flex; justify-content:space-between; align-items:center; width:100%; margin-bottom:6px; padding:6px 10px; background:var(--panel); border:1px solid var(--border); border-radius:6px; font:inherit; color:var(--good); cursor:pointer; }
+.prg-done-head:hover { border-color:var(--good); }
+#prestige-panel button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 #prg-tasks-done.collapsed { display:none; }
-.prg-task-top { display:flex; align-items:baseline; gap:6px; }
-.prg-task-name { font-size:12.5px; font-weight:600; color:var(--text-1); }
+.prg-task-top { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.prg-task-go { margin-left:auto; padding:4px 8px; }
+.prg-task-name { font-size:13px; font-weight:600; color:var(--text); }
 .prg-task.done .prg-task-name { color: var(--good); }
 /* v5.0：隐藏任务完成后用紫色区分于普通任务 */
 .prg-task.hidden.done .prg-task-name { color: var(--purple,#bc8cff); }
-.prg-task-tag { font-size:10px; padding:1px 5px; border-radius:3px; border:1px solid var(--border); color:var(--text-3); }
-.prg-task-num { margin-left:auto; font-size:11px; color:var(--text-3); font-variant-numeric: tabular-nums; }
-.prg-task-desc { font-size:11px; color:var(--text-2); line-height:1.6; margin:4px 0 6px; }
+.prg-task-tag { font-size:11px; padding:1px 5px; border-radius:3px; border:1px solid var(--border); color:var(--text-2); }
+.prg-task-num { font-size:12px; color:var(--text-2); font-variant-numeric:tabular-nums; }
+.prg-task-num span { color:var(--text); }
+.prg-task-desc { font-size:12px; color:var(--text-2); line-height:1.6; margin:4px 0; }
 .prg-task-desc:empty { display: none; }
-.prg-task-bar { height:4px; background:var(--border); border-radius:2px; overflow:hidden; }
+.prg-task-bar { margin-top:6px; height:4px; background:var(--border); border-radius:2px; overflow:hidden; }
 .prg-task-fill { height:100%; width:0%; background:linear-gradient(90deg,var(--accent),var(--purple)); transition:width .3s; }
+.prg-task.done .prg-task-fill { width:100%; background:var(--good); }
+@media (pointer: coarse), (max-width: 600px) {
+  .prg-task-go, .prg-done-head { min-height:44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .prg-task-fill { transition:none; }
+}
 
 
 #prestige-btn:not(:disabled) {

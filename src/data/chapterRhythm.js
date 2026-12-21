@@ -33,11 +33,11 @@ export const CHAPTER_RHYTHM = Object.freeze([
   { chapter: 2, name: '觉醒', featured: 'pets', climax: { id: 'pet_first_hatch', name: '第一只异兽孵化' },
     lowPower: 0.35, ...day(3.5e7, 90, { gateCps: 81, rpRatio: 0.08, slotCaps: { abyss: 1, pets: 1, religion: 0, star: 0, mirror: 0, delve: 0 }, world: { modules: 3, upgrades: 6 } }) },
   { chapter: 3, name: '矩阵', featured: 'religion', climax: { id: 'faith_awaken', name: '信仰唤醒·初誓' },
-    lowPower: 0.35, ...day(1.7e8, 120, { gateCps: 762, rpRatio: 0.1, slotCaps: { abyss: 2, pets: 1, religion: 1, star: 0, mirror: 0, delve: 0 }, world: { modules: 4, upgrades: 10 } }) },
+    lowPower: 0.35, ...day(9e7, 120, { gateCps: 762, rpRatio: 0.1, slotCaps: { abyss: 2, pets: 1, religion: 1, star: 0, mirror: 0, delve: 0 }, world: { modules: 4, upgrades: 10 } }) },
   { chapter: 4, name: '永恒', featured: 'star', climax: { id: 'star_first_launch', name: '月球首航返航' },
-    lowPower: 0.35, ...day(1.3e8, 240, { gateCps: 737, rpRatio: 0.1, slotCaps: { abyss: 2, pets: 2, religion: 1, star: 1, mirror: 0, delve: 0 }, world: { modules: 5, upgrades: 16 } }) },
+    lowPower: 0.35, ...day(1e8, 240, { gateCps: 737, rpRatio: 0.1, slotCaps: { abyss: 2, pets: 2, religion: 1, star: 1, mirror: 0, delve: 0 }, world: { modules: 5, upgrades: 16 } }) },
   { chapter: 5, name: '星际', featured: 'star', climax: { id: 'star_first_gacha', name: '首次星际征召' },
-    lowPower: 0.35, ...day(2.5e8, 240, { gateCps: 794, rpRatio: 0.1, slotCaps: { abyss: 3, pets: 2, religion: 2, star: 2, mirror: 0, delve: 0 }, world: { modules: 6, upgrades: 24 } }) },
+    lowPower: 0.35, ...day(1.6e8, 240, { gateCps: 794, rpRatio: 0.1, slotCaps: { abyss: 3, pets: 2, religion: 2, star: 2, mirror: 0, delve: 0 }, world: { modules: 6, upgrades: 24 } }) },
   // v5.2.10（12-13 ch6 实锤）：补 gateCps —— 本表 epTarget(3.5e9) 从未按实测标定，
   //   缺 gateCps 时章门回退到 0.8 × cpsSoftCap = 0.8 × 3.5e9/(240×600) ≈ 19,444 cps，
   //   而 ch6 实测 cps 只有 1.3k(D100) → 3.4k(D350) → 4.0k(D450)，结构性不可达
