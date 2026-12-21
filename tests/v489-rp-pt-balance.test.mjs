@@ -1,6 +1,6 @@
 // v4.8.8 反馈：
-//   ① 灵感工坊卡面「+4.2 RP/s」实际达不到——卡面漏了 ÷rpEffScale（效率递增），
-//      顶栏 RP 气泡、研究点开关行、真实结算三处口径分裂。统一到 rpProdPerSec ÷ rpEffScale × 流修饰器。
+//   ① 灵感工坊卡面/顶栏 RP 气泡/研究点开关行/真实结算四处口径必须统一；
+//      v5.0 起删除「效率递增」折算，统一到 rpProdPerSec × 流修饰器。
 //   ② 异兽玩法完善后，孵化产出显示需与 pt:hatch 同式（班组绑定 + 效能编排/领导）。
 //   ③ 中期 RP 需求过低：AI 相关研究点/科技/自动化激活大幅涨价。
 import test from 'node:test';
@@ -20,9 +20,9 @@ const MAIN_SRC = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'
 const PETS_SRC = readFileSync(new URL('../src/modules/pets.js', import.meta.url), 'utf8');
 const FLOW_SRC = readFileSync(new URL('../src/systems/resourceFlows.js', import.meta.url), 'utf8');
 
-test('R1 灵感工坊：RP 速率含效率折算，且与 rp:atrium 实扣逐帧一致', () => {
-  assert.match(SHOP_SRC, /rpProdPerSec\(\)\s*\/\s*rpEffScale\(\)/, '卡面必须除以 rpEffScale');
-  assert.match(FLOW_SRC, /rpGain = rpProdPerSec\(\) \* dt \/ rpEffScale\(\)/, '结算同式');
+test('R1 灵感工坊：RP 速率与 rp:atrium 实扣逐帧一致（v5.0 删除效率递增）', () => {
+  assert.match(SHOP_SRC, /rpProdPerSec\(\)\s*\*\s*flowMultiplier\('rp'/, '卡面 = 名义产出 × 流修饰器');
+  assert.match(FLOW_SRC, /rpGain = rpProdPerSec\(\) \* dt \* mult \* scale;/, '结算同式');
   S.upgrades = { atrium: 10 };
   S.converterOn = { atrium: true };
   S.atriumOn = true;
@@ -31,14 +31,14 @@ test('R1 灵感工坊：RP 速率含效率折算，且与 rp:atrium 实扣逐帧
   S.ep = 1e12;
   S.rp = 0;
   S._atriumStalled = false;
-  const expected = eco.rpProdPerSec() / eco.rpEffScale() * fe.flowMultiplier('rp', { S });
+  const expected = eco.rpProdPerSec() * fe.flowMultiplier('rp', { S });
   fe.runFlows({ S, dt: 1, log: () => {} }, fe.FLOW_PHASES.EP_AUX);
   assert.ok(Math.abs(S.rp - expected) < 1e-6, `实际 ${S.rp} ≠ 卡面公式 ${expected}`);
-  assert.ok(expected > 0 && expected < eco.rpProdPerSec(), '效率折算后应低于名义产出（压制中期 RP 泛滥）');
+  assert.ok(expected > 0, '名义产出不再被效率递增打折');
 });
 
-test('R2 顶栏 RP 气泡与卡面/结算同源（含 rpEffScale 与流修饰器）', () => {
-  assert.ok(/rpProdPerSec\(\) \/ Math\.max\(1, rpEffScale\(\)\) \* flowMultiplier\('rp', \{ S \}\)/.test(MAIN_SRC),
+test('R2 顶栏 RP 气泡与卡面/结算同源（v5.0 无 rpEffScale）', () => {
+  assert.ok(/rpProdPerSec\(\) \* flowMultiplier\('rp', \{ S \}\)/.test(MAIN_SRC),
     '顶栏 RP 速率必须与卡面同式');
 });
 

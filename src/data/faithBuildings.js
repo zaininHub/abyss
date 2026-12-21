@@ -76,12 +76,16 @@ export const UNITY_LOYALTY_PER_POINT = 0.01;
 // ── 对抗（§5.2）：ch6 起，线内差值累计 → 对决 ──
 export const RIVALRY = Object.freeze({
   threshold: 300,        // 差值累计阈值（线内值）——v4.6.28 review：600 时自然首场要 17~50 真实小时，300 约 3~5h
-  randomShare: 0.3,      // 对决随机项权重（胜负 = 对抗值 + rand×对抗值×randomShare，必含随机，拍板12/19）
-  winEpMult: 0.20,       // 胜方：该线拍点 EP +20% 永久（线内）
-  loserKick: [1, 2],     // 败方随机逐出 1~2 线程（进冷静期）
-  chipPerFeed: 40,       // 筹码投喂单价（FP → 对抗值）
+  randomShare: 0.3,      // 【退役】旧版瞬时对决随机项权重（保留兼容；现由拔河条逐日推进）
+  duelDays: 3,           // 对决持续 3 游戏天，拔河条逐日推进、到点按条位置结算
+  duelJitter: 0.08,      // 开赛时拔河位置的小幅随机初偏（避免旗鼓相当时完全没有悬念）
+  loserKick: [1, 2],     // 【退役】旧版败方逐出线程数（保留兼容；对决已改为不逐出线程）
+  chipPerFeed: 40,       // 筹码投喂单价（每次投喂消耗的忠诚度）
+  loyaltyPerChip: 4,     // 供奉换算：每 4 点忠诚度 = 1 × chipMult 对抗值（避免忠诚过度膨胀筹码）
   decayPerDay: 0.01,     // 差值自然衰减 1%/游戏天（无终局、此消彼长可逆）
-  coolDays: 10           // 对决后同线冷却（游戏天）——v4.6.28 review 组合拳③：期间 diff 只衰减不累计
+  coolDays: 15,          // 对决后同线冷却（游戏天）——期间 diff 只衰减不累计；最近战果保留到冷静期结束
+  duelChipRate: 0.25,    // 对决胜负资源变动：胜方 +25% 对抗值（至少 +30），败方 -25%（最多扣到 0）
+  duelChipFloor: 30,     // 对决资源变动保底值，避免 0 筹码时战果文案显示 +0
 });
 
 // ===== 共同香火：每线 3 座通用建筑（分宗前共用；分宗后吃路线祝祷） =====
@@ -136,6 +140,20 @@ export function coreBuildingDays(def, nextLv) {
 export function chosenOrgOf(lineId, st) {
   const line = st && st.religion && st.religion.chron && st.religion.chron.lines && st.religion.chron.lines[lineId];
   return (line && line.splitOrg) || null;
+}
+// v5.2.21（用户 12-15 第 5 轮反馈）：路线祝祷效果口径——把「+20%」说清是哪些通用建筑、加成什么。
+export const CORE_SLOT_NAMES = Object.freeze({ fp: '香火', relic: '残页', loyal: '宗室' });
+export const ORG_TRAIT_NAMES = Object.freeze({ unity: '团结', siege: '对抗' });
+const SLOT_BLESS_FX = Object.freeze({ fp: '香火产出', relic: '残页减免', loyal: '宗室产出' });
+/** 路线祝祷作用于哪些通用建筑位（团结：香火/宗室；对抗：残页/宗室）。 */
+export function traitBlessSlots(trait) {
+  return trait === 'unity' ? ['fp', 'loyal'] : trait === 'siege' ? ['relic', 'loyal'] : [];
+}
+/** 路线祝祷可读效果：如「团结祝祷：香火产出、宗室产出 +20%」。 */
+export function traitBlessLabel(trait) {
+  const slots = traitBlessSlots(trait).map(s => SLOT_BLESS_FX[s]).join('、');
+  const name = ORG_TRAIT_NAMES[trait] || trait;
+  return `${name}祝祷：${slots} +${Math.round(CORE_BLESSING * 100)}%`;
 }
 export function coreTraitMult(lineId, slot, st) {
   const orgId = chosenOrgOf(lineId, st);

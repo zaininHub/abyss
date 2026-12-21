@@ -28,7 +28,7 @@ export const CHAIN_CONF = {
   dm:       {},  // 深渊商店（4）
   v21:      {},  // 效能建筑（51，已购=RP 解锁）
   eternal:  { extraK: (items, flags, p, S) => Math.min(items.length, p + 1 + Math.floor((S.es || 0) / 8)) },  // v3.0.3 反馈③：ES 每 8 点多揭示 1 项（17 ES 时至少可见 3 项可购）
-  offline:  {},  // 离线升级（4，既有 req 链=已购链特例）
+  // v5.1.8：offline 链已删除——离线升级整条下线，改为回归礼包（core/returnGift.js）
 };
 
 // v2.3.2 §5.2：链提示文案随废除移除（零残留）；预览占位文案保留——
@@ -143,7 +143,11 @@ export function renderChainedGroups(container, split, groups, makeItem, onItem, 
     for (const { it, i } of buckets[gi]) {
       if (ownedOpts) itemGroup[it.id] = gi;
       const ownedCnt = S.upgrades && (S.upgrades[it.id] || 0);
-      const done = ownedCnt > 0 && (it.maxLevel === 1 || (it.maxLevel && ownedCnt >= it.maxLevel));
+      // v5.5：允许调用方自定义「已拥有/已满级」判定（V21 建筑走 unlockedBuildings + 自定义满级，
+      //   不再误读 S.upgrades）；未传 doneOf 时保持旧口径（一次性/满级升级）。
+      const done = ownedOpts && typeof ownedOpts.doneOf === 'function'
+        ? !!ownedOpts.doneOf(it)
+        : ownedCnt > 0 && (it.maxLevel === 1 || (it.maxLevel && ownedCnt >= it.maxLevel));
       (ownedOpts && done ? owned : active).push({ it, i });
     }
     if (!active.length && !owned.length) { ownedBoxes[gi] = null; return; } // 组内可见 0 项：整组不渲染（含组头）
@@ -168,11 +172,15 @@ export function renderChainedGroups(container, split, groups, makeItem, onItem, 
     container.appendChild(h);
     for (const { it, i } of active) {
       const el = makeItem(it);
+      if (el && el.dataset) el.dataset.groupKey = g.title; // v5.5：折叠按组归属，不再依赖兄弟遍历
       if (typeof onItem === 'function') onItem(it, el);
       container.appendChild(el);
     }
     if (ownedOpts && owned.length) {
-      const sec = buildOwnedSection('owned-' + g.title, container, ownedOpts.verb || '升级');
+      const sec = buildOwnedSection((ownedOpts.listIdPrefix || 'owned-') + g.title, container, ownedOpts.verb || '升级');
+      // v5.5：已学/已升级折叠区同样归属本组，组折叠时整体收起而不影响相邻组。
+      if (sec.header && sec.header.dataset) sec.header.dataset.groupKey = g.title;
+      if (sec.box && sec.box.dataset) sec.box.dataset.groupKey = g.title;
       ownedBoxes[gi] = sec.box;
       for (const { it, i } of owned) {
         const el = makeItem(it);

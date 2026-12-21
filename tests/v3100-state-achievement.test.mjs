@@ -51,10 +51,14 @@ test('A1 清单内无孤儿键，defaultState 字段全集稳定', () => {
   // v4.6.23：孵化消耗 EMA `_hatchEma`（顶栏平滑显示实际扣款）→157；v4.6.27：满仓即停删除涓流计时器 _atriumTrickle/_ptTrickle →155；v4.6.28：乐园口粮 petFood →156
   // v4.6.38：专用零食入仓 `petSnackSpecial`（异兽卡投喂才消耗）→160
   // v4.8.9：口粮/零食分档解锁计数 `_petBuys`（跨晋升保留）→161
-  // v4.8.12：本局游戏天基准 `runStartedAt`（晋升归零）→162；政策组间冷却 `policyPickDay` →163
-  assert.equal(keys.length, 163, 'v4.8.12：政策选择冷却基准 policyPickDay（→163）');
-  // v4.2.X：轮回移除，大模块买断只剩集市一项。
-  assert.deepEqual(d.moduleUnlocks, { bazaar: false }, '新档集市未开启（轮回已移除）');
+  // v4.8.12：本局游戏天基准 `runStartedAt`（晋升归零）→162；政策组间冷却 `policyPickDay` →163；5.3 建造队列 `_purchaseQueues` →164
+  // 5.3：晋升层新增 ppProtocol / memoryShards / memoryPick / depthNodes → 168；删除 moduleUnlocks → 167
+  // 5.3 章节世界指标：_epRate5d / _rpRate5d / _chTaskBase → 170；游戏时钟 gameMs → 171
+  // v5.1.8：回归礼包 returnGift（离线升级下线，改一次性限时加成）→ 172
+  // v5.2.1：旧转化器下线、赛车状态改挂 racing（顶层键数不变）→ 173
+  // v5.2.2：裂隙强化 / 遗物逐项工期 abyssWork → 174；v5.6：ex expeditionAuto → 175
+  assert.equal(keys.length, 175, 'v5.6：新增 expeditionAuto 自动探索状态字段');
+  assert.equal(d.moduleUnlocks, undefined, 'v5.3：模块买断下线');
 });
 
 test('A2 资源发现键 / 顶栏锚点 / 默认值三者同源', () => {
@@ -63,8 +67,9 @@ test('A2 资源发现键 / 顶栏锚点 / 默认值三者同源', () => {
   for (const k of schema.ALWAYS_VISIBLE_RESOURCES) assert.equal(d[k], true);
   for (const r of schema.RESOURCE_DISCOVERY) assert.equal(d[r.key], false);
   assert.deepEqual(schema.RESOURCE_DISCOVERY.map(r => r.statId).sort(),
-    ['h-dm', 'h-es', 'h-faith', 'h-rank', 'h-rp', 'h-pt'].sort());
-  assert.ok(schema.RESOURCE_DISCOVERY.find(r => r.key === 'rank').anchorKey === 'es', '职级与 ES 同锚点');
+    ['h-dm', 'h-faith', 'h-rp', 'h-pt'].sort());
+  assert.ok(!schema.RESOURCE_DISCOVERY.some(r => r.key === 'es' || r.key === 'rank' || r.key === 'ember'),
+    'v5.1 5.3：ES/职级/余烬不上顶栏');
 });
 
 test('A3 各清单内部无重复，且跨局 / 补齐 / 重置口径互不越界', () => {
@@ -89,7 +94,7 @@ test('A4 load()：跨局保留 / 缺失补齐 / 嵌套兜底三动作', () => {
   assert.equal(merged.ep, state.defaultState().ep, '未列入跨局的字段保持默认');
   schema.fillMissingFields(migrated, state.defaultState());
   assert.deepEqual(migrated.resonance, state.defaultState().resonance, '旧档无 resonance 自动补齐');
-  assert.ok(migrated.tidePhase !== undefined && migrated.bazaar !== undefined);
+  assert.ok(migrated.tidePhase !== undefined && migrated.memoryShards !== undefined);
   schema.applyNestedDefaults(migrated, state.defaultState());
   assert.equal(migrated.ai.autoUpgrade, true, '深兜底不得覆盖已有值');
   assert.equal(migrated.ai.autoClaim, false, '深兜底应补齐缺失键');
@@ -117,20 +122,23 @@ test('A6 shiftAbsoluteClocks：顶层 / 嵌套 / 项目时间戳整体顺延', (
   };
   const n = schema.shiftAbsoluteClocks(S, 500);
   assert.equal(S.startedAt, 800, 'v4.3.29：游玩天数基准必须随暂停顺延（暂停不增加天数）');
-  assert.equal(S.buffUntil, 1500);
+  assert.equal(S.buffUntil, 1000, 'v5.3.1：buffUntil 已改 gameNow 口径，暂停不顺延');
   assert.equal(S.clickBuffUntil, 0, '零值不参与顺延');
   assert.equal(S.nextEventAt, 1000);
-  assert.equal(S._collapseAt, 700);
-  assert.equal(S.riftExpedition.until, 1400, 'a.b 路径');
-  assert.equal(S.activeRift.expiresAt, 2000);
+  assert.equal(S.fuseLuckUntil, 300, 'v5.3.1：限时事件字段改游戏时钟，不再顺延');
+  // 5.3 修复：这三个字段已改用 gameNow(S)（游戏时钟），暂停时随 gameMs 自然冻结，不得再顺延。
+  assert.equal(S._collapseAt, 200, 'gameNow 口径：不得按真实暂停时长顺延');
+  assert.equal(S.riftExpedition.until, 900, 'gameNow 口径：a.b 路径同样不顺延');
+  assert.equal(S.activeRift.expiresAt, 1500, 'gameNow 口径：裂隙在场倒计时不顺延');
   assert.equal(S.projects[0].deadline, 2500);
   assert.equal(S.projects[0].startsAt, 600);
   assert.equal(S.projects[0].pendingAt, 0);
-  // 9 个正数字段：startedAt / buffUntil / nextEventAt / _collapseAt / fuseLuckUntil /
-  // riftExpedition.until / activeRift.expiresAt / projects[0].deadline / projects[0].startsAt
-  assert.equal(n, 9, `实际顺延字段数 ${n}`);
+  // 4 个正数字段：startedAt / nextEventAt / projects[0].deadline / projects[0].startsAt
+  // （_collapseAt / riftExpedition.until / activeRift.expiresAt / buffUntil / fuseLuckUntil
+  //   等均为 gameNow 口径，移出本清单）
+  assert.equal(n, 4, `实际顺延字段数 ${n}`);
   assert.equal(schema.shiftAbsoluteClocks(S, 0), 0, '非正位移不动作');
-  assert.equal(S.buffUntil, 1500);
+  assert.equal(S.buffUntil, 1000);
 });
 
 test('A7 resetRunState：晋升 / 轮回共用一条路径，差异由 opts 表达', () => {
@@ -178,11 +186,11 @@ test('B1 143 条成就、id 唯一、无语义重复', () => {
   // v3.12.8：删除 orch_vigil（守夜人）/ cascade（潮汐级联）——对应策略已按反馈移除
   // v4.3.11：新增 farewell_gift「临别赠礼」（首购离职礼盒，138 → 139）
   // v3.15.0：新增宗教编年史 4 条（chron_relic1/chron_chain/chron_s1/chron_sync，139 → 143）
-  assert.equal(ACHIEVEMENTS.length, 143);
-  assert.equal(reg.ACHIEVEMENT_IDS.length, 143);
-  assert.equal(new Set(reg.ACHIEVEMENT_IDS).size, 143);
+  assert.equal(ACHIEVEMENTS.length, 138); // 5.3：删除 4 条集市成就；v5.2.11：删 crossroad 三岔抉择（139→138）
+  assert.equal(reg.ACHIEVEMENT_IDS.length, 138);
+  assert.equal(new Set(reg.ACHIEVEMENT_IDS).size, 138);
   assert.deepEqual(reg.duplicateAchievementTests(), [], 'es1000/es1k 类重复不得回归');
-  assert.equal(ACHIEVEMENTS.filter(a => typeof a.test === 'function').length, 139); // 143 - 4 条手动点亮
+  assert.equal(ACHIEVEMENTS.filter(a => typeof a.test === 'function').length, 134); // 138 - 4 条手动点亮
   assert.ok(!reg.ACHIEVEMENT_IDS.includes('es1k') && !reg.ACHIEVEMENT_IDS.includes('vow'), '两条语义重复项已移除');
 });
 
@@ -223,10 +231,10 @@ test('B5 main.js 只保留薄适配，成就表与判定都在新层', () => {
 console.log('[C] 面板键 / deps 清单双向锁死');
 
 // v4.2.X：轮回面板移除（26 个面板、23 个受脏标记控制）。
-test('C1 PANEL_KEYS 27 个、always 3 个、受脏标记控制 24 个', () => {
-  assert.equal(pk.PANEL_KEYS.length, 27);
+test('C1 PANEL_KEYS 26 个、always 3 个、受脏标记控制 23 个', () => {
+  assert.equal(pk.PANEL_KEYS.length, 26);
   assert.equal(pk.ALWAYS_PANEL_KEYS.length, 3);
-  assert.equal(pk.dirtyDrivenPanels().length, 24);
+  assert.equal(pk.dirtyDrivenPanels().length, 23);
   const main = read('main.js');
   const registered = [...main.matchAll(/registerPanel\(\{ key: '([^']+)'/g)].map(m => m[1]);
   assert.deepEqual(registered, [...pk.PANEL_KEYS], '注册顺序必须与清单逐字一致');
@@ -251,7 +259,7 @@ test('C3 FRAME_DEPS_KEYS 与注入 / 消费点双向对齐', () => {
   const consumed = new Set([...sys.matchAll(/\bD\.([A-Za-z_][A-Za-z0-9_]*)/g)].map(m => m[1]));
   consumed.delete('get'); // MODE_BY_ID.get 的误匹配
   assert.deepEqual([...consumed].sort(), [...FRAME_DEPS_KEYS].sort(), 'D.<key> 消费点 ↔ 清单');
-  assert.equal(FRAME_DEPS_KEYS.length, 11);
+  assert.equal(FRAME_DEPS_KEYS.length, 10); // v5.2.11：updateCrossroad 随岔路口下线移出
   assert.ok(injected.length >= 0);
 });
 
@@ -301,34 +309,33 @@ test('D2 非法存档一律回落安全值，绝不放大数值', () => {
   assert.equal(bad.acc, 0);
 });
 
-test('D3 倍率：未解锁 / 关闭 / 0 层 / 非法键一律 1，增益与代价成对', () => {
+test('D3 相位共鸣：未解锁 / 关闭 / 0 层 / 未对齐相位一律 1，只增强当前相位有利效果', () => {
   // v4.2.0：共鸣绑第 10 章——本文件验「共鸣数值读侧」，故注入已过线章节。
-  const base = { chapter: '10', projectsDone: 50, prestige: 0,
-    resonance: { enabled: true, layers: 10, focus: 'ep', phase: 1, acc: 0 } };
-  assert.equal(res.resonanceMult('ep', { ...base, projectsDone: 0, prestige: 0 }), 1);
-  assert.equal(res.resonanceMult('ep', { ...base, resonance: { ...base.resonance, enabled: false } }), 1);
-  assert.equal(res.resonanceMult('ep', { ...base, resonance: { ...base.resonance, layers: 0 } }), 1);
-  assert.equal(res.resonanceMult('not_a_key', base), 1);
-  assert.ok(Math.abs(res.resonanceMult('ep', base) - 1.15) < 1e-9);
-  assert.ok(Math.abs(res.resonanceMult('rp', base) - 0.98) < 1e-9);
+  const base = { chapter: '10', tidePhase: 0, projectsDone: 50, prestige: 0,
+    resonance: { enabled: true, layers: 10, focus: 'ep', phase: 0, acc: 0 } };
+  assert.equal(res.resonanceEffectMult({ ...base, projectsDone: 0, prestige: 0 }), 1);
+  assert.equal(res.resonanceEffectMult({ ...base, resonance: { ...base.resonance, enabled: false } }), 1);
+  assert.equal(res.resonanceEffectMult({ ...base, resonance: { ...base.resonance, layers: 0 } }), 1);
+  assert.ok(Math.abs(res.resonanceEffectMult(base) - 1.10) < 1e-9, '固定焦点同相位 10 层 ×1.10');
+  assert.equal(res.resonanceEffectMult({ ...base, tidePhase: 1 }), 1, '不同相位不增强');
   const capped = { ...base, resonance: { ...base.resonance, layers: 20 } };
-  assert.ok(Math.abs(res.resonanceMult('ep', capped) - 1.30) < 1e-9);
-  assert.ok(Math.abs(res.resonanceMult('dm', capped) - 0.96) < 1e-9);
-  assert.ok(res.resonanceMult('dm', capped) >= res.RESONANCE_TUNING.sideFloor);
-  // CPS 显示 / 卡面倍率 / 真实入账共享同一乘区：orchestrationMult 必须 = base × resonanceMult
+  assert.ok(Math.abs(res.resonanceEffectMult(capped) - 1.20) < 1e-9, '20 层固定焦点 ×1.20');
+  const follow = { ...base, tidePhase: 2, resonance: { ...base.resonance, focus: 'tide', layers: 20 } };
+  assert.ok(Math.abs(res.resonanceEffectMult(follow) - 1.10) < 1e-9, '随潮汐共鸣 20 层 ×1.10');
+  assert.equal(res.resonanceTideRate(follow), 1, '旧计时读侧恒为 1，不再延长潮汐');
+  // 相位共鸣不再进入资源乘区：orchestrationMult 恒等于纯编排倍率
   const S = { ...base, orchestration: { mode: 'balanced', autoTide: false } };
   const off = { ...S, projectsDone: 0, prestige: 0,
     resonance: { ...base.resonance, enabled: false } };
   for (const k of ['ep', 'rp', 'pt', 'dm']) {
-    assert.ok(Math.abs(orch.orchestrationMult(k, S)
-      - orch.orchestrationMult(k, off) * res.resonanceMult(k, S)) < 1e-12,
-    `${k} 乘区口径不一致`);
+    assert.equal(orch.orchestrationMult(k, S), orch.orchestrationMult(k, off), `${k} 不应被共鸣放大/缩小`);
+    assert.equal(res.resonanceMult(k, S), 1, '旧 QA 钩子恒为 1');
   }
 });
 
-test('D4 每 12 秒叠一层、上限 20、换相位减半；累加器静默写入不置脏', () => {
-  const mk = () => ({ chapter: '10', tidePhase: 1, projectsDone: 50, prestige: 0,
-    resonance: { enabled: true, layers: 0, focus: 'ep', phase: 1, acc: 0 } });
+test('D4 固定焦点只在对应相位叠层、上限 20、换相位减半；累加器静默写入不置脏', () => {
+  const mk = () => ({ chapter: '10', tidePhase: 0, projectsDone: 50, prestige: 0,
+    resonance: { enabled: true, layers: 0, focus: 'ep', phase: 0, acc: 0 } });
   const S = mk();
   let r = res.tickResonance(S, 11);
   assert.equal(r.changed, false, '不足一层不重建面板 DOM');
@@ -340,11 +347,18 @@ test('D4 每 12 秒叠一层、上限 20、换相位减半；累加器静默写�
   assert.equal(S.resonance.layers, 1);
   for (let i = 0; i < 400; i++) res.tickResonance(S, 12);
   assert.equal(S.resonance.layers, res.RESONANCE_TUNING.maxLayers);
-  S.tidePhase = 2;
+  S.tidePhase = 1;
   const ph = res.tickResonance(S, 0);
   assert.equal(ph.phaseChanged, true);
   assert.equal(ph.layers, 10);
   assert.equal(S.resonance.layers, 10);
+  // 焦点 ep 但当前相位 1：不叠层
+  res.tickResonance(S, 12);
+  assert.equal(S.resonance.layers, 10, '未对齐相位不叠层');
+  // 随潮汐共鸣：任意相位叠层
+  S.resonance.focus = 'tide'; S.resonance.acc = 0;
+  res.tickResonance(S, 12);
+  assert.equal(S.resonance.layers, 11, '随潮汐共鸣任意相位叠层');
   const off = mk();
   off.resonance.enabled = false; off.resonance.layers = 7; off.tidePhase = 3;
   const ro = res.tickResonance(off, 12);
@@ -357,7 +371,7 @@ test('D5 开关与焦点入口严格校验，非法输入不写状态', () => {
   const locked = { projectsDone: 0, prestige: 0, resonance: {} };
   assert.equal(res.setResonanceEnabled(locked, true), false);
   assert.equal(locked.resonance.enabled, undefined);
-  const S = { chapter: '10', projectsDone: 50, prestige: 0,
+  const S = { chapter: '10', tidePhase: 3, projectsDone: 50, prestige: 0,
     resonance: { ...res.DEFAULT_RESONANCE, phase: 2, layers: 4 } };
   assert.equal(res.toggleResonanceEnabled(S), true);
   assert.equal(S.resonance.enabled, true);
@@ -365,24 +379,29 @@ test('D5 开关与焦点入口严格校验，非法输入不写状态', () => {
   assert.equal(S.resonance.focus, 'ep');
   assert.equal(res.setResonanceFocus(S, 'dm'), true);
   assert.equal(S.resonance.focus, 'dm');
-  assert.ok(Math.abs(res.resonanceMult('dm', S) - (1 + 4 * 0.015)) < 1e-9);
+  assert.ok(Math.abs(res.resonanceEffectMult(S) - 1.04) < 1e-9);
 });
 
-test('D6 面板摘要四管线与数值读侧同源', () => {
-  const S = { chapter: '10', projectsDone: 50, prestige: 0,
-    resonance: { enabled: true, layers: 5, focus: 'rp', phase: 0, acc: 0 } };
+test('D6 面板摘要四相位与数值读侧同源', () => {
+  const S = { chapter: '10', tidePhase: 0, projectsDone: 50, prestige: 0,
+    resonance: { enabled: true, layers: 5, focus: 'ep', phase: 0, acc: 0 } };
   const sm = res.resonanceSummary(S);
   assert.equal(sm.unlocked, true);
   assert.equal(sm.enabled, true);
   assert.equal(sm.layers, 5);
   assert.equal(sm.rows.length, 4);
   assert.equal(sm.rows.filter(x => x.focused).length, 1);
-  for (const row of sm.rows) assert.equal(row.mult, res.resonanceMult(row.key, S));
+  assert.equal(sm.currentFocus, 'ep');
+  assert.equal(sm.phaseMatches, true);
+  assert.ok(Math.abs(sm.effectMult - 1.05) < 1e-9);
+  for (const row of sm.rows) assert.equal(row.current, row.key === 'ep');
 });
 
-test('D7 声明 → 求值 → 消费：帧系统 / 乘区 / 面板 / QA 四处接上', () => {
+test('D7 声明 → 求值 → 消费：帧系统 / 相位效果 / 面板 / QA 四处接上', () => {
   assert.match(SYS_FULL, /tickResonance\(S, ctx\.dt\)/);
-  assert.match(ORCH_SRC, /resonanceMult\(key, S\)/);
+  assert.doesNotMatch(ORCH_SRC, /resonanceMult/);
+  assert.match(MAIN, /S\.tideTimer -= dt;/);
+  assert.match(ECONOMY_SRC, /resonanceEffectMult\(st\)/);
   assert.match(ECONOMY_SRC, /orchestrationMult\('ep', (?:S|st)\)/);
   assert.match(ECONOMY_SRC, /orchestrationMult\('dm', (?:S|st)\)/);
   assert.match(MAIN, /data-res-toggle/);
@@ -424,16 +443,16 @@ test('E3 红包数值回归数据表单一真源', () => {
 test('E4 内容扩充数量与 UI 分组一一对应（无死数据）', () => {
   assert.equal(CHAPTERS.length, 51); // v3.12.9 并行审查内容扩充：46→51 章
   assert.equal(EVENTS.length, 82);    // v3.12.9：74→82 事件
-  assert.equal(BALANCE.researchUpgs.length, 21); // v3.12.11 反馈②：68→21；v3.12.12 ⑧：+rp_ai_unit → 22；v4.6.70 用户删 rp_project → 21
+  assert.equal(BALANCE.researchUpgs.length, 21); // v5.7：自动探索拆成每星球一项 →21
   assert.equal(BALANCE.miles.length, 16);
-  assert.equal(WIKI_SECTIONS.length, 32); // v2.1.0：按 KG wiki 的「资源 + 章节」重做 → 32 节五卷
-  assert.equal(POLICY_GROUPS.length, 13);
-  assert.equal(POLICY_GROUPS.reduce((n, g) => n + g.policies.length, 0), 39);
+  assert.equal(WIKI_SECTIONS.length, 31); // v5.3：集市移除 32→31
+  assert.equal(POLICY_GROUPS.length, 12);
+  assert.equal(POLICY_GROUPS.reduce((n, g) => n + g.policies.length, 0), 36);
   assert.equal(orch.ORCHESTRATION_MODES.length, 4); // v3.12.8：值守/级联已移除
   const grouped = RP_GROUPS.flatMap(g => g.ids).sort();
   assert.deepEqual(grouped, BALANCE.researchUpgs.map(u => u.id).sort(),
     'RP_GROUPS ↔ researchUpgs：新增研究项必须玩家可见可买');
-  assert.ok(SHOP_SRC.includes('rp_entropy') && SHOP_SRC.includes('rp_cosmos2'));
+  assert.ok(SHOP_SRC.includes('rp_entropy') && SHOP_SRC.includes('rp_crew'));
 });
 
 test('E5 新增事件 / 章节 / 政策条件全部可执行且类型合法', () => {
@@ -495,6 +514,8 @@ test('F4 方案 A 边界：数值入口与交互绑定保持原样', () => {
   // 编排模式按钮入口 data-orch-mode= 随之落到 frameSystems.js；资源切换入口 data-res-toggle 仍在主入口。
   assert.ok(MAIN.includes('data-res-toggle="1"') && SYS_SRC.includes('data-orch-mode='),
     '资源切换入口在 main.js，编排模式按钮入口已迁移至帧系统构建');
-  assert.match(read('core/orchestration.js'), /return base \* resonanceMult\(key, S\)/,
-    '编排乘区仍与共鸣合并，口径澄清不得改数值');
+  assert.match(read('core/orchestration.js'), /const base = Number\.isFinite\(v\) && v > 0 \? v : 1;[\s\S]*?return base;/,
+    '相位共鸣已改为增强相位效果，编排乘区只返回自身策略倍率');
+  assert.ok(!/resonanceMult/.test(read('core/orchestration.js')),
+    '编排不再叠加相位共鸣资源乘区，避免玩法重复');
 });

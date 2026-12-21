@@ -23,13 +23,14 @@ export const REAL_DAY_CADENCES = Object.freeze({
 });
 
 /**
- * 设计目标（用户 m00746）：一天 6~8 小时 → 每章 5~7 现实天。
- *   = 330~400 游戏天（v4.5.2 目标：8 小时/天 × 8 天 ≈ 384、6 小时/天 × 10 天 ≈ 360，
- *   两端口径都落在同一条「60~65 小时有效游玩」带上；第 1 章允许更宽，见 chapterTarget）。
+ * 设计目标（用户 2026-12-12 口径）：一天 6~8 小时挂机 → 每章 8~10 现实天。
+ *   矩形口径 48~80h 过宽，取对角口径：8 天 × 8h = 64h = 384 天、10 天 × 6h = 60h = 360 天
+ *   → 目标带 360~384 游戏天（中心 372）。旧的 330~400 与「5~7 现实天」注释一并作废。
+ *   第 1 章看解锁量（新手内容量最大、允许更宽），下界放到 300 天。
  */
-export const TARGET_GAME_DAYS = Object.freeze([330, 400]);
+export const TARGET_GAME_DAYS = Object.freeze([360, 384]);
 export function chapterTarget(chapter) {
-  return Number(chapter) === 1 ? [330, 460] : TARGET_GAME_DAYS;
+  return Number(chapter) === 1 ? [300, 384] : TARGET_GAME_DAYS;
 }
 
 /**
@@ -63,14 +64,19 @@ export const CHAPTER_FOCUS = Object.freeze({
   4: { name: '永恒', required: ['starChart', 'esEarned'], optional: ['relic', 'vehicle'] },
   5: { name: '星际', required: ['expedition', 'resonance'], optional: ['crossroad'] },
   6: { name: '神格', required: ['eternal'], optional: ['transcend'] },
-  7: { name: '叛乱', required: ['bazaar', 'mirror'], optional: ['prestige15'] },
+  // v5.2.11（12-13 ch7 校准）：集市已在 v5.3 删除（core/devCheat.js 原话「集市删除后不再有
+  //   按章开放的 PP 买断模块」），覆盖表却仍把 `bazaar` 记成第 7/8 章必覆盖项 →
+  //   自动玩家永远「缺 bazaar」，纯假阴性。删掉 bazaar 相关判据，保留 mirror/prestige15。
+  7: { name: '叛乱', required: ['mirror'], optional: ['prestige15'] },
   // v4.6.19：8~18 章同样是「新玩法章」，必须能报出覆盖——此前表只到 7，报告恒为 0/0。
-  8: { name: '飞升', required: ['bazaar', 'mirror'], optional: ['eternal'] },
+  8: { name: '飞升', required: ['mirror'], optional: ['eternal'] },
   9: { name: '深渊', required: ['eternal', 'mirrorTech'], optional: ['delve'] },
- 10: { name: '镜像', required: ['council'], optional: ['bazaar10'] },
+ 10: { name: '镜像', required: ['council'], optional: [] },
  11: { name: '虚空', required: ['es150'], optional: ['eternal3'] },
- 12: { name: '造物', required: ['delve'], optional: ['bazaar15'] },
- 13: { name: '契约', required: ['bazaar10'], optional: [] },
+ // v5.2.11：ch12 的 featured 是 star（殖民地/星系），旧表却把 delve 记成必覆盖（v5.3 前的遗留）。
+  //   （`isCovered` 没有 'star' 这个键，required 写 star 只会永远「缺 star」。用 starChart。）
+  12: { name: '造物', required: ['starChart'], optional: ['expedition', 'delve'] },
+ 13: { name: '契约', required: [], optional: [] },
  14: { name: '战争', required: ['mirrorTech'], optional: [] },
  15: { name: '和平', required: ['faith60'], optional: [] },
  16: { name: '新生', required: ['faith60'], optional: [] },
@@ -142,7 +148,12 @@ export function storylineCheck(chapter, endSnapshot = {}, eventsSeen = 0, chapte
   //   属于正常连续推进，不是叙事断裂——旧判据只看终态章号，会把它误报成 skipped。
   const seen = Array.isArray(chaptersSeen) ? chaptersSeen.map(v => String(v)) : null;
   const passedThrough = seen ? seen.includes(String(expected)) : true;
-  const skipped = now > expected && !passedThrough;
+  // v5.2.14：第 13 章起只有 LEGACY 单条职守（内容未做，任务达成即刻满足），
+  //   「一天连推多章」是**内容缺口**而不是叙事断裂——本章（第 12 章）自己的推进日
+  //   已被 pacing 单独判定，这里不重复记 WARN，否则末章的结论会被 post-game 噪声污染。
+  const DESIGNED_LAST = 12;
+  const beyondDesign = expected > DESIGNED_LAST;
+  const skipped = !beyondDesign && now > expected && !passedThrough;
   const id = String(endSnapshot.storyline || 'default');
   const name = CHAPTER_FOCUS[chapter] ? CHAPTER_FOCUS[chapter].name : `第 ${chapter} 章`;
   const nextName = CHAPTER_FOCUS[expected] ? CHAPTER_FOCUS[expected].name : `第 ${expected} 章`;

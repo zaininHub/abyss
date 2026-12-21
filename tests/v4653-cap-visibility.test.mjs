@@ -36,10 +36,10 @@ test('R2 四态行「将怠工」：排在四态之后（欠薪/休眠/流失优
 
 test('R3 浮窗：倒计时说明 + 满仓丢弃说明（else-if 不并存）', () => {
   const main = stripComments(read('src/main.js'));
-  assert.ok(/s 后线程怠工（产出 ×\$\{BALANCE\.lazy\.prodMult\}、消耗 ×\$\{BALANCE\.lazy\.costMult\}）/.test(main),
-    '倒计时说明应给出触发时间与两向倍率');
-  assert.ok(/EP 已满仓：产出速率照常显示与结算，超出上限的部分被丢弃/.test(main),
-    '满仓时应明示「照常显示、超出丢弃」');
+  assert.ok(!/产出 ×\$\{BALANCE\.lazy\.prodMult\}/.test(main),
+    'v5.1.12：怠工两向倍率属机制细节，已从文案删除');
+  assert.ok(/EP 即将满仓，线程即将怠工/.test(main), '满仓前保留一句可观察提示');
+  assert.ok(/EP 已满仓，花掉 EP 后恢复积累/.test(main), '满仓后保留一句可操作提示');
   assert.ok(/if \(pendLeft !== null\) \{[\s\S]*?\} else if \(S\.ep >= epStorageCap\(\) - 1e-6\) \{/.test(main),
     '倒计时与满仓说明应互斥（倒计时优先）');
 });

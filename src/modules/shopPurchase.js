@@ -11,6 +11,9 @@ export function createShopPurchase(deps) {
   const {
     S, save, toast, dirty, accessCheck, VEHICLE_IDS,
     bulkCostCalc, computeCps, totalDrainPerSec, spendRes, buyRes,
+    dmUpgradeCost = u => (u && Number.isFinite(u.dmCost) ? u.dmCost : Infinity),
+    dmUpgradeMax = u => (u && u.maxLevel > 0 ? u.maxLevel : 1), dmUpgradeGate = () => ({ ok: true }),
+    dmResearchDays = () => 0, dmStartResearch = () => ({ ok: false, reason: '研发不可用' }),
     refreshAfterBuy = () => {},
   } = deps;
   const shopToast = m => toast && toast(m);
@@ -57,13 +60,14 @@ export function createShopPurchase(deps) {
     return true;
   }
 
-  function buyVehicle(u) {
+  function buyVehicle(u, costOverride) {
     // v2.4.0 反馈②：外勤摩托队 = 裂隙已触发即可买；后三档 = 星图（探采高级）。两个门禁走访问层同一出口。
     const tierIdx = VEHICLE_IDS.indexOf(u.id);
     const gate = tierIdx > 0 ? accessCheck('vehicle.advanced', S) : accessCheck('vehicle.buy', S);
     if (!gate.ok) { shopToast(gate.reason); return false; }
     const owned = S.upgrades[u.id] || 0;
-    const cost = bulkCostCalc(u, 1); // v3.12.0 反馈⑨：单一售价真源
+    // v5.4.0：探采平台传入设施曲线价；旧的通用购买入口仍可按档位价调用。
+    const cost = Number.isFinite(costOverride) ? costOverride : bulkCostCalc(u, 1);
     if (S.ep < cost) return false;
     S.ep -= cost; spendRes('ep', cost);
     S.upgrades[u.id] = owned + 1;
@@ -72,29 +76,31 @@ export function createShopPurchase(deps) {
   }
 
   function buyDmUpgrade(u) {
+    if (!u) return false;
     const gate = accessCheck('dm.shop', S); // v2.4.0 反馈②：深渊商店随星图解锁
     if (!gate.ok) { shopToast(gate.reason); return false; }
-    if ((S.dm || 0) < u.dmCost) return false;
-    S.dm -= u.dmCost; spendRes('dm', u.dmCost); buyRes('dm');
-    S.upgrades[u.id] = 1;
+    // v5.2.0（反馈 11）：深渊科技改为多级（maxLevel），一次性解锁类仍为 1 级。
+    //   「遗物强化」是间接解锁项：遗物总等级不够时既不显示也买不了（Gate 与渲染同源）。
+    const g2 = dmUpgradeGate(u, S);
+    if (!g2.ok) { shopToast(g2.reason); return false; }
+    const lv = (S.upgrades[u.id] || 0);
+    const maxLv = dmUpgradeMax(u);
+    if (lv >= maxLv) return false;
+    const cost = dmUpgradeCost(u, lv);
+    if (!((S.dm || 0) >= cost)) return false;
+    S.dm -= cost; spendRes('dm', cost); buyRes('dm');
+    // v5.2.0（反馈 7/11）：有工期的科技付钱只是「起研」，到点才生效（参考星际探索）。
+    //   起研失败原路退回，不吞玩家的 DM。
+    if (dmResearchDays(u) > 0) {
+      const r = dmStartResearch(u, lv);
+      if (!r.ok) { S.dm += cost; return false; }
+    } else {
+      S.upgrades[u.id] = lv + 1;
+    }
     dirty.shop = true; // v2.0 修复：购买后重渲染商店
     return true;
   }
 
-  function buyOfflineUpgrade(o) {
-    // v2.7.5 ⑥：EP + RP 双消耗；v4.3.5 反馈⑩：加 offline1 科技门禁（渲染与购买双兜底）
-    const gate = accessCheck('shop.offline', S);
-    if (!gate.ok) return false;
-    const epCost = o.epCost || 0;
-    if (S.ep < epCost) return false;
-    if (S.rp < o.cost) return false;
-    if (o.req && !S.offUpgrades[o.req]) return false;
-    S.ep -= epCost; spendRes('ep', epCost);
-    S.rp -= o.cost; spendRes('rp', o.cost); buyRes('rp');
-    S.offUpgrades[o.id] = true;
-    save(S); // v2.7.5 ⑥：购买即落盘
-    return true;
-  }
-
-  return { drainBlocked, threadCost, buyUpgrade, buyThreadUpgrade, buyVehicle, buyDmUpgrade, buyOfflineUpgrade };
+  // v5.1.8：离线升级（buyOfflineUpgrade）随回归礼包改造整条下线，见 core/returnGift.js
+  return { drainBlocked, threadCost, buyUpgrade, buyThreadUpgrade, buyVehicle, buyDmUpgrade };
 }

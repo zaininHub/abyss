@@ -27,6 +27,22 @@ export function relicCost(id) {
   if (!r) return Infinity;
   return Math.ceil(r.base * Math.pow(r.growth, relicLevel(id)));
 }
+// v5.2.2：遗物为「DM + 余烬」双价——DM 来自探采平台，余烬只来自赛车胜出（约 1.2 / 游戏年）。
+//   余烬价按等级 1~5 线性递增（旧「DM 价 ×10%」首级 15 要等 12 游戏年，前期直接死锁）。
+export function relicEmberCost(id) {
+  const r = RELICS.find(x => x.id === id);
+  if (!r) return Infinity;
+  return 1 + relicLevel(id);
+}
+export function relicPrice(id) {
+  return { dm: relicCost(id), ember: relicEmberCost(id) };
+}
+// 遗物总等级：既是「遗物强化」科技的间接解锁门槛，也是玩家可见的深耕进度。
+export function relicTotalLevel() {
+  let n = 0;
+  for (const r of RELICS) n += relicLevel(r.id);
+  return n;
+}
 // 单件遗物倍率（效果线性累乘：1 + effect×级）
 export function relicMult(id) {
   const r = RELICS.find(x => x.id === id);

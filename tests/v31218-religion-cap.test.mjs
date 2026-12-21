@@ -68,8 +68,13 @@ test('T3 圣龛定价同源：反解提示里的 Lv.N 价格与商店 bulkCostCa
 
 test('T4 capHint：容量够 → 空串；不够 → 纯数字提示且随等级前进缩短', () => {
   fresh();
-  const cost = sealUpgradeCost(1); // 4000×2.9 = 11600
-  assert.ok(cost > faithCap(), '前置：默认容量装不下二级圣印');
+  // v5.2.7：圣印第 2 级起成本封顶在「当前上限 × 0.85」，默认档（上限 4,100）已经装得下 →
+  //   行内不再出现「差 X 容量」。提示逻辑本身仍要覆盖「容量真的不够」的分支。
+  const cost2 = sealUpgradeCost(1);
+  assert.ok(cost2 <= faithCap(), '联动口径：第 2 级成本必须装得进当前容量');
+  assert.equal(capHint(cost2), '');
+  const cost = faithCap() + 5000; // 人为构造「装不下」的价格，锁提示格式
+  assert.ok(cost > faithCap(), '前置：该价格超出默认容量');
   const hint = capHint(cost);
   assert.ok(hint.startsWith(' · 差 '), '前缀口径');
   assert.match(hint, /容量/);

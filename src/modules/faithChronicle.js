@@ -28,14 +28,15 @@ import {
   CORE_BUILDINGS, coreBuildingCost, coreBuildingDays, coreBuildingsByLine,
   splitChapterOf, coreBuildingUnlocked, CORE_UNLOCK_LV, coreRelicDiscount, coreLoyalBonus,
 } from '../data/faithBuildings.js';
-import { enqueueHiddenPets, petReligionRelicDiscount, petReligionEpMult } from '../data/pets.js'; // v4.8.7：隐藏异兽的含蓄日志与宗教系效果
-import { religionUnlocked, templeFaithPerSec, secretSanctumLv, faithCap } from '../data/religions.js';
+import { enqueueHiddenPets, petReligionRelicDiscount, petReligionStepDiscount } from '../data/pets.js'; // v4.8.7：隐藏异兽的含蓄日志与宗教系效果
+import { religionUnlocked, templeFaithPerSec, secretSanctumLv, secretSanctumFactor, faithCap } from '../data/religions.js';
 import {
-  RELIC_FP_GATE, SYNC_COST, BEAT_GAPS, beatGapAt, chainComplete,
+  RELIC_FP_GATE, SYNC_COST, relicSearchDays, chainComplete, stepCost, stepDays,
   FAITH_LINES, FAITH_ORGS, initChronLine, eraSealNeeded, resolveSync, eraAfterSync,
   GATE_PROGRESS, DEFAULT_ORG_BY_LINE,
   DUTY, ORG_SLOT_BASE, dutyTierOf, RECAP_DAYS,
 } from '../data/faithCampaigns.js';
+import { startTimed, timedDone, timedRemainDays, fmtRemainDays } from '../core/timed.js'; // v5.2.0：游戏天任务单一真源
 
 // 隐藏异兽：残页/分宗达成时先入队，由异兽帧按游戏天逐条写日志（不暴露具体条件）
 function flushHiddenPetLogs(st = S) {
@@ -47,7 +48,7 @@ let notifyFn = null;
 export function setChronNotify(fn) { notifyFn = fn; }
 function notify(msg, cls, toastText) { if (notifyFn) notifyFn(msg, cls, toastText); }
 
-export { RELIC_FP_GATE, SYNC_COST, BEAT_GAPS, beatGapAt, FAITH_LINES, FAITH_ORGS };
+export { RELIC_FP_GATE, SYNC_COST, FAITH_LINES, FAITH_ORGS };
 
 // ===== 状态 ensuring（幂等；旧 shape 零损迁移）=====
 // 显形进度暗线文案（60/70/80/90% 各一条）：只留氛围，不点破条件（12-03 拍板：游戏内不显示解锁条件）。
@@ -111,8 +112,16 @@ export function ensureChron() {
         }
       } else {
         // 占位线（ready:false）固定 locked——只为组织迁移提供落点。
-        chron.lines[def.id] = { days: 0, pages: 0, nextAt: 0, eraState: 'locked', eraIdx: 0, steps: {}, lastCh: ch };
+        chron.lines[def.id] = { pages: 0, search: null, stepTask: null, eraState: 'locked', eraIdx: 0, steps: {}, lastCh: ch };
       }
+    }
+    // v5.2.0：节拍钟（days / nextAt / ann）随寻访任务改版退役——旧档字段直接清掉，
+    //   不保留「虽然不读但还在存档里」的死字段（无死数据纪律）。
+    const cur = chron.lines[def.id];
+    if (cur) {
+      delete cur.days; delete cur.nextAt; delete cur.ann;
+      if (cur.search === undefined) cur.search = null;
+      if (cur.stepTask === undefined) cur.stepTask = null;
     }
   }
     // v4.4.0 P2：宗教线程池账本（占用型 EP→FP，拍板③/设计稿 §4.1）
@@ -127,11 +136,12 @@ export function ensureChron() {
 // 组织归属改由残页链补全时指派默认组织（见 buyRelicPage），P3 起改由发源地建筑决定。
 
 // ===== 斋志 feed（§2.3：数组全量持久化 + 渲染最近 30 条 + 折叠更早）=====
-export function chronFeed(txt, tag) {
+export function chronFeed(txt, tag, opts = {}) {
   const chron = ensureChron();
   chron.feed.push({ t: Date.now(), txt, tag: tag || '' });
   if (chron.feed.length > 200) chron.feed.splice(0, chron.feed.length - 200); // 存档防膨胀：全量持久化但封顶 200 条
-  dirty.religion = true; // feed 变化必须立刻重渲面板，否则条目要等下一次交互才出现
+  // v5.6：宗室点击动作已原地刷新，不再借 feed 置脏触发整块重渲（dirty:false）。
+  if (opts.dirty !== false) dirty.religion = true; // feed 变化必须立刻重渲面板，否则条目要等下一次交互才出现
 }
 
 // ===== FP 产出门（§2.5 门槛一）=====
@@ -143,10 +153,9 @@ export function relicGateRate() {
   if (S.religion && S.religion.templeOff) return 0;
   // 与 tickReligion 产出乘区同源（不含线程 boost 与满仓停——潜在产率，口径稳定可测）。
   let mult = faithTechMult() * (1 + 0.5 * (echoLv('echo_faith') || 0)) * policyMult('faith'); // 回响·信仰共鸣 + 神启之光 + 信仰政策
-  mult *= (1 + 0.10 * secretSanctumLv('star_hall'));
+  mult *= secretSanctumFactor('star_hall');
   mult *= researchMult('faith');
   mult *= leaderGlobalMult();
-  if (S.storyline === 'line_faith') mult *= 2;
   return templeFaithPerSec() * mult;
 }
 
@@ -175,18 +184,23 @@ export function stepChronicle(dt) {
       continue; // 未显形：这线的节拍/播报/章变更都不走
     }
     const eraState = line.eraState || 'locked';
-    // 门槛二 · 节拍门：在线游戏天累计（1 天 = SEC_PER_DAY 秒）。
-    // 封存停走（封存只锁新拍）；synced/dormant 照走——残页是常驻内容，不等战线开纪。
-    if (eraState !== 'sealed' && eraState !== 'locked' && !chainComplete(line, (def.relics || []).length)) {
-      line.days += dt / SEC_PER_DAY;
+    // 门槛二 · 寻访工期（v5.2.0）：残页寻访是游戏天任务，到点即完成并开下一页。
+    //   残页是常驻内容，不随战线封存/回看冻结——封存只锁战线新拍，不影响寻访。
+    if (line.search && timedDone(line.search, S)) {
+      const relics = def.relics || [];
+      completeRelic(line, def, relics[line.search.idx]);
+      save(S);
+      dirty.religion = true;
     }
-    // 新页现世播报（每页一次：line.ann 记录已播报到的页序）
-    const relics = def.relics || [];
-    if (relics.length && line.pages > 0 && line.pages < relics.length && (line.ann || 0) < line.pages
-      && line.days >= (line.nextAt || 0)) {
-      line.ann = line.pages;
-      chronFeed(`残页现世：「${relics[line.pages].title}」——斋志可寻访。`, '斋志');
-      notify(`[宗教] 斋志 · 残页现世：「${relics[line.pages].title}」`, 'good', `📖 残页现世：「${relics[line.pages].title}」`);
+    // 战线推进任务（v5.2.0）：同一时间只跑一拍，到点落账并播剧情。
+    if (line.stepTask && timedDone(line.stepTask, S)) {
+      const task = line.stepTask;
+      line.stepTask = null;
+      const era = (def.eras || []).find(e => e.id === task.eraId);
+      const step = era && (era.steps || []).find(st => st.id === task.stepId);
+      if (era && step) completeStep(line, def, era, step);
+      save(S);
+      dirty.religion = true;
     }
     if (eraState === 'locked' || eraState === 'synced') continue; // 这两态没有「本章的事」
     // 章节变更块（§2.2 封存环 + 多纪 dormant→active 激活）：只在真实跨章时跑一次
@@ -201,7 +215,7 @@ export function stepChronicle(dt) {
         notify(`[宗教] 战线 · ${eraName(def, line)}现世`, 'good', `⚔️ ${eraName(def, line)}——战线开拍`);
       } else if (eraState === 'active' && eraSealNeeded(line, prevCh, ch, curEra)) {
         line.eraState = 'sealed';
-        chronFeed(`进入新章——「${eraName(def, line)}」未拾取的拍被封存。已获进度保留；付 FP 可一键同步（补发剧情与奖励）。`, '封存');
+        chronFeed(`进入新章——「${eraName(def, line)}」未拾取的拍被封存。已获进度保留；付 FP 可一键同步（补发剧情）。`, '封存');
         notify(`[宗教] 战线 · ${eraName(def, line)}已封存（可付 FP 同步回看）`, 'warn', '⚔️ 战线拍被封存——可在宗教面板同步');
       }
     }
@@ -213,7 +227,37 @@ function eraName(def, line) {
   return era ? era.name : def.name;
 }
 
-// ===== 玩家动作：寻访残页 / 推进战线 / 一键同步 =====
+// v5.2.0：一拍完成的落账单一真源——进度、首通标记、剧情播报、本纪收尾都只在这里写一次。
+//   由 tick（任务到点）与 syncSealed（一键同步）之外的所有路径共用；syncSealed 只补剧情不推进。
+function completeStep(line, def, era, step) {
+  const dict = line.steps[era.id] || (line.steps[era.id] = {});
+  line.claimed = line.claimed || {};
+  const cDict = line.claimed[era.id] || (line.claimed[era.id] = {});
+  const firstTime = !cDict[step.id];
+  dict[step.id] = 'done';
+  cDict[step.id] = true;
+  chronFeed(`${era.name} · ${step.title}：${step.story}${firstTime ? '' : '（回看）'}`, '战线');
+  // 本纪全部拍点完成 → 直接「已同步」（内容都看过，无需付 FP 封存回看）→ 推进下一纪。
+  //   封存态下补完最后一拍同样收敛到已同步（不再要求额外付 FP 同步已亲手做完的纪）。
+  const allDone = (era.steps || []).every(st2 => dict[st2.id] === 'done');
+  if (!allDone) return;
+  if (line.eraState === 'sealed') resolveSync(line, era);
+  if (line.eraState === 'active' || line.eraState === 'sealed') {
+    line.eraState = 'synced';
+    const chNow = chapterNumOf(S);
+    const nextEra = eraAfterSync(line, def.eras, chNow);
+    if (nextEra) {
+      chronFeed(`「${era.name}」内容齐备——「${nextEra.name}」${chNow >= nextEra.floorCh ? '开拍' : `排上日程（第 ${nextEra.floorCh} 章后开拍）`}。`, '战线');
+      notify('', 'good', `⚔️ ${nextEra.name}`);
+    } else {
+      chronFeed(`「${era.name}」内容齐备——「${def.name}」的故事仍在续写。`, '战线');
+    }
+  }
+}
+
+// ===== 玩家动作：寻访残页 / 推进 / 一键同步 =====
+// v5.2.0（用户 12-11 反馈 1/7）：寻访不再即时到账——付 FP 起一个游戏天任务，
+//   面板上用同一条进度条展示，到点由 stepChronicle 结算。封存只锁战线新拍，不影响寻访。
 export function buyRelicPage(lineId, idx) {
   if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
   const def = FAITH_LINES.find(l => l.id === lineId);
@@ -222,28 +266,39 @@ export function buyRelicPage(lineId, idx) {
   const line = chron.lines[lineId];
   if (!line) return { ok: false, reason: '该战线尚未开放' };
   if (!line.gateMet) return { ok: false, reason: '残页尚未显形——斋志仍在感应' };
-  const eraState = line.eraState || 'locked';
-  if (eraState === 'sealed') return { ok: false, reason: '战线封存中——先同步再寻访' };
-  if (eraState === 'locked') return { ok: false, reason: '该战线尚未开放' };
+  if ((line.eraState || 'locked') === 'locked') return { ok: false, reason: '该战线尚未开放' };
   const relics = def.relics || [];
   const relic = relics[idx];
   if (!relic) return { ok: false, reason: '未知残页' };
   if (idx !== (line.pages || 0)) return { ok: false, reason: '请按顺序寻访残页' };
-  if (idx > 0 && line.days < (line.nextAt || 0)) {
-    return { ok: false, reason: `下一页需再等 ${Math.ceil((line.nextAt || 0) - line.days)} 游戏天（在线节拍，攒资源快不了）` };
-  }
+  if (line.search) return { ok: false, reason: '上一页仍在寻访中' };
   const disc = Math.min(0.30, relicDiscount(line.splitOrg || line.org) + coreRelicDiscount(lineId, S));
   // v4.8.7 残页蠹：出战时残页寻访再 -8%（乘法叠加，避免被 30% 上限吃掉）
   const petDisc = petReligionRelicDiscount(S);
   const totalDisc = 1 - (1 - disc) * (1 - petDisc);
   const cost = Math.max(1, Math.round(relic.cost * (1 - totalDisc))); // §5.1 堂口折扣 + v4.8.7 藏经阁/缮写室/图腾柱寻访折扣
   if ((S.faith || 0) < cost) return { ok: false, reason: `FP 不足（需 ${fmt(cost)}，当前 ${fmt(S.faith || 0)}）` };
+  const task = startTimed(S, relicSearchDays(idx));
+  if (!task) return { ok: false, reason: '寻访工期配置异常' };
   S.faith -= cost;
   spendRes('fp', cost); buyRes('fp');
-  line.pages = idx + 1;
-  line.nextAt = line.days + beatGapAt(idx); // 购买后计时（拍板 26）：从完成这一页起算下一拍
-  chronFeed(`寻访完成：「${relic.title}」——${relic.clue}`, '斋志');
-  let toastText = `📖 残页寻访完成（${line.pages}/${relics.length}）`;
+  line.search = { idx, ...task };
+  flushHiddenPetLogs(S);
+  save(S);
+  dirty.religion = true;
+  notify('', 'good', `📖 开始寻访「${relic.title}」`);
+  return { ok: true, days: task.durDays, remain: timedRemainDays(line.search, S), text: fmtRemainDays(timedRemainDays(line.search, S)) };
+}
+
+// 寻访到点的落账（tick 调用）：页数 +1、组织归属、残页链补全的收尾叙事。
+function completeRelic(line, def, relic) {
+  const relics = def.relics || [];
+  line.pages = (line.pages || 0) + 1;
+  line.search = null;
+  if (relic) {
+    chronFeed(`寻访完成：「${relic.title}」——${relic.clue}`, '斋志');
+    notify(`[宗教] 斋志 · 寻访完成：「${relic.title}」`, 'good', `📖 寻访完成：「${relic.title}」`);
+  }
   if (line.pages >= relics.length) {
     // v4.2.0 组织时代：残页补全即指派默认组织（组织身份跨封存/转生保留；P3 起由发源地建筑接管归属）
     if (!line.org) {
@@ -255,19 +310,12 @@ export function buyRelicPage(lineId, idx) {
       }
     }
     const curEra = (def.eras || [])[line.eraIdx || 0];
-    if (eraState === 'dormant') {
-      chronFeed(`残页 · 已补全（${relics.length}/${relics.length}）——「${def.name}」战线集结完毕，推进至第 ${curEra ? curEra.floorCh : '?'} 章后开纪。`, '战线');
-      toastText = `⚔️ 残页补全——「${def.name}」战线集结完毕`;
-    } else {
-      chronFeed(`残页 · 已补全（${relics.length}/${relics.length}）——「${def.name}」战线正式开放：「${eraName(def, line)}」开始。`, '战线');
-      toastText = `⚔️ 残页补全——「${def.name}」战线正式开放`;
-    }
+    const where = line.eraState === 'dormant'
+      ? `（第 ${curEra ? curEra.floorCh : '?'} 章后开纪）`
+      : (curEra ? `：「${eraName(def, line)}」随章节推进` : '');
+    chronFeed(`残页寻访完成——「${def.name}」战线${where}。`, '战线');
+    notify('', 'good', `📖 「${def.name}」残页齐备`);
   }
-  flushHiddenPetLogs(S);
-  save(S);
-  dirty.religion = true;
-  notify(`[宗教] ${relic.title}：寻访完成（${line.pages}/${relics.length}）`, 'good', toastText);
-  return { ok: true };
 }
 
 // ───────────────────────── 发源地建筑 + 组织发展 + 对抗（v4.4.0 P3，设计稿 §3/§5/§6） ─────────────────────────
@@ -339,7 +387,7 @@ export function buyBuilding(bid, st = S) {
   spendRes('fp', cost); buyRes('fp');
   rec.startedAt = dutyDays(st);
   rec.startLv = rec.lv;
-  chronFeed(`「${def.name}」破土动工（${buildingDays(def.line)} 游戏天后落成）`, '营造');
+  chronFeed(`「${def.name}」破土动工（${buildingDays(def.line)} 天后落成）`, '营造');
   save(S); dirty.religion = true;
   return { ok: true, cost };
 }
@@ -362,9 +410,7 @@ export function buyCoreBuilding(bid, st = S) {
   }
   const nextLv = rec.lv + 1;
   if (nextLv > def.maxLv) return { ok: false, reason: '已达最高规模' };
-  if (coreBuildingsByLine(def.line).some(b => (st.religion.buildings[b.id] || {}).startedAt !== null && b.id !== bid)) {
-    return { ok: false, reason: '本条战线已有工事在建' };
-  }
+  // v5.0 反馈②：取消「同线单工地」限制——同一条战线可同时建造/升级多座建筑。
   const cost = coreBuildingCost(def, nextLv);
   if ((S.faith || 0) < cost) return { ok: false, reason: `FP 不足（需 ${fmt(cost)}，当前 ${fmt(S.faith || 0)}）` };
   S.faith -= cost;
@@ -372,7 +418,7 @@ export function buyCoreBuilding(bid, st = S) {
   rec.startedAt = dutyDays(st);
   rec.startLv = rec.lv;
   const days = coreBuildingDays(def, nextLv);
-  chronFeed(`「${def.name}」开工（${days} 游戏天后落成）`, '营造');
+  chronFeed(`「${def.name}」开工（${days} 天后落成）`, '营造');
   save(S); dirty.religion = true;
   return { ok: true, cost, days };
 }
@@ -397,7 +443,7 @@ export function splitLine(lineId, orgId, st = S) {
   st.religion.npc = st.religion.npc || {};
   st.religion.npc[lineId] = { org: rival, power: 0, wins: 0, losses: 0, streak: 0, pity: 0 };
   chronFeed(`「${def.name}」分宗：${orgName(orgId)} 立为本线正统，${orgName(rival)} 转入对立。`, '组织');
-  notify(`[宗教] 分宗 · ${def.name}`, 'good', `⚖️ 「${def.name}」已分宗：${orgName(orgId)}`);
+  notify('', 'good', `⚖️ 「${def.name}」已分宗：${orgName(orgId)}`); // v5.0：手动点击不写日志，仅 toast
   flushHiddenPetLogs(S);
   save(S); dirty.religion = true;
   return { ok: true, org: orgId, rival };
@@ -477,15 +523,16 @@ export function feedChips(orgId, n = 1, st = S) {
   if (!orgChosen(orgId, st)) return { ok: false, reason: '本线已归另一路线，无法供奉' };
   const rec = st.religion.buildings[def.id];
   if (!rec || rec.lv < 1) return { ok: false, reason: '发源地尚未落成' };
-  const o = st.religion.orgs[orgId] || (st.religion.orgs[orgId] = { lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0, loyalty: 0 });
+  const o = st.religion.orgs[orgId] || (st.religion.orgs[orgId] = { lv: 0, startedAt: null, chips: 0, wins: 0, loyalty: 0 });
   const all = n === 'all';
   const cost = all ? Math.max(0, Math.floor(o.loyalty || 0)) : RIVALRY.chipPerFeed * n;
   if (cost <= 0 || (o.loyalty || 0) < cost) return { ok: false, reason: '忠诚度不足' };
   o.loyalty -= cost;
-  // 单价恒定：1 忠诚 = chipMult 对抗值（40 忠诚一批时 40×chipMult，线性等价）
-  o.chips = (o.chips || 0) + cost * chipMult(orgId);
-  save(S); dirty.religion = true;
-  return { ok: true, cost, gain: Math.round(cost * chipMult(orgId)) };
+  // 供奉换算：每 loyaltyPerChip 点忠诚 = chipMult 对抗值（线性等价，40 忠诚一批仍按比例换算）
+  const gain = cost * chipMult(orgId) / RIVALRY.loyaltyPerChip;
+  o.chips = (o.chips || 0) + gain;
+  save(S);
+  return { ok: true, cost, gain: Math.round(gain) };
 }
 
 // 组织升级：门槛=驻扎数（§5.1），5/8/12 游戏天完工
@@ -493,7 +540,7 @@ export function upgradeOrg(orgId, st = S) {
   if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
   ensureBuildings(st);
   if (!orgActive(orgId, st)) return { ok: false, reason: '发源地尚未落成' };
-  const o = st.religion.orgs[orgId] || (st.religion.orgs[orgId] = { lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0 });
+  const o = st.religion.orgs[orgId] || (st.religion.orgs[orgId] = { lv: 0, startedAt: null, chips: 0, wins: 0 });
   if (o.startedAt !== null) return { ok: false, reason: '已在营建中' };
   const next = ORG_UPG.find(u => u.lv === (o.lv || 0) + 1);
   if (!next) return { ok: false, reason: '已是最高堂口' };
@@ -501,8 +548,8 @@ export function upgradeOrg(orgId, st = S) {
   if (n < next.needDuty) return { ok: false, reason: '人手尚不足以撑起更大的堂口' };
   o.startedAt = dutyDays(st);
   o.startLv = o.lv || 0;
-  chronFeed(`「${orgName(orgId)}」开始整肃扩充（${next.days} 游戏天后成事）`, '营造');
-  save(S); dirty.religion = true;
+  chronFeed(`「${orgName(orgId)}」开始整肃扩充（${next.days} 天后成事）`, '营造', { dirty: false });
+  save(S);
   return { ok: true };
 }
 
@@ -549,16 +596,15 @@ export function stepBuildings(dt, st = S) {
   if (changed) { save(S); dirty.religion = true; }
 }
 
-// v4.8.7：分宗后的 NPC 对立组织对决——玩家只经营一侧，另一侧由系统按曲线成长。
-//   NPC 战力锚在玩家 0.9×（+章节/天数下限），每场双方 ±15% 临场浮动；连败保底、连胜回拉，
-//   目标胜率约 60%~65%（赢多于输，但不会一直赢）。
+// v4.8.7：分宗后的 NPC 对立组织对抗——玩家只经营一侧，另一侧由系统按曲线成长。
+//   对抗值只负责累积与衰减；真正的对决改为玩家手动触发（duelRivalry），不再自动开打。
 function stepNpcRivalry(lineId, line, dt, st) {
   const days = dutyDays(st);
   const playerOrg = line.splitOrg;
   const npc = npcOf(lineId, st);
   if (!npc) return;
   const playerPow = powerOf(playerOrg, st);
-  const ch = chapterNumOf(S);
+  const ch = chapterNumOf(st);
   const base = 30 + ch * 8 + days * 0.35;
   let target = Math.max(base, playerPow * 0.9);
   if (npc.pity > 0) target *= 0.85; // 连败保底：下一场压制 NPC 声势（对决后清零）
@@ -571,132 +617,225 @@ function stepNpcRivalry(lineId, line, dt, st) {
     r.diff = (r.diff || 0) - (r.diff || 0) * RIVALRY.decayPerDay * dtDays;
     return;
   }
+  if (r.lastResult) r.lastResult = null; // 冷静期结束，战果不再展示
   r.diff = (r.diff || 0) + (playerPow - npc.power) * dtDays;
   r.diff -= (r.diff || 0) * RIVALRY.decayPerDay * dtDays;
-  if (Math.abs(r.diff) < RIVALRY.threshold) return;
-  // 对决：双方各带 -15%~+15% 临场浮动
-  const rollP = playerPow * (0.85 + Math.random() * 0.3);
-  const rollN = npc.power * (0.85 + Math.random() * 0.3);
-  const playerWins = rollP >= rollN;
-  const po = st.religion.orgs[playerOrg] || (st.religion.orgs[playerOrg] = { lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0, loyalty: 0 });
-  const pName = orgName(playerOrg);
-  const nName = orgName(npc.org);
-  if (playerWins) {
-    po.wins = (po.wins || 0) + 1;
-    po.epBonus = (po.epBonus || 0) + RIVALRY.winEpMult;
-    po.streak = (po.streak || 0) + 1;
-    po.chips = Math.max(0, (po.chips || 0) * 0.75);
-    npc.losses = (npc.losses || 0) + 1;
-    npc.streak = 0;
-    npc.power *= po.streak >= 3 ? 1.10 : 0.88; // 连胜时回拉 NPC，避免玩家一路碾压
-    npc.pity = 0;
-    chronFeed(`对决！${pName} 压过 ${nName}——胜方声势大涨（拍点奖励 +${Math.round(RIVALRY.winEpMult * 100)}%），${nName} 退守。`, '对决');
-  } else {
-    // 玩家败：逐出 1~2 名宗室 + 冷静期；NPC 连败保底，避免玩家一直输
-    const kicked = Math.round(RIVALRY.loserKick[0] + Math.random() * (RIVALRY.loserKick[1] - RIVALRY.loserKick[0]));
-    const pool = dutyPool(st).filter(c => c.org === playerOrg);
-    for (let i = pool.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [pool[i], pool[j]] = [pool[j], pool[i]];
-    }
-    let kickedN = 0;
-    for (const c of pool) {
-      if (kickedN >= Math.min(kicked, pool.length)) break;
-      const idx = (st.cultists || []).indexOf(c);
-      if (idx >= 0) st.cultists.splice(idx, 1);
-      kickedN++;
-    }
-    po.chips = Math.max(0, (po.chips || 0) * (kickedN > 0 ? 0.75 : 0.5));
-    po.streak = 0;
-    po._coolUntil = days + DUTY.coolDays;
-    npc.wins = (npc.wins || 0) + 1;
-    npc.streak = (npc.streak || 0) + 1;
-    npc.power *= 1.06;
-    if (npc.streak >= 2) npc.pity = 1;
-    chronFeed(`对决！${nName} 压过 ${pName}——败方 ${kickedN} 名宗室离散，组织进入冷静期。`, '对决');
-  }
-  r.coolUntil = days + RIVALRY.coolDays;
-  r.diff = 0;
-  save(S); dirty.religion = true;
 }
 
-// 对抗步进（§5.2）：ch6 起，线内差值累计；过阈值对决（必含随机，拍板 12/19）
+// 对决双方当前战力：分宗=玩家组织 vs NPC 声势；线内=两组织战力（团结×编制+筹码）
+function duelPowers(lineId, d, st) {
+  const pa = powerOf(d.a, st);
+  if (d.kind === 'split') {
+    const npc = npcOf(lineId, st);
+    return [pa, npc ? (npc.power || 0) : 0];
+  }
+  return [pa, powerOf(d.b, st)];
+}
+
+function duelDaysLeft(r, st = S) {
+  const d = r && r.duel;
+  if (!d) return 0;
+  return Math.max(0, Math.ceil((d.endDay || 0) - dutyDays(st)));
+}
+
+// 堂口等级联动：冷静期随等级缩短，对决奖惩随等级放大（Lv.0 保持基础值）。
+export function duelCoolDays(lv = 0) {
+  return Math.max(3, RIVALRY.coolDays - Math.max(0, Number(lv) || 0) * 3);
+}
+export function dutyCoolDays(lv = 0) {
+  return Math.max(2, DUTY.coolDays - Math.max(0, Number(lv) || 0) * 2);
+}
+export function duelStakeMult(lv = 0) {
+  return 1 + Math.max(0, Number(lv) || 0) * 0.2;
+}
+
+// 对决结算：沿用旧版筹码/胜场/冷静期/播报口径，只是延后到拔河结束才落账。
+function finishDuel(lineId, r, st) {
+  const d = r.duel;
+  if (!d) return;
+  const now = d.endDay || dutyDays(st);
+  const playerWins = d.kind === 'split' ? d.pos >= 0 : null;
+  const winnerId = d.pos >= 0 ? d.a : d.b;
+  if (d.kind === 'split') {
+    const playerOrg = d.a;
+    const npc = npcOf(lineId, st);
+    if (npc) {
+      const po = st.religion.orgs[playerOrg] || (st.religion.orgs[playerOrg] = { lv: 0, startedAt: null, chips: 0, wins: 0, loyalty: 0 });
+      const pName = orgName(playerOrg);
+      const nName = orgName(npc.org);
+      const poLv = po.lv || 0;
+      const coolDays = duelCoolDays(poLv);
+      const dutyDays = dutyCoolDays(poLv);
+      const chipsBefore = po.chips || 0;
+      const chipDelta = Math.max(RIVALRY.duelChipFloor, chipsBefore * RIVALRY.duelChipRate) * duelStakeMult(poLv);
+      let delta = 0;
+      if (playerWins) {
+        po.wins = (po.wins || 0) + 1;
+        po.streak = (po.streak || 0) + 1;
+        po.chips = chipsBefore + chipDelta;
+        delta = chipDelta;
+        npc.losses = (npc.losses || 0) + 1;
+        npc.streak = 0;
+        npc.power *= po.streak >= 3 ? 1.10 : 0.88; // 连胜时回拉 NPC，避免玩家一路碾压
+        npc.pity = 0;
+        const winMsg = `对决！${pName} 压过 ${nName}——胜方声势大涨，获得 +${fmt(Math.round(delta))} 对抗值。`;
+        chronFeed(winMsg, '对决', { dirty: false });
+        notify(winMsg, 'good');
+      } else {
+        // 玩家败：只损失筹码并进入冷静期，线程全部保留，不会转投对立组织
+        const loss = Math.min(chipsBefore, chipDelta);
+        po.chips = Math.max(0, chipsBefore - loss);
+        delta = -loss;
+        po.streak = 0;
+        po._coolUntil = now + dutyDays;
+        npc.wins = (npc.wins || 0) + 1;
+        npc.streak = (npc.streak || 0) + 1;
+        npc.power *= 1.06;
+        if (npc.streak >= 2) npc.pity = 1;
+        const loseMsg = `对决！${nName} 压过 ${pName}——败方损失 ${fmt(Math.round(loss))} 对抗值，组织进入冷静期（${dutyDays} 天）。`;
+        chronFeed(loseMsg, '对决', { dirty: false });
+        notify(loseMsg, 'bad');
+      }
+      r.coolUntil = now + coolDays;
+      r.lastResult = {
+        win: playerWins,
+        delta,
+        winDelta: playerWins ? chipDelta : 0,
+        lossDelta: playerWins ? 0 : -delta,
+        winner: playerWins ? playerOrg : npc.org,
+        loser: playerWins ? npc.org : playerOrg,
+        day: now,
+        until: r.coolUntil,
+      };
+    }
+  } else {
+    const winner = winnerId, loser = winnerId === d.a ? d.b : d.a;
+    const wo = st.religion.orgs[winner] || (st.religion.orgs[winner] = { lv: 0, startedAt: null, chips: 0, wins: 0 });
+    const woLv = wo.lv || 0;
+    const woBefore = wo.chips || 0;
+    const winDelta = Math.max(RIVALRY.duelChipFloor, woBefore * RIVALRY.duelChipRate) * duelStakeMult(woLv);
+    wo.wins = (wo.wins || 0) + 1;
+    wo.chips = woBefore + winDelta;
+    const lo = st.religion.orgs[loser] || (st.religion.orgs[loser] = { lv: 0, startedAt: null, chips: 0, wins: 0 });
+    const loLv = lo.lv || 0;
+    const loBefore = lo.chips || 0;
+    const lossDelta = Math.min(loBefore, Math.max(RIVALRY.duelChipFloor, loBefore * RIVALRY.duelChipRate) * duelStakeMult(loLv));
+    lo.chips = Math.max(0, loBefore - lossDelta);
+    const coolDays = duelCoolDays(loLv);
+    lo._coolUntil = now + dutyCoolDays(loLv);
+    r.coolUntil = now + coolDays;
+    r.lastResult = { win: true, winner, loser, delta: winDelta, winDelta, lossDelta, day: now, until: r.coolUntil };
+    const wn = orgName(winner);
+    const ln = orgName(loser);
+    const npcMsg = `对决！${wn} 压过 ${ln}——胜方获得 +${fmt(Math.round(winDelta))} 对抗值，败方损失 ${fmt(Math.round(lossDelta))} 对抗值并进入冷静期（${coolDays} 天）。`;
+    chronFeed(npcMsg, '对决', { dirty: false });
+    notify(npcMsg, 'good');
+  }
+  r.diff = 0;
+  r.duel = null;
+  save(S);
+  dirty.religion = true;
+}
+
+// 拔河推进：按当前双方战力逐游戏天推动条，到 endDay 按条位置结算。
+function advanceDuel(lineId, r, st) {
+  const d = r.duel;
+  const daysNow = dutyDays(st);
+  if (!d || !Number.isFinite(d.startDay) || !Number.isFinite(d.endDay) || d.endDay <= d.startDay || !d.a || !d.b) {
+    r.duel = null;
+    return;
+  }
+  const [pa, pb] = duelPowers(lineId, d, st);
+  const total = pa + pb;
+  const pull = total > 0 ? (pa - pb) / total : 0; // -1..1，强者拉动拔河条
+  const from = Math.max(d.startDay, Number.isFinite(d.lastDay) ? d.lastDay : d.startDay);
+  const to = Math.min(d.endDay, daysNow);
+  if (to > from) {
+    d.pos = Math.max(-1, Math.min(1, (d.pos || 0) + pull * ((to - from) / RIVALRY.duelDays)));
+    d.lastDay = to;
+  }
+  if (daysNow >= d.endDay) {
+    finishDuel(lineId, r, st);
+  }
+}
+
+// 手动发起对决：不满足条件时返回原因，不自动触发。
+// v5.6.x：改为消耗 RIVALRY.duelDays 游戏天的拔河对决，胜负由进度条结算。
+export function duelRivalry(lineId, st = S) {
+  ensureBuildings(st);
+  if (chapterNumOf(st) < 6) return { ok: false, reason: '需推进至第 6 章' };
+  const line = st.religion.chron && st.religion.chron.lines && st.religion.chron.lines[lineId];
+  if (!line) return { ok: false, reason: '该战线尚未开放' };
+  const days = dutyDays(st);
+  const r = st.religion.rivalry[lineId] || (st.religion.rivalry[lineId] = { diff: 0 });
+  if (r.duel) return { ok: false, reason: `对决进行中 · 剩余 ${Math.max(1, duelDaysLeft(r, st))} 天` };
+  if ((r.coolUntil || 0) > days) {
+    const left = Math.max(1, Math.ceil((r.coolUntil || 0) - days));
+    return { ok: false, reason: `冷静期中 · 剩余 ${left} 天` };
+  }
+  const d = Math.abs(r.diff || 0);
+  if (d < RIVALRY.threshold) {
+    return { ok: false, reason: `对抗值不足 · 还差 ${Math.ceil(RIVALRY.threshold - d)}` };
+  }
+  let kind, a, b;
+  if (line.splitOrg) {
+    const npc = npcOf(lineId, st);
+    if (!npc) return { ok: false, reason: '对立组织尚未出现' };
+    kind = 'split'; a = line.splitOrg; b = npc.org;
+  } else {
+    const orgs = orgsOfLine(lineId);
+    if (orgs.length < 2) return { ok: false, reason: '本线尚无可对决的组织' };
+    const va = powerOf(orgs[0], st);
+    const vb = powerOf(orgs[1], st);
+    if (va === 0 && vb === 0) return { ok: false, reason: '双方均无战力' };
+    kind = 'line'; a = orgs[0]; b = orgs[1];
+  }
+  const now = days;
+  r.diff = 0;
+  r.lastResult = null;
+  r.duel = {
+    kind, a, b,
+    startDay: now,
+    endDay: now + RIVALRY.duelDays,
+    lastDay: now,
+    pos: (Math.random() * 2 - 1) * RIVALRY.duelJitter,
+  };
+  save(S);
+  return { ok: true, started: true, a, b, endDay: r.duel.endDay, days: RIVALRY.duelDays };
+}
+
+// 对抗步进（§5.2）：ch6 起，线内差值累计；对决改为玩家手动触发（duelRivalry）。
 export function stepRivalry(dt, st = S) {
   ensureBuildings(st);
-  if (chapterNumOf(S) < 6) return;
+  if (chapterNumOf(st) < 6) return;
+  const daysNow = dutyDays(st);
   for (const lineId of Object.keys(DEFAULT_ORG_BY_LINE)) {
     const line = st.religion.chron && st.religion.chron.lines && st.religion.chron.lines[lineId];
+    const rActive = st.religion.rivalry && st.religion.rivalry[lineId];
+    if (rActive && rActive.duel) { advanceDuel(lineId, rActive, st); continue; }
     if (line && line.splitOrg) { stepNpcRivalry(lineId, line, dt, st); continue; }
     const orgs = orgsOfLine(lineId);
     if (orgs.length < 2) continue;
     const [a, b] = orgs;
-    const chipsA = a.chips || 0;
-    const chipsB = b.chips || 0;
-    // va/vb = 团结×编制 + 筹码（全权重，用于胜负 roll）；diff 累计里筹码单独降权（见下方注释）
+    const chipsA = chipsOf(a, st);
+    const chipsB = chipsOf(b, st);
     const va = powerOf(a, st);
     const vb = powerOf(b, st);
     if (va === 0 && vb === 0) continue;
     const r = st.religion.rivalry[lineId] || (st.religion.rivalry[lineId] = { diff: 0 });
-    // v4.6.28 review 组合拳③：对决后 10 游戏天冷却——期间 diff 不累计（只衰减），杜绝连场刷拍
-    if ((r.coolUntil || 0) > (st.religion.duty ? st.religion.duty.days : 0)) {
+    if ((r.coolUntil || 0) > daysNow) {
       r.diff = (r.diff || 0) - (r.diff || 0) * RIVALRY.decayPerDay * (dt / SEC_PER_DAY);
       continue;
     }
-    // v4.6.28 review 三 🟡-1：diff 累计里筹码降权 ×0.1（胜负 roll 仍用全权重 powerOf——
-    //   投喂提升胜率的设计保留；不降权时 600 筹码=600/天速率，烧除只拉长间隔、永远形不成硬墙，
-    //   3 场 22 天摸封顶，违背「投喂是加速器不是开关」）
+    if (r.lastResult) r.lastResult = null; // 冷静期结束，战果不再展示
     r.diff = (r.diff || 0) + (va - vb + (chipsA - chipsB) * 0.9) * (dt / SEC_PER_DAY);
-    r.diff -= (r.diff || 0) * RIVALRY.decayPerDay * (dt / SEC_PER_DAY); // 自然衰减：无终局、可逆
-    if (Math.abs(r.diff) >= RIVALRY.threshold) {
-      // 对决：胜负 = 对抗值 + 随机项（randomShare 权重）
-      const rollA = va + Math.random() * va * RIVALRY.randomShare;
-      const rollB = vb + Math.random() * vb * RIVALRY.randomShare;
-      const winner = rollA >= rollB ? a : b;
-      const loser = rollA >= rollB ? b : a;
-      const wo = st.religion.orgs[winner] || (st.religion.orgs[winner] = { lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0 });
-      wo.wins = (wo.wins || 0) + 1;
-      wo.epBonus = (wo.epBonus || 0) + RIVALRY.winEpMult;
-      // v4.6.28 编制制：败方随机解散 1~2 名朝圣者 + 组织进冷静期（招募价 ×1.5、coolDays 内拒新招募）
-      const kicked = Math.round(RIVALRY.loserKick[0] + Math.random() * (RIVALRY.loserKick[1] - RIVALRY.loserKick[0]));
-      const pool = dutyPool(st).filter(c => c.org === loser);
-      for (let i = pool.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [pool[i], pool[j]] = [pool[j], pool[i]];
-      }
-      let kickedN = 0;
-      const duty = st.religion.duty;
-      for (const c of pool) {
-        if (kickedN >= Math.min(kicked, pool.length)) break;
-        const idx = (st.cultists || []).indexOf(c);
-        if (idx >= 0) st.cultists.splice(idx, 1);
-        kickedN++;
-      }
-      // v4.6.28 review 组合拳②④：对决烧筹码（双方各 25%——投喂是加速器不是开关）；
-      //   败方无朝圣者可踢时改没收 50% 筹码（攻防必须有代价，空池不再零成本）
-      wo.chips = Math.max(0, (wo.chips || 0) * 0.75);
-      const lo = st.religion.orgs[loser] || (st.religion.orgs[loser] = { lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0 });
-      lo.chips = Math.max(0, (lo.chips || 0) * (kickedN > 0 ? 0.75 : 0.5));
-      lo._coolUntil = (duty ? duty.days : 0) + DUTY.coolDays;
-      r.coolUntil = (duty ? duty.days : 0) + RIVALRY.coolDays;
-      const wn = (FAITH_ORGS[winner] || {}).name || winner;
-      const ln = (FAITH_ORGS[loser] || {}).name || loser;
-      chronFeed(`对决！${wn} 压过 ${ln}——胜方声势大涨（拍点奖励 +${Math.round(RIVALRY.winEpMult * 100)}%），败方 ${Math.min(kicked, pool.length)} 名朝圣者离散`, '对决');
-      r.diff = 0; // 对决后清账：此消彼长可逆，无终局
-      save(S); dirty.religion = true;
-    }
+    r.diff -= (r.diff || 0) * RIVALRY.decayPerDay * (dt / SEC_PER_DAY);
   }
 }
 
-// 线内拍点 EP 加成（胜场累计 +20%/场，线内值）
-export function lineEpBonus(lineId) {
-  const line = S.religion && S.religion.chron && S.religion.chron.lines && S.religion.chron.lines[lineId];
-  const orgs = line && line.splitOrg ? [line.splitOrg] : orgsOfLine(lineId);
-  let bonus = 0;
-  for (const orgId of orgs) {
-    const o = oRec(orgId);
-    if (o) bonus += o.epBonus || 0;
-  }
-  return Math.min(bonus, 0.6); // v4.6.28 review 组合拳①：封顶 +60%（3 场有效），防无限叠成拍点印钞机
+// 推进实际价格：只消耗 FP，叠加分宗见证者折扣（UI 展示与结算同源）
+export function campaignStepCost(step) {
+  return Math.max(0, Math.round(stepCost(step) * (1 - petReligionStepDiscount(S))));
 }
 
 export function advanceStep(lineId, stepId) {
@@ -713,44 +852,26 @@ export function advanceStep(lineId, stepId) {
     return { ok: false, reason: `「${era ? era.name : def.name}」需推进至第 ${era ? era.floorCh : '?'} 章后开拍` };
   }
   if (eraState !== 'active') return { ok: false, reason: '该战线尚未开放' };
-  if (!chainComplete(line, (def.relics || []).length)) return { ok: false, reason: `需先补全残页链（${(def.relics || []).length}/${(def.relics || []).length}）` };
+  if (!chainComplete(line, (def.relics || []).length)) return { ok: false, reason: '需先寻访本线残页' };
+  if (line.stepTask) return { ok: false, reason: '本纪已有一拍在推进中' };
   const era = def.eras[line.eraIdx || 0];
   const step = era && (era.steps || []).find(st => st.id === stepId);
   if (!step) return { ok: false, reason: '未知战线步骤' };
   const dict = line.steps[era.id] || (line.steps[era.id] = {});
   if (dict[stepId] !== 'pending') return { ok: false, reason: '该拍已完成' };
   if (chapterNumOf(S) < step.chapter) return { ok: false, reason: `需推进至第 ${step.chapter} 章` };
-  if ((S.faith || 0) < step.cost) return { ok: false, reason: `FP 不足（需 ${fmt(step.cost)}，当前 ${fmt(S.faith || 0)}）` };
-  const bonus = lineEpBonus(lineId); // §5.2：胜场累计的线内拍点加成（+20%/场）
-  // §七：拍点 EP 奖励每内容首通一次——回忆/转生重玩只回看剧情不重发（claimed 跨转生保留）。
-  line.claimed = line.claimed || {};
-  const cDict = line.claimed[era.id] || (line.claimed[era.id] = {});
-  const firstTime = !cDict[stepId];
-  const epGot = firstTime ? Math.round(step.epReward * (1 + bonus) * petReligionEpMult(S)) : 0;
-  S.faith -= step.cost;
-  spendRes('fp', step.cost); buyRes('fp');
-  S.ep = (S.ep || 0) + epGot;
-  if (epGot > 0) gainRes('ep', epGot);
-  dict[stepId] = 'done';
-  cDict[stepId] = true;
-  chronFeed(`${era.name} · ${step.title}：${step.story}${firstTime ? `（+${fmt(epGot)} EP${bonus > 0 ? `，含对决声势 +${Math.round(bonus * 100)}%` : ''}）` : '（回看）'}`, '战线');
+  const cost = campaignStepCost(step); // 只消耗 FP（含分宗见证者折扣）
+  if ((S.faith || 0) < cost) return { ok: false, reason: `FP 不足（需 ${fmt(cost)}，当前 ${fmt(S.faith || 0)}）` };
+  const task = startTimed(S, stepDays(step));
+  if (!task) return { ok: false, reason: '战线工期配置异常' };
+  S.faith -= cost;
+  spendRes('fp', cost); buyRes('fp');
+  // v5.2.0：付 FP 只起任务，剧情在到点时由 completeStep 播报（不在升级块里塞时长文案）。
+  line.stepTask = { eraId: era.id, stepId, ...task };
   save(S);
   dirty.religion = true;
-  notify(firstTime ? `[宗教] 战线 · ${step.title} 完成（+${fmt(epGot)} EP）` : `[宗教] 战线 · ${step.title} 回看完成`, 'good', `⚔️ ${step.title}：战线推进`);
-  // 本纪全部拍点亲手完成 → 直接「已同步」（内容都看过，无需付 FP 封存回看）→ eraAfterSync 推进下一纪。
-  // 同理覆盖回忆重放（A4）：回滚的纪重玩全 done 后经同一条路把游标推回原进度。
-  if (line.eraState === 'active' && (era.steps || []).every(st2 => dict[st2.id] === 'done')) {
-    line.eraState = 'synced';
-    const chNow = chapterNumOf(S);
-    const nextEra = eraAfterSync(line, def.eras, chNow);
-    if (nextEra) {
-      chronFeed(`「${era.name}」内容齐备——「${nextEra.name}」${chNow >= nextEra.floorCh ? '开拍' : `排上日程（第 ${nextEra.floorCh} 章后开拍）`}。`, '战线');
-      notify(`[宗教] 战线 · 「${nextEra.name}」${chNow >= nextEra.floorCh ? '开拍' : '排上日程'}`, 'good', `⚔️ ${nextEra.name}`);
-    } else {
-      chronFeed(`「${era.name}」内容齐备——「${def.name}」的故事仍在续写。`, '战线');
-    }
-  }
-  return { ok: true };
+  notify('', 'good', `⚔️ ${step.title}：推进中`);
+  return { ok: true, days: task.durDays, remain: timedRemainDays(line.stepTask, S), text: fmtRemainDays(timedRemainDays(line.stepTask, S)) };
 }
 
 export function syncSealed(lineId) {
@@ -765,24 +886,21 @@ export function syncSealed(lineId) {
   spendRes('fp', SYNC_COST); buyRes('fp');
   const curEra = (def.eras || [])[line.eraIdx || 0];
   const got = resolveSync(line, curEra);
-  let ep = 0;
   for (const id of got) {
     const step = curEra && (curEra.steps || []).find(st => st.id === id);
     if (!step) continue;
-    ep += step.epReward;
-    chronFeed(`已同步 · 回看「${step.title}」：${step.story}（+${fmt(step.epReward)} EP）`, '战线');
+    chronFeed(`已同步 · 回看「${step.title}」：${step.story}`, '战线');
   }
-  if (ep > 0) { S.ep = (S.ep || 0) + ep; gainRes('ep', ep); }
   // 同步后开下一纪（多纪推进；无下一纪=本线故事讲完一段，世界不关灯）
   const next = eraAfterSync(line, def.eras, chapterNumOf(S));
   if (next) {
     const reachable = chapterNumOf(S) >= (next.floorCh || 0);
     chronFeed(`「${next.name}」${reachable ? '现世——战线开拍' : `已排上日程——推进至第 ${next.floorCh} 章后开拍`}。`, '战线');
   }
-  chronFeed(`封存环 · 一键同步完成（补发 ${got.length} 拍${ep ? `，+${fmt(ep)} EP` : ''}）。已获进度与组织身份永久保留。`, '封存');
+  chronFeed(`封存环 · 一键同步完成（补发 ${got.length} 拍剧情）。已获进度与组织身份永久保留。`, '封存');
   save(S);
   dirty.religion = true;
-  notify(`[宗教] 战线已同步（补发 ${got.length} 拍）`, 'good', '⚔️ 封存环 · 同步完成');
+  notify('', 'good', '⚔️ 封存环 · 同步完成'); // v5.0：手动点击不写日志，仅 toast
   return { ok: true, got };
 }
 
@@ -798,8 +916,12 @@ export function orgLineOf(orgId) {
   return lineId ? FAITH_LINES.find(l => l.id === lineId) || null : null;
 }
 
+// v5.1.0-alpha 修复：宗室池只算「玩家当前路线可经营组织」的线程。
+//   此前只按 c.org 过滤——分宗后另一路线被封存，那些线程在宗教/班组两侧都不再展示，
+//   却仍留在 cultists 里持续吃 FP（用户实报「没有宗室线程还在扣 FP」）。判定统一走 orgChosen：
+//   未分宗时等同「发源地已落成」旧口径，分宗后只认 splitOrg。
 export function dutyPool(st = S) {
-  return (st.cultists || []).filter(c => c.org);
+  return (st.cultists || []).filter(c => c.org && orgChosen(c.org, st));
 }
 
 // v4.6.28 朝圣者编制制：空闲线程门槛（idleCount/orgGateMet）随派驻制一并下线——
@@ -885,11 +1007,10 @@ export function recruitPilgrim(orgId, st = S) {
   };
   st.cultists.push(newcomer);
   save(S);
-  dirty.religion = true;
   return { ok: true, cost };
 }
 
-// 朝圣者离编（解散）：直接移除，无线程级冷静期；对决败方的组织级冷静期在 stepRivalry 落账。
+// 朝圣者离编（解散）：直接移除，无线程级冷静期；对决败方的组织级冷静期在 duelRivalry 落账。
 export function disbandPilgrim(threadId, st = S) {
   const idx = (st.cultists || []).findIndex(x => x.id === threadId && x.org);
   if (idx < 0) return { ok: false, reason: '未在编制中' };
@@ -951,7 +1072,7 @@ export function stepDuty(dt, st = S) {
   if (duty.state !== 'dead') {
     for (const c of pool) {
       if (duty.off[c.org]) continue;
-      const o = st.religion.orgs[c.org] || (st.religion.orgs[c.org] = { lv: 0, startedAt: null, chips: 0, wins: 0, epBonus: 0, loyalty: 0 });
+      const o = st.religion.orgs[c.org] || (st.religion.orgs[c.org] = { lv: 0, startedAt: null, chips: 0, wins: 0, loyalty: 0 });
       o.loyalty = (o.loyalty || 0) + loyaltyPerSecOf(c) * dt;
     }
   }
@@ -1037,7 +1158,7 @@ export function buyWorldProducer(id, st = S) {
   st.religion.world[id] = (st.religion.world[id] || 0) + 1;
   save(S); dirty.religion = true;
   chronFeed(`${def.icon} ${def.name} 扩建至 ${st.religion.world[id]} 座——世界侧信仰锻造 +${(def.rate * st.religion.world[id]).toFixed(2)} FP/s`, '设施');
-  if (notifyFn) notifyFn(`[宗教] ${def.name} ×${st.religion.world[id]}`, 'good', '⚙️ 大世界设施');
+  if (notifyFn) notifyFn('', 'good', '⚙️ 大世界设施'); // v5.0：手动点击不写日志，仅 toast
   return { ok: true, level: st.religion.world[id] };
 }
 
@@ -1055,9 +1176,8 @@ export function stepWorld(dt, st = S) {
   if (r <= 0) return;
   let mult = faithTechMult() * (1 + 0.5 * (echoLv('echo_faith') || 0));
   mult *= policyMult('faith');
-  mult *= (1 + 0.10 * secretSanctumLv('star_hall'));
+  mult *= secretSanctumFactor('star_hall');
   mult *= researchMult('faith');
-  if (S.storyline === 'line_faith') mult *= 2;
   mult *= leaderGlobalMult();
   const cap = faithCap();
   if ((S.faith || 0) >= cap - 1e-9) return;
@@ -1111,7 +1231,7 @@ export function recapThreadGate(lineId, st = S) {
 }
 
 // 回忆：把「跳过的纪（过去纪 steps 有 pending）」或「玩完的当前纪（eraState synced）」重开为可推进态。
-// 拍点 EP 奖励按 claimed 首通登记不重发（转生重玩=回看剧情+重开驻扎/寻访）。
+// 剧情按 claimed 首通登记不重发；转生重玩=回看剧情+重开驻扎/寻访。
 export function recapEra(lineId, eraIdx = null, st = S) {
   if (!religionUnlocked()) return { ok: false, reason: '未解锁' };
   const def = FAITH_LINES.find(l => l.id === lineId);
@@ -1146,11 +1266,9 @@ export function recapEra(lineId, eraIdx = null, st = S) {
   line.eraIdx = target;
   line.eraState = chapterNumOf(S) >= (era.floorCh || 0) ? 'active' : 'dormant';
   for (const st2 of (era.steps || [])) dict[st2.id] = 'pending';
-  line.days = 0;
-  line.nextAt = beatGapAt(0);
-  // ann 不重置：残页「现世」播报是历史事件，回忆重开不该重播
-  chronFeed(`回忆 ·「${era.name}」重开——旧事重演，按节拍推进（拍点奖励不再重发）`, '斋志');
+  line.stepTask = null; // 回忆重开：上一纪未跑完的推进任务作废（不跨纪串账）
+  chronFeed(`回忆 ·「${era.name}」重开——旧事重演，从头再走一遍`,'斋志');
   save(S); dirty.religion = true;
-  if (notifyFn) notifyFn(`[宗教] 「${era.name}」已回忆重开`, 'good', '📖 斋志');
+  if (notifyFn) notifyFn('', 'good', '📖 斋志'); // v5.0：手动点击不写日志，仅 toast
   return { ok: true };
 }

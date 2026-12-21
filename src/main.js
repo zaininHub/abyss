@@ -1,21 +1,22 @@
 import { S, save, reset, SAVE_KEY, SAVE_VERSION } from './state.js'; // v2.5 ⑤：SAVE_KEY/SAVE_VERSION 供存档导出/导入
 import { fxBest, fxValue } from './core/effectEngine.js'; // v2.1 建筑驱动：点击暴击掷骰参数 // v4.6.51 反馈②：fxValue 供 DM 气泡建筑加成行
-import { fmtDepletionEta, epDepletionSec, fmtMultDelta, fmtRate } from './core/format.js'; // v3.12.0 反馈⑮：倍率 → 带符号百分比 // v3.10.2 ②：顶栏 EP 耗尽预估（纯函数） // v4.6.48 反馈①：极小数速率口径（DM 气泡 +0/s 修复）
-import { daysSince, MS_PER_DAY } from './core/time.js';
+import { fmtDepletionEta, epDepletionSec, fmtMultDelta, fmtRate, fmtRatePerDay} from './core/format.js'; // v3.12.0 反馈⑮：倍率 → 带符号百分比 // v3.10.2 ②：顶栏 EP 耗尽预估（纯函数） // v4.6.48 反馈①：极小数速率口径（DM 气泡 +0/s 修复）
+import { daysSince, MS_PER_DAY, gameNow, fmtGameDaySpan, SEC_PER_DAY } from './core/time.js';
+import { returnGiftOf, grantReturnGift, returnGiftActive } from './core/returnGift.js'; // v5.1.8：回归礼包（暂停结算同口径）
 import { fillChapterResources, fillChapterPromotion } from './core/devCheat.js'; // v4.3.31 隐藏测试命令（控制台一键补齐章节资源）// v4.3.37：fillChapterPromotion 只备「晋升出去」的条件，不代写章节
 import { switchHtml } from './core/uiSwitch.js'; // v4.3.30 反馈①：自动开关统一滑块（独立可点版）
 import {computeCps, staffSalaryPerSec, staffOutputPerSec, staffNetPerSec, cpsBreakdown, displayedDrainBreakdown, displayedDrainPerSec, totalDrainPerSec,
-  fmt, fmtTime, epStorageCap, clickMult, globalMult, setCollapseHooks, esDiscovered, collapseRemainMs,
-  prestigeNeed, prestigeGain, prestigeRpGain, bulkCostCalc, // v3.6.4 ④：两条购买路径同口径 QA 钩子（unitCost 已在下方导入）// v4.6.65：重写二次确认弹框显示可携带 RP
+  fmt, fmtTime, epStorageCap, clickMult, globalMult, setCollapseHooks, collapseRemainMs,
+  prestigeNeed, prestigeGain, bulkCostCalc, // v3.6.4 ④：两条购买路径同口径 QA 钩子（unitCost 已在下方导入）
   staffCost, focusCost, costMult, hasTech, petCount, elv, totalOwned, techCount,
   offlineRate, offlineCap, offlineEffRate, addEp, // v3.2.4 反馈⑤：offlineEffRate 统一离线效率口径（含离线协议研究）
-  tidePhaseInfo, tideMult, corruptionPenalty, purifierCleanRate, tickCorruption, echoLv, delveTechMult,
+  tidePhaseInfo, tideMultForPhase, corruptionPenalty, purifierCleanRate, tickCorruption, echoLv, delveTechMult,
   cancelCollapse, purgeCostFor, purgeDmFor, addDm, // v2.9.0：吞噬自救 + 主动净化经济
   wageDebtMult, wageKeepCostMult, // v1.3 C：四态徽章展示用（v4.2.3：wageLoseChance 随文案精简移出——概率不再对玩家展示）
   isLazy, lazyPendSec, // v2.7.1：线程懒惰态（EP 满上限惩罚）；倍率值直接读 BALANCE.lazy（v4.0.3 徽章只留状态名）// v4.6.53 反馈①：怠工前倒计时（将怠工态）
-  rpDistillRate, vehicleDmPerMin, vehicleEpPerDm, vehicleRateMult, probeFlowPerSec, rpEffScale, rpProdPerSec, abyssFishbowlLevel, hasAbyssMarket, // v2.7.4 ⑦：RP 蒸馏效率 // v3.2.2 ①：DM 探采快捷开关解锁判定 // v3.3.3 反馈③：RP 效率递增 // v4.6.51 反馈②：DM 气泡乘区行 // v4.8.8：RP 气泡与工坊卡同源
+  rpDistillRate, vehicleDmPerMin, vehicleEpPerDm, vehicleRateMult, probeFlowPerSec, rpProdPerSec, abyssFishbowlLevel, hasAbyssMarket, // v2.7.4 ⑦：RP 蒸馏效率 // v3.2.2 ①：DM 探采快捷开关解锁判定 // v3.3.3 反馈③：RP 效率递增 // v4.6.51 反馈②：DM 气泡乘区行 // v4.8.8：RP 气泡与工坊卡同源
   multBreakdown, drainMultBreakdown, addRp, addPt, rpCap, dmCap, ptCap, focusPerLevel, unitCost, fmtRes,
-  corruptionCap, researchMult, clampRunResourceBalances, spendRes, esCost, esGain } from './modules/economy.js'; // v3.10.2 ④：上限回落钳制 // v3.7.0 QA：腐化上限 / 研究读侧 // v2.8.22 ④：加成明细悬浮 + v2.8.30 专注曲线 // v3.4.1 ④：资源数值统一口径 // v3.12.13：资源增减统计（任务进度口径） // v4.2.6：esCost 走 economy 单参包装（闭包读 S.eternal，QA 钩子与产品读侧同源） // v4.2.8：esGain 供分章节推演累计晋升 ES 奖励（纯读函数）
+  corruptionCap, researchMult, clampRunResourceBalances, spendRes, esCost, esGain, discoverEs } from './modules/economy.js'; // v3.10.2 ④：上限回落钳制 // v3.7.0 QA：腐化上限 / 研究读侧 // v2.8.22 ④：加成明细悬浮 + v2.8.30 专注曲线 // v3.4.1 ④：资源数值统一口径 // v3.12.13：资源增减统计（任务进度口径） // v4.2.6：esCost 走 economy 单参包装（闭包读 S.eternal，QA 钩子与产品读侧同源） // v4.2.8：esGain 供分章节推演累计晋升 ES 奖励（纯读函数）
 // v2.0：特殊任务 + 彩蛋系统（从 events.js 提取，打破 main.js ↔ events.js 循环依赖）
 import { checkEasterEggs } from './modules/progression.js';
 // v2.5.4 ①：快照存档（最多 3 槽 / 覆盖当前本地游戏 / 二级确认）
@@ -23,24 +24,24 @@ import { saveSnapshot, coverOldest, listSnapshots, snapshotData, deleteSnapshot,
 // v3.10.4 ④：导入模式（'current' = 覆盖当前；'snapshot' = 导入为新快照）；模块级声明，供模块级的 importSave 读取
 let importMode = 'current';
 // v2.0：故事线管理器
-import { getCurrentStoryline, loadStoryline, lockStorylineSwitch, getStorylinePackage } from './core/storylineManager.js';
+import { loadStoryline } from './core/storylineManager.js';
 import { tickProjects, claimProject, spawnProject, maxProjects, normalizeProjectGoals, setProjectLogFn, rewardText } from './modules/projects.js';
-import { tickReligion, renderReligionPanel, bindReligionPanel, canUnlockReligion, setReligionLogFn, setReligionToastFn, refreshReligionAffordability } from './modules/religions.js'; // v2.8.26 ④
+import { tickReligion, renderReligionPanel, bindReligionPanel, canUnlockReligion, religionRivalryReady, setReligionLogFn, setReligionToastFn, refreshReligionAffordability } from './modules/religions.js'; // v2.8.26 ④
 import { dutyFpDrainPerSec } from './modules/faithChronicle.js'; // v4.6.64：FP 气泡显示宗室线程消耗
 import { renderPolicyPanel, bindPolicyPanel, setPolicyLogFn, setPolicyToastFn } from './modules/policies.js';
-import { policyOpenGroups, hasPendingPolicy, policyMult, POLICY_GROUPS, POLICY_KEY_LABEL } from './data/policies.js';
+import { policyOpenGroups, hasPendingPolicy, policyPickCooldown, policyMult, POLICY_GROUPS, POLICY_KEY_LABEL } from './data/policies.js';
 import { tickDelve, renderDelvePanel, bindDelvePanel, canUnlockDelve, delveUnlocked, setDelveLogFn, setDelveToastFn } from './modules/delve.js';
-import { tickBazaar, renderBazaarPanel, bindBazaarPanel, canUnlockBazaar, bazaarUnlocked, setBazaarLogFn, setBazaarToastFn, bazaarTrades } from './modules/bazaar.js'; // v4.6.1：集市进度 QA 钩子 // v3.0.0：深渊集市（大模块）
-import { religionUnlocked, faithCap, templeFaithPerSec, praiseRate, secretSanctumLv } from './data/religions.js'; // v3.4.9 反馈⑧：FP 上限进顶栏 // v4.6.51 反馈②：FP/虔诚气泡乘区读侧（星辰回廊/赞颂转化率）
-import { renderShop, renderThreadShop, renderVehicles, renderDmShop, renderBuildings, renderV21Buildings, renderCrossroadBuildings, renderFamilyUpgrades, renderOfflineUpgrades, refreshShopAffordability, refreshShopItem, refreshV21Item, refreshShopChain, renderRpFamily, renderResearchUpgrades, renderAtriumDistill, renderAtriumSwitch, renderHatchUpgrade, setToastFn, researchUpgCost, RP_GROUPS, buyUpgrade, researchResourceUnlocked, RESEARCH_RES_ANCHORS, bindFoldToggle } from './modules/shop.js'; // v3.7.0 QA：研究分组 + 自动玩家走真实购买入口 // v2.3.1 ⑥：setBulk/getBulk 移除；v2.8.2 ④：renderRpFamily（RP 加成组） // v4.2.5 ①：bindFoldToggle 导出（研究点/科技树/遗物纯类目 h3 统一折叠）
+import { religionUnlocked, faithCap, templeFaithPerSec, praiseRate, secretSanctumLv, secretSanctumFactor } from './data/religions.js'; // v3.4.9 反馈⑧：FP 上限进顶栏 // v4.6.51 反馈②：FP/虔诚气泡乘区读侧（星辰回廊/赞颂转化率）
+import { renderShop, renderThreadShop, renderDmShop, renderBuildings, renderV21Buildings, renderFamilyUpgrades, refreshShopAffordability, refreshShopItem, refreshV21Item, refreshShopChain, renderRpFamily, renderResearchUpgrades, renderAtriumDistill, renderAtriumSwitch, renderHatchUpgrade, renderProbeUpgrade, renderProbeSwitch, setToastFn, researchUpgCost, RP_GROUPS, buyUpgrade, researchResourceUnlocked, RESEARCH_RES_ANCHORS, bindFoldToggle } from './modules/shop.js'; // v3.7.0 QA：研究分组 + 自动玩家走真实购买入口 // v2.3.1 ⑥：setBulk/getBulk 移除；v2.8.2 ④：renderRpFamily（RP 加成组） // v4.2.5 ①：bindFoldToggle 导出（研究点/科技树/遗物纯类目 h3 统一折叠）
 import { EXPAND_KEY, anchorShown, anchorDone, riftShown, petsModuleUnlocked, starChartUnlocked } from './modules/disclosure.js'; // v2.3.1 缺陷④清档回收 + ①锚点判定（rev18 9.1/9.2）；v3.7.2 ①：异兽模块唯一解锁判定源
 import { shapesUnlocked, bindShapeGrid, renderShapeGrid } from './modules/shapes.js'; // v4.1.0：异形——tab 门控放宽谓词 + 分区渲染/点击绑定
 import { rollProfession, aiSuggestedProfession, tickThreads, autoAssignThreads, leaderCount, leaderGlobalMult, leaderLvOf, canBind, bindThread, unbindThread, releaseAllThreads, converterThreadBoost, threadLevelFromXp, converterEnabled, converterUnlocked, unlockedConverterIds, threadBindOutputFactor, threadBindSalaryFactor, setConverterEnabled, converterCapacity, converterLoad } from './modules/threadBinding.js'; // v3.6.5 ①~③：岗位容量 QA 钩子 // v3.3.0 线程绑定系统 // v3.3.1：转化器开关统一口径 // v3.6.3 ③：岗位解锁唯一判定源 // v4.3.23 反馈①：levelUpLeader/leaderSalaryPerSec 下线
 // v3.0.0 测试性解耦：侧效工具（日志/toast/脏检查/确认框）下沉到 DOM 无关的 core 模块，
 // 使 shop/expedition/echoShop/rift/tech 可在纯 Node 下单测，浏览器行为不变。
 import { dirty, log, toast, askConfirm, registerConfirmHooks, bindConfirmButtons, paintLogs } from './core/runtime.js';
-import { gateOpen, chapterAtLeast, CHAPTER_GATES } from './core/chapterGates.js'; // v4.2.0：章节门禁（一章一新模块） // v2.3.0：提示文案章号取表
-import { renderTech, refreshTechState, renderEternal, buyTech, buyEternal } from './modules/tech.js';
+import { gateOpen, CHAPTER_GATES } from './core/chapterGates.js'; // v4.2.0：章节门禁（一章一新模块） // v2.3.0：提示文案章号取表 // v5.2.5：顶栏取消槽位竞争后 chapterNumOf 不再使用
+import { GAMEPLAYS } from './data/gameplays.js'; // 5.3：全局建造队列总览标签
+import { renderTech, refreshTechState, buyTech } from './modules/tech.js';
 import { ETERNALS } from './data/eternals.js'; // v4.2.6：分章节推演自动玩家购买永恒矩阵（QA 钩子；esCost 走 economy 包装版）
 import { getTechs } from './core/provider.js'; // v3.11.0：30 天推演经产品真实入口购买「自动研究」
 import { tickWages, setWageLogFn, setWageToastFn } from './modules/wages.js'; // v1.3 C
@@ -54,32 +55,36 @@ import { tickAI, renderAiPanel, setAiLogFn, setAiUiRefreshFn, aiUnlocked, aiHire
 import { AI_ACTIONS, AI_ACTION_IDS, AI_ACTION_SWITCH_KEYS, AI_CREW_REQUIRED_IDS,
   ALL_OFF_SWITCH_KEYS, AI_ACTION_GROUPS, maxCycleCrewDemand, crewSizeOf, groupRankOf } from './core/aiActionRegistry.js'; // v3.11.0：自动化动作声明层 QA 钩子；v3.11.2：消耗→常驻班组，重命名派生清单
 import { renderRelics, buyRelic, buyPurifier, setRelicsLogFn, setRelicsToastFn, refreshRelicAffordability } from './modules/relics.js';
+import { renderRacingPanel, racePanelActions } from './modules/racingPanel.js'; // v5.2.1：深渊赛车类目
+import { stepRacing, racingActionable } from './modules/racing.js';
+import { stepAbyssWork } from './modules/abyssWork.js'; // v5.2.2：逐项工期结算 QA 钩子
 import { renderMirror, handleMirrorClick, mirrorVisible } from './modules/mirror.js'; // v2.5.0：镜像协议（契约 / 算力战争 / 三方议会） // v2.7.0：深渊遗物；v2.8.22 ⑥：净化节点；v2.8.26：DM 灰态每秒刷新
 import { relicsUnlocked, RELICS, relicLevel, relicMult } from './data/relics.js'; // v2.7.0：遗物入口门控；v3.3.7 反馈①：结构签名 // v4.6.51 反馈②：VS 气泡烙印乘区行
 import { relicsTabOpen } from './core/unlocks.js'; // v2.4.0：遗物/探采 tab 只按「章节 ∧ 裂隙」开放（DM 不再是入口前置）
 import { accessStage } from './core/access.js'; // v2.6.0：解锁三态（open / gated=???灰显 / hidden=不显示）
-import { renderPetGrid, renderPetFloat, gainPetExp, activePetIds, refreshPetsAffordability, petStarving, ptHatchUpgCost, setPetDeathNotify } from './modules/pets.js'; // v4.6.1：孵化价 QA 钩子 // v2.8.26：PT 灰态每秒刷新 // v3.2.3 反馈⑥：休战过渡日志 // v4.6.30：饿死通知（维持结算移入 resourceFlows，v4.6.42 改「饿了才吃」口径）
-import { renderPrestige, renderTalentModal, doPrestige, canPrestige, prestigeEchoGain, prestigePanelVisible } from './modules/prestige.js';
-import { gateTasks, taskDone, taskProgress, prestigeTasksReady, chapterTasksReady, prestigeGateOpen, tasksFor as chapterTasks } from './modules/tasks.js'; // v4.5.0：晋升/章节职守门
+import { renderPetGrid, renderPetFloat, gainPetExp, activePetIds, refreshPetsAffordability, petStarving, ptHatchUpgCost, petFoodCap, petSnackCap, setPetDeathNotify } from './modules/pets.js'; // v4.6.1：孵化价 QA 钩子 // v2.8.26：PT 灰态每秒刷新 // v3.2.3 反馈⑥：休战过渡日志 // v4.6.30：饿死通知（维持结算移入 resourceFlows，v4.6.42 改「饿了才吃」口径）
+import { renderArchive, renderTalentModal, doPrestige, canPrestige, prestigeEchoGain, prestigePanelVisible } from './modules/prestige.js';
+import { tasksNeeded, doneTaskCount, taskProgress, prestigeTasksReady, chapterTasksReady, prestigeGateOpen, tasksFor as chapterTasks } from './modules/tasks.js'; // v4.5.0：晋升/章节职守门
 import { renderEchoShop } from './modules/echoShop.js'; // v4.2.X：轮回移除，回响商店并入晋升面板
-import { moduleVisible, buyModuleUnlock } from './modules/moduleUnlocks.js'; // v3.12.0 反馈⑬：职级点买断大模块
 import { isStageUnlocked } from './core/progressive.js';
 import { checkGate, getAllGates } from './core/gates.js';
 import { chapterRank, chapterProgress, chapterCode, chapterSeq, getStorylineEvents, getStorylinePets, validateEvent } from './core/storylineContent.js'; // v3.7.0：章节 ID 统一口径
+// v5.3 测试钩子：只发资源，不代写章节/晋升（供控制台与跨章节测试脚本使用）
+import { starState, addStarCore, galacticState } from './modules/starState.js';
 import { lineRule, lineFlag, allLineRuleKeys, LINE_RULE_LABELS } from './core/lineRules.js'; // v3.7.0 QA
 import { maybeTriggerEvent, peekNextEvent, eventPool } from './modules/events.js';
-import { applyOffline, renderOfflinePanel } from './modules/offline.js';
+import { applyOffline } from './modules/offline.js';
 import { renderStoryBar, currentChapter } from './modules/story.js';
-import { tickRift, renderRift, renderRiftPanel, refreshRiftAffordability, buyRiftUpgrade, abortRiftExpedition, discoverDm, riftEtaSec, riftNextSec, fmtEta, riftUpgradeLevel, riftPurgeCostMult, riftThreadsReady, riftLevelOf, riftLevelTech, buyRiftLevelTech } from './modules/rift.js'; // v3.6.4 ①：裂隙等级 QA 钩子 // v3.3.9 反馈⑤：裂隙等级科技（v4.3.14 反馈③迁入裂隙模块）// v3.4.9：自动净化/净化成本倍率 // v3.6.2 反馈②：线程解锁门槛 // v4.3.24 反馈①：升级需求悬浮气泡
+import { tickRift, renderRift, renderRiftPanel, refreshRiftAffordability, buyRiftUpgrade, abortRiftExpedition, discoverDm, riftEtaSec, riftNextSec, fmtEta, fmtSecDays, riftUpgradeLevel, riftPurgeCostMult, riftThreadsReady, riftLevelOf, riftLevelTech, buyRiftLevelTech, setAbyssSubTab } from './modules/rift.js'; // v3.6.4 ①：裂隙等级 QA 钩子 // v3.3.9 反馈⑤：裂隙等级科技（v4.3.14 反馈③迁入裂隙模块）// v3.4.9：自动净化/净化成本倍率 // v3.6.2 反馈②：线程解锁门槛 // v4.3.24 反馈①：升级需求悬浮气泡
 import { ensureAbyssGaze, setGazeInteract } from './modules/abyssGaze.js'; // v3.4.2：凝视深渊彩蛋——重载后常驻裂开
 import { ensureWishWell, initWishWell, ensureFarewellGift, initFarewellGift, tickFarewellRecall } from './modules/wishDock.js';
-import { tickExpeditions, tickColonies, renderExpeditions, refreshExpeditionAffordability, GALAXIES, galaxyUnlocked } from './modules/expedition.js'; // v4.6.1：星图分章门禁 QA 钩子 // v3.0.5 反馈②：星图/宇宙可购态快刷
+import { tickExpeditions, tickColonies, renderExpeditions, refreshExpeditionAffordability, expeditionActionable, GALAXIES, galaxyUnlocked } from './modules/expedition.js'; // v4.6.1：星图分章门禁 QA 钩子 // v3.0.5 反馈②：星图/宇宙可购态快刷
 import { UPGRADES } from './data/upgrades.js';
 import { CHAPTERS } from './data/chapters.js'; // v2.8.15：Wiki 章节讲解
 import { WIKI_SECTIONS, WIKI_GROUPS, wikiUnlocked } from './data/wiki.js'; // v2.9.0：体系化百科（KG 风格）；v3.12.6 ⑨：玩法索引分组
 import { PETS } from './data/pets.js';
 import { MOOD_MULT, CONVERTERS } from './data/threads.js'; // v3.6.5 ⑤：招募自动安置的岗位名
-import { BALANCE } from './data/balance.js';
+import { BALANCE, hatchCfgFor } from './data/balance.js';
 // v3.8.0 核心玩法抽象：资源流引擎（声明 → 求值 → 消费），主循环不再内联任何结算公式
 import { runFlows, flowStats, flowLedger, flowErrors, FLOW_PHASES, flowMultiplier } from './core/flowEngine.js';
 import './systems/resourceFlows.js'; // 副作用：注册全部资源流（必须在 tick 之前完成）
@@ -114,12 +119,11 @@ import { createGameLoop } from './core/gameLoop.js'; // v4.6.11：主循环
 import { createCollapseChoice } from './ui/collapseChoice.js'; // v4.6.12：深渊抉择
 // v3.10.0：新玩法「相位共鸣」
 import { RESONANCE_FOCI, RESONANCE_TUNING, RESONANCE_UNLOCK, DEFAULT_RESONANCE,
-  resonanceUnlocked, resonanceState, resonanceSummary, resonanceMult,
-  setResonanceEnabled, toggleResonanceEnabled, setResonanceFocus } from './core/resonance.js';
+  resonanceUnlocked, resonanceState, resonanceSummary,
+  chooseResonanceOption, setResonanceEnabled, toggleResonanceEnabled, setResonanceFocus } from './core/resonance.js';
 
-// v4.0.8 反馈①：共鸣焦点图标改三角形族（与编排策略的方块/菱形族区分）——
-// 四条管线四种不同的三角形：实心上 ▲ / 空心 △ / 实心下 ▼ / 空心下 ▽。
-const RES_FOCUS_ICONS = { ep: '▲', rp: '△', pt: '▼', dm: '▽' };
+// v5.4.3：四种相位图标用清晰不同的图形（潮汐/天平/退潮箭头/乱流漩涡），避免四个三角难分辨。
+const RES_FOCUS_ICONS = { ep: '🌊', rp: '⚖️', pt: '⬇️', dm: '🌀' };
 
 const app = document.getElementById('app');
 
@@ -150,8 +154,8 @@ function renderOrchestrationPanel() {
   // 结构签名去重：2s 兜底刷新与潮汐相位变化都不重建按钮（防慢速点击被吞 / hover 闪烁）
   // v3.9.0：排班表 / 当前相位 / 解锁态一并进签名；v3.10.0 补共鸣开关 / 层数 / 焦点
   const sig = `${unlocked}|${st.mode}|${auto}|${active.id}|${summary.map(x => x.mult).join(',')}`
-    + `|S:${schedOK ? sched.join('.') : '-'}|P:${auto ? S.tidePhase : -1}`
-    + `|R:${res.unlocked ? 1 : 0}:${res.enabled ? 1 : 0}:${res.layers}:${res.focus}`;
+    + `|S:${schedOK ? sched.join('.') : '-'}|P:${S.tidePhase}`
+    + `|R:${res.unlocked ? 1 : 0}:${res.enabled ? 1 : 0}:${res.layers}:${res.focus}:${res.currentFocus}:${res.phaseMatches}:${res.effectMult}`;
   if (el._orchSig === sig) return;
   el._orchSig = sig;
 
@@ -179,23 +183,33 @@ function renderOrchestrationPanel() {
   }
   html += `</div></section>`;
 
-  // ===== 块二：相位共鸣（开关 + 焦点三角按钮 + 共鸣倍率 + 层数） =====
-  // v4.0.0 反馈④：共鸣与编排同级——一个开关 + 四种焦点按钮同排；倍率读数与层数保留。
-  // v4.0.8 反馈①：共鸣图标整族三角形（开=▲ / 四种焦点不同三角），与编排方/菱形族区分。
-  // v4.1.0 反馈③：层数压缩为「0/20」跟在焦点后（nowrap）；焦点管线的倍率前显示其三角标。
+  // ===== 块二：相位共鸣（强化当前相位效果，与效能编排的资源倍率解耦） =====
+  // v4.3.11 反馈④：共鸣未解锁时整块不展示（旧预告行已删除）。
   if (res.unlocked) {
+    const tideOn = res.enabled && res.focus === 'tide';
+    const focus = RESONANCE_FOCI.find(f => f.id === res.effectiveFocus) || RESONANCE_FOCI[0];
+    const effectPct = Math.round((res.effectMult - 1) * 100);
+    const effectText = res.enabled && res.layers > 0
+      ? (res.phaseMatches ? `当前相位效果 +${effectPct}%` : `未对齐${focus.name}：当前相位效果不提升`)
+      : '未叠层：当前相位效果不提升';
+    const tideTip = tideOn
+      ? `随潮汐共鸣 · 再次点击关闭共鸣`
+      : '随潮汐共鸣：层数越高，当前相位效果越强';
     html += `<section class="orch-block" data-orch-block="resonance">`;
     html += blockTitle('▲', '相位共鸣');
     html += `<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin:8px 0 6px">
-      <button class="btn-mini" data-res-toggle="1" aria-label="切换相位共鸣开关" aria-pressed="${res.enabled}" title="相位共鸣 ${res.layers}/${res.maxLayers} 层" style="min-height:28px;min-width:28px;display:inline-flex;align-items:center;justify-content:center;${res.enabled ? 'border-color:var(--accent);color:var(--accent);' : ''}">${res.enabled ? '▲' : '△'}</button>
-      ${RESONANCE_FOCI.map(f => `<button class="btn-mini" data-res-focus="${f.id}" title="共鸣焦点改为${f.name}" aria-label="共鸣焦点改为${f.name}" aria-pressed="${res.focus === f.id}" style="min-width:28px;min-height:28px;display:inline-flex;align-items:center;justify-content:center;${res.focus === f.id ? 'border-color:var(--accent);color:var(--accent);' : ''}">${RES_FOCUS_ICONS[f.id] || f.icon}</button>`).join('')}
-      <span style="font-size:10.5px;color:var(--text-3);margin-left:auto;white-space:nowrap" title="相位共鸣层数（每 12 秒 +1，换相位减半）">${res.layers}/${res.maxLayers}</span>
+      <button class="btn-mini" data-res-toggle="1" data-res-tide="1" aria-label="随潮汐共鸣" aria-pressed="${tideOn}" title="${tideTip}" style="min-height:28px;min-width:28px;padding:2px 5px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;${tideOn ? 'border-color:var(--accent);color:var(--accent);' : ''}">随潮汐共鸣</button>
+      ${RESONANCE_FOCI.map(f => {
+        const on = res.enabled && res.focus === f.id;
+        const tip = on ? `固定焦点：${f.name} · 再次点击关闭共鸣` : `固定焦点：${f.name}`;
+        return `<button class="btn-mini" data-res-focus="${f.id}" title="${tip}" aria-label="固定焦点：${f.name}" aria-pressed="${on}" style="min-width:28px;min-height:28px;display:inline-flex;align-items:center;justify-content:center;${on ? 'border-color:var(--accent);color:var(--accent);' : ''}">${RES_FOCUS_ICONS[f.id] || f.icon}</button>`;
+      }).join('')}
+      <span class="res-layer-info" style="font-size:10.5px;color:var(--text-3);margin-left:auto;white-space:nowrap" data-tip="效果 +${effectPct}%，减益效果减少，增益增加">共鸣 ${res.layers}/${res.maxLayers} 层</span>
     </div>
+    <div style="font-size:10.5px;color:var(--text-2);margin-bottom:4px">${effectText}</div>
     <div class="orch-mult-grid" style="display:grid;grid-template-columns:repeat(2,1fr);gap:2px 12px;font-size:10.5px;color:var(--text-2);margin-bottom:6px">
-      ${res.rows.map(r => `<div style="white-space:nowrap"><span aria-hidden="true" style="${r.focused ? 'color:var(--accent)' : 'opacity:.35'}">${RES_FOCUS_ICONS[r.key] || r.icon}</span> ${r.label} <b class="mono" style="color:${r.mult > 1.0001 ? 'var(--good,#3fb950)' : r.mult < 0.9999 ? 'var(--warn)' : 'var(--text-3)'}">×${r.mult.toFixed(2)}</b></div>`).join('')}
+      ${res.rows.map(r => `<div class="res-phase-row${r.current ? ' current' : ''}${r.focused ? ' focused' : ''}" data-phase-idx="${r.phase}" tabindex="0" aria-label="${r.label}效果" style="white-space:nowrap"><span aria-hidden="true" style="${r.focused ? 'color:var(--accent)' : 'opacity:.35'}">${RES_FOCUS_ICONS[r.key] || r.icon}</span> ${r.label}</div>`).join('')}
     </div></section>`;
-  // v4.3.11 反馈④：共鸣未解锁时整块不展示——v4.3.5 反馈④ 的「预告行」用户实测后仍嫌
-  //   「展示并写明无用文案」（预告没有可操作内容，纯占位）；番外章节树与 wiki 已承担指引职责。
   }
   el.innerHTML = html;
   placeTideSchedPop(); // v4.0.0 ⑤：fixed 浮层按触发按钮视口坐标重定位
@@ -249,34 +263,23 @@ function bindOrchestrationPanel() {
     if (!btn) return;
     if (btn.dataset.orchMode) {
       // v4.0.6 反馈①：五个选项互斥——选中具体策略即退出潮汐排班并固定该策略。
-      const wasAuto = orchestrationState(S).autoTide;
       if (!chooseOrchestrationMode(S, btn.dataset.orchMode)) return;
-      log(wasAuto
-        ? `效能编排：退出潮汐排班，固定「${effectiveMode(S).name}」`
-        : `效能编排：切换为「${effectiveMode(S).name}」`, 'good');
     } else if (btn.dataset.orchAuto) {
       // v4.0.6 反馈①：潮汐排班只是选项之一——已选中时再点不产生动作（不做「再点关闭」）。
       if (orchestrationState(S).autoTide) return;
       if (!chooseOrchestrationAutoTide(S)) return;
-      log('效能编排：切换为「潮汐排班」', 'good');
     } else if (btn.dataset.orchSlot !== undefined) {
       // v3.9.0：潮汐预案——逐相位改写排班表（非法/未解锁写入由读侧单一真源拦截）
       const slot = Number(btn.dataset.orchSlot);
       const modeId = btn.dataset.orchSlotMode;
       if (!setOrchestrationPhaseMode(S, slot, modeId)) return;
-      const nm = (ORCHESTRATION_MODES.find(m => m.id === modeId) || {}).name || '';
-      log(`潮汐预案：${TIDE_PHASE_NAMES[slot]}改排「${nm}」`, 'good');
     } else if (btn.dataset.resToggle) {
-      // v3.10.0：相位共鸣开关（未解锁写入由读侧单一真源拦截）
-      if (!toggleResonanceEnabled(S)) return;
-      log(`相位共鸣：${resonanceState(S).enabled ? '开启' : '关闭'}`, 'good');
+      // v5.2.23：第一个选项「随潮汐共鸣」——与四固定焦点互斥（未解锁写入由读侧单一真源拦截）
+      if (!chooseResonanceOption(S, 'tide')) return;
     } else if (btn.dataset.resFocus) {
-      if (!setResonanceFocus(S, btn.dataset.resFocus)) return;
-      const f = RESONANCE_FOCI.find(x => x.id === btn.dataset.resFocus);
-      log(`相位共鸣：焦点改为「${f ? f.name : ''}」`, 'good');
+      if (!chooseResonanceOption(S, btn.dataset.resFocus)) return;
     } else if (btn.dataset.orchScheduleReset) {
       if (!resetOrchestrationSchedule(S)) return;
-      log('潮汐预案：恢复默认排班', 'good');
     } else return;
     dirty.orchestration = true; dirty.top = true; dirty.hero = true;
     renderOrchestrationPanel();
@@ -285,80 +288,29 @@ function bindOrchestrationPanel() {
 
 // v3.12.7 ③：故事线正文抽成纯模板函数——右列窄卡与放大弹窗共用同一份树，
 //   避免「弹窗里是另一套渲染」的两头维护。
+// v5.2.11：岔路口立誓玩法与三条故事线分支整体下线——面板只保留主线章节树（与线解耦）。
 function storylineBodyHtml() {
-  const current = getCurrentStoryline();
-  const completed = S.storylinesCompleted || [];
-  const crossById = (BALANCE.crossroadBuildings || []).find(b => b.id === S.crossroadLockedBy);
   // v3.3.1 反馈⑧：面板标题已在 index.html（#storyline-h3）——此处不再重复输出「故事线」行
   let html = '';
-  // v3.12.12 反馈⑨：故事线改为「章节树状结构」——主干按 S.chapter 渲染主线章节
-  //   （第一章（剧情）/ 第二章（剧情）/ …），与具体故事线解耦，为将来岔路做铺垫；
-  //   选定故事线后其变体章节作为分支挂在主干之后（同 .sl-forest 结构）。
   const cur = currentChapter(S, CHAPTERS);              // 主干当前章节（含 S.chapter 权威下限）
-  const curName = getStorylinePackage(current)?.name || current;
   const storedNum = parseInt(S.chapter, 10) || 1;
   const mainIndex = Math.max(
     storedNum,
     typeof cur.id === 'number' ? cur.id : (parseInt(String(cur.id), 10) || storedNum)
   );
-  html += `<div style="color:var(--text-2);font-size:11.5px;margin-bottom:8px">当前剧情：<b style="color:var(--purple)">${cur.name}</b>${current !== 'default' ? ` · 路线：<b>${curName}</b>` : ''}</div>`;
-  if (crossById) {
-    html += `<div style="color:var(--text-2);font-size:11.5px;margin-bottom:8px">立誓建筑：<b>${crossById.name}</b>（本轮锁定该命运线，转生后岔路口重新开放）</div>`;
-  } else if (S.crossroad === 'open') {
-    html += `<div style="color:var(--warn);font-size:11.5px;margin-bottom:8px">命运的岔路口已开放——在下方岔路口立誓锁定走向，或保持中立</div>`; // v3.2.1 反馈③：去除「不买不锁，可一路走到终章」占位说明
-  } else if (S.crossroad === 'inactive') {
-    html += `<div style="color:var(--text-3);font-size:11.5px;margin-bottom:8px">推进主线至第五章后，命运的岔路口将开放</div>`;
-  }
-  // 已完成的故事线（多周目解锁）
-  if (completed.length > 0) {
-    html += `<div style="margin-top:12px;color:var(--text-2);font-size:11px">已完成：${completed.map(id => getStorylinePackage(id)?.name || id).join('、')}</div>`;
-  }
-  // v3.12.12 反馈⑨：先渲染主干（主线章节，与故事线解耦），再挂选定故事线的变体分支。
-  const mainChs = CHAPTERS.filter(ch => typeof ch.id === 'number' && ch.id <= mainIndex);
-  const ALL_LINES = ['line_abyss', 'line_order', 'line_faith'];
-  const branchLines = ALL_LINES.filter(id => id === current || completed.includes(id));
-  if (mainChs.length > 0 || branchLines.length > 0) {
-    html += `<div class="sl-forest">`;
-    // —— 主干：主线章节 1..mainIndex ——
-    if (mainChs.length > 0) {
-      html += `<div class="sl-line"><div class="sl-line-name">主线剧情</div><div class="sl-tree">`;
-      mainChs.forEach((ch, i) => {
-        const last = i === mainChs.length - 1;
-        const mark = ch.id === mainIndex ? '<span class="sl-cur">当前</span>' : '';
-        const label = (ch.id >= 1 && ch.id <= 18) ? `第${ch.id}章（剧情）` : ch.name;
-        const theme = ch.name.replace(/^第[^·]*·\s*/, '');
-        html += `<div class="sl-node${last ? ' last' : ''}"><div class="sl-ch-name">${label}${mark}</div>`;
-        html += `<div class="sl-ch-desc">${theme}：${ch.desc}</div></div>`;
-      });
-      html += `</div></div>`;
-    }
-    // —— 分支：选定故事线的变体章节（为岔路铺垫）——
-    for (const id of branchLines) {
-      const pkg = getStorylinePackage(id);
-      if (!pkg) continue;
-      const chs = (pkg.data && pkg.data.chapters && pkg.data.chapters.append) || []; // 章节数据在 pkg.data.chapters 下
-      const seenChs = (S.chaptersUnlocked && S.chaptersUnlocked[id]) || [];
-      const nodes = [];
-      // v3.12.6 ⑦：树只挂「已解锁」的章节（cond 成立 或 写进 chaptersUnlocked），不再顺次外推。
-      for (const ch of chs) {
-        let ok = false;
-        try { ok = !!ch.cond(S); } catch (e) { /* cond 内部异常按未解锁处理 */ }
-        const code = chapterCode(ch.id);
-        if (seenChs.includes(code) || seenChs.includes(chapterSeq(ch.id))) ok = true;
-        if (ok) nodes.push(ch);
-      }
-      if (!nodes.length) continue;
-      html += `<div class="sl-line"><div class="sl-line-name">${pkg.name}${id === current ? '<span class="sl-cur">当前</span>' : ''}</div>`;
-      html += `<div class="sl-tree">`;
-      nodes.forEach((ch, i) => {
-        const last = i === nodes.length - 1;
-        html += `<div class="sl-node${last ? ' last' : ''}"><div class="sl-ch-name">${ch.name}</div>`;
-        if (ch.desc) html += `<div class="sl-ch-desc">${ch.desc}</div>`;
-        html += `</div>`;
-      });
-      html += `</div></div>`;
-    }
-    html += `</div>`;
+  html += `<div style="color:var(--text-2);font-size:11.5px;margin-bottom:8px">当前剧情：<b style="color:var(--purple)">${cur.name}</b></div>`;
+  const mainChs = CHAPTERS.filter(ch => typeof ch.id === 'number' && ch.id <= mainIndex).reverse(); // 5.x-alpha 反馈④：故事线倒叙（最新章节在上）
+  if (mainChs.length > 0) {
+    html += `<div class="sl-forest"><div class="sl-line"><div class="sl-line-name">主线剧情</div><div class="sl-tree">`;
+    mainChs.forEach((ch, i) => {
+      const last = i === mainChs.length - 1;
+      const mark = ch.id === mainIndex ? '<span class="sl-cur">当前</span>' : '';
+      const label = (ch.id >= 1 && ch.id <= 18) ? `第${ch.id}章（剧情）` : ch.name;
+      const theme = ch.name.replace(/^第[^·]*·\s*/, '');
+      html += `<div class="sl-node${last ? ' last' : ''}"><div class="sl-ch-name">${label}${mark}</div>`;
+      html += `<div class="sl-ch-desc">${theme}：${ch.desc}</div></div>`;
+    });
+    html += `</div></div></div>`;
   }
   return html;
 }
@@ -376,30 +328,6 @@ function renderStorylinePanel() {
   if (!el) return;
   el.innerHTML = storylineBodyHtml();
   renderStorylineModal();
-  // v2.7.5 ⑤：命运的岔路口移入故事线 tab（原在建筑区）——状态/立誓跟随故事线叙事
-  // v3.2.4：岔路口卡改由 dirty.shop 周期渲染（render() 内已有调用点），此处仅状态切换/首空时重建，
-  // 避免 2s 兜底刷新每帧重建立誓按钮（v2.7.5 ① 同款「慢速点击丢失」风险）
-  const crEl = document.getElementById('crossroad-list');
-  if (crEl && (crEl.childElementCount === 0 || lastCrRenderState !== S.crossroad)) {
-    lastCrRenderState = S.crossroad;
-    const crTitle = document.getElementById('crossroad-title');
-    if (crTitle) crTitle.style.display = S.crossroad === 'inactive' ? 'none' : '';
-    renderCrossroadBuildings(crEl);
-  }
-}
-let lastCrRenderState = null; // v3.2.4：岔路口卡重建去重
-
-// ========== v2.2 岔路口状态机（替代 v2.0 弹窗触发：资产持有即走向，open 不买是合法中立路径） ==========
-let lastCrossroadState = null;
-function updateCrossroad() {
-  // v4.2.X：内联 parseInt(chapter)>=5 改走章节门禁真源（与 CHAPTER_GATES / 其它章节判定同口径）。
-  if (S.crossroad === 'inactive' && chapterAtLeast(5, S)) {
-    S.crossroad = 'open'; // inactive → open 单向转移；open → locked 由 buyCrossroadBuilding 购买钩子承担
-  }
-  if (lastCrossroadState !== S.crossroad) {
-    lastCrossroadState = S.crossroad;
-    dirty.shop = true; // 分区可见性结构性切换（inactive 隐藏 / open 可购 / locked 封印灰显）
-  }
 }
 
 // ========== v3.9.0：渲染分发表（声明式，替代原 20 余段手写 if 链） ==========
@@ -435,19 +363,25 @@ function registerAllPanels() {
       renderBuildings(bldEl);
       // v3.3.1 反馈①②：灵感工坊 / 异兽孵化升级并入「设施」列表（只有购买与升级）
       renderAtriumDistill(bldEl);
+      renderProbeUpgrade(bldEl); // v5.2.3：探采平台类灵感工坊升级卡（旧四档载具卡已撤下）
       renderHatchUpgrade(bldEl);
+      // v5.2.4 反馈：沿用 tech.js「默认挂顶部、重挂底部」范式——「已建成 ×N」收起框
+      //   buildOwnedSection 默认 append 在列表最前，会压在可购卡/三张转化卡上面（收起栏跑顶层）。
+      //   这里统一重挂到所有卡片之后，顺序 = 可购卡 → 三张转化卡 → 已建成框；只挪位置，不改折叠绑定/数值。
+      const bldOwnedH = bldEl.querySelector('.owned-header');
+      if (bldOwnedH) {
+        bldEl.appendChild(bldOwnedH);
+        const bldOwnedBox = bldEl.querySelector('.owned-box');
+        if (bldOwnedBox) bldEl.appendChild(bldOwnedBox);
+      }
       const bldT = document.getElementById('bld-title');
       if (bldT) bldT.style.display = bldEl.children.length > 0 ? '' : 'none';
     }
     const v21El = document.getElementById('v21-building-list');
     if (v21El) renderV21Buildings(v21El);
-    // v2.7.5 ⑦：容器跨 tab 但渲染仍随 shop 周期执行（隐藏 tab 渲染无碍，保证门控标题一致）
-    const vehEl2 = document.getElementById('vehicle-shop');
-    if (vehEl2) renderVehicles(vehEl2);
+    // v5.2.3：探采平台改由设施区升级卡承载，深渊页旧载具容器保留空壳仅为兼容旧 id 守卫。
     const dmEl2 = document.getElementById('dm-shop');
     if (dmEl2) renderDmShop(dmEl2);
-    const crEl2 = document.getElementById('crossroad-list');
-    if (crEl2) { renderCrossroadBuildings(crEl2); lastCrRenderState = S.crossroad; }
     const famEl2 = document.getElementById('family-upgrade-list');
     if (famEl2) renderFamilyUpgrades(famEl2);
   } });
@@ -458,14 +392,6 @@ function registerAllPanels() {
   registerPanel({ key: 'tech', render: () => {
     const techEl = document.getElementById('tech-tree');
     if (techEl) renderTech(techEl);
-    const eternalEl = document.getElementById('eternal-list');
-    const eternalTitle = document.getElementById('eternal-title');
-    if (eternalEl) {
-      // v4.2.0：永恒矩阵绑第 8 章「飞升」（超脱本局）——原 esDiscovered 条件保留，AND 章节门禁。
-      //   去掉旧 _esLocked 单次缓存：章节推进到 8 时若 ES 已发现但当时未渲染，必须能重新出现。
-      if (esDiscovered() && gateOpen('eternals', S)) { renderEternal(eternalEl); if (eternalTitle) eternalTitle.style.display = ''; }
-      else { eternalEl.innerHTML = ''; if (eternalTitle) eternalTitle.style.display = 'none'; }
-    }
     const riftTechEl = document.getElementById('rift-tech-list');
     if (riftTechEl) riftTechEl.innerHTML = ''; // v4.3.14 反馈③：裂隙等级已迁入裂隙模块（旧挂载点清空兜底）
   } });
@@ -488,8 +414,9 @@ function registerAllPanels() {
   } });
   registerPanel({ key: 'prestige', render: () => {
     syncPrestigePanelVisibility(); // v3.7.3 反馈⑤：P3 未到时整块隐藏
-    const preEl = document.getElementById('prestige-panel');
-    if (preEl) renderPrestige(preEl); // v4.2.X：回响商店已并入晋升面板
+    // v5.4.1：晋升面板并入「档案」晋升子页，由 renderArchive 统一重建，这里只重建档案。
+    const arcEl = document.getElementById('archive-panel');
+    if (arcEl) renderArchive(arcEl);
   } });
   registerPanel({ key: 'relics', render: () => renderRelics(document.getElementById('relics-panel')) });
   registerPanel({ key: 'projects', render: renderProjects });
@@ -512,10 +439,6 @@ function registerAllPanels() {
     const dvEl = document.getElementById('delve-panel');
     if (dvEl) renderDelvePanel(dvEl);
   } });
-  registerPanel({ key: 'bazaar', render: () => {
-    const bzEl = document.getElementById('bazaar-panel');
-    if (bzEl) renderBazaarPanel(bzEl);
-  } });
   registerPanel({ key: 'mirror', render: () => { const el = document.getElementById('mirror-panel'); if (el) renderMirror(el); } });
   registerPanel({ key: 'rift', render: () => {
     const riftEl = document.getElementById('rift-panel');
@@ -524,6 +447,10 @@ function registerAllPanels() {
   registerPanel({ key: 'riftTab', render: () => {
     const rtEl = document.getElementById('rift-tab-panel');
     if (rtEl) renderRiftPanel(rtEl);
+    // v5.2.5（用户 12-12）：探采开关从研究点页移回深渊页——挂在子资源行与赛车之间，
+    //   「探采平台」分区标题由 renderProbeSwitch 按载具解锁态显隐（无载具时整区不出现）。
+    renderProbeSwitch(document.getElementById('probe-switch-host'));
+    renderRacingPanel(document.getElementById('race-panel')); // v5.2.1：赛车类目与裂隙同帧
   } });
   registerPanel({ key: 'expedition', render: () => {
     const expEl = document.getElementById('expedition-panel');
@@ -578,14 +505,19 @@ function renderTop() {
   const etaSec = epDepletionSec(S.ep, cps, drain);
   // v3.12.3 反馈⑧：EP 耗尽预警不再并入「产出 / 消耗」两处气泡文案——
   // 改由消耗侧独立的 ❗ 承载（自带悬浮），气泡只陈述各自的来源与加成。
-  const now = Date.now();
+  const now = gameNow(S);
   let buffTag = '';
   if (now < S.buffUntil) {
+    // v5.1.13：剩余时长统一游戏天口径（与裂隙/深潜同源 fmtSecDays）——游戏里没有「分钟」。
     const left = Math.ceil((S.buffUntil - now) / 1000);
-    const mins = Math.floor(left / 60), secs = left % 60;
-    const timeStr = mins > 0 ? `${mins}分${secs}秒` : `${secs}秒`;
+    const timeStr = fmtSecDays(left);
     if (S.buffMult > 1) buffTag = `<span class="buff-tag buff-on">全局+${Math.round((S.buffMult - 1) * 100)}%（${timeStr}）</span>`;
     else if (S.buffMult < 1) buffTag = `<span class="buff-tag buff-off">产出-${Math.round((1 - S.buffMult) * 100)}%（${timeStr}）</span>`;
+  }
+  // v5.6：离线/暂停回来的回归礼包同样是限时加成，与事件 buff 一并显示在顶栏。
+  if (returnGiftActive(S, now)) {
+    const giftLeft = Math.max(0, (Number(S.returnGift.until) - now) / 1000);
+    buffTag += `<span class="buff-tag buff-on">回归+${Math.round((Number(S.returnGift.mult) - 1) * 100)}%（${fmtSecDays(giftLeft)}）</span>`;
   }
   // v2.8.8：探采页头不再显示溢出转换文案（溢出仅记账，自动转 RP 已移除）
   const hEp = document.getElementById('h-ep');
@@ -611,15 +543,9 @@ function renderTop() {
     hStarCps.textContent = fmt(S.starCps || 0);
     hStarCps.style.color = S.fuelMode ? 'var(--good, #3fb950)' : '';
   }
-  if (hDev && devStat) { // v2.8.30 ③：虔诚顶部展示（>0 才显示）
-    devStat.style.display = (S.devotion || 0) > 0 ? '' : 'none';
+  if (hDev && devStat) { // v5.1 5.3：虔诚是宗教子货币，只在宗教面板显示
+    devStat.style.display = 'none';
     hDev.textContent = S.devotion || 0;
-  }
-  const hEmber = document.getElementById('h-ember');
-  const emberStat = document.getElementById('ember-stat');
-  if (hEmber && emberStat) { // v2.8.30 ③：裂隙余烬顶部展示（裂隙解锁后常显）
-    emberStat.style.display = riftShown(S) ? '' : 'none'; // v4.2.X：统一裂隙门控真源
-    hEmber.textContent = Math.floor(S.riftEmber || 0); // v3.3.8 反馈②：整数显示，与购买判定同口径（原四舍五入会出现「显示 20 但买不了 20 的项」）
   }
   const hVs = document.getElementById('h-vs');
   const vsStat = document.getElementById('vs-stat');
@@ -627,25 +553,50 @@ function renderTop() {
     vsStat.style.display = delveUnlocked() ? '' : 'none';
     hVs.textContent = fmt(S.vs || 0);
   }
+  // v5.2.5（用户 12-12）：「顶部的数值有就展示」——取消 5.3 的「每章最多 3 个玩法资源槽位」竞争。
+  //   旧口径会把 DM 挤出顶栏（ch4 起 star 为 featured、章号更高的 religion/pets 先占位），
+  //   玩家明明拿着 DM 却在顶栏看不到。现在凡是「已发现 / 有余额 / 已解锁」的玩法资源一律常显，
+  //   只保留各自的 on 判定；EP/RP 恒常显，元层与子货币（虔诚）仍不上顶栏。
+  const disc = S.resDiscovered || {};
+  const starResOn = starChartUnlocked(S) && ((S.starCps || 0) > 0 || !!S.fuelMode
+    || (S.expeditionsDone || 0) > 0 || (S.expeditions || []).length > 0 || hasTech('deep_space'));
+  const meritOn = !!((S.mirror && ((S.mirror.merit || 0) > 0 || Object.keys(S.mirror.techs || {}).length))
+    || (S.mirrorRun && (S.mirrorRun.contract || S.mirrorRun.council)));
+  const topCandidates = [
+    { gp: 'abyss', el: document.getElementById('h-dm-stat'), on: !!(disc.dm || (S.riftsSealed || 0) > 0 || (S.dm || 0) > 0) },
+    { gp: 'pets', el: document.getElementById('h-pt-stat'), on: !!(disc.pt || (S.pt || 0) > 0 || Object.keys(S.pets || {}).length) },
+    { gp: 'religion', el: document.getElementById('h-faith-stat'), on: !!(disc.faith || (S.faith || 0) > 0 || !!(S.religion && S.religion.unlocked)) },
+    { gp: 'star', el: document.getElementById('starcps-stat'), on: starResOn },
+    { gp: 'mirror', el: document.getElementById('h-merit-stat'), on: meritOn },
+    { gp: 'delve', el: document.getElementById('vs-stat'), on: delveUnlocked() },
+  ].filter(c => c.el && c.on);
+  const topShown = new Set(topCandidates.map(c => c.el));
+  for (const el of ['h-dm-stat', 'h-pt-stat', 'h-faith-stat', 'starcps-stat', 'h-merit-stat', 'vs-stat']) {
+    const node = document.getElementById(el);
+    if (node) node.style.display = topShown.has(node) ? '' : 'none';
+  }
+  const hMerit = document.getElementById('h-merit');
+  if (hMerit) hMerit.textContent = fmt((S.mirror && S.mirror.merit) || 0);
+  // 5.3：工作台「全局队列」只读总览——所有玩法建造队列合并展示。
+  const gq = document.getElementById('global-queue');
+  if (gq) {
+    const rows = Object.entries(S._purchaseQueues || {})
+      .map(([id, q]) => {
+        const items = Array.isArray(q && q.items) ? q.items : [];
+        if (!items.length) return null;
+        const eta = items.reduce((a, it) => a + Math.max(0, Number(it.remaining) || 0), 0);
+        const gp = GAMEPLAYS.find(g => g.id === id);
+        return { id, name: gp ? gp.name : id, len: items.length, size: q.size || 1, eta, head: items[0] };
+      })
+      .filter(Boolean);
+    gq.style.display = rows.length ? '' : 'none';
+    gq.innerHTML = rows.map(r => `<span class="gq-item"><b>${r.name}</b> ${r.len}/${r.size} · 剩余 ${r.eta.toFixed(2)} 天${r.head ? ` · ${r.head.itemId}` : ''}</span>`).join('');
+  }
   const hBuff = document.getElementById('h-buff');
-  // v4.2.X：轮回已移除，轮回次数 stat 不再渲染；回响数值保留顶栏独立显示（由晋升结算获得）。
-  const hEcho = document.getElementById('h-echo');
-  const echoStat = document.getElementById('echo-stat');
-  if (hEcho && echoStat) {
-    const echo = S.abyssEcho || 0;
-    echoStat.style.display = echo > 0 ? '' : 'none';
-    hEcho.textContent = fmt(echo);
-    echoStat.title = `深渊回响 ${echo} · 全局产出 +${(echo * (BALANCE.reincarn?.echoPerPoint ?? 0.05) * 100).toFixed(0)}%（晋升时结算，跨晋升保留）`;
-  }
-  // v2.8.4 ②：湮灭残片（崩溃转生 +1，>0 才显示）
-  const hSpl = document.getElementById('h-splinter');
-  const splStat = document.getElementById('splinter-stat');
-  if (hSpl && splStat) {
-    splStat.style.display = (S.abyssSplinter || 0) > 0 ? '' : 'none';
-    hSpl.textContent = S.abyssSplinter || 0;
-  }
+  // v5.3：回响、湮灭残片、余烬均为元层/子货币，不再上顶栏（统一收进晋升/深渊面板）。
   if (hEp) hEp.textContent = `${fmt(S.ep)} / ${fmt(epStorageCap())}`; // v2.1 P1：EP 常显「当前/上限」
-  if (hCps) hCps.textContent = fmt(cps) + '/s';
+  // v5.2.0（反馈 9）：节奏单位统一游戏天——顶栏产出/消耗按「每天」展示，小数保一位
+  if (hCps) hCps.textContent = fmtRatePerDay(cps);
   // v4.1.2：来源悬浮改真实 DOM 气泡（#flow-tip-pop），按来源/加成分组换行；
   //   旧 data-tip 纯文本 + nowrap 会把长串挤成一团且被顶栏 overflow 裁剪，这里不再写入。
   //   气泡显示时由 refreshFlowTip() 同步最新数值（见下）。
@@ -659,7 +610,7 @@ function renderTop() {
     hDrainWarn.removeAttribute('data-tip');
     hDrainWarn.setAttribute('aria-label', warnTip);
   }
-  if (hSalary) hSalary.textContent = fmt(drain) + '/s';
+  if (hSalary) hSalary.textContent = fmtRatePerDay(drain);
   // v4.1.2：气泡显示期间同步最新来源明细（数值每秒在变，避免悬浮时看到旧数据）
   if (_flowTipKind) {
     const p = document.getElementById('flow-tip-pop');
@@ -682,8 +633,6 @@ function renderTop() {
   if (hBuff) hBuff.innerHTML = buffTag;
   // v2.5 ⑦：主面板离线展示（离线效率/上限/预期）整块移除——离线玩法保留在「离线」tab
   // v4.2.8 反馈④：科技树页头「当前 N RP」文案已下线（顶栏已有同口径），tech-rp 元素与更新逻辑一并移除
-  const tEs = document.getElementById('tech-es');
-  if (tEs) tEs.textContent = fmt(S.es);
   // v2.5 ⑦：主面板离线展示（离线效率/上限/预期）整块移除——离线玩法保留在「离线」tab
   refreshTabVisibility();
 }
@@ -700,31 +649,36 @@ function renderTide() {
   // v4.8.12 反馈①：天数改读本局基准 runStartedAt——晋升后从第 0 天重新计；旧档缺省回落到账号级 startedAt。
   const dayStart = S.runStartedAt || S.startedAt;
   const day = Math.floor(daysSince(dayStart, S.paused ? (S.pausedAt || Date.now()) : Date.now()));
-  el.innerHTML = `<span class="tide-day mono">${day}天</span><span class="tide-icon ${info.cssClass}">${info.icon}</span><span>${info.name}</span><span class="tide-time mono">${fmtTime(S.tideTimer)}</span>`;
+  // v5.1.0-alpha 五补反馈：满一年后按「X年X天」显示（1 游戏年 = 365 游戏天，time.js 单一真源）。
+  el.innerHTML = `<span class="tide-day mono">${fmtGameDaySpan(day)}</span><span class="tide-icon ${info.cssClass}">${info.icon}</span><span>${info.name}</span><span class="tide-time mono">${fmtTime(S.tideTimer)}</span>`;
   updateTideTip();
   document.body.classList.remove('tide-flood', 'tide-calm', 'tide-ebb', 'tide-chaos');
   document.body.classList.add(info.cssClass);
 }
 
 /** v4.2.2 反馈④：潮汐明细气泡内容（相位 + 全部生效效果分组展示）。 */
-function tideTipHtml() {
-  const info = tidePhaseInfo(S.tidePhase);
-  const epMult = tideMult('ep');
-  const salMult = tideMult('salary');
-  const techMult = tideMult('techCost');
+function tideEffectRowsHtml(phaseIdx) {
+  const info = tidePhaseInfo(phaseIdx);
+  const epMult = tideMultForPhase('ep', phaseIdx);
+  const salMult = tideMultForPhase('salary', phaseIdx);
+  const techMult = tideMultForPhase('techCost', phaseIdx);
   const pct = (m) => `${m > 1 ? '+' : ''}${Math.round((m - 1) * 100)}%`;
   const row = (label, txt, cls) => `<div>· <span class="w-dim">${label}</span> <b class="${cls}">${txt}</b></div>`;
-  let html = `<b>潮汐·${info.name} <span class="w-dim">（每相位 150 秒轮转）</span></b>`;
-  html += `<div class="ft-group"><span class="ft-label">当前加成</span>`;
+  let html = '';
   let any = false;
   if (epMult !== 1) { html += row('产出', pct(epMult), epMult > 1 ? 'w-good' : 'w-bad'); any = true; }
   if (salMult !== 1) { html += row('薪资', pct(salMult), salMult > 1 ? 'w-good' : 'w-bad'); any = true; }
   if (techMult !== 1) { html += row('科技树价格', pct(techMult), techMult < 1 ? 'w-good' : 'w-bad'); any = true; } // v4.3.19 反馈④：「科技成本」→「科技树价格」（仅科技树 RP 项打折，升级/建筑不吃）
-  if (techMult !== 1) html += `<div class="ft-note w-dim">科技树按当前相位价格结算（折扣只作用于科技树研究价，升级/建筑不打折）。</div>`; // v4.6.26 反馈④：原「四相位循环」整行科普删除，结算说明并入价格行尾注
   if (info.eventBadWeight !== 1) { html += row('负面事件概率', `×${info.eventBadWeight}`, info.eventBadWeight > 1 ? 'w-bad' : 'w-good'); any = true; }
   if (info.eventGoodDur !== 1) { html += row('正面事件持续', `×${info.eventGoodDur}`, info.eventGoodDur > 1 ? 'w-good' : 'w-bad'); any = true; }
   if (!any) html += `<div class="w-dim">· 无修正</div>`;
-  html += `</div>`;
+  return html;
+}
+
+function tideTipHtml() {
+  const info = tidePhaseInfo(S.tidePhase);
+  let html = `<b>潮汐·${info.name} <span class="w-dim">（每相位 150 秒轮转）</span></b>`;
+  html += `<div class="ft-group"><span class="ft-label">当前加成</span>${tideEffectRowsHtml(S.tidePhase)}</div>`;
   // v4.6.26 反馈④：删除「四相位循环」科普行——气泡只留当前相位的状态与修正，玩家在玩中理解循环。
   return html;
 }
@@ -772,6 +726,75 @@ function bindTideTipPop() {
   zone.addEventListener('mouseenter', show);
   zone.addEventListener('focusin', show);
   zone.addEventListener('mouseleave', hide);
+  zone.addEventListener('focusout', hide);
+  window.addEventListener('scroll', () => { if (pop.classList.contains('show')) place(); }, true);
+  window.addEventListener('resize', () => { if (pop.classList.contains('show')) place(); });
+}
+
+/** 橙色：四相位共鸣行的效果气泡。相位行由 renderOrchestrationPanel 周期性重建，
+ *  这里在稳定宿主上做事件委托，当前相位标记与各相位倍率都按实时 S 读取。 */
+function resPhaseTipHtml(phaseIdx) {
+  const info = tidePhaseInfo(phaseIdx);
+  const res = resonanceSummary(S);
+  const row = res.rows.find(r => r.phase === phaseIdx);
+  const icon = row ? (RES_FOCUS_ICONS[row.key] || row.icon) : info.icon;
+  const curPhase = ((Number(S.tidePhase) || 0) % 4 + 4) % 4;
+  const effectPct = Math.round(((phaseIdx === curPhase ? res.effectMult : 1) - 1) * 100);
+  let html = `<b>${icon} ${row ? row.label : info.name}${row && row.current ? '（当前相位）' : ''} <span class="w-dim">（每相位 150 秒轮转）</span></b>`;
+  html += `<div class="ft-group"><span class="ft-label">共鸣</span><div>· 效果 <b class="w-good">+${effectPct}%</b> <span class="w-dim">（减益效果减少，增益增加）</span></div></div>`;
+  html += `<div class="ft-group"><span class="ft-label">${row && row.current ? '当前效果' : '相位效果'}</span>${tideEffectRowsHtml(phaseIdx)}</div>`;
+  return html;
+}
+
+function bindResPhaseTipPop() {
+  if (typeof document === 'undefined') return;
+  const zone = document.getElementById('orchestration-panel');
+  if (!zone || zone._resPhaseTipBound) return;
+  zone._resPhaseTipBound = true;
+  let pop = document.getElementById('res-phase-tip-pop');
+  if (!pop) {
+    pop = document.createElement('div');
+    pop.id = 'res-phase-tip-pop';
+    pop.className = 'wage-tip-pop tide-tip-pop';
+    pop.setAttribute('role', 'tooltip');
+    pop.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(pop);
+  }
+  let anchor = null;
+  const place = () => {
+    if (!anchor || !anchor.isConnected) return;
+    const p = document.getElementById('res-phase-tip-pop');
+    if (!p) return;
+    const r = anchor.getBoundingClientRect();
+    const tipW = Math.min(340, window.innerWidth * 0.9);
+    const below = r.bottom + 8 + 180 > window.innerHeight;
+    p.classList.toggle('tip-below', below);
+    p.style.setProperty('--tip-x', Math.max(8, Math.min(r.left, window.innerWidth - tipW - 8)) + 'px');
+    p.style.setProperty('--tip-y', (below ? r.bottom + 8 : r.top - 8) + 'px');
+  };
+  const show = (row) => {
+    const p = document.getElementById('res-phase-tip-pop');
+    if (!p || !row) return;
+    anchor = row;
+    const html = resPhaseTipHtml(Number(row.dataset.phaseIdx));
+    if (p._tipSig !== html) { p._tipSig = html; p.innerHTML = html; }
+    place();
+    p.classList.add('show');
+    p.setAttribute('aria-hidden', 'false');
+  };
+  const hide = () => {
+    const p = document.getElementById('res-phase-tip-pop');
+    if (p) { p.classList.remove('show'); p.setAttribute('aria-hidden', 'true'); }
+  };
+  zone.addEventListener('mousemove', (e) => {
+    const row = e.target && e.target.closest ? e.target.closest('[data-phase-idx]') : null;
+    if (row) show(row); else hide();
+  });
+  zone.addEventListener('mouseleave', hide);
+  zone.addEventListener('focusin', (e) => {
+    const row = e.target && e.target.closest ? e.target.closest('[data-phase-idx]') : null;
+    if (row) show(row);
+  });
   zone.addEventListener('focusout', hide);
   window.addEventListener('scroll', () => { if (pop.classList.contains('show')) place(); }, true);
   window.addEventListener('resize', () => { if (pop.classList.contains('show')) place(); });
@@ -1087,7 +1110,7 @@ function resMultRows(kind) {
   const rows = [];
   const pol = (key) => {
     const v = policyMult(key);
-    if (v !== 1) rows.push(`政策·${POLICY_KEY_LABEL[key] || key} ×${v.toFixed(2)}${S.vowPolicyBoost && v > 1 ? '（含立誓 +5%）' : ''}`);
+    if (v !== 1) rows.push(`政策·${POLICY_KEY_LABEL[key] || key} ×${v.toFixed(2)}`);
   };
   const pct = (x) => `+${((x - 1) * 100).toFixed(0)}%`;
   const mul = (label, x) => { if (Math.abs(x - 1) > 1e-4) rows.push(`${label} ×${x.toFixed(2)}`); };
@@ -1095,8 +1118,6 @@ function resMultRows(kind) {
   if (kind === 'rp') {
     mul('效能编排', orchestrationMult('rp', S)); // v4.6.51：orchestrationMult 无默认 st，必须显式传 S
     mul('工坊班组', Math.min(converterThreadBoost('atrium'), 2));
-    const eff = rpEffScale();
-    if (eff > 1.01) rows.push(`效率递增（越产越贵）÷${eff.toFixed(2)}`);
     if (lead !== 1) rows.push(`领导 ${pct(lead)}`);
   } else if (kind === 'pt') {
     mul('效能编排', orchestrationMult('pt', S));
@@ -1106,7 +1127,6 @@ function resMultRows(kind) {
     const add = fxValue('dmRateAdd') + 0.2 * abyssFishbowlLevel();
     if (add > 0.001) rows.push(`建筑与鱼缸 ${pct(1 + add)}`);
     mul('深渊集市', hasAbyssMarket() ? 1.5 : 1);
-    if ((S.upgrades && S.upgrades.dmprotocol) > 0) mul('载具协议', BALANCE.vehicles.protocolMult);
     mul('星尘精炼', researchMult('dm'));
     mul('效能编排', orchestrationMult('dm', S));
     if (lead !== 1) rows.push(`领导 ${pct(lead)}`);
@@ -1116,28 +1136,22 @@ function resMultRows(kind) {
     const hall = secretSanctumLv('star_hall');
     if (hall > 0) rows.push(`星辰回廊 ${pct(1 + 0.10 * hall)}`);
     mul('信徒训导', researchMult('faith'));
-    if (S.storyline === 'line_faith') rows.push('神权协议 ×2.00');
     mul('圣所班组', converterThreadBoost('temple'));
     if (lead !== 1) rows.push(`领导 ${pct(lead)}`);
-    rows.push('注：除领导/班组外，上述乘区同样放大生产消耗的 EP');
   } else if (kind === 'devotion') {
     pol('devotion');
     mul('赞颂转化率', praiseRate());
-    rows.push('注：虔诚无持续流——赞颂（FP≥80% 手动转化）时按上述倍率结算');
   } else if (kind === 'ember') {
     pol('ember');
     mul('回响·裂隙共鸣', 1 + (echoLv('echo_rift') || 0));
-    mul('研究·裂隙', researchMult('rift'));
     mul('余烬井喷', 1 + 0.12 * riftUpgradeLevel('wellspring'));
     // v4.2.0 组织时代：深渊崇拜分支战报行已退役
-    rows.push('注：余烬来自裂隙事件（封印/拥抱/深入），乘区作用于事件产出');
   } else if (kind === 'vs') {
     mul('遗物·烙印', relicMult('brand'));
     mul('虚空视野', delveTechMult());
     mul('研究·深潜', researchMult('delve'));
     mul('回响·深潜共鸣', 1 + 0.5 * (echoLv('echo_delve') || 0));
     pol('delve');
-    rows.push('注：深潜每 10 分钟结算一次，乘区作用于每周期产出');
   }
   return rows;
 }
@@ -1154,6 +1168,7 @@ function resourceTipHtml(kind) {
     starcps: { name: 'CPS（星际燃料）', cur: () => S.starCps || 0 },
     ember: { name: '裂隙余烬', cur: () => S.riftEmber || 0 },
     vs: { name: 'VS（虚空碎片）', cur: () => S.vs || 0 },
+    merit: { name: '战功（镜像）', cur: () => (S.mirror && S.mirror.merit) || 0 },
   }[kind];
   if (!cfg) return '';
   const cap = cfg.cap ? cfg.cap() : null;
@@ -1164,18 +1179,19 @@ function resourceTipHtml(kind) {
   if (kind === 'rp') {
     const n = (S.upgrades && S.upgrades.atrium) || 0;
     if (n > 0 && S.atriumOn !== false && (S.rp || 0) < rpCap()) {
-      const rate = rpProdPerSec() / Math.max(1, rpEffScale()) * flowMultiplier('rp', { S }); // v4.8.8：与工坊卡/真实结算同源
+      const rate = rpProdPerSec() * flowMultiplier('rp', { S }); // v5.0：删除效率递增折算
       // v4.6.52 反馈①：欠供定性标注（不给缺口数字）——EP 不足整轮蒸馏时停产，EP 回升自动恢复
       const stall = S._atriumStalled ? '（EP 不足，暂停）' : '';
-      produce.push(`灵感工坊 +${fmt(rate)}/s${stall}`);
+      produce.push(`灵感工坊 +${fmtRatePerDay(rate)}${stall}`);
     }
   } else if (kind === 'pt') {
     if (S.ptAutoHatch === true && S.ptDistillOn === true && (S.pt || 0) < ptCap()) {
       const lv = S.ptHatchLv || 1;
       const stall = S._hatchStalled ? '（EP 不足，暂停）' : ''; // v4.6.52 反馈①：欠供定性标注
       // v4.8.8：PT 气泡与孵化卡/真实结算同源（班组绑定 + 编排/领导）
-      const ptRate = (BALANCE.hatch.epPerSec / BALANCE.hatch.epPerPt) * lv * converterThreadBoost('hatch') * flowMultiplier('pt', { S });
-      produce.push(`异兽孵化 +${fmt(ptRate)}/s${stall}`);
+      const hatchCfg = hatchCfgFor(S.chapter); // v5.2.0：按章折算，与 pt:hatch 实扣同源
+      const ptRate = (hatchCfg.epPerSec / hatchCfg.epPerPt) * lv * converterThreadBoost('hatch') * flowMultiplier('pt', { S });
+      produce.push(`异兽孵化 +${fmtRatePerDay(ptRate)}${stall}`);
     }
   } else if (kind === 'dm') {
     const perMin = vehicleDmPerMin();
@@ -1184,17 +1200,17 @@ function resourceTipHtml(kind) {
       // v4.6.48 反馈①：DM/s 走 fmtRate——原 fmt 对 <10 的数只留 1 位小数，单辆摩托 0.000833 DM/s
       //   被舍成「+0/s」，明明在产却看不到数字；停采原因与页头同口径标注，避免「开着却 +0/s」被误读。
       const reason = probe.dmFull ? '（DM 已满，暂停采集）' : (probe.epEmpty ? '（EP 已耗尽，停止采集）' : '');
-      produce.push(`载具探采 +${fmtRate(probe.dmPerSec)}/s${reason}`);
+      produce.push(`载具探采 +${fmtRatePerDay(probe.dmPerSec)}${reason}`);
     }
   } else if (kind === 'faith') {
     const fps = templeFaithPerSec();
     // v4.6.52 反馈①：欠供定性标注——EP 不足时圣所停产，EP 回升自动恢复
     const stall = S._templeStalled ? '（EP 不足，暂停）' : '';
-    if (fps > 0) produce.push(`圣所 +${fmt(fps)}/s${stall}`);
+    if (fps > 0) produce.push(`圣所 +${fmtRatePerDay(fps)}${stall}`);
     // v4.6.64（用户 12-05）：宗室线程运行吃 FP——顶栏 FP 气泡「消耗」区显示
     const duty = S.religion && S.religion.duty;
     const drain = dutyFpDrainPerSec();
-    if (drain > 0 && (!duty || duty.state !== 'dead')) consume.push(`宗室线程 -${fmt(drain)}/s`);
+    if (drain > 0 && (!duty || duty.state !== 'dead')) consume.push(`宗室线程 -${fmtRatePerDay(drain)}`);
   } else if (kind === 'starcps' && S.fuelMode) {
     consume.push('燃料模式 -2/s');
   }
@@ -1208,11 +1224,11 @@ function resourceTipHtml(kind) {
     for (const row of consume) html += `<div>· ${escHtml(row)}</div>`;
     html += `</div>`;
   }
-  // v4.6.51 反馈②：政策与乘区组——即使当前没有持续流也照常显示（政策/回响/研究等
-  //   乘区作用于离散事件产出（余烬/虔诚/VS 周期），气泡仍有信息量）。
+  // v4.6.51 反馈②：政策与加成分组——即使当前没有持续流也照常显示。
+  // v5.1.12：分组名「乘区」改「加成」（内部术语不对玩家暴露）。
   const mults = resMultRows(kind);
   if (mults.length) {
-    html += `<div class="ft-group"><span class="ft-label">政策与乘区</span>`;
+    html += `<div class="ft-group"><span class="ft-label">政策与加成</span>`;
     for (const m of mults) html += `<div${m.startsWith('注：') ? ' class="w-dim"' : ''}>· ${escHtml(m)}</div>`;
     html += `</div>`;
   }
@@ -1221,7 +1237,7 @@ function resourceTipHtml(kind) {
 }
 function flowTipHtml(kind) {
   // 顶栏非 EP 资源只显示本资源的流；不能回退到 EP 的产出/消耗气泡。
-  if (['rp', 'pt', 'dm', 'faith', 'es', 'devotion', 'starcps', 'ember', 'vs'].includes(kind)) return resourceTipHtml(kind);
+  if (['rp', 'pt', 'dm', 'faith', 'es', 'devotion', 'starcps', 'ember', 'vs', 'merit'].includes(kind)) return resourceTipHtml(kind);
   const isOut = kind === 'output';
   const parts = isOut ? cpsBreakdown() : displayedDrainBreakdown();
   // v4.3.21 反馈③：消耗弹窗只显示「消耗减少」类乘区（drainMultBreakdown），不再复读产出侧全局加成
@@ -1230,8 +1246,8 @@ function flowTipHtml(kind) {
   const wSt = (S.wageState || {}).state;
   const wageNote = (wSt === 'dormant' || wSt === 'losing') ? `休眠期仅扣保命成本 ×${wageKeepCostMult()}` : '';
   const title = isOut
-    ? `<b>产出/s <span class="w-good">${fmt(computeCps())}/s</span></b>`
-    : `<b>消耗/s <span class="w-bad">${fmt(displayedDrainPerSec())}/s</span></b>`;
+    ? `<b>产出/天 <span class="w-good">${fmtRatePerDay(computeCps())}</span></b>`
+    : `<b>消耗/天 <span class="w-bad">${fmtRatePerDay(displayedDrainPerSec())}</span></b>`;
   let html = title;
   html += `<div class="ft-group"><span class="ft-label">${isOut ? '产出来源' : '消耗来源'}</span>`;
   if (!parts.length) html += `<div class="w-dim">· 无</div>`;
@@ -1249,7 +1265,7 @@ function flowTipHtml(kind) {
     const pr = policyMult('recruit');
     if (pr !== 1) {
       html += `<div class="ft-group"><span class="ft-label">政策说明</span>`;
-      html += `<div>· 政策·${escHtml(POLICY_KEY_LABEL.recruit || '线程招募')}：招聘成本 ×${pr.toFixed(2)}（仅影响一次性招聘价，不改变每秒薪资）</div>`;
+      html += `<div>· 政策·${escHtml(POLICY_KEY_LABEL.recruit || '线程招募')}：招聘成本 ×${pr.toFixed(2)}</div>`;
       html += `</div>`;
     }
   }
@@ -1260,19 +1276,18 @@ function flowTipHtml(kind) {
   const net = cps - drain;
   if (drain > cps) {
     const eta = fmtDepletionEta(epDepletionSec(S.ep, cps, drain));
-    html += `<div class="ft-note w-warn">当前净流出 ${fmt(-net)}/s，若持续按此速率 EP 约 ${eta} 耗尽；EP 耗尽后产出侧自动停产，EP 回升自动恢复。</div>`;
+    html += `<div class="ft-note w-warn">当前净流出 ${fmtRatePerDay(-net)}，若持续按此速率 EP 约 ${eta} 耗尽；EP 耗尽后产出侧自动停产，EP 回升自动恢复。</div>`;
   } else {
-    html += `<div class="ft-note w-good">当前净流入 +${fmt(net)}/s。</div>`;
+    html += `<div class="ft-note w-good">当前净流入 +${fmtRatePerDay(net)}。</div>`;
   }
   // v4.6.53 反馈①：怠工倒计时 + 满仓丢弃说明——「触发前静默 + 触发行闪现 + 满仓 EP 不涨」是
   //   「产出在缓慢下降、浮窗找不到原因」误读的三个来源；倒计时期间明示将要发生什么、何时发生。
   const pendLeft = lazyPendSec();
   if (pendLeft !== null) {
-    html += `<div class="ft-note w-warn">EP 贴近满仓：${pendLeft}s 后线程怠工（产出 ×${BALANCE.lazy.prodMult}、消耗 ×${BALANCE.lazy.costMult}）。花掉 EP（升级/招募）可立即解除。</div>`;
+    html += `<div class="ft-note w-warn">EP 即将满仓，线程即将怠工。花掉 EP（升级 / 招募）可立即解除。</div>`;
   } else if (S.ep >= epStorageCap() - 1e-6) {
-    html += `<div class="ft-note w-warn">EP 已满仓：产出速率照常显示与结算，超出上限的部分被丢弃（EP 不再增长）；花掉 EP 后恢复积累。</div>`;
+    html += `<div class="ft-note w-warn">EP 已满仓，花掉 EP 后恢复积累。</div>`;
   }
-  html += `<div class="ft-note w-dim">注：显示值为连续速率；实际入账受 EP 上限与同帧产消互抵影响，瞬时余额变化可能与之略有出入。</div>`;
   return html;
 }
 function escHtml(s) { return String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
@@ -1329,9 +1344,7 @@ function bindFlowTipPop() {
   // v4.6.27 反馈①：全部顶栏资源 stat 接入同一弹层，光标统一 help（问号）。
   //   内容口径：只列「真实产出/消耗来源 + 速率」，不做静态科普。
   for (const [id, kind] of [['h-rp-stat', 'rp'], ['h-pt-stat', 'pt'], ['h-dm-stat', 'dm'],
-    ['h-es-stat', 'es'], ['h-faith-stat', 'faith'],
-    ['devotion-stat', 'devotion'], ['starcps-stat', 'starcps'],
-    ['ember-stat', 'ember'], ['h-vs-stat', 'vs']]) {
+    ['h-faith-stat', 'faith'], ['starcps-stat', 'starcps'], ['vs-stat', 'vs'], ['h-merit-stat', 'merit']]) {
     const zone = document.getElementById(id);
     if (!zone || zone._flowTipBound) continue;
     zone._flowTipBound = true;
@@ -1362,14 +1375,15 @@ function renderHero() {
     const riftCard = document.getElementById('rift-card'); // v3.3.8 反馈③：HUD 已移入裂隙卡，深入时确保卡片可见
     if (ex && riftCard) riftCard.style.display = '';
     if (ex) {
-      const left = Math.max(0, Math.ceil((ex.until - Date.now()) / 1000));
+      const left = Math.max(0, (ex.until - gameNow(S)) / 1000);
       expStatus.style.display = '';
       expStatus.className = 'rift-exp-hero';
       if (S.paused) {
         // v2.8.14：暂停时探索计时冻结，不显示实时倒计时
         expStatus.textContent = `🌌 深入裂隙 Lv.${ex.level} · 已暂停（探索计时冻结） · 已获 DM ${ex.gainedDm.toFixed(1)} · 腐化 ${S.corruption.toFixed(1)}%`;
       } else {
-        expStatus.textContent = `🌌 深入裂隙 Lv.${ex.level} · 剩余 ${left}s · 已获 DM ${ex.gainedDm.toFixed(1)} · 腐化 ${S.corruption.toFixed(1)}%`;
+        // v5.1.9 反馈：剩余时长改游戏天口径（游戏内不收秒/分）
+        expStatus.textContent = `🌌 深入裂隙 Lv.${ex.level} · 剩余 ${fmtSecDays(left)} · 已获 DM ${ex.gainedDm.toFixed(1)} · 腐化 ${S.corruption.toFixed(1)}%`;
       }
     } else {
       expStatus.style.display = 'none';
@@ -1447,7 +1461,7 @@ function renderHero() {
     const nextSalary = Math.min(0.5 * Math.pow(BALANCE.thread.salaryBase, n), perCap);
     // v4.0.4：拆成三个不可断行的小块（NEXT / 产出 / 消耗）——窄列只会在块之间换行，
     //   不会再出现「· 消耗」被切成半句的断法；同值不重写 DOM，避免每帧重排。
-    const nextHtml = `<b class="nri">NEXT</b><span class="nri">产出 +${avgOut.toFixed(1)}/s</span><span class="nri">消耗 +${nextSalary.toFixed(2)}/s</span>`;
+    const nextHtml = `<b class="nri">NEXT</b><span class="nri">产出 +${fmtRatePerDay(avgOut)}</span><span class="nri">消耗 +${fmtRatePerDay(nextSalary)}</span>`;
     if (staffPrevEl.dataset.sig !== nextHtml) { staffPrevEl.innerHTML = nextHtml; staffPrevEl.dataset.sig = nextHtml; }
     // v4.0.4：NEXT 讲的是「下一线程的产出/消耗」而不是支付能力，买不起不再把整段染黄
     //   （警示交给按钮：价格变黄 + 整体淡化），避免一行出现两处互相打架的颜色信号。
@@ -1523,8 +1537,9 @@ function renderHero() {
       // v4.3.13 反馈⑤：RP 未解锁（未购矩阵存储库）时不提「溢出转入 RP」——该机制在
       //   RP 解锁前根本不生效（v3.0.9 反馈②口径），提示出现会让玩家误以为 RP 已解锁。
       const rpOn = !!(S.resDiscovered && S.resDiscovered.rp);
+      // v5.1.12：删「溢出池 / 5% 转化」这类机制解释，只留玩家能观察到的结果
       hint.textContent = rpOn
-        ? `EP 已达上限 (${fmt(cap)})，溢出转入 RP 溢出池（5% 转化）` // v2.8.21 ⑥：EP 上限后不再产生腐化
+        ? `EP 已达上限 (${fmt(cap)})，余量转为 RP`
         : `EP 已达上限 (${fmt(cap)})`;
       hint.style.color = 'var(--bad)';
     } else if (S.ep >= cap * 0.8) {
@@ -1555,7 +1570,7 @@ function projectTimeColor(msLeft) {
 function projectProgText(p) {
   if (p.metric === 'petcare') {
     const d = (v) => ((v || 0) / 86400).toFixed(2);
-    return `${p.desc}：${d(p.progress)} / ${d(p.goal)} 游戏天`;
+    return `${p.desc}：${d(p.progress)} / ${d(p.goal)} 天`;
   }
   return `${p.desc}：${fmt(p.progress)} / ${fmt(p.goal)}`;
 }
@@ -1637,8 +1652,16 @@ function updateProjectProgress() {
 // v4.0.9 反馈⑩：新组开放要有存在感——diff 出本轮新开放的政策组，toast + 日志提示
 // （首个哈希为空集 → 首次出现不提示，避免开局/读档刷屏；跨轮重置由晋升清空 policies 自然带回「新组」语义）
 let _policyOpenHash = '';
+let _policyCdRemain = -1;
 function policyTickRefresh() {
   const open = policyOpenGroups();
+  // 冷却倒计时显示在政策面板顶部：剩余天数变化时刷新该面板
+  const cd = policyPickCooldown();
+  const cdRemain = cd.active ? cd.remain : 0;
+  if (cdRemain !== _policyCdRemain) {
+    _policyCdRemain = cdRemain;
+    dirty.policy = true;
+  }
   // v4.2.0 反馈②：hash 纳入「是否有待选组」——选定政策的下一帧 hash 变化即刷新 tab，感叹号消失。
   const h = open.map(g => g.id).sort().join(',') + '|' + (hasPendingPolicy() ? 1 : 0);
   if (h !== _policyOpenHash) {
@@ -1655,18 +1678,21 @@ function policyTickRefresh() {
     refreshTabVisibility();
   }
 }
+let _switchTabRef = null; // v5.2.17：switchTab 创建后回填，供晋升关闭时从「档案」tab 退回商店（必须先于赋值声明，避开 TDZ）
 const switchTab = createTabRouter({
   dirty, toast, S, petsModuleUnlocked, starChartUnlocked, bindFoldToggle,
   renderRpPanel, renderResearchUpgrades, renderRpFamily, renderFamilyUpgrades,
-  renderVehicles, renderDmShop, renderAchievementPanel, renderOfflinePanel,
-  renderOfflineUpgrades, renderStorylinePanel, renderReligionPanel,
-  renderPolicyPanel, renderDelvePanel, renderRiftPanel, renderBazaarPanel, renderMirror,
+  renderDmShop, renderAchievementPanel, renderProbeSwitch, // v5.2.5：探采开关随深渊页切换即时渲染
+  renderStorylinePanel, renderReligionPanel,
+  renderPolicyPanel, renderDelvePanel, renderRiftPanel, renderMirror, setAbyssSubTab,
   shapesUnlocked, // v4.1.0：异形例外——组织玩家放行 pets tab（见 tabRouter）
 });
+_switchTabRef = switchTab; // v5.2.17：回填给 syncPrestigePanelVisibility（晋升关闭时退出「档案」tab）
 
 // v3.3.3 反馈⑨：未开放大模块不再隐藏——以「??？」锁定态常驻展示（可发现性）
 // v3.12.3 反馈③：锁定态不再挂任何解锁条件文案（title / toast 全部移除，只表达「不可用」）
-const TAB_LABELS = { 'btn-expedition': '星图', 'btn-relics': '遗物', 'btn-religion': '宗教', 'btn-policy': '政策', 'btn-delve': '深潜', 'btn-rift-tab': '裂隙', 'btn-bazaar': '集市', 'btn-mirror': '镜像' };
+// v5.1.0-alpha：裂隙 tab 改名「深渊」（合并遗物分区），btn-relics 保留别名文案；星际沿用 v5 文案
+const TAB_LABELS = { 'btn-expedition': '星际', 'btn-relics': '遗物', 'btn-religion': '宗教', 'btn-policy': '政策', 'btn-delve': '深潜', 'btn-rift-tab': '深渊', 'btn-mirror': '镜像' };
 function setTabLocked(btn, locked) {
   if (!btn) return;
   const base = TAB_LABELS[btn.id] || btn.textContent;
@@ -1701,6 +1727,13 @@ function setTabStage(btn, stage) {
 function tabStage(unlocked, policyId) {
   return unlocked ? 'open' : accessStage(policyId, S);
 }
+// v5.5.3：大模块可执行动作提醒（伪元素感叹号）；隐藏/锁定态不挂，动作消失自动撤下。
+function setTabPending(btn, pending) {
+  if (!btn) return;
+  const usable = btn.style.display !== 'none' && btn.dataset.locked !== '1';
+  if (pending && usable) btn.setAttribute('data-pending', '1');
+  else btn.removeAttribute('data-pending');
+}
 function refreshTabVisibility() {
   // v2.8.7：研究点 tab 仅 RP 解锁后显示（保持可探索性，未解锁不展示入口）
   // v3.0.9 反馈②：解锁口径收紧为「购入矩阵存储库」（anchorShown('rp')）——溢出只开放仓库购买入口，
@@ -1711,16 +1744,24 @@ function refreshTabVisibility() {
   if (rpBtn) rpBtn.style.display = anchorDone('rp', S) ? '' : 'none';
   // 星图：v3.12.9 起唯一判定源 = starChartUnlocked(S)（宠物/PT 锚点 → RP 锚点 → 深空探测或远征记录）。
   //   未解锁仍是「???」锁定态；不再在此处另抄一份条件，避免顶栏 / tab / 研究分组口径分叉。
-  setTabStage(document.getElementById('btn-expedition'), tabStage(starChartUnlocked(S), 'expedition.launch'));
+  const expBtn = document.getElementById('btn-expedition');
+  setTabStage(expBtn, tabStage(starChartUnlocked(S), 'expedition.launch'));
+  setTabPending(expBtn, starChartUnlocked(S) && expeditionActionable());
   // v4.2.0 宗教：章节门禁（v4.3.36 起第 3 章）+ 真实解锁态。
   //   旧实现的 _religionHintSeen 持久标记会在首章就放行 tab（用户反馈①：宗教第一章就解锁），
   //   且 v4.2 load() 已一次性清除该标记；此处不再重写，避免脏标记复活。
-  setTabStage(document.getElementById('btn-religion'), tabStage(religionUnlocked() || canUnlockReligion(), 'religion.unlock'));
+  const relBtn = document.getElementById('btn-religion');
+  setTabStage(relBtn, tabStage(religionUnlocked() || canUnlockReligion(), 'religion.unlock'));
+  setTabPending(relBtn, religionUnlocked() && religionRivalryReady());
   // v2.6.0 深潜：ES≥3 + DM 发现 + 宗教已信奉才开放
   setTabStage(document.getElementById('btn-delve'), tabStage(delveUnlocked() || canUnlockDelve(), 'delve.unlock'));
   // v2.6.1 裂隙：首次触发裂隙（或已封印/深入）后开放
   const riftBtn = document.getElementById('btn-rift-tab');
   setTabStage(riftBtn, tabStage(riftShown(S), 'rift.tech')); // v4.2.X：统一裂隙门控真源
+  const racingReady = racingActionable();
+  setTabPending(riftBtn, racingReady);
+  const raceSubBtn = document.querySelector('#abyss-subtabs [data-abyss-subtab="race"]');
+  setTabPending(raceSubBtn, racingReady && !!riftBtn && riftBtn.dataset.locked !== '1');
   // v3.3.5 反馈③：未解锁时悬浮提示给出「还有多久首次出现」，让裂隙触发不再是黑箱
   // v3.12.3 反馈③：统一不再提示解锁条件——锁定态只保留「不可用」
   if (riftBtn && riftBtn.dataset.locked === '1') riftBtn.removeAttribute('title');
@@ -1736,11 +1777,9 @@ function refreshTabVisibility() {
     const pending = !policyBtn.dataset.locked && hasPendingPolicy();
     if (pending) policyBtn.setAttribute('data-pending', '1'); else policyBtn.removeAttribute('data-pending');
   }
-  // v3.12.0 反馈⑬：未买断也可点进去看「职级点开启」卡。
-  // v4.3.36 反馈①：集市入口改由章节门禁决定（第 7 章）——第 2 章不再出现一个买不起的集市 tab。
-  setTabStage(document.getElementById('btn-bazaar'), tabStage(moduleVisible('bazaar'), 'bazaar.unlock'));
   // v2.5.0：镜像协议第 7 章接入（契约随 tab 开放，算力战争/三方议会各自在第 8/9 章内解锁）
-  setTabStage(document.getElementById('btn-mirror'), tabStage(mirrorVisible(), 'mirror.open'));
+  // v5.4.7：未解锁时连 tab 都不显示，不再展示带 ??? 的门禁入口。
+  setTabStage(document.getElementById('btn-mirror'), mirrorVisible() ? 'open' : 'hidden');
 }
 
 // ========== v3.2.2 反馈①：自动转化快捷开关（任务版上方） ==========
@@ -1844,7 +1883,7 @@ function renderRpPanel() {
     <!-- v4.3.7 反馈④：蒸馏按钮并入灵感工坊开关行尾（shop.js renderAtriumSwitch 内渲染），
          原独立行删除；工坊未购（n=0）时 host 显示一行占位提示，蒸馏按钮仍可用（保留高频操作入口） -->
     <div id="atrium-switch-host"></div>
-  </div>`; // v2.8.7：解释入问号 ⓘ、蒸馏按钮减小 // v3.3.1：工坊开关移入本页 // v4.0.9 反馈②：三行说明压一行 // v4.3.5 反馈⑤：蒸馏下移 // v4.3.7 反馈④：蒸馏并入开关行
+  </div>`; // v2.8.7：解释入问号 ⓘ、蒸馏按钮减小 // v3.3.1：工坊开关移入本页 // v4.0.9 反馈②：三行说明压一行 // v4.3.5 反馈⑤：蒸馏下移 // v4.3.7 反馈④：蒸馏并入开关行 // v5.2.3：探采开关并入本页 // v5.2.5（用户 12-12）：探采开关移回「深渊」页，本页只留灵感工坊
   renderAtriumSwitch(document.getElementById('atrium-switch-host'));
 }
 
@@ -1860,8 +1899,23 @@ function syncPrestigePanelVisibility() {
     dirty.rp = true;
     dirty.shop = true;
   }
-  const el = document.getElementById('tab-prestige');
-  if (el) el.style.display = shown ? '' : 'none';
+  // v5.2.17：顶栏「档案」大模块与晋升面板同源显隐（P3 ∧ 晋升经济门槛）。
+  const arcBtn = document.getElementById('btn-archive');
+  if (arcBtn) arcBtn.style.display = shown ? '' : 'none';
+  if (!shown) {
+    const arcPane = document.getElementById('tab-archive');
+    if (arcPane && arcPane.classList.contains('on') && _switchTabRef) _switchTabRef('shop');
+  }
+  syncArchivePrestigeBadge();
+}
+
+// v5.4.1：晋升面板迁入档案后，顶栏「档案」上的可达晋升提醒。
+function syncArchivePrestigeBadge() {
+  const arcBtn = document.getElementById('btn-archive');
+  if (!arcBtn) return;
+  const ready = prestigePanelVisible() && canPrestige();
+  if (ready) arcBtn.setAttribute('data-prestige-ready', '1');
+  else arcBtn.removeAttribute('data-prestige-ready');
 }
 
 // v2.0：渐进开放标签页锁定状态更新
@@ -1907,7 +1961,7 @@ function updateTabLocks() {
       if (id === 'btn-tech') btn.textContent = '科技树';
       else if (id === 'btn-pets') btn.textContent = '异兽';
       else if (id === 'btn-prestige') btn.textContent = '晋升';
-      else if (id === 'btn-expedition') btn.textContent = '星图';
+      else if (id === 'btn-expedition') btn.textContent = '星际';
       else if (id === 'btn-storyline') btn.textContent = '故事线';
     }
   }
@@ -1921,6 +1975,7 @@ function updateTabLocks() {
     }
   }
   syncPrestigePanelVisibility(); // v3.7.3 反馈⑤：晋升模块与 P3 阶段门控同源
+  syncArchivePrestigeBadge();
 }
 
 
@@ -2008,6 +2063,7 @@ function bindEvents() {
   bindWageTipPop();
   bindFlowTipPop(); // v4.1.2：顶栏产出/消耗悬浮改真实 DOM 气泡（分组换行 + 净流说明）
   bindTideTipPop(); // v4.2.2 反馈④：潮汐加成明细改真实 DOM 悬浮气泡（顶栏只留状态+时间）
+  bindResPhaseTipPop(); // 四相位共鸣行：悬浮查看该相位实时效果与当前相位标记
   bindAiTipPop(); // v4.3.2 反馈①：AI 台账悬浮改 fixed DOM 气泡（原 data-tip::after 在窄锚点下竖排）
   bindDistillTipPop(); // v4.3.15 反馈①：蒸馏按钮悬浮改 DOM 气泡（原生 title ~1s 延迟）
   bindRiftLevelTipPop(); // v4.3.24 反馈①：裂隙等级升级需求改 DOM 气泡（行内常驻价格/消耗移除）
@@ -2063,19 +2119,6 @@ function bindEvents() {
   renderPolicyPanel(document.getElementById('policy-panel'));
   setPolicyLogFn(log); setPolicyToastFn(toast); // v2.8.6：政策模块日志/toast 接入
   bindDelvePanel(document.getElementById('delve-panel')); // v2.6.0：深潜面板事件委托
-  // v3.0.0：深渊集市
-  bindBazaarPanel(document.getElementById('bazaar-panel'));
-  // v3.12.0 反馈⑬：模块购买卡（轮回页 / 集市页共用同一 data 属性与同一购买入口）
-  document.addEventListener('click', (e) => {
-    const el = e.target && e.target.closest && e.target.closest('[data-module-unlock]');
-    if (!el) return;
-    const r = buyModuleUnlock(el.dataset.moduleUnlock);
-    if (r.ok) {
-      toast(`已开启「${r.name}」：消耗 ${r.cost} PP`);
-      dirty.bazaar = true; dirty.top = true; dirty.prestige = true;
-      refreshTabVisibility();
-    } else if (r.reason !== '已开启' && toast) toast(r.reason);
-  });
   // v2.1.0：Wiki 重做为「导览 / 资源 / 章节 / 系统 / 查阅」五卷（参照 KG wiki 的资源 + 章节组织）。
   //   全部章节无条件展示：wiki 是玩家手册，未解锁内容直接写清条件，不做锁定灰显。
   const wikiBtn = document.getElementById('btn-wiki');
@@ -2164,22 +2207,15 @@ function bindEvents() {
     body.scrollTop = 0;
   }
   function hintFor(key) {
-    const m = { rp:'EP 溢出一次后，把存储上限抬到矩阵存储库售价即可购入解锁', es:'完成首次晋升', faith:'信奉宗教分支', pt:`第 ${CHAPTER_GATES.pets} 章后商店开放「饵料仓库」，购入即解锁 PT`,
+    const m = { rp:'购入矩阵存储库', es:'完成首次晋升', faith:'信奉宗教分支', pt:`第 ${CHAPTER_GATES.pets} 章后商店开放「饵料仓库」，购入即解锁 PT`,
       dm:'触发首次深渊裂隙', rift:'触发首次深渊裂隙', delve:'ES≥3 + DM 已发现 + 宗教已信奉',
-      prestige:'完成首次晋升', policy:`第 ${CHAPTER_GATES.policy} 章后，按章节 + 跨周期资产开放政策组（第 3 章先给路线 / 信仰）`,
-      bazaar:`第 ${CHAPTER_GATES.bazaar} 章后，职级 ≥1 时用 5 PP 买断` }; // v3.0.0 // v3.1.1 反馈⑦：pt 提示同步仓库解锁链 // v4.3.36：集市提示同步章节门禁
+      prestige:'完成首次晋升', policy:`第 ${CHAPTER_GATES.religion} 章后逐步开放` };
     return m[key] || '推进主线解锁';
   }
   function renderStorylineAppendix() {
-    const LINES = [
-      ['默认线', '标准矩阵发展：不立誓不锁线，可一路推进主线到终章。'],
-      ['秩序重构者', '立誓「秩序之柱」。新编译器路线：全局 ×3 起点、AI 自动科技/自动购买、负面仅减缓、乘区稳定。'],
-      ['深渊行者', '立誓「深渊之锚」。混沌路线：混沌之子随机乘区、混沌心智接管 AI、裂隙余烬/DM 强化、触手协议自动点击。'],
-      ['信仰传播者', '立誓「信仰圣龛」。精神路线：神权协议全局产出 ×3 且 FP（信仰）获取 ×2、信仰长线升级、异兽/神殿联动。'],
-    ];
-    let h = `<h4 class="wiki-title" style="margin-top:18px">故事线选择区别</h4>` + LINES.map(([n, d]) => `<p class="wiki-line"><b>${n}</b>：${d}</p>`).join('');
-    h += `<h4 class="wiki-title" style="margin-top:14px">主线章节</h4>`;
-    const seen = (S.chaptersUnlocked && S.chaptersUnlocked[S.storyline]) || [];
+    // v5.2.11：故事线选择已下线，附录只保留主线章节
+    let h = `<h4 class="wiki-title" style="margin-top:14px">主线章节</h4>`;
+    const seen = (S.chaptersUnlocked && S.chaptersUnlocked['default']) || [];
     h += CHAPTERS.map(c => {
       let ok = false; try { ok = !!c.cond(S); } catch { /* 章节 cond 容错：旧档缺字段不应中断百科渲染 */ }
       const code = chapterCode(c.id);
@@ -2470,7 +2506,7 @@ function bindEvents() {
     const pb = e.target && e.target.dataset ? e.target.dataset.purifierBuy : null;
     if (pb) {
       const r = buyPurifier(pb);
-      if (!r.ok && r.reason) { log(`[净化节点] ${r.reason}`, 'bad'); toast(r.reason); }
+      if (!r.ok && r.reason) { toast(r.reason); }
       renderRelics(document.getElementById('relics-panel'));
       dirty.corruption = true; // 净化速率变化 → 腐化条即时刷新
       return;
@@ -2478,22 +2514,21 @@ function bindEvents() {
     const id = e.target && e.target.dataset ? e.target.dataset.relicBuy : null;
     if (!id) return;
     const r = buyRelic(id);
-    if (!r.ok && r.reason) { log(`[遗物] ${r.reason}`, 'bad'); toast(r.reason); }
+    if (!r.ok && r.reason) { toast(r.reason); }
     renderRelics(document.getElementById('relics-panel'));
   });
 
   // 晋升按钮
-  document.getElementById('prestige-panel')?.addEventListener('click', (e) => {
+  document.getElementById('archive-panel')?.addEventListener('click', (e) => {
     if (e.target.id !== 'prestige-btn') return;
     // v2.9.0 优化③：吞噬锁定提示（转生不可脱离深渊）
     if (S._collapseAt || S.collapsed || S._collapseChoicePending) { if (toast) toast('深渊已锁定你——转生不可脱离深渊吞噬'); return; }
     if (canPrestige()) {
       // v4.6.65（用户 12-05）：重写前二次确认——先展示下一局可携带资源，确认后再选天赋
       const gain = prestigeGain();
-      const rpg = prestigeRpGain();
       const esg = esGain();
       const eg = prestigeEchoGain();
-      const lines = [`职级点（PP）：+${gain}`, `研究点（RP）：+${rpg}`];
+      const lines = [`职级点（PP）：+${gain}`];
       if (esg >= 1) lines.push(`永恒碎片（ES）：+${esg}`);
       if (eg >= 1) lines.push(`深渊回响：+${eg}`);
       askConfirm('确认重写？', `本局产出将清零，职级/研究点/永恒资产保留。\n下一局开局携带：\n${lines.map(l => '· ' + l).join('\n')}\n\n确认后选择本局天赋（不可撤销）。`, () => openTalentModal());
@@ -2501,7 +2536,7 @@ function bindEvents() {
     }
     // v2.7.3：未达标点击有反馈（不再静默 disabled）——「没反应」观感根治
     if (toast) {
-      const left = gateTasks(parseInt(String(S.chapter || '1'), 10)).filter(t => !taskDone(t)).length;
+      const left = tasksNeeded(S.chapter) - doneTaskCount(S.chapter);
       if (left > 0) { toast(`晋升未就绪：本章职守还差 ${left} 项`); return; }
       const need = prestigeNeed();
       const lack = Math.max(0, need - S.runEarned);
@@ -2535,7 +2570,7 @@ function bindEvents() {
   document.getElementById('abort-rift-ex')?.addEventListener('click', () => {
     if (!S.riftExpedition) return;
     askConfirm('紧急脱出确认',
-      '确定立即中止深入探索？\n· 已消耗的 EP / DM 不退还；\n· 提前脱出无任何结算奖励（完整探索 60s 才能带回产物）。\n确认期间一切计时暂停。', () => {
+      '确定立即中止深入探索？\n· 已消耗的 EP / DM 不退还；\n· 提前脱出拿不到任何奖励（要走完整段探索）。', () => {
         const r = abortRiftExpedition();
         dirty.top = true; dirty.rift = true; dirty.hero = true;
         if (r && r.ok) toast('紧急脱出：探索中止');
@@ -2562,7 +2597,7 @@ registerConfirmHooks({ pause: pauseGameClock, resume: resumeGameClock });
 // v4.6.12：深渊抉择外置
 const collapseChoice = createCollapseChoice({
   S, save, dirty, log, toast, fmt, askConfirm,
-  unlockAchievement, doPrestige, checkAch,
+  unlockAchievement, openTalentModal, checkAch,
   pause: () => gameLoop.pause(), resume: () => gameLoop.resume(),
 });
 const showCollapseChoice = () => collapseChoice.show();
@@ -2670,7 +2705,11 @@ function openTalentModal() {
 function doClick() {
   let p = clickMult();
   const crit = fxBest('clickCrit'); // v2.1 建筑驱动：会心反应炉（1%×5）/ 反应炉·锐（5%×5）掷骰
-  if (crit && Math.random() < crit.chance) p *= crit.mult;
+  // v5.1.12：两处「暴击」加成实装（原均无消费点，属死数据）
+  //   · 永恒矩阵「永恒暴击」每级暴击率 +0.5%（叠加在建筑暴击率上；无建筑时给 ×2 基础会心）
+  //   · 天赋「暴击强化」本轮暴击伤害 ×3
+  const critChance = (crit ? crit.chance : 0) + elv('crit') * 0.005;
+  if (critChance > 0 && Math.random() < critChance) p *= (crit ? crit.mult : 2) * (S.runTalent === 'crit' ? 3 : 1);
   p *= corruptionPenalty(); // v2.0 腐化：点击产出同样受腐化惩罚
   addEp(p); // v2.1 D1：统一入口（受上限约束 + 统一记账）
   S.totalClicks++;
@@ -2726,34 +2765,24 @@ function togglePause() {
   if (!S.paused) {
     S.paused = true;
     S.pausedAt = Date.now();
-    // v2.8.14：暂停时深入裂隙计时冻结（恢复时顺延剩余时长）
-    if (S.riftExpedition) {
-      const left = Math.max(0, (S.riftExpedition.until - Date.now()) / 1000);
-      S.riftExpedition.until = Date.now() + left * 1000;
-    }
+    // 5.3：裂隙计时走游戏时钟，暂停即冻结，无需再手工顺延。
     document.getElementById('pauseBtn').textContent = '继续';
     document.body.classList.add('paused');
-    log('系统暂停（按离线结算）', 'bad');
     showPauseModal(); // v2.5 ⑥：暂停弹框展示预计离线时间与收入
   } else {
-    // v2.8.14：恢复时深入裂隙按冻结剩余继续计时
-    if (S.riftExpedition) {
-      const left = Math.max(0, (S.riftExpedition.until - Date.now()) / 1000);
-      S.riftExpedition.until = Date.now() + left * 1000;
-    }
     settlePause();
   }
   dirty.top = true; dirty.prestige = true; dirty.hero = true; // v2.8.14：暂停/恢复时同步刷新英雄区（深入裂隙「已暂停」状态显示）
 }
 
-// v2.5 ⑥：暂停弹框——实时展示已暂停时长与预计离线收入；「恢复并结算」结束暂停
+// v2.5 ⑥：暂停弹框——只展示回归礼包（v5.1.10 起时长/预计收入/算法解释下线）；「恢复并结算」结束暂停
 // v3.2.1 反馈⑤：离线管理（离线面板/离线升级）并入暂停界面——暂停打开即渲染
 function showPauseModal() {
   const modal = document.getElementById('pause-modal');
   if (!modal) return;
   modal.style.display = 'flex';
   modal.setAttribute('aria-hidden', 'false');
-  // v3.14.6：暂停（模拟离线）期间可操作快照管理——侧栏存档菜单（#save-pop）整体搬进暂停弹框。
+  // v3.14.6：暂停期间可操作快照管理——侧栏存档菜单（#save-pop）整体搬进暂停弹框。
   // 节点搬家后 addEventListener 绑定仍随节点生效（save-list 点击委托 / 改名输入框均在 pop 内），
   // 侧栏的 :hover/.kbd-open 展开逻辑由 CSS 的 #pause-save-mount 规则接管为静态铺开。
   const mount = document.getElementById('pause-save-mount');
@@ -2764,9 +2793,6 @@ function showPauseModal() {
     mount.appendChild(pop);
     savePanel.renderSaveList(true); // 强制重建列表（暂停期间天数/线不变，防首屏渲染后数据变化）
   }
-  const offPanel = document.getElementById('offline-panel');
-  if (offPanel) renderOfflinePanel(offPanel);
-  renderOfflineUpgrades(document.getElementById('offline-upg-list'));
   updatePausePreview();
   const btn = document.getElementById('pause-resume');
   if (btn) {
@@ -2793,21 +2819,20 @@ function hidePauseModal() {
   }
 }
 
-// 每秒刷新暂停时长与预计收入（tick 暂停分支调用；未暂停或弹框关闭时静默返回）
+// 每秒刷新暂停弹框（tick 暂停分支调用；未暂停或弹框关闭时静默返回）
+// v5.1.10 反馈：弹框只讲「回归礼包」——「已暂停」时长行、「预计离线收入」行与底部算法解释三处全部下线。
+//   时长与实发收益仍在「恢复并结算」的日志与 toast 里给出，弹框不再做推算式承诺。
 function updatePausePreview() {
   const modal = document.getElementById('pause-modal');
   const info = document.getElementById('pause-info');
   if (!info || !modal || modal.style.display !== 'flex') return;
   const dt = (Date.now() - (S.pausedAt || Date.now())) / 1000;
-  const eff = Math.min(dt, offlineCap());
-  const cps = computeCps();
-  const epPreview = Math.max(0, cps * eff * offlineEffRate()); // v3.2.4 反馈⑤：与离线结算统一口径
-  const hours = eff / 3600;
-  const rpPreview = (S.tech && S.tech.offline1 && hours >= 1) ? Math.floor(hours * 2 * (S.runTalent === 'fortunate' ? 2 : 1)) : 0; // v4.2.4 反馈②：与结算同口径（随「远程协作」解锁）
-  const offLocked = !(S.tech && S.tech.offline1);
-  info.innerHTML = `已暂停（模拟离线）：<b class="mono">${fmtTime(dt)}</b><br>
-    预计离线收入：${offLocked ? `<span style="color:var(--text-3)">未解锁（研究「远程协作」后生效）</span>` : `<b style="color:var(--green)">+${fmt(epPreview)} EP</b>${rpPreview > 0 ? ` · <b style="color:var(--cyan)">+${rpPreview} RP</b>` : ''}`}<br>
-    <span style="font-size:11px;color:var(--text-3)">按离线效率 × 已暂停时长结算，受离线上限与 EP 存储上限约束</span>`;
+  const gift = returnGiftOf(dt);
+  // v5.2.1（用户 12-11 反馈 3）：未满 1 游戏天整行不渲染（连占位灰字也不出现），
+  //   满 1 天后自然出现；门槛的唯一真源仍是 returnGiftOf(dt)。
+  info.innerHTML = gift
+    ? `回归礼包：<b style="color:var(--cyan)">产出 ×${gift.mult.toFixed(1)} · 持续 ${fmtGameDaySpan(gift.days)}</b>`
+    : '';
 }
 
 // v3.10.0 review：暂停结算与离线回程严格同口径——只结算 EP + 小时 RP 加成。
@@ -2833,19 +2858,21 @@ function settlePause() {
     const eff = Math.min(dt, offlineCap());
     const cps = computeCps();
     const gain = cps * eff * offlineEffRate(); // v3.2.4 反馈⑤：与离线结算统一口径
+    const days = eff / SEC_PER_DAY;
     if (gain >= 1) {
       const gained = addEp(gain); // v2.1 D1：统一入口，受 EP 上限约束
       if (gained > 0) logPts.push(`+${fmt(gained)} EP`);
     }
-    const hours = eff / 3600;
-    let bonusRp = 0;
-    // v4.2.4 反馈②：与 applyOffline 同口径——离线 RP 小时奖随「远程协作」一并解锁
-    if (S.tech && S.tech.offline1 && hours >= 1) {
-      bonusRp = Math.floor(hours * 2 * (S.runTalent === 'fortunate' ? 2 : 1));
+    // v5.1.8：与 applyOffline 同口径——每 3 游戏天 +1 RP，随「远程协作」一并解锁
+    if (S.tech && S.tech.offline1 && days >= 3) {
+      const bonusRp = Math.floor(days / 3) * (S.runTalent === 'fortunate' ? 2 : 1);
       if (bonusRp > 0) { addRp(bonusRp); logPts.push(`+${bonusRp} RP`); } // v3.0.8：受 RP 上限约束
     }
+    // v5.1.8 回归礼包：暂停恢复与离线回程同一发放口径
+    const gift = returnGiftOf(dt);
+    if (grantReturnGift(S, gift, gameNow(S))) logPts.push(`回归礼包 ×${gift.mult.toFixed(1)} 持续 ${fmtGameDaySpan(gift.days)}`);
     if (logPts.length > 0) {
-      log(`暂停恢复：离线 ${fmtTime(dt)}，${logPts.join('、')}`, 'good');
+      log(`暂停恢复：离线 ${days >= 1 ? fmtGameDaySpan(days) : '不足 1 天'}，${logPts.join('、')}`, 'good');
       toast(`暂停结算：${logPts.join('、')}`);
     }
   }
@@ -3069,6 +3096,7 @@ function tickTide(dt) {
   // 存档字段兜底：类型异常时回退到默认相位
   if (typeof S.tideTimer !== 'number' || S.tideTimer < 0) S.tideTimer = BALANCE.tide.phaseDuration;
   if (typeof S.tidePhase !== 'number' || S.tidePhase < 0 || S.tidePhase > 3) S.tidePhase = 0;
+  // v5.4.7：相位共鸣改为增强当前相位效果，不再改变潮汐时长。
   S.tideTimer -= dt;
   if (S.tideTimer <= 0) {
     const prev = S.tidePhase;
@@ -3105,21 +3133,18 @@ function resumeGameClock() { gameLoop.resume(); }
 // v2.0.3：初始化入口加 DOM ready 保护——脚本以经典 <script defer> 加载时按规范在 DOM 解析完成后执行，
 // 但为消除对脚本加载时序的任何依赖（未来加载方式再变也不回归 v2.0.2 的 P0），
 // 统一走 readyState 判断：loading 中则等 DOMContentLoaded，已就绪则立即执行。
-// v2.2 启动幂等链（v2.1.1 hotfix 缺陷A修复块的扩展与合流）：
-// ① 跨版本一致化（防御层，规则与 migrateSave v4→v5 段完全同源）——旧档即使迁移段因异常未落，
-//    启动时按同源规则补齐 crossroad 状态与定向建筑；
-// ② 承自 v2.1.1 hotfix：按存档 S.storyline 恢复线运行态注册（科技/章节/建筑/宠物/规则/门控），
-//    非 default 时锁定单局切换（与购买钩子路径行为一致）。
-// loadStoryline 全库调用点恰 2 处：此处 + shop.buyCrossroadBuilding 购买钩子（PM 定稿断言 2 新口径）。
+// v5.2.11：岔路口立誓玩法与三条故事线分支整体下线——旧档无论选过哪条线，
+// 启动时一律迁移回默认线；三栋定向建筑（fx:null，本无数值）从存档移除；线运行态恒加载 default。
+// loadStoryline 全库调用点现仅此 1 处（购买钩子已下线）。
 function ensureStorylineRuntime() {
-  const sl = S.storyline || 'default';
-  if (sl !== 'default' && S.crossroad !== 'locked') {
-    S.crossroad = 'locked';
-    S.crossroadLockedBy = BALANCE.lineToCrossroad[sl] || null;
-    const bid = S.crossroadLockedBy;
-    if (bid) S.buildings[bid] = Math.max(S.buildings[bid] || 0, 1);
+  S.storyline = 'default';
+  S.crossroad = 'inactive';
+  S.crossroadLockedBy = null;
+  S.vowPolicyBoost = false;
+  for (const bid of ['order_pillar', 'abyss_anchor', 'faith_shrine']) {
+    if (S.buildings && S.buildings[bid]) delete S.buildings[bid];
   }
-  if (loadStoryline(sl) && sl !== 'default') lockStorylineSwitch();
+  loadStoryline('default');
 }
 
 function startApp() {
@@ -3135,8 +3160,11 @@ function startApp() {
   } else {
     const offlineResult = applyOffline();
     if (offlineResult) {
-      const { gain, projDone, bonusRp, dt } = offlineResult;
-      log(`离线 ${fmtTime(dt)}：+${fmt(gain)} EP${projDone > 0 ? `、${projDone} 项目` : ''}${bonusRp > 0 ? `、+${bonusRp} RP` : ''}`, 'good');
+      const { gain, projDone, bonusRp, dt, days, gift } = offlineResult;
+      const dayText = days >= 1 ? fmtGameDaySpan(days) : '不足 1 天';
+      const giftText = gift ? `、回归礼包 ×${gift.mult.toFixed(1)} 持续 ${fmtGameDaySpan(gift.days)}` : '';
+      log(`离线 ${dayText}：+${fmt(gain)} EP${projDone > 0 ? `、${projDone} 项目` : ''}${bonusRp > 0 ? `、+${bonusRp} RP` : ''}${giftText}`, 'good');
+      if (gift) toast(`欢迎回来：产出 ×${gift.mult.toFixed(1)}，持续 ${fmtGameDaySpan(gift.days)}`);
     }
   }
 
@@ -3157,11 +3185,7 @@ function startApp() {
 
   for (const k of PANEL_DIRTY_ON_START) dirty[k] = true; // v3.10.0：清单来自 core/panelKeys.js
 
-  // v2.1：旧档迁移一次性提示（PM 4.2 玩家沟通口径；localStorage 防重）
-  if (S._v21Migrated && !localStorage.getItem('v21_migrated_toast')) {
-    localStorage.setItem('v21_migrated_toast', '1');
-    toast('存档已升级：旧研究的效力已折算进建筑体系，详见科技树说明卡');
-  }
+  // v5.1.12：旧档迁移提示删除——「旧研究折算进建筑体系」属底层机制，不对玩家解释
 
   bindEvents();
   // 这里 DOM 已完成解析；绑定通用确认框，确保紧急脱出等二次确认动作能真正执行。
@@ -3192,7 +3216,7 @@ function startApp() {
 // v3.9.0：声明层一次性注册（函数声明已提升，必须在 startApp 之前完成）。
 // deps 只注入 main.js 内的闭包函数，避免 systems/frameSystems.js 反向 import 主入口造成循环依赖。
 registerFrameSystems({
-  policyTickRefresh, updateProjectProgress, refreshTabVisibility, updateCrossroad,
+  policyTickRefresh, updateProjectProgress, refreshTabVisibility,
   ensureCodeRain, tickTide, checkMiles, checkAch, discoverCheck, renderQuickSwitches, render,
 });
 registerAllPanels();
@@ -3218,6 +3242,8 @@ if (typeof window !== 'undefined') {
   //   __abyssCheat.fillChapter()         —— 同上，章节号取当前章
   //   __abyssCheat.fillChapter(5, true)  —— 原行为：补齐第 1~5 章资源并把 S.chapter 落到第 5 章
   //                                         （等价于 __abyssCheat.jumpChapter(5)，看后面章节内容时用）
+  // v5.3 测试口径：不再用 fillChapter 直接备齐晋升条件；改为 gain('资源', 数值) 发资源，
+  //   玩家自己拿资源去点购买、试玩法、走章节。示例：gain('ep', 1e6) / gain('rp', 500)。
   window.__abyssCheat = {
     fillChapter(n, jump = false) {
       const cur = parseInt(S.chapter, 10) || 1;
@@ -3230,8 +3256,7 @@ if (typeof window !== 'undefined') {
           S.chapter = String(r.chapter);
           S.chapterEnteredAt = Date.now(); // 落章即重新计驻留，避免下一帧被顺势连推
           S.chaptersUnlocked = S.chaptersUnlocked || {};
-          const slId = S.storyline && S.storyline !== 'default' ? S.storyline : 'line_order';
-          const seen = S.chaptersUnlocked[slId] || (S.chaptersUnlocked[slId] = []);
+          const seen = S.chaptersUnlocked['default'] || (S.chaptersUnlocked['default'] = []);
           for (let i = 1; i <= r.chapter; i += 1) {
             const code = chapterCode(String(i));
             if (!seen.includes(code)) seen.push(code);
@@ -3260,11 +3285,55 @@ if (typeof window !== 'undefined') {
     },
     // 兼容旧用法：显式要求「落到第 N 章」（v4.3.36 行为）
     jumpChapter(n) { return window.__abyssCheat.fillChapter(n, true); },
+    // v5.3：只发资源，不代写章节、不备晋升。会截断的资源（信仰/口粮/零食）按真实上限到账，
+    //   其余资源（EP/RP/PT/DM/ES/PP/CPS/星核等）按真实入口发放，不做额外封顶，方便测试。
+    //   gain('ep', 1e6) / gain('rp', 500) / gain('faith', 2000) / gain('stardust', 300)
+    gain(res, n = 0) {
+      const key = String(res || '').toLowerCase();
+      const amount = Number(n);
+      if (!Number.isFinite(amount) || amount <= 0) return { ok: false, reason: '数值必须为正数' };
+      const capTo = (cur, cap) => Math.max(0, Math.min(cap, cur + amount));
+      let before = 0, after = 0;
+      if (key === 'ep') { before = S.ep || 0; addEp(amount); after = S.ep || 0; }
+      else if (key === 'rp') { before = S.rp || 0; addRp(amount); after = S.rp || 0; }
+      else if (key === 'pt') { before = S.pt || 0; addPt(amount); after = S.pt || 0; }
+      else if (key === 'dm') { before = S.dm || 0; addDm(amount); after = S.dm || 0; }
+      else if (key === 'faith' || key === 'fp') { before = S.faith || 0; S.faith = capTo(before, faithCap()); after = S.faith; }
+      else if (key === 'es') { before = S.es || 0; S.es = before + amount; discoverEs(); after = S.es; }
+      else if (key === 'pp' || key === 'prestige') { before = Math.round(S.prestigePoints || 0); S.prestigePoints = before + Math.round(amount); after = S.prestigePoints; }
+      else if (key === 'vs') { before = S.vs || 0; S.vs = before + amount; after = S.vs; }
+      else if (key === 'ember' || key === 'riftember') { before = S.riftEmber || 0; S.riftEmber = before + amount; after = S.riftEmber; }
+      else if (key === 'cps' || key === 'starcps') { before = S.starCps || 0; S.starCps = before + amount; after = S.starCps; }
+      else if (key === 'core' || key === 'starcore') { before = starState().starCore || 0; addStarCore(amount); after = starState().starCore || 0; }
+      else if (key === 'food' || key === 'petfood') { before = S.petFood || 0; S.petFood = capTo(before, petFoodCap()); after = S.petFood; }
+      else if (key === 'snack' || key === 'petsnack') { before = S.petSnack || 0; S.petSnack = capTo(before, petSnackCap()); after = S.petSnack; }
+      else if (key === 'credits') { const g = galacticState(); before = g.credits || 0; g.credits = before + amount; after = g.credits; }
+      else if (key === 'kyber') { const g = galacticState(); before = g.kyber || 0; g.kyber = before + amount; after = g.kyber; }
+      else if (key === 'echo' || key === 'abyssecho') { before = S.abyssEcho || 0; S.abyssEcho = before + amount; after = S.abyssEcho; }
+      else if (key === 'devotion') { before = S.devotion || 0; S.devotion = before + amount; after = S.devotion; }
+      else if (key === 'transcend') { before = S.transcend || 0; S.transcend = before + amount; after = S.transcend; }
+      else if (['stardust', 'voidmite', 'dmite', 'plasma', 'voidcrystal', 'exo'].includes(key)) {
+        // 5.3：星尘合并为 3 种，旧键 1:1 归入 voidcrystal
+        const k = (key === 'voidmite' || key === 'dmite' || key === 'plasma') ? 'voidcrystal' : key;
+        S.starRes = S.starRes || {};
+        before = S.starRes[k] || 0;
+        S.starRes[k] = before + amount;
+        after = S.starRes[k];
+      } else return { ok: false, reason: `未知资源：${res}` };
+      save(S);
+      dirty.top = dirty.shop = dirty.rp = dirty.tech = dirty.pets = dirty.religion = dirty.expedition = dirty.prestige = true;
+      return { ok: true, key, before, after, delta: after - before };
+    },
   };
+  // v5.3：控制台最短入口 —— 直接 gain('ep', 1e6)，不用记 __abyssCheat 前缀。
+  window.gain = (res, n) => window.__abyssCheat.gain(res, n);
   window.__qa = buildQaSurface({
     WAKE_LOCK_SUPPORTED, doClick, prestigePanelVisible, render, switchTab,
     getWakeLock: () => keepAwake.sentinel,
   });
+  window.__qa.racing = racePanelActions; // v5.2.1：CH 自动玩家 / 浏览器专项走产品真实入口
+  window.__qa.stepRacing = stepRacing;
+  window.__qa.stepAbyssWork = stepAbyssWork; // v5.2.2：浏览器专项推进逐项工期
 }
 
 

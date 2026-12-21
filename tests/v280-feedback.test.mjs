@@ -23,13 +23,12 @@ function resetState(extra = {}) {
   return S;
 }
 
-test('①探采文案统一为「-X EP/s  +Y DM/s」，不再出现「购入后按 … 换 … 持续采集」', () => {
+test('①探采平台类灵感工坊化：设施卡只写 -X EP/天 +Y DM/天，状态文案与旧页头下线', () => {
   const shop = stripComments(read('src/modules/shop.js'));
-  assert.ok(/\$\{fmt\(flow\.epPerSec\)\} EP\/s {2}\+\$\{fmtDmPerSec\(dmShown\)\} DM\/s/.test(shop),
-    '页头 info 应为「-X EP/s  +Y DM/s」');
-  assert.ok(!/购入后按 .* 换 .* 持续采集/.test(shop), '旧的「购入后按 … 换 … 持续采集」应删除');
-  assert.ok(/class="veh-line" style="color:var\(--bad\)">−\$\{fmt\(probeEp\)\} EP\/s/.test(shop),
-    '载具卡未购分支也应输出红色 -EP/s 行');
+  assert.match(shop, /EP\/天<br>\+\$\{fmtRateValue\(dmPerSec\)\} DM\/天/, '设施卡速率行应为两行「-X EP/天 / +Y DM/天」');
+  assert.match(shop, /data-probe-switch="1"/, '探采开关应迁到研究点页');
+  assert.doesNotMatch(shop, /data-probe-toggle|探采中|已暂停/, '旧页头状态与开关话术应彻底下线');
+  assert.doesNotMatch(shop, /购入后按 .* 换 .* 持续采集/, '旧的「购入后按 … 换 … 持续采集」应删除');
 });
 
 test('②深渊遗物：不再有折叠下拉，也不再重复输出分类标题', () => {
@@ -45,15 +44,16 @@ test('③异兽出战位不再提示「自动孵化未解锁——到「商店 �
   assert.ok(!/自动孵化未解锁/.test(pets), '该提示文案应删除');
 });
 
-test('④孵化工坊：v4.8.10 首级 3.5e5、EP 消耗 2000/s、20000 EP/PT、卡面无「自动孵化」字样', () => {
-  assert.equal(ptHatchUpgCost(1), 350000, '首级 3.5e5（v4.8.9 抬高速率门槛）');
+test('④孵化工坊：v5.0 首级 1e5、EP 消耗 6000/s、120000 EP/PT、卡面无「自动孵化」字样', () => {
+  assert.equal(ptHatchUpgCost(1), 100000, '首级 1e5（v5.0 购买价再降）');
   assert.ok(ptHatchUpgCost(2) / ptHatchUpgCost(1) > 2.2 && ptHatchUpgCost(2) / ptHatchUpgCost(1) < 2.4, 'growth 2.3 量级（ceil 后比值略偏）');
-  assert.equal(BALANCE.hatch.epPerSec, 2000, 'EP 消耗 2000/s（v4.8.10：同级 PT 速率低于 RP、EP 消耗高于 RP）');
-  assert.equal(BALANCE.hatch.epPerPt, 20000, '单位 PT 的 EP 成本 20000');
+  assert.equal(BALANCE.hatch.epPerSec, 6000, 'EP 消耗 6000/s（v5.0 持续消耗再提高）');
+  assert.equal(BALANCE.hatch.epPerPt, 120000, '单位 PT 的 EP 成本 120000（PT 产出压到 0.05/s）');
   const shop = stripComments(read('src/modules/shop.js'));
   assert.ok(!/自动孵化：/.test(shop), '卡面不应再有「自动孵化：」前缀');
   const eco = stripComments(read('src/modules/economy.js'));
-  assert.ok(/BALANCE\.hatch\?\.epPerSec \|\| 1500/.test(eco), 'ptHatchEpPerSec 必须读 BALANCE，不再硬编码');
+  // v5.2.0：孵化换汇改按章折算（hatchCfgFor 内部从 BALANCE.hatch 派生），仍禁硬编码
+  assert.ok(/hatchCfgFor\(st\.chapter\)\.epPerSec \|\| 1500/.test(eco), 'ptHatchEpPerSec 必须走 hatchCfgFor 单一真源');
 });
 
 test('⑤数据中心 / 能量食堂 / 维修坞大幅涨价（×10）', () => {
@@ -97,41 +97,31 @@ test('⑥补充 异兽升级进度按「当前等级和 − 刷出快照」计�
   assert.ok(spawnProject && typeof spawnProject === 'function');
 });
 
-test('⑦AI 效用购买：无载具且裂隙已触发时先买外勤摩托队（而非只买 CPS 项）', () => {
+test('⑦AI 自动采购已删除：旧 autoUtility 标记与 utility 占编不再产生购买', () => {
   resetState();
   S.tech = { ai_core: true };
-  S.ai = { autoUpgrade: true, autoHire: false, autoClaim: false, reserve: 0.3, timer: 999, crew: { upgrade: 1 } };
-  S._riftSeen = true;
-  S.resDiscovered = { ...(S.resDiscovered || {}), ep: true };
-  S.corruption = 0;
-  const scooter = UPGRADES.find(u => u.id === 'scooter');
-  S.ep = scooter.base * 4;
-  S.totalBuys = 0;
-  tickAI(1);
-  assert.equal((S.upgrades.scooter || 0) >= 1, true, '应当买下外勤摩托队');
-});
-
-test('⑦补充 AI 效用购买：腐化偏高且有 DM 时买净化节点', () => {
-  resetState();
-  S.tech = { ai_core: true };
-  S.ai = { autoUpgrade: true, autoHire: false, autoClaim: true, reserve: 0.3, timer: 999, crew: { upgrade: 1 } };
+  S.ai = { autoUtility: true, autoHire: false, autoClaim: false, reserve: 0.3, timer: 999, crew: { utility: 1 } };
   S._riftSeen = true;
   S.corruption = 30;
   S.resDiscovered = { ...(S.resDiscovered || {}), ep: true, dm: true };
   S.dm = 1000;
-  S.upgrades.scooter = 1; // 已有载具 → 走净化分支
   S.ep = 1e6;
+  const scooter = UPGRADES.find(u => u.id === 'scooter');
+  assert.ok(scooter);
   tickAI(1);
-  assert.equal((S.upgrades.purifier1 || 0) >= 1, true, '应当买下第一级净化节点');
+  assert.equal(S.upgrades.scooter || 0, 0, '旧自动采购标记不得再买探采平台');
+  assert.equal(S.upgrades.purifier1 || 0, 0, '旧自动采购标记不得再买净化节点');
+  assert.ok(!/autoUtility/.test(read('src/core/aiActionRegistry.js')), '注册表不再声明自动采购');
+  assert.ok(!/utility\(ctx, workers\)/.test(read('src/modules/ai.js')), 'AI 不再有自动采购执行器');
 });
 
-test('⑧第 8~12 章门槛不再依赖升降次数（源码级）', () => {
+test('⑧第 8~12 章门槛不再依赖升降次数与单资源（5.3 世界指标门，源码级）', () => {
   const src = read('src/data/chapters.js');
-  assert.ok(/id:8[\s\S]{0,120}mirrorContractSigned\(s\) \|\| bazaarTraded\(s, 5\)/.test(src), '第 8 章 = 签约或集市成交');
-  assert.ok(/id:9[\s\S]{0,120}eternalBought\(s\) \|\| mirrorTechLevels\(s\) >= 1/.test(src), '第 9 章 = 永恒矩阵或算力战争');
-  assert.ok(/id:10[\s\S]{0,120}councilSeated\(s\)/.test(src), '第 10 章 = 坐过议席');
-  assert.ok(/id:12[\s\S]{0,120}delveRan\(s\)/.test(src), '第 12 章 = 跑过深潜');
+  for (const id of [8, 9, 10, 11, 12]) {
+    assert.ok(new RegExp(`id:${id}[^]*?cond:worldCond\\(${id}\\)`).test(src), `第 ${id} 章应使用 worldCond(${id})`);
+  }
   assert.ok(!/cond:s=>s\.prestige>=40/.test(src), '旧的晋升 40 门槛应删除');
+  assert.ok(!/cond:s=>(s\.riftEmber\|\|0)>=/.test(src), '番外不再用余烬存量当门槛');
 });
 
 test('②补充 净化节点区不再输出「DM 购买 · 深入辅助（限 3 级）」与其上方的分隔横线（v2.8.1）', () => {

@@ -21,11 +21,13 @@ export const CROSS_RUN_KEYS = Object.freeze([
   'es', 'prestigePoints', 'eternal', 'achievements', 'religion', 'faith', 'offHistory',
   'allTimeEp', 'storylinesCompleted', 'storyline', 'crossroad', 'crossroadLockedBy',
   'familyUpgrades', 'resDiscovered', 'delve', 'vs', 'riftEmber', 'riftUpgrades',
-  'riftLevelTech', '_religionHintSeen', 'relics', 'bazaar', 'abyssGazeUnlocked',
-  'moduleUnlocks', // v3.12.0 反馈⑬：职级点买断的大模块，跨局保留
+  'riftLevelTech', '_religionHintSeen', 'relics', 'abyssGazeUnlocked',
   'mirror', // v2.5.0：镜像协议跨转生层（战功 / 战争科技 / 已坐议席）
   '_purifierSeen', // v3.12.6 ⑤：净化节点族「见过就永久可见」——熵减协议是本局科技，晋升后重置
   '_petBuys', // v4.8.9：口粮/零食分档解锁计数（跨晋升保留，一次解锁长期有效）
+  // 5.3 晋升层：记忆碎片与 ES 深度节点是元资源/永久解锁，跨晋升保留
+  // 开局协议是跨局元进度（可多选、独立升档），也随晋升保留；拾取窗口 memoryPick 仍随本局重置。
+  'memoryShards', 'depthNodes', 'ppProtocol',
 ]);
 
 // ② 旧档补齐：字段缺失时用默认值填上（与 ① 语义不同，允许重叠：保留 vs 补齐）
@@ -35,7 +37,7 @@ export const COMPAT_KEYS = Object.freeze([
   'delve', 'vs', 'storyline', 'storylinesCompleted', '_specialTasksDone',
   '_easterEggsFound', '_pauseCycles', 'crossroad', 'crossroadLockedBy', 'familyUpgrades',
   '_farewellBought', 'orderRewrites', 'orderCompileProgress', 'orderLogicGates',
-  'abyssGazeCount', 'chaosIntuitionEnabled', 'chaosLogEnabled', 'bazaar', 'cosmos', 'moduleUnlocks',
+  'abyssGazeCount', 'chaosIntuitionEnabled', 'chaosLogEnabled', 'cosmos',
   'faithTemples', 'miraclesTriggered', 'prophecyNext', '_prestigeSkips', '_idleSec',
   '_museumInvited', '_museumHintAt', // v4.3.31 反馈②：馆藏认证剧情日志节奏（邀请一次 / 每 2 小时关注）
   '_hoarderInvited', '_hoarderHintAt', // v2.0.0：囤囤鼠认证剧情日志节奏（与馆藏认证同构）
@@ -47,15 +49,23 @@ export const COMPAT_KEYS = Object.freeze([
   'tasks', 'chapterPrestigeAt', '_taskChapter', '_echoBonus', 'chPrestigeCount', 'chPpAwarded', 'chEsAwarded', // v4.5.0：章节职守（跨晋升保留，换章重算）
   // v3.10.2 ④：本局运行时快照旧档缺省补齐（见 RUN_RUNTIME_KEYS）
   '_rpOverflowSeen', '_epCapBasisCps', '_epCapBasisSig', '_hatchEma',
+  '_epRate5d', '_rpRate5d', '_chTaskBase', 'gameMs',
   '_purifierSeen',
   // v3.12.13：资源增减 / 升级购买统计（与 RUN_RUNTIME_KEYS 同源，旧档兜底补齐）
   '_gainRes', '_spentRes', '_buyRes', '_projOnce', '_petActs', '_petBuys',
   'galaxyDone', // v3.12.7 ⑦：按星系的探索回数（与 colonies 同寿命，跨本局保留）
+  'expeditionAuto', // v5.6：每星球自动探索开关（旧档缺省 {}）
   'mirrorRun', // v2.5.0：镜像本局层（契约 / 议席 / 战功基准），旧档兜底补齐
+  '_purchaseQueues', // v5.1 5.3：建造队列（旧档缺省由 NESTED 兜底为空对象）
+  // 5.3 晋升层：协议/拾取窗口为旧档补齐（缺省 null/0）
+  'ppProtocol', 'memoryPick', 'memoryShards', 'depthNodes',
+  'returnGift', // v5.1.8：回归礼包（离线回来的一次性限时产出加成）
+  'racing', // v5.2.1：P房 / 深渊赛车（本局制）
+  'abyssWork', // v5.2.2：裂隙强化 / 遗物逐项工期（跨晋升保留，随游戏时钟结算）
 ]);
 
 // ③ 深兜底：嵌套对象字段部分缺失时逐键补齐（不覆盖已有值）
-export const NESTED_DEFAULT_KEYS = Object.freeze(['wageState', 'ai', 'resDiscovered', 'resonance', 'moduleUnlocks', 'mirror', 'mirrorRun', '_projOnce']);
+export const NESTED_DEFAULT_KEYS = Object.freeze(['wageState', 'ai', 'resDiscovered', 'resonance', 'mirror', 'mirrorRun', '_projOnce', '_purchaseQueues', 'returnGift', 'racing', 'abyssWork']);
 
 // ④ 绝对时间戳：弹框暂停恢复时整体顺延，否则 Date.now() 型计时会在弹框期间暗中流逝。
 //    支持 'a.b' 路径；只对有限正数生效（与原 `if (S.x > 0)` 口径一致，且更安全）。
@@ -64,9 +74,17 @@ export const ABSOLUTE_CLOCK_PATHS = Object.freeze([
   //   暂停/弹框暂停期间必须与其它绝对时钟一起顺延，否则顶部天数与存档天数照走真实时间。
   'startedAt',
   'runStartedAt', // v4.8.12：本局天数基准（晋升归零）同样随暂停顺延
-  'riftExpedition.until', 'activeRift.expiresAt',
-  'buffUntil', 'clickBuffUntil', '_collapseAt', 'nextEventAt', 'petXpUntil',
-  'fuseLuckUntil', 'restBonusUntil', 'lazySince', 'pausedAt',
+  // 5.3 修复：以下三个字段已改用 gameNow(S)（游戏时钟 S.gameMs）计算，暂停/离线期间随 gameMs 自然冻结，
+  //   绝不能再按真实暂停时长顺延——否则「分母冻结、分子被推后」会让剩余时间凭空膨胀（实报：深入剩 103795s）。
+  //   riftExpedition.until / activeRift.expiresAt / _collapseAt 已从本清单移除。
+  // v5.2.16 口径校正（此前注释与代码相反）：本清单里剩下的仍是 **Date.now() 墙钟** 字段，
+  //   暂停/弹框时必须随真实暂停时长顺延，否则它们会在弹框期间暗中流逝。
+  //   · nextEventAt —— events.js / state.js 初始化 / frameSystems 全部用 Date.now() 读写；
+  //   · lazySince   —— economy.js 的怠工判定与倒计时全部用 Date.now()；
+  //   · pausedAt    —— 暂停机制自身的起点，由 resume 结算后清零。
+  //   restBonusUntil 已于本轮改走 gameNow(S)（wages.js 写入 / economy.js 读取，此前读写双口径），
+  //   故移出本清单——它和裂隙远征等游戏钟字段一样，暂停时随 gameMs 冻结、绝不顺延。
+  'nextEventAt', 'lazySince', 'pausedAt',
 ]);
 export const PROJECT_CLOCK_FIELDS = Object.freeze(['deadline', 'pendingAt', 'startsAt']);
 
@@ -76,6 +94,7 @@ export const RUN_RESET_KEYS = Object.freeze([
   'ep', 'runEarned', 'earnedFull', 'upgrades', 'tech', 'focusLevel', 'projects', 'cultists',
   'wageState', 'corruption', 'vehCollectTimer', 'pets', 'petFood', 'petSnack', 'petSilo', 'petSnackSpecial', 'activePets',
   'buffMult', 'buffUntil', 'clickBuffMult', 'clickBuffUntil', 'petXpMult', 'petXpUntil',
+  'returnGift', // v5.1.8：礼包是本局限时加成，晋升/轮回一并清空
   'fuseLuckUntil', 'staffUnhappy', '_farewellBought', 'activeRift',
   'crossroad', 'crossroadLockedBy', 'policies', 'policyRerolls', 'vowPolicyBoost', 'policyPickDay',
   'cosmos', 'resDiscovered',
@@ -85,6 +104,7 @@ export const RUN_RESET_KEYS = Object.freeze([
   // v4.8.12 反馈③：FP / PT / DM 改为本局资源——晋升后不携带到下一章节，避免跨章囤积碾压新章节奏。
   //   （faith 同时在 CROSS_RUN_KEYS：读档保留余额；晋升重置由本清单负责，二者语义不冲突。）
   'faith', 'pt', 'dm',
+  'racing', // v5.2.1：赛车实例与解锁是本局决策
   // v4.8.12 反馈①：游戏天基准随晋升归零——顶栏从第 0 天重新计（模块解锁仍走账号级 startedAt）。
   'runStartedAt',
   // v4.0.9 反馈⑫：自动转化开关全套随本局重置——「晋升以后自动转化应该全部初始化」。
@@ -94,6 +114,10 @@ export const RUN_RESET_KEYS = Object.freeze([
   'converterOn', 'atriumOn', '_probeEnabled', 'ptDistillOn', 'ptAutoHatch', 'ptHatchLv', 'riftAuto', 'autoPurify',
   // v2.5.0：镜像契约与议席是本局承诺，晋升后重新谈——战功/科技留在 S.mirror（跨转生）
   'mirrorRun',
+  // v5.1 5.3：建造队列随本局重置
+  '_purchaseQueues',
+  // 5.3 晋升层：拾取窗口是本局决策，随本局重置（记忆碎片/深度节点/开局协议跨局保留）
+  'memoryPick',
 ]);
 
 // ⑤-b 本局运行时快照：EP 上限「时间基座」与孵化消耗 EMA。
@@ -103,6 +127,7 @@ export const RUN_RESET_KEYS = Object.freeze([
 //    默认值由 defaultState() 提供（与 RUN_RESET_KEYS 同一赋值路径），不在此复制数值。
 export const RUN_RUNTIME_KEYS = Object.freeze([
   '_rpOverflowSeen', '_epCapBasisCps', '_epCapBasisSig', '_hatchEma',
+  '_epRate5d', '_rpRate5d',
   '_purifierSeen',
   // v3.12.13：资源增减 / 升级购买统计（任务进度口径）；晋升 / 轮回清零，避免跨局累计偏差
   '_gainRes', '_spentRes', '_buyRes', '_projOnce', '_petActs',
@@ -112,8 +137,7 @@ export const RUN_RUNTIME_KEYS = Object.freeze([
 export const ALWAYS_VISIBLE_RESOURCES = Object.freeze(['ep', 'cps', 'run', 'tide']);
 export const RESOURCE_DISCOVERY = Object.freeze([
   { key: 'rp',    statId: 'h-rp',    anchorKey: 'rp',    toast: '新资源：研究点 RP——科技树货币' },
-  { key: 'es',    statId: 'h-es',    anchorKey: 'es',    toast: '新资源：永恒碎片 ES' },
-  { key: 'rank',  statId: 'h-rank',  anchorKey: 'es',    toast: '晋升系统开启' },
+  // v5.1 5.3：顶栏只展示 EP/RP 可兑换资源；ES / 职级 / 回响 / 子货币一律不上顶栏。
   { key: 'faith', statId: 'h-faith', anchorKey: 'faith', toast: '新资源：信仰（FP）' },
   { key: 'pt',    statId: 'h-pt',    anchorKey: 'pt',    toast: '新资源：PT' },
   { key: 'dm',    statId: 'h-dm',    anchorKey: 'dm',    toast: '新资源：深渊物质 DM' },

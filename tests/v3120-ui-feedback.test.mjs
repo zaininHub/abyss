@@ -7,7 +7,6 @@ import { readFileSync } from 'node:fs';
 import { UPGRADES } from '../src/data/upgrades.js';
 import { BALANCE } from '../src/data/balance.js';
 import * as buildings from '../src/data/buildings.js';
-import { OFF_UPGRADES } from '../src/data/offlineUpgrades.js';
 import * as policies from '../src/data/policies.js';
 import * as religions from '../src/data/religions.js';
 import * as delve from '../src/data/delve.js';
@@ -35,7 +34,6 @@ const DESCS = [
   ...collectDescs(BALANCE, [], 'BALANCE'),
   ...collectDescs(UPGRADES, [], 'UPGRADES'),
   ...collectDescs(buildings, [], 'buildings'),
-  ...collectDescs(OFF_UPGRADES, [], 'OFF_UPGRADES'),
   ...collectDescs(policies, [], 'policies'),
   ...collectDescs(religions, [], 'religions'),
   ...collectDescs(delve, [], 'delve'),
@@ -96,7 +94,7 @@ test('B3 卡面渲染接入 signedDesc 兜底单一真源', () => {
 
 test('B4 各模块倍率文案统一消费 fmtMultDelta（v4.2.0 组织时代：religions.js 分支退役后无倍率文案，移出名单）', () => {
   const files = [
-    'src/modules/bazaar.js', 'src/modules/cosmos.js', 'src/modules/crew.js',
+    'src/modules/crew.js',
     'src/modules/relics.js', 'src/modules/expedition.js',
     'src/main.js',
   ];
@@ -130,18 +128,14 @@ test('C2 反馈②（v3.12.3 起改为「按解锁进度渲染」）：动作卡
   assert.ok(!ai.includes('ai-lock-hint'), '不再显示锁定提示文案');
 });
 
-test('C3 反馈④：政策 / 集市与升级商店共用 shop-grid 与状态角标', () => {
+test('C3 反馈④：政策与升级商店共用 shop-grid 与状态角标', () => {
   const pol = src('src/modules/policies.js');
-  const bz = src('src/modules/bazaar.js');
   const css = src('src/style.css');
-  assert.ok(pol.includes('shop-grid') && bz.includes('shop-grid'), '两面板应使用升级商店同款网格');
+  assert.ok(pol.includes('shop-grid'), '政策面板应使用升级商店同款网格');
   for (const kw of ['policy-state-on', 'policy-state-open', 'policy-state-lock']) {
     assert.ok(pol.includes(kw), `政策应含状态角标 ${kw}`);
   }
-  for (const kw of ['dealer-state-ok', 'dealer-state-lock', 'dealer-state-bad']) {
-    assert.ok(bz.includes(kw), `集市应含状态角标 ${kw}`);
-  }
-  assert.ok(css.includes('.policy-state') && css.includes('.dealer-state'), '角标样式应存在');
+  assert.ok(css.includes('.policy-state'), '角标样式应存在');
 });
 
 test('C4 底部装饰 / 页面宽度（v3.12.0 ⑭ + v3.12.1 ②③ 随设计更新）', () => {

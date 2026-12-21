@@ -103,10 +103,12 @@ test('R3a 科技树挂载点删除：index.html 无 rift-tech-title/list 实节�
   assert.ok(!/rift-tech-list/.test(html), '科技树 tab 仍有 rift-tech-list');
 });
 
-test('R3b 裂隙面板内嵌：renderRiftPanel 在裂隙科技上方输出 riftLevelRowHtml', () => {
+test('R3b 裂隙面板内嵌：renderRiftPanel 输出 riftLevelRowHtml 作为面板首块', () => {
   const rift = read('src/modules/rift.js');
   assert.ok(/export function riftLevelRowHtml/.test(rift), 'riftLevelRowHtml 导出缺失');
-  assert.ok(/html\s*\+=\s*riftLevelRowHtml\(\);/.test(rift), 'renderRiftPanel 未调用 riftLevelRowHtml');
+  assert.ok(/const\s+levelRow\s*=\s*riftLevelRowHtml\(\)/.test(rift), 'renderRiftPanel 未调用 riftLevelRowHtml');
+  // v5.1.0-alpha 再反馈：类目标题升为面板外 h3#abyss-rift-sec-title，等级行成为面板内首块内容
+  assert.ok(/let html = levelRow;/.test(rift), '裂隙等级行应作为面板首个片段');
   assert.ok(/data-rift-level-buy/.test(rift), '裂隙等级行升级按钮 data-rift-level-buy 缺失');
   // 旧科技树渲染函数已删除
   assert.ok(!/export function renderRiftLevelTech/.test(rift), 'renderRiftLevelTech 应已删除');
@@ -165,8 +167,7 @@ test('R7a 首裂 dmReward=0 逻辑保持：grantRiftRewards firstRift 分流', (
   assert.ok(/const dmGain = r\.firstRift \? 0 : sealDmReward\(r\)/.test(rift), '首裂 dmGain 应为 0');
 });
 
-test('R7b 首裂封印日志不带「+0.0 DM」', () => {
+test('R7b 首裂封印不再写系统日志（自然也不会出现「+0.0 DM」）', () => {
   const rift = stripComments(read('src/modules/rift.js'));
-  assert.ok(/dmGain > 0\s*\n\s*\? `裂隙封印成功/.test(rift), '封印日志应条件化（dmGain>0 才带 DM 段）');
-  assert.ok(!/：\+\$\{dmGain\.toFixed\(1\)\} DM（深渊物质）`, 'good'\);/.test(rift.replace(/\n\s*/g, '')) || /dmGain > 0/.test(rift), '旧无条件 DM 日志应已改写');
+  assert.ok(!/裂隙封印成功/.test(rift), '手动封印不写系统日志');
 });

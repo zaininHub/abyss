@@ -209,15 +209,15 @@ t('R1：线程裸产出不再叠加全局乘数（单线程基础 3 × 0.8 = 2.4
   assert.ok(Math.abs(staffOutputPerSec() - 2.4) < 1e-9, `线程产出 ${staffOutputPerSec()}`);
   S.prestigePoints = 0; S.cultists = [];
 });
-t('v4.8.10：存储节点/备用粮仓曲线保持，EP 门槛统一下调（粮仓 9.6K/20 级；存储节点 36K/无限）', () => {
+t('v5.5：存储节点/深井仓储涨价并压低容量（粮仓保持 9.6K/20 级；存储节点 120K/无限、+6,000 起 ×1.10）', () => {
   const st = UPGRADES.find(u => u.id === 'storage');
   const rb = UPGRADES.find(u => u.id === 'reserve_bin');
   assert.ok(st && rb, 'UPGRADES 应含 storage/reserve_bin 项');
-  assert.equal(st.base, 36000); // v4.8.10 反馈⑥：存储节点 base ×0.8
-  assert.equal(st.growth, 1.20);
+  assert.equal(st.base, 120000); // v5.5：存储节点过于便宜 → 涨价
+  assert.equal(st.growth, 1.30);
   assert.ok(!st.maxLevel, '存储节点无限升级');
-  assert.equal(BALANCE.storage.capPer, 12000);
-  assert.equal(BALANCE.storage.capGrowth, 1.15); // v3.4.7 反馈②：存储节点加成也逐级 ×1.15 递增
+  assert.equal(BALANCE.storage.capPer, 6000);
+  assert.equal(BALANCE.storage.capGrowth, 1.10); // v5.5：加值压低并放缓增幅
   assert.equal(rb.base, 9600); // v4.8.10 反馈⑥：粮仓 base ×0.8
   assert.equal(rb.growth, 1.45);
   assert.equal(rb.maxLevel, 20);
@@ -346,7 +346,7 @@ t('v2.1.2→v4.2.2：潮汐明细气泡包含相位与全部效果（源码断�
   assert.ok(src.includes('bindTideTipPop()'), '气泡绑定函数应存在并被调用');
   assert.ok(src.includes('eventBadWeight'), '气泡应含负面事件权重');
   assert.ok(src.includes('每相位 150 秒轮转'), '气泡应含相位轮转说明');
-  assert.ok(src.includes('科技树按当前相位价格结算'), '气泡应含科技成本结算说明');
+  assert.ok(!src.includes('科技树按当前相位价格结算'), 'v5.1.12：科技成本的结算说明属机制解释，已删除');
 });
 
 
@@ -458,7 +458,7 @@ t('E：分区通用件落地（源码断言：折叠 key / 1s 移入 / 原地更
   assert.ok(tj.includes("buildOwnedSection('tech-tree'"), '科技树应分区');
   assert.ok(!tj.includes('ETERVALS_'), 'tech.js 不应有修复残留标识符');
   const mn = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-  assert.ok(mn.includes("renderOfflineUpgrades(document.getElementById('offline-upg-list'))"), '离线升级列表应接入分区渲染');
+  assert.ok(!mn.includes('renderOfflineUpgrades'), 'v5.1.8：离线升级入口已整条移除（改回归礼包）');
 });
 t('D1：轨道飞行器封印 Lv2 裂隙 DM = 2+1 = 3；无载具回归一致（数值）', () => {
   S.upgrades = {};
@@ -499,12 +499,12 @@ t('A：三开关——预留线拦截 / net<0 停止招募 / 关闭后无动作�
   const line = cap * 0.3;
   S.ep = line - 1; // 高于任何便宜项成本，但低于预留线+成本
   const upg0 = { ...(S.upgrades) };
-  assert.equal(tickAI(5), false, '低于预留线不应有动作');
+  assert.equal(tickAI(150), false, '低于预留线不应有动作');
   assert.deepEqual(S.upgrades, upg0, '不应发生购买');
   // 2) 自动升级正常执行：EP 充足时买到回本最短项（常驻班组，每执行次数 = 分配工人数，不消耗助手）
   S.ep = cap; S.ai.timer = 0;
   const before = S.ep;
-  const acted = tickAI(5);
+  const acted = tickAI(150);
   assert.equal(acted, true, 'EP 充足应执行购买');
   const bought = Object.keys(S.upgrades).filter(k => (S.upgrades[k] || 0) > (upg0[k] || 0));
   assert.ok(bought.length > 0, '应有购入记录');
@@ -517,13 +517,13 @@ t('A：三开关——预留线拦截 / net<0 停止招募 / 关闭后无动作�
   S.cultists = [{ id: 1, name: 't', output: 0.01, mood: '正常', moodTimer: 60 }];
   S.lazySince = Date.now() - 120000; // 怠工 ≥60s → lazyCostMult ×2.5 → 薪资 > 产出
   S.ai = { autoUpgrade: false, autoHire: true, autoClaim: false, reserve: 0.3, timer: 0, assistants: 5, crew: { hire: 5 } };
-  tickAI(5);
+  tickAI(150);
   assert.equal(S.cultists.length, 1, 'net<0 不应招募');
   S.lazySince = 0;
   // 4) 全关 → 无新动作
   S.ai = { autoUpgrade: false, autoHire: false, autoClaim: false, reserve: 0.3, timer: 0, assistants: 5 };
   S.ep = 1e9;
-  assert.equal(tickAI(10), false, '开关全关不应有动作');
+  assert.equal(tickAI(150), false, '开关全关不应有动作');
   delete S.tech['ai_core'];
   S.cultists = []; S.ai = { autoUpgrade: false, autoHire: false, autoClaim: false, reserve: 0.3, timer: 0, assistants: 0 };
 });
@@ -689,15 +689,15 @@ t('Progressive：P0 始终解锁，P9 需游玩 4.5 天（按天数而非章节�
   S.startedAt = saved;
 });
 
-t('Special Tasks：定义含 7 个任务（4通用+3线专属）', () => {
-  assert.equal(SPECIAL_TASKS.length, 7, `应含 7 个特殊任务，实际 ${SPECIAL_TASKS.length}`);
+t('Special Tasks：定义含 4 个通用任务（v5.2.11 三条线专属任务随故事线下线）', () => {
+  assert.equal(SPECIAL_TASKS.length, 4, `应含 4 个特殊任务，实际 ${SPECIAL_TASKS.length}`);
   assert.ok(SPECIAL_TASKS.find(t => t.id === 'sp1_museum'), '应含 sp1_museum');
   assert.ok(SPECIAL_TASKS.find(t => t.id === 'sp2_last_thread'), '应含 sp2_last_thread');
   assert.ok(SPECIAL_TASKS.find(t => t.id === 'sp3_farewell'), '应含 sp3_farewell');
   assert.ok(SPECIAL_TASKS.find(t => t.id === 'sp4_hoarder'), '应含 sp4_hoarder（v2.0.0 囤囤鼠认证）');
-  assert.ok(SPECIAL_TASKS.find(t => t.id === 'sp_order_protocol'), '应含 sp_order_protocol');
-  assert.ok(SPECIAL_TASKS.find(t => t.id === 'sp_abyss_gaze'), '应含 sp_abyss_gaze');
-  assert.ok(SPECIAL_TASKS.find(t => t.id === 'sp_faith_mission'), '应含 sp_faith_mission');
+  assert.ok(!SPECIAL_TASKS.find(t => t.id === 'sp_order_protocol'), '线专属任务应已下线');
+  assert.ok(!SPECIAL_TASKS.find(t => t.id === 'sp_abyss_gaze'), '线专属任务应已下线');
+  assert.ok(!SPECIAL_TASKS.find(t => t.id === 'sp_faith_mission'), '线专属任务应已下线');
 });
 
 t('Easter Eggs：定义含 8 个彩蛋（v2.8.9 新增 idle_start 静默开局；thomas 随载具命名彩蛋移除）', () => {
@@ -732,14 +732,13 @@ t('Save Migration：v1.3 旧档无损升入 v2.0', () => {
   assert.ok(Array.isArray(loaded.storylinesCompleted), '应含 storylinesCompleted 数组');
 });
 
-t('Version 纪律：package.json / index.html title / 交付说明 三处一致（参数化，升版不再改断言）', () => {
+t('Version 纪律：package.json / index.html title 两处一致（参数化，升版不再改断言）', () => {
+  // v5.2.0 起《交付说明》停止维护（用户 2026-12-10 指令：逐版变更只在会话里讲），版本真源收敛为两处。
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const doc = readFileSync(new URL('../docs/交付说明.md', import.meta.url), 'utf8');
   const v = pkg.version;
-  assert.match(v, /^\d+\.\d+\.\d+$/, `package.json version 应为 semver，实际 ${v}`);
+  assert.match(v, /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/, `package.json version 应为 semver（允许 -alpha 预发布），实际 ${v}`);
   assert.ok(html.includes(`v${v}`), `index.html title 应含 v${v}（与 package.json 一致）`);
-  assert.ok(doc.includes(v), `交付说明.md 应含版本号 ${v}（与 package.json 一致）`);
 });
 
 t('buyDmUpgrade 修复：购买后置 dirty.shop（源码断言）', () => {
@@ -753,10 +752,15 @@ t('故事线面板：main.js 包含 renderStorylinePanel（源码断言）', () 
   assert.ok(src.includes('btn-storyline'), 'main.js 应绑定 btn-storyline');
 });
 
-t('渐进开放：progressive.js 含 P0~P9 阶段定义', () => {
-  assert.equal(PROGRESSIVE_STAGES.length, 10, '应含 10 个阶段（P0~P9）');
+t('渐进开放：progressive.js 含 P0~P9（缺 P5 死阶段）', () => {
+  // v5.2.16：P5「分叉后」随故事线下线变成恒 false 死阶段，已从表内删除 → 9 个阶段。
+  assert.equal(PROGRESSIVE_STAGES.length, 9, '应含 9 个阶段（P0~P9 去掉 P5）');
   assert.equal(PROGRESSIVE_STAGES[0].id, 'P0', '首阶段应为 P0');
-  assert.equal(PROGRESSIVE_STAGES[9].id, 'P9', '末阶段应为 P9');
+  assert.equal(PROGRESSIVE_STAGES[PROGRESSIVE_STAGES.length - 1].id, 'P9', '末阶段应为 P9');
+  assert.ok(!PROGRESSIVE_STAGES.some(s => s.id === 'P5'), '不应再有恒 false 的 P5 阶段');
+  // 每个阶段的 unlockCond 必须对「新档 + 默认故事线」可判真（防再出现恒 false 死阶段）
+  const fresh = { startedAt: Date.now() - 10 * 86400000, storyline: 'default' };
+  assert.ok(PROGRESSIVE_STAGES.every(s => isStageUnlocked(s.id, fresh)), '满 10 天的新档应能解锁全部阶段');
 });
 
 t('规则引擎：registerRule + evaluate 聚合结果（v3.7.0 起按故事线隔离）', () => {
@@ -926,16 +930,20 @@ t('5.4：三故事线变体上限加成（abyss ×1.15 / order ×1.10 / faith �
   resetCapState();
 });
 
-t('5.3：DM 展示源码断言（v2.4.2 深渊商店余额移除，保留裂隙/探采小数显示）', () => {
+t('5.3：DM 展示源码断言（v5.0 裂隙卡不再显示当前 DM，只显示奖励；探采页头保留小数显示）', () => {
   const shopSrc = readFileSync(new URL('../src/modules/shop.js', import.meta.url), 'utf8');
   const riftSrc = readFileSync(new URL('../src/modules/rift.js', import.meta.url), 'utf8');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.ok(!html.includes('id="dm-balance"'), 'v2.4.2：深渊商店不再显示当前 DM（#dm-balance 元素移除）');
   assert.ok(!shopSrc.includes('updateDmBalance'), 'shop.js 不应再有 DM 余额刷新函数');
-  assert.ok(riftSrc.includes('id="rift-dm-balance"'), '裂隙面板应含 #rift-dm-balance');
-  assert.ok(riftSrc.includes("querySelector('#rift-dm-balance')"), '裂隙面板应每帧同步当前 DM');
-  assert.ok(shopSrc.includes('当前 DM: '), '探采页头应展示当前 DM');
-  assert.ok(riftSrc.includes('toFixed(2)') && shopSrc.includes('toFixed(2)'), 'DM 累计显示精确到小数');
+  assert.ok(!riftSrc.includes('rift-dm-balance'), 'v5.0：裂隙卡不再展示当前 DM 余额');
+  assert.ok(!riftSrc.includes('当前 DM'), 'v5.0：裂隙卡不应出现「当前 DM」文案');
+  assert.ok(riftSrc.includes('奖励 <b'), '裂隙卡应展示奖励');
+  // v5.2.3：探采页头整体撤下，DM 速率改由设施卡按游戏天展示；大数走公共 fmtRatePerDay 的 K/M 两位小数。
+  assert.ok(shopSrc.includes('data-probe-switch="1"'), '探采开关应迁到研究点页');
+  assert.ok(!shopSrc.includes('当前 DM:'), '旧探采页头不应残留');
+  const fmtSrc = readFileSync(new URL('../src/core/format.js', import.meta.url), 'utf8');
+  assert.ok(riftSrc.includes('toFixed') && fmtSrc.includes('toFixed(2)'), 'DM 显示精确到小数（K/M 两位）');
 });
 
 t('5.1：满级锁定 UI 源码断言（maxLevel 项满级锁定；无 maxLevel 项无限可购）', () => {

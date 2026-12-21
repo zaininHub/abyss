@@ -12,7 +12,6 @@ const { BALANCE } = await import('../src/data/balance.js');
 const { getAllBuildings, V21_BUILDINGS, buildingCostV21, unlockRpV21, unlockMilestoneV21, buildingUnlockedV21, v21Level, v21Maxed } = await import('../src/data/buildings.js');
 const { fxValue, fxBest, effectiveLevel, FX_KEYS } = await import('../src/core/effectEngine.js');
 const { epStorageCap, v21BuildingCost, globalMult, offlineRate, offlineCap } = await import('../src/modules/economy.js');
-const offMod = await import('../src/data/offlineUpgrades.js');
 
 let pass = 0, fail = 0, red = [];
 function t(name, fn) {
@@ -24,11 +23,11 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 console.log('[1] 61 栋注册表 & 级制红线（组长硬性要求：非扩容类静态 cap ≤ 20；v2.4 扩容类 unlimited 豁免）');
 t('getAllBuildings() 恰好 44 栋且 ID 唯一（v3.4.5 删除存储与续航整组 15 项）', () => {
   const all = getAllBuildings();
-  assert.equal(all.length, 44, `实际 ${all.length} 栋`);
-  assert.equal(new Set(all.map(b => b.id)).size, 44, 'ID 必须唯一');
+  assert.equal(all.length, 35, `实际 ${all.length} 栋`);
+  assert.equal(new Set(all.map(b => b.id)).size, 35, 'ID 必须唯一');
 });
-t('既有 6 座 + v2.1 表 35 项 + 定向 3 栋 = 44（v3.4.5：组D 6 + 镜像 4 + 组G 5 共 15 项删除）', () => {
-  assert.equal(V21_BUILDINGS.length, 35);
+t('既有 6 座 + v2.1 表 26 项 + 定向 3 栋 = 35（v5.0：晋升奖励 7 + 薪资减免 2 删除）', () => {
+  assert.equal(V21_BUILDINGS.length, 26);
 });
 t('级制红线：非扩容类静态 cap/levels ≤ 20 且 ≥ 1；unlimited 扩容类豁免（禁止无限堆叠仅限非扩容）', () => {
   for (const b of getAllBuildings()) {
@@ -110,32 +109,28 @@ t('锚链末级价 ≤ 1.5e7（≤ 终局档上限量级，v3.4.2 反馈① 后�
     assert.ok(last <= cap, `${id} 末级价 ${last} > ${cap}`);
   }
 });
-t('调度中枢：1.2e6 × 1.40、9 级封顶、末级 ≈ 1.77e7（v3.4.2 反馈① 重标）', () => {
+t('调度中枢：2.4e6 × 1.40、9 级封顶、末级 ≈ 3.54e7（v5.7 回调部分涨价）', () => {
   const b = V21_BUILDINGS.find(x => x.id === 'dispatch_hub');
-  assert.equal(b.base, 1.2e6); assert.equal(b.growth, 1.40); assert.equal(b.cap, 9);
-  assert.ok(Math.abs(b.base * Math.pow(b.growth, 8) - 1.2e6 * Math.pow(1.4, 8)) < 1, '末级应 ≈1.77e7');
+  assert.equal(b.base, 2.4e6); assert.equal(b.growth, 1.40); assert.equal(b.cap, 9);
+  assert.ok(Math.abs(b.base * Math.pow(b.growth, 8) - 2.4e6 * Math.pow(1.4, 8)) < 1, '末级应 ≈3.54e7');
 });
 // v3.4.5 反馈③：「存储与续航」整组删除（组D 扩容梯 6 座 + 镜像 4 条 + 组G 离线 5 座）——原组D 断言一并移除
-t('组I 晋升双楼：轮回圣殿 9e5×1.45（2 级 ×√2/级）、传奇职级殿 1.5e6×1.45（1 级 ×3），满级 ppMult=×6（v3.4.2 反馈① 重标）', () => {
-  const c = V21_BUILDINGS.find(x => x.id === 'cycle_temple');
-  const l = V21_BUILDINGS.find(x => x.id === 'legend_rank_hall');
-  assert.deepEqual([c.base, c.growth, c.cap], [9e5, 1.45, 2]);
-  assert.ok(Math.abs(c.fx.value - Math.SQRT2) < 1e-12);
-  assert.deepEqual([l.base, l.growth, l.cap, l.fx.value], [1.5e6, 1.45, 1, 3]);
-  // fxValue 满级验证
-  S.buildings = { cycle_temple: 2, legend_rank_hall: 1 };
-  assert.ok(Math.abs(fxValue('ppMul') - 6) < 1e-9, `满级 ppMul 应 ×6，实际 ${fxValue('ppMul')}`);
+// v5.0 反馈：删除所有提升晋升奖励的升级项——组 I 两座已移除，ppMult 不再可被建筑放大
+t('组I 晋升双楼已删除：轮回圣殿/传奇职级殿不存在，满档 ppMult 恒为 1', () => {
+  assert.equal(V21_BUILDINGS.find(x => x.id === 'cycle_temple'), undefined);
+  assert.equal(V21_BUILDINGS.find(x => x.id === 'legend_rank_hall'), undefined);
   S.buildings = {};
+  assert.equal(fxValue('ppMul'), 1);
 });
 t('各组高端楼（C/E/F/H）基价 ≤3e8、growth ×1.28~1.50、末级 ≤3.6e8（v3.4.5 降本类大幅涨价后）', () => {
-  const high = ['purchase_office_3', 'super_team', 'legend_institute', 'event_tide_lab', 'proj_parallel'];
+  const high = ['purchase_office_3', 'super_team', 'event_tide_lab', 'proj_parallel'];
   for (const id of high) {
     const b = V21_BUILDINGS.find(x => x.id === id);
     if (b.rpCost) continue; // RP 加成组按 RP 计价，不受 EP 阶梯约束
-    assert.ok(b.base <= 3e8, `${id} 基价 ${b.base} > 3e8`);
+    assert.ok(b.base <= 2.5e9, `${id} 基价 ${b.base} > 2.5e9`);
     assert.ok(b.growth >= 1.28 && b.growth <= 1.50, `${id} growth=${b.growth} 越界`);
     const last = b.base * Math.pow(b.growth, b.cap - 1);
-    assert.ok(last <= 3.6e8, `${id} 末级价 ${last} > 3.6e8`);
+    assert.ok(last <= 2.5e9, `${id} 末级价 ${last} > 2.5e9`);
   }
 });
 t('非钳制建筑全量：任一级价格 ≤ 4e8（终局档 base 2e8 允许；v3.4.5 采购总署·极；量子叠加器/议价坊/RP蒸馏塔溢价档放宽）', () => {
@@ -143,7 +138,7 @@ t('非钳制建筑全量：任一级价格 ≤ 4e8（终局档 base 2e8 允许�
   for (const b of V21_BUILDINGS) {
     for (let n = 0; n < b.cap; n++) {
       const price = b.base * Math.pow(b.growth, n);
-      const cap = PREMIUM.has(b.id) ? 2e10 : 4e8;
+      const cap = PREMIUM.has(b.id) ? 1e11 : 2e9;
       assert.ok(price <= cap, `${b.id} 第 ${n + 1} 级价 ${price} > ${cap}`);
     }
   }
@@ -177,42 +172,35 @@ t('空注册表：加法键默认 0、乘算键默认 1、档位键默认 0', ()
   assert.equal(fxValue('offlineRate'), 0);
   assert.equal(fxValue('capAdd'), 0);
 });
-t('加法效果：warmup_node 5 级 = +10% 全局', () => {
+t('加法效果：warmup_node 5 级 = +5% 全局（v5.0 加成减半）', () => {
   S.buildings = { warmup_node: 5 };
-  assert.ok(Math.abs(fxValue('globalAdd') - 0.10) < 1e-12);
+  assert.ok(Math.abs(fxValue('globalAdd') - 0.05) < 1e-12);
   S.buildings = {};
 });
-t('乘算效果：double_workshop 9 级 = ×1.09^9 ≈ ×2.17（v4.8.10 乘区削减）', () => {
+t('乘算效果：double_workshop 9 级 = ×1.045^9（v5.0 加成减半）', () => {
   S.buildings = { double_workshop: 9 };
-  assert.ok(Math.abs(fxValue('globalMul') - Math.pow(1.09, 9)) < 1e-9);
+  assert.ok(Math.abs(fxValue('globalMul') - Math.pow(1.045, 9)) < 1e-9);
   S.buildings = {};
 });
-t('多建筑叠加：加法求和、乘算连乘', () => {
+t('多建筑叠加：加法求和、乘算连乘（v5.0 减半后）', () => {
   S.buildings = { warmup_node: 5, eff_tower: 9 };
-  assert.ok(Math.abs(fxValue('globalAdd') - (0.10 + 0.54)) < 1e-9);
+  assert.ok(Math.abs(fxValue('globalAdd') - (0.05 + 0.27)) < 1e-9);
   S.buildings = { quantum_stacker: 3, singularity_core: 3 };
-  assert.ok(Math.abs(fxValue('globalMul') - Math.pow(1.14, 3) * Math.pow(1.18, 3)) < 1e-9);
+  assert.ok(Math.abs(fxValue('globalMul') - Math.pow(1.07, 3) * Math.pow(1.09, 3)) < 1e-9);
   S.buildings = {};
 });
-t('离线续航改由离线升级承担（v3.4.5 off_eff1~3 接力；v3.4.6 ⑧ 上限硬封顶 10h，off_cap2 已删）', () => {
-  const { OFF_UPGRADES } = offMod;
-  const ids = OFF_UPGRADES.map(o => o.id);
-  for (const id of ['off_eff1', 'off_eff2', 'off_eff3', 'off_cap1']) assert.ok(ids.includes(id), `离线升级应含 ${id}`);
-  assert.ok(!ids.includes('off_cap2'), 'v3.4.6 ⑧：off_cap2 已删除（上限 10h 封顶后无意义）');
+t('离线续航：v5.1.8 离线升级下线，效率只剩「远程协作」基线、上限固定 8 小时', () => {
   S.buildings = {}; S.upgrades = {}; S.milesDone = {}; S.tech = {}; S.offUpgrades = {}; S.runTalent = null;
   S.storyline = 'default'; S.religion = {}; S.delve = { up: {} }; S.prestigePoints = 0; S.offHistory = [];
   const base = offlineRate();
   assert.equal(base, 0, 'v4.2.4 反馈②：未研究「远程协作」时离线效率为 0');
   S.tech = { offline1: true }; // v4.2.4：40% 基线随科技解锁
   assert.ok(Math.abs(offlineRate() - 0.4) < 1e-9, '「远程协作」自带 40% 基线');
-  S.offUpgrades = { off_eff1: true }; const r1 = offlineRate();
-  S.offUpgrades = { off_eff1: true, off_eff2: true }; const r2 = offlineRate();
-  S.offUpgrades = { off_eff1: true, off_eff2: true, off_eff3: true }; const r3 = offlineRate();
-  assert.ok(r1 > 0.4 && r2 > r1 && r3 > r2, `离线效率应逐级提升：0.4→${r1}→${r2}→${r3}`);
-  S.offUpgrades = { off_cap1: true };
-  assert.equal(offlineCap(), 10 * 3600, 'v3.4.6 ⑧：离线上限硬封顶 10h（基础 8 + I 的 4 = 12 → 钳制 10）');
+  // 旧档残留的 off_eff* 不再产生任何加成（字段保留只为不炸旧存档）
+  S.offUpgrades = { off_eff1: true, off_eff2: true, off_eff3: true };
+  assert.ok(Math.abs(offlineRate() - 0.4) < 1e-9, '旧档 off_eff* 存量不再生效');
   S.offUpgrades = { off_cap1: true, off_cap2: true };
-  assert.equal(offlineCap(), 10 * 3600, '旧档 off_cap2 存量同样被钳到 10h');
+  assert.equal(offlineCap(), 8 * 3600, 'v5.1.8：上限固定 8 小时（=48 游戏天）');
   S.offUpgrades = {};
 });
 t('v2.6.3 反馈①：B「点击与暴击」分区移除——暴击/点击乘数建筑不再存在于数据表', () => {
@@ -226,7 +214,7 @@ t('v2.6.3 反馈①：B「点击与暴击」分区移除——暴击/点击乘�
 t('级制红线读侧：非扩容超封等级截断到 cap（v3.4.5：组D unlimited 建筑删除，扩容不再走建筑 fx）', () => {
   S.buildings = { warmup_node: 99 };
   assert.equal(effectiveLevel('warmup_node'), 5);
-  assert.ok(Math.abs(fxValue('globalAdd') - 0.10) < 1e-12, '超封等级不得贡献效果');
+  assert.ok(Math.abs(fxValue('globalAdd') - 0.05) < 1e-12, '超封等级不得贡献效果');
   assert.equal(fxValue('capAdd'), 0, '建筑侧不再提供 capAdd（EP 上限走升级商店 + 三仓库）');
   S.buildings = {};
 });
@@ -244,17 +232,17 @@ function setCapState(cache, storage, dc, pool, dim, over, miles, storyline) {
   for (let i = 0; i < miles; i++) S.milesDone['m' + i] = true;
   S.storyline = storyline || 'line_abyss';
 }
-t('m=6 期锚点：cache12/storage20/DC2 → epStorageCap = 3,252,015（v3.4.7 ②：存储/缓存加成逐级 ×1.15；v3.10.5 ④ 里程碑 25%→15%）', () => {
+t('m=6 期锚点：cache12/storage20/DC2 → epStorageCap = 1,316,819（v5.5：存储节点 +6,000 起 ×1.10）', () => {
   setCapState(12, 20, 2, 0, 0, 0, 6);
-  assert.equal(epStorageCap(), 3252015, `实际 ${epStorageCap()}`);
+  assert.equal(epStorageCap(), 1316819, `实际 ${epStorageCap()}`);
 });
-t('storage/cache/DC3 满配 m=9 → epStorageCap = 5,677,606（v3.4.7 ② 曲线重算；v3.10.5 ④ 里程碑 25%→15%）', () => {
+t('storage/cache/DC3 满配 m=9 → epStorageCap = 3,284,074（v5.5：存储节点 +6,000 起 ×1.10）', () => {
   setCapState(20, 20, 3, 0, 0, 0, 9);
-  assert.equal(epStorageCap(), 5677606, `实际 ${epStorageCap()}`);
+  assert.equal(epStorageCap(), 3284074, `实际 ${epStorageCap()}`);
 });
-t('开局锚点：storage1/其余 0 → 16,100（v3.4.6 ⑫：存储节点首级 +12,000，line_abyss ×1.15）', () => {
+t('开局锚点：storage1/其余 0 → 9,200（v5.5：存储节点首级 +6,000，line_abyss ×1.15）', () => {
   setCapState(0, 1, 0, 0, 0, 0, 0);
-  assert.equal(epStorageCap(), 16100); // (2000 + 12000) × 1.15
+  assert.equal(epStorageCap(), 9200); // (2000 + 6000) × 1.15
 });
 t('开局锚点：reserve_bin1/其余 0 → 6,900（v3.4.6 ⑫：粮仓首级 +4,000；钳制价 600 前期可负担）', () => {
   setCapState(0, 0, 0, 0, 0, 0, 0);

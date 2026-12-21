@@ -1,7 +1,4 @@
-// v4.1.0 异形：组织常驻模块（宗教线 → 异兽 tab 内分区）。
-// 规格（12-03 用户四条）：①首次解锁组织后解锁模块；②模块内容按组织定（六组织各一异形、机制不同）；
-// ③必须完成本组织战线的「斋志 · 残页链」才可显形，未解锁前名称「??？」、图标正常显示；
-// ④显形/精进消耗 FP，效果作用于线程心境（mood），常驻生效，存活维持 0.02×lv FP/s（断供→隐没，恢复→自动显形）。
+// v5.x 异形：并入异兽体系（组织解锁显形 / 固定加成 / 与异兽共享口粮）。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 globalThis.document = { getElementById: () => null, createElement: () => ({ style: {}, classList: { add() {}, remove() {} } }), body: { classList: { add() {}, remove() {} } }, addEventListener() {} };
@@ -11,8 +8,13 @@ globalThis.performance = { now: () => Date.now() };
 globalThis.requestAnimationFrame = () => 0;
 
 const { S, defaultState } = await import('../src/state.js');
-const { SHAPES, SHAPE_BUY_COST, SHAPE_MAX_LV, shapeUpgradeCost, shapeUpkeepPerSec, shapeGateOpen, shapesUnlocked, shapeMoodPlan, MOOD_RANK } = await import('../src/data/shapes.js');
+const {
+  SHAPES, SHAPE_BONUS, shapeGateOpen, shapesUnlocked, shapeActive,
+  shapeGlobalMult, shapeRpMult, shapeCapMult, shapeFaithMult, shapeDmMult, shapeOfflineMult,
+  shapeBonusPct,
+} = await import('../src/data/shapes.js');
 const { BUILDINGS } = await import('../src/data/faithBuildings.js');
+const { HUNGER_MAX } = await import('../src/data/pets.js');
 const SH = await import('../src/modules/shapes.js');
 const { FAITH_ORGS, FAITH_LINES } = await import('../src/data/faithCampaigns.js');
 const { readFileSync } = await import('fs');
@@ -21,28 +23,29 @@ function base() {
   Object.assign(S, defaultState());
 }
 
-// 给 S 造一条已归槽的战线 chron（不经 faithChronicle 迁移，直接摆状态机字段）
 function withOrg(lineId, orgId, pages = 0) {
   base();
   S.religion.chron = { migrated: true, lines: { [lineId]: { days: 10, pages, nextAt: 0, org: orgId, steps: {}, eraState: 'active', gateMet: true } } };
-  // v4.4.0 P3：异形解锁=发源地建成+有驻扎——夹具同步盖楼（orgId→建筑 id 反查）
   if (!S.religion.buildings) S.religion.buildings = {};
   const bDef = BUILDINGS.find(b => b.org === orgId);
   if (bDef) S.religion.buildings[bDef.id] = { lv: 3, startedAt: null, startLv: 2 };
   S.cultists = [{ id: 'duty-' + orgId, output: 2, mood: '正常', org: orgId }];
 }
 
-test('S1 数据形状：六组织各一异形，机制各异且字段完备', () => {
+test('S1 数据形状：六组织各一异形，保留主题且确定加成键唯一', () => {
   assert.equal(SHAPES.length, 6);
   const byOrg = Object.fromEntries(SHAPES.map(s => [s.org, s]));
   assert.deepEqual(Object.keys(byOrg).sort(), ['guxing', 'riyue', 'shangjin', 'tianqi', 'xuanmen', 'yueying']);
-  const kinds = SHAPES.map(s => s.kind).sort();
-  assert.deepEqual(kinds, ['drift', 'floor', 'hunt', 'memory', 'ratchet', 'sync'], '六体六机制，无一重复');
+  const keys = SHAPES.map(s => s.bonus.key).sort();
+  assert.deepEqual(keys, ['cap', 'dm', 'faith', 'global', 'offline', 'rp'], '六体六条确定效果，互不重复');
   for (const s of SHAPES) {
-    assert.ok(s.icon && s.name && s.story, `${s.org} 异形必须有图标/名字/出处志`);
+    assert.ok(s.icon && s.name, `${s.org} 异形必须有图标/名字`);
+    assert.equal(s.story, undefined, `${s.org} 异形不再携带剧情/说明文案`);
+    assert.ok(s.bonus && s.bonus.value > 0 && s.bonus.label, `${s.org} 必须有固定加成参数`);
+    assert.equal(s.bonus.perLv, undefined, '不再保留按级成长参数');
+    assert.equal(s.kind, undefined, '旧心境机制字段已移除');
     assert.ok(FAITH_ORGS[s.org], `${s.org} 必须是已登记组织`);
     assert.ok(FAITH_LINES.find(l => l.id === s.line), `${s.line} 必须是已登记战线`);
-    assert.ok(['zhongtu', 'oulu', 'west'].includes(s.line), `${s.line} 战线归属在三线之内`);
   }
   assert.equal(byOrg.xuanmen.name, '拂泽');
   assert.equal(byOrg.riyue.name, '晷轮');
@@ -50,147 +53,129 @@ test('S1 数据形状：六组织各一异形，机制各异且字段完备', ()
   assert.equal(byOrg.yueying.name, '信条');
   assert.equal(byOrg.shangjin.name, '猎手之眼');
   assert.equal(byOrg.guxing.name, '约印');
+  assert.deepEqual(Object.keys(SHAPE_BONUS).sort(), ['guxing', 'riyue', 'shangjin', 'tianqi', 'xuanmen', 'yueying']);
 });
 
-test('S2 心境秩表与数值参数', () => {
-  assert.equal(MOOD_RANK['死锁'], 0);
-  assert.equal(MOOD_RANK['超频'], 5);
-  assert.equal(shapeUpgradeCost(1), 600, '1→2 级 600 FP');
-  assert.equal(shapeUpgradeCost(2), 1200, '×2/级');
-  assert.equal(shapeUpgradeCost(4), 4800, '4→5 级 4800 FP');
-  assert.equal(shapeUpkeepPerSec(1), 0.02, '维持 0.02 FP/s×lv');
-  assert.equal(shapeUpkeepPerSec(5), 0.1);
-  assert.equal(SHAPE_BUY_COST, 1500);
-  assert.equal(SHAPE_MAX_LV, 5);
+test('S2 旧 FP 显形/精进/维持接口已移除', () => {
+  assert.equal(typeof SH.buyShape, 'undefined', '不再有购买显形');
+  assert.equal(typeof SH.upgradeShape, 'undefined', '不再有 FP 精进');
+  const dataSrc = readFileSync(new URL('../src/data/shapes.js', import.meta.url), 'utf8');
+  const modSrc = readFileSync(new URL('../src/modules/shapes.js', import.meta.url), 'utf8');
+  assert.ok(!/SHAPE_BUY_COST|SHAPE_MAX_LV|shapeUpgradeCost|shapeUpkeepPerSec/.test(dataSrc), '数据层不再保留 FP 价格/维持');
+  assert.ok(!/st\.faith|spendRes|buyRes/.test(modSrc), '运行层不再扣 FP');
 });
 
-test('S3 规格①：首次解锁组织后模块解锁（无组织=锁，任一组织归槽=开，誓约线不算）', () => {
+test('S3 模块解锁：组织归槽即开，誓约/脏数据不算', () => {
   base();
   assert.equal(shapesUnlocked(S), false, '无 chron 不解锁');
   S.religion.chron = { lines: {} };
-  assert.equal(shapesUnlocked(S), false, 'chron 无组织归槽不解锁');
+  assert.equal(shapesUnlocked(S), false);
   S.religion.chron.lines.zhongtu = { org: 'xuanmen' };
   assert.equal(shapesUnlocked(S), true, '玄门归槽即解锁');
   base();
   S.religion.chron = { lines: { zhongtu: { org: 'tianqi' } } };
-  assert.equal(shapesUnlocked(S), false, '组织 id 与战线归属不一致（脏数据）不算解锁');
+  assert.equal(shapesUnlocked(S), false, '组织 id 与战线归属不一致不算解锁');
   base();
   S.religion.oath = { history: [{ q: 'sun' }] };
-  assert.equal(shapesUnlocked(S), false, '仅誓约（无组织槽）不解锁——规格字面口径');
+  assert.equal(shapesUnlocked(S), false, '仅誓约不解锁');
 });
 
-test('S4 拍板⑤：异形解锁谓词=对应组织有驻扎线程（v4.4.0 P2c 迁移）', () => {
+test('S4 自动显形谓词：发源地建成 + 对应组织有驻扎线程', () => {
   withOrg('zhongtu', 'xuanmen', 3);
   const def = SHAPES.find(s => s.org === 'xuanmen');
-  assert.equal(shapeGateOpen(S, def), true, '夹具默认有驻扎——组织身份已确立即有资格');
+  assert.equal(shapeGateOpen(S, def), true);
   S.cultists = [];
-  assert.equal(shapeGateOpen(S, def), false, '撤走全部驻扎后新显形关闭');
+  assert.equal(shapeGateOpen(S, def), false, '撤走全部驻扎后不可显形');
   withOrg('oulu', 'yueying', 3);
   const y = SHAPES.find(s => s.org === 'yueying');
   S.cultists = [{ id: 'c1', output: 2, mood: '正常', org: 'xuanmen' }];
-  assert.equal(shapeGateOpen(S, y), false, '驻扎在 xuanmen 不为 yueying 开门');
+  assert.equal(shapeGateOpen(S, y), false, '他组织驻扎不为 yueying 开门');
   S.cultists = [{ id: 'c2', output: 2, mood: '正常', org: 'yueying' }];
-  assert.equal(shapeGateOpen(S, y), true, 'yueying 有驻扎即开');
+  assert.equal(shapeGateOpen(S, y), true);
 });
 
-test('S5 规格④：显形扣 FP、写档、可再购拦截', () => {
+test('S5 随组织解锁自动显形：不扣 FP、不建购买记录也立即生效，tick 后记录口粮', () => {
   withOrg('zhongtu', 'xuanmen', 3);
-  S.faith = SHAPE_BUY_COST;
-  assert.equal(SH.buyShape('xuanmen'), true);
-  assert.equal(S.faith, 0, '显形恰好耗尽 1500 FP');
-  assert.equal(S.religion.shapes.xuanmen.lv, 1);
+  const def = SHAPES.find(s => s.org === 'xuanmen');
+  S.faith = 123;
+  assert.equal(shapeActive(S, def), true, '解锁即显形（无需购买/记录）');
+  const g0 = shapeGlobalMult(S);
+  assert.ok(g0 > 1, '解锁即提供全局加成');
+  SH.tickShapes(1);
+  assert.equal(S.faith, 123, '不再消耗 FP');
+  assert.ok(S.religion.shapes.xuanmen, 'tick 后自动落一条口粮记录');
   assert.equal(S.religion.shapes.xuanmen.dormant, false);
-  assert.equal(SH.buyShape('xuanmen'), false, '已显形不可重复购买');
-  // 无驻扎线程（拍板⑤谓词）：余额再足也不卖
-  withOrg('zhongtu', 'xuanmen', 3);
-  S.cultists = [];
-  S.faith = 99999;
-  assert.equal(SH.buyShape('xuanmen'), false);
-  assert.equal(S.faith, 99999, '未解锁不扣费');
+  assert.equal(shapeGlobalMult(S), g0, '记录不改变已生效加成');
+  assert.equal(SH.tickShapes(0), undefined, 'dt<=0 直接跳过');
 });
 
-test('S6 规格④：FP 不足不显形；精进逐级扣费、5 级封顶', () => {
+test('S6 固定加成：不再跟随最高异兽等级', () => {
   withOrg('zhongtu', 'xuanmen', 3);
-  S.faith = SHAPE_BUY_COST - 1;
-  assert.equal(SH.buyShape('xuanmen'), false, '差 1 FP 不卖');
-  assert.ok(!S.religion.shapes || !S.religion.shapes.xuanmen, '失败购买不留残档');
-  S.faith = SHAPE_BUY_COST + shapeUpgradeCost(1);
-  SH.buyShape('xuanmen');
-  assert.equal(S.faith, shapeUpgradeCost(1));
-  assert.equal(SH.upgradeShape('xuanmen'), true);
-  assert.equal(S.religion.shapes.xuanmen.lv, 2);
-  assert.equal(S.faith, 0);
-  S.faith = 1e9;
-  SH.upgradeShape('xuanmen'); SH.upgradeShape('xuanmen'); SH.upgradeShape('xuanmen');
-  assert.equal(S.religion.shapes.xuanmen.lv, SHAPE_MAX_LV, '封顶 5 级');
-  const f = S.faith;
-  assert.equal(SH.upgradeShape('xuanmen'), false, '满级拒绝精进');
-  assert.equal(S.faith, f, '满级不扣费');
-});
-
-test('S7 存活维持：逐帧直扣；断供→隐没（效果暂停不死亡）；恢复→自动显形', () => {
-  withOrg('zhongtu', 'xuanmen', 3);
-  S.faith = SHAPE_BUY_COST;
-  SH.buyShape('xuanmen');
-  S.faith = 1; // 备足维持燃料（显形把 1500 花完，这里补 1 FP 观察 0.5s 维持）
-  const f0 = S.faith;
-  SH.tickShapes(0.5);
-  assert.ok(Math.abs(S.faith - (f0 - 0.01)) < 1e-9, '0.5s × 0.02 FP/s = 0.01 FP');
-  S.faith = 0.005; // 不够下一帧
-  SH.tickShapes(0.5);
-  assert.equal(S.religion.shapes.xuanmen.dormant, true, '断供即隐没');
-  assert.ok(S.religion.shapes.xuanmen, '隐没不删档（对比异兽饿死）');
-  S.faith = 1;
-  SH.tickShapes(0.5);
-  assert.equal(S.religion.shapes.xuanmen.dormant, false, 'FP 恢复够扣自动显形');
-});
-
-test('S8 机制分派：六组织各出各的参数包；隐没/无组织回落基础游走', () => {
-  withOrg('zhongtu', 'xuanmen', 3);
-  S.faith = 1e6; SH.buyShape('xuanmen');
-  let plan = shapeMoodPlan(S);
-  assert.equal(plan.kind, 'drift');
-  assert.ok(plan.chance > 0.1, '拂泽：重掷概率抬升');
-  // 隐没 → 回落默认
-  S.religion.shapes.xuanmen.dormant = true;
-  plan = shapeMoodPlan(S);
-  assert.equal(plan.kind, 'none', '隐没=无效果（规格：断供效果暂停）');
-  assert.equal(plan.chance, 0.1, '回落基础 10%');
-  // 六组织各自分派（战线归属：riyue/tianqi 中土、tianqi 欧陆、西线两组织西线）
-  const wants = { riyue: ['zhongtu', 'ratchet'], tianqi: ['oulu', 'memory'], yueying: ['oulu', 'sync'], shangjin: ['west', 'hunt'], guxing: ['west', 'floor'] };
-  for (const [org, [line, kind]] of Object.entries(wants)) {
-    const def = SHAPES.find(s => s.org === org);
-    assert.equal(def.line, line, `${org} 战线归属检查`);
-    withOrg(line, org, FAITH_LINES.find(l => l.id === line).relics.length);
-    S.faith = 1e6;
-    SH.buyShape(org);
-    assert.equal(shapeMoodPlan(S).kind, kind, `${FAITH_ORGS[org].name} → ${kind}`);
+  const def = SHAPES.find(s => s.org === 'xuanmen');
+  assert.ok(Math.abs(shapeGlobalMult(S) - 1.025) < 1e-12, '拂泽：固定全局 +2.5%');
+  assert.ok(Math.abs(shapeBonusPct(def) - 2.5) < 1e-9, '卡面百分比同源');
+  S.pets = { a: { level: 3 }, b: { level: 12 }, c: { level: 7 } };
+  assert.ok(Math.abs(shapeGlobalMult(S) - 1.025) < 1e-12, '异兽等级变化不改变异形加成');
+  // 六个确定乘区各归其位
+  const map = {
+    xuanmen: ['zhongtu', shapeGlobalMult],
+    riyue: ['zhongtu', shapeRpMult],
+    tianqi: ['oulu', shapeCapMult],
+    yueying: ['oulu', shapeFaithMult],
+    shangjin: ['west', shapeDmMult],
+    guxing: ['west', shapeOfflineMult],
+  };
+  for (const [org, [line, fn]] of Object.entries(map)) {
+    withOrg(line, org, 3);
+    S.pets = { a: { level: 5 } };
+    assert.ok(fn(S) > 1, `${org} 对应乘区生效`);
+    const others = [shapeGlobalMult, shapeRpMult, shapeCapMult, shapeFaithMult, shapeDmMult, shapeOfflineMult].filter(f => f !== fn);
+    for (const ofn of others) assert.equal(ofn(S), 1, `${org} 不应触发其他乘区`);
   }
 });
 
-test('S9 机制细节：ratchet 单调不坠 / sync 同拍 / floor 托底池 / hunt 专猎低迷', () => {
-  withOrg('zhongtu', 'riyue', 3);
-  S.faith = 1e6; SH.buyShape('riyue');
-  let plan = shapeMoodPlan(S);
-  assert.ok(plan.ratchet, '晷轮带单调标记');
-  for (const m of plan.pool) assert.ok((MOOD_RANK[m] || 0) > MOOD_RANK['阻塞'], '晷轮池不含下坠向');
-  withOrg('oulu', 'yueying', 3);
-  S.faith = 1e6; SH.buyShape('yueying');
-  plan = shapeMoodPlan(S);
-  assert.equal(plan.kind, 'sync');
-  assert.ok(plan.chance >= 0.1, '信条同拍判定概率不低于基础');
-  withOrg('west', 'guxing', 3);
-  S.faith = 1e6; SH.buyShape('guxing');
-  plan = shapeMoodPlan(S);
-  assert.ok(plan.floor, '约印带托底标记');
-  assert.deepEqual([...plan.floorPool].sort(), ['超频', '高效'].sort(), '约印游走池=高效/超频（托底双雄）');
-  withOrg('west', 'shangjin', 3);
-  S.faith = 1e6; SH.buyShape('shangjin');
-  plan = shapeMoodPlan(S);
-  assert.ok(plan.huntLow && plan.huntLow > plan.chance, '猎手之眼对低迷线程判定概率更高');
+test('S7 口粮共享：吃 S.petFood，断粮果腹归零休眠并暂停加成，补粮恢复且不死亡', () => {
+  withOrg('zhongtu', 'xuanmen', 3);
+  const def = SHAPES.find(s => s.org === 'xuanmen');
+  S.petFood = 0;
+  SH.tickShapes(300); // 0.4 × 300s > 100
+  const rec = S.religion.shapes.xuanmen;
+  assert.equal(rec.hunger, 0);
+  assert.equal(rec.dormant, true, '口粮耗尽 → 休眠');
+  assert.equal(shapeActive(S, def), false, '休眠时加成暂停');
+  assert.equal(shapeGlobalMult(S), 1);
+  assert.ok(rec, '休眠不删记录（对比异兽饿死）');
+  S.petFood = 25; // 一口吃饱正好 25 粮
+  SH.tickShapes(1);
+  assert.equal(S.petFood, 0, '共享粮仓扣粮');
+  assert.equal(rec.hunger, HUNGER_MAX, '一口吃饱回满');
+  assert.equal(rec.dormant, false, '补粮自动恢复');
+  assert.ok(shapeGlobalMult(S) > 1, '恢复后加成立即回归');
+  // 果腹未到阈值不进食、只缓慢下降
+  SH.tickShapes(10);
+  assert.ok(rec.hunger < HUNGER_MAX && rec.hunger > 0);
+  assert.equal(S.petFood, 0);
 });
 
-test('S10 渲染：未解锁「??？」图标正常；可显形/在册/隐没三态卡面', () => {
+test('S8 异形不再改写心境：wages 只使用基础游走池', () => {
+  const wages = readFileSync(new URL('../src/modules/wages.js', import.meta.url), 'utf8');
+  assert.ok(wages.includes("import { MOOD_POOL } from '../data/shapes.js'"));
+  assert.ok(!wages.includes('shapeMoodPlan'), '不再读取异形心境参数包');
+  assert.ok(!/shapeMoodPlan\s*\(/.test(wages));
+  const dataSrc = readFileSync(new URL('../src/data/shapes.js', import.meta.url), 'utf8');
+  assert.ok(!dataSrc.includes('shapeMoodPlan'), '数据层不再提供心境改写计划');
+});
+
+test('S9 产出接线：全局/RP/离线/DM/上限/信仰乘区都接入异形效果', () => {
+  const eco = readFileSync(new URL('../src/modules/economy.js', import.meta.url), 'utf8');
+  for (const token of ['shapeGlobalMult(st)', 'shapeRpMult(st)', 'shapeOfflineMult(st)', 'shapeDmMult(st)', 'shapeCapMult(st)']) {
+    assert.ok(eco.includes(token), `economy 接入 ${token}`);
+  }
+  const rel = readFileSync(new URL('../src/data/religions.js', import.meta.url), 'utf8');
+  assert.ok(rel.includes('shapeFaithMult(S)'), 'templeFaithPerSec 接入信仰乘区');
+});
+
+test('S10 渲染：未显形异形置底类目；已显形卡片用异兽同款 UI 且只显示固定加成', () => {
   withOrg('zhongtu', 'xuanmen', 2);
   const cards = [];
   const fake = {
@@ -199,48 +184,48 @@ test('S10 渲染：未解锁「??？」图标正常；可显形/在册/隐没三
     get innerHTML() { return this._html || ''; },
     querySelectorAll: () => [],
   };
-  S.cultists = []; // 拍板⑤：无驻扎=锁定
+  S.cultists = [];
   SH.renderShapeGrid(fake, S);
-  assert.ok(/<div class="icon">🍃<\/div>/.test(cards[0]), '锁定卡图标正常显示');
-  assert.ok(cards[0].includes('<div class="n">???</div>'), '锁定卡名称为 ???');
-  assert.ok(!cards[0].includes('拂泽'), '无驻扎不剧透异形名');
-  assert.ok(cards[0].includes('派驻线程后可显形'), '锁定卡给出口径提示');
+  assert.ok(cards[0].includes('data-shape-locked="xuanmen"'), '未显形时在底部类目展示锁定卡');
+  assert.ok(cards[0].includes('padding-top:8px">异形</div>'), '底部保留「异形」类目标题');
   S.cultists = [{ id: 'duty-xuanmen', output: 2, mood: '正常', org: 'xuanmen' }];
+  S.pets = { a: { level: 8 } };
   SH.renderShapeGrid(fake, S);
-  assert.ok(cards[0].includes('拂泽'), '补全后显示真名');
-  assert.ok(cards[0].includes('data-shape-buy="xuanmen"'), '出现显形按钮');
-  assert.ok(cards[0].includes('1.50K'), '按钮含价格（fmt 紧凑格式）');
-  S.faith = SHAPE_BUY_COST;
-  SH.buyShape('xuanmen');
-  S.religion.shapes.xuanmen.dormant = true;
-  SH.renderShapeGrid(fake, S);
-  assert.ok(cards[0].includes('data-shape-owned="xuanmen"'), '在册卡');
-  assert.ok(cards[0].includes('隐没'), '隐没徽章可见');
-  assert.ok(cards[0].includes('data-shape-upg="xuanmen"'), '隐没仍可精进（续 FP 前提下）');
+  assert.ok(!cards[0].includes('data-shape-locked="xuanmen"'), '显形后从底部锁定类目移除');
+  const html = SH.shapeCardHtml(SHAPES.find(s => s.org === 'xuanmen'), null);
+  assert.ok(html.includes('拂泽'), '解锁后显示真名');
+  assert.ok(html.includes('data-shape-owned="xuanmen"'), '自动显形卡（在册态）');
+  assert.ok(html.includes('pet-card') && html.includes('pet-fx') && html.includes('pet-bar food'), '复用异兽卡片标准 UI');
+  assert.ok(!html.includes('Lv 8') && !html.includes('等级跟随'), '不再显示最高异兽等级');
+  assert.ok(html.includes('全局产出 +2.5'), '只显示固定加成数值');
+  assert.ok(!html.includes('每级'), '不再显示每级成长规则');
+  assert.ok(html.includes('果腹 100%'), '显示口粮状态');
+  assert.ok(!html.includes('日轮不落') && !html.includes('组织兴盛时自动显形'), '不再显示类似剧情文案');
+  assert.ok(!html.includes('data-shape-buy'), '不出现购买按钮');
+  assert.ok(!html.includes('data-shape-upg'), '不出现精进按钮');
+  assert.ok(!html.includes('FP'), '不再展示 FP 价格/维持');
+  assert.ok(!html.includes('自动显形中'), '不再显示自动显形状态');
+  const dormantHtml = SH.shapeCardHtml(SHAPES.find(s => s.org === 'xuanmen'), { hunger: 0, dormant: true });
+  assert.ok(dormantHtml.includes('休战'), '休眠徽章可见');
+  assert.ok(dormantHtml.includes('data-shape-owned="xuanmen"'), '休眠仍保留卡面');
+  const pets = readFileSync(new URL('../src/modules/pets.js', import.meta.url), 'utf8');
+  assert.ok(pets.includes("import { ownedShapeDefs, shapeCardHtml, ensureShapes } from './shapes.js'") && pets.includes('html += shapeCards'), '已显形异形并入异兽网格展示');
 });
 
-test('S11 接线源码级： Religions tick / frameSystems 快刷 / index.html 容器 / tab 门控三处同放宽', () => {
+test('S11 接线源码级：religions tick / frameSystems 快刷 / index.html 容器 / tab 门控同放宽', () => {
   const rel = readFileSync(new URL('../src/modules/religions.js', import.meta.url), 'utf8');
-  assert.ok(rel.includes("import { tickShapes } from './shapes.js'"), 'religions 引入 tickShapes');
+  assert.ok(rel.includes("import { tickShapes } from './shapes.js'"));
   const tickPos = rel.indexOf('tickShapes(dt)');
   const chronPos = rel.indexOf('stepChronicle(dt)');
-  assert.ok(tickPos > chronPos, '异形维持挂在编年史节拍之后（同在线时间口径）');
+  assert.ok(tickPos > chronPos, '异形口粮挂在编年史节拍之后');
   const frame = readFileSync(new URL('../src/systems/frameSystems.js', import.meta.url), 'utf8');
-  assert.ok(frame.includes("renderShapeGrid(document_.getElementById('shape-grid'))"), '1s 快刷渲染异形分区');
+  assert.ok(frame.includes("renderShapeGrid(document_.getElementById('shape-grid'))"));
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.ok(html.includes('id="shape-grid"'), 'tab-pets 内有异形容器');
+  assert.ok(html.includes('id="shape-grid"'));
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-  assert.ok(main.includes('petsModuleUnlocked(S) || shapesUnlocked(S)'), 'tab 三态谓词放宽（异形例外）');
+  assert.ok(main.includes('petsModuleUnlocked(S) || shapesUnlocked(S)'));
   const router = readFileSync(new URL('../src/ui/tabRouter.js', import.meta.url), 'utf8');
-  assert.ok(router.includes('petsModuleUnlocked(S) || shapesUnlocked(S)'), '程序化切换同口径放行');
-  const wages = readFileSync(new URL('../src/modules/wages.js', import.meta.url), 'utf8');
-  assert.ok(wages.includes("from '../data/shapes.js'"), 'wages 引入异形心境参数包');
-  assert.ok(!wages.includes("const moods = ['超频', '优化', '高效', '正常']"), '心境池已收口到 data/shapes.js（不再内联）');
+  assert.ok(router.includes('petsModuleUnlocked(S) || shapesUnlocked(S)'));
   const schema = readFileSync(new URL('../src/core/stateSchema.js', import.meta.url), 'utf8');
-  assert.ok(schema.includes("'religion'"), 'religion 在 CROSS_RUN_KEYS（异形随 religion 跨晋升保留）');
-});
-
-test('S12 心境作用点：economy 产出式读 c.mood（异形改 mood 即改产出，间接生效；v4.4.0 走 moodMultFor）', () => {
-  const eco = readFileSync(new URL('../src/modules/economy.js', import.meta.url), 'utf8');
-  assert.ok(/moodMultFor\(c, st\)/.test(eco), '产出乘区包含线程心境（moodMultFor：宗教线程全表/普通线程拉平）');
+  assert.ok(schema.includes("'religion'"));
 });

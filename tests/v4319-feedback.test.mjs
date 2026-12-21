@@ -77,7 +77,7 @@ test('R4 潮汐悬浮「科技成本」→「科技树价格」+ wiki 潮汐表�
   const main = stripComments(read('src/main.js'));
   assert.ok(!/row\('科技成本'/.test(main), '旧「科技成本」row 应删除');
   assert.ok(/row\('科技树价格', pct\(techMult\)/.test(main), '应改为「科技树价格」');
-  assert.ok(/折扣只作用于科技树研究价/.test(main), '脚注应说明折扣范围（升级/建筑不打折）');
+  assert.ok(!/折扣只作用于科技树研究价/.test(main), 'v5.1.12：折扣范围的机制说明已删除（解释性文案不上界面）');
   const wiki = stripComments(read('src/data/wiki.js'));
   assert.ok(!/科技成本/.test(wiki), 'wiki 潮汐表头旧词应删除');
   assert.ok(/科技树价格/.test(wiki), 'wiki 潮汐表头应同步');

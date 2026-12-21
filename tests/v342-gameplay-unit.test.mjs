@@ -19,6 +19,8 @@ const { ACHIEVEMENTS } = await import('../src/data/achievements.js'); // v3.10.0
 const { BALANCE } = await import('../src/data/balance.js');
 const { researchMult } = await import('../src/modules/economy.js');
 const { buyRiftUpgrade, riftUpgradeCost, riftUpgradeLevel } = await import('../src/modules/rift.js');
+const { stepAbyssWork } = await import('../src/modules/abyssWork.js'); // v5.2.2：逐项工期结算
+const { MS_PER_DAY } = await import('../src/core/time.js');
 const abyssGaze = await import('../src/modules/abyssGaze.js');
 
 // 轻量 document 垫片，用于验证 abyssGaze 真实创建 DOM
@@ -42,10 +44,10 @@ global.document = {
 global.requestAnimationFrame = (fn) => fn();
 
 // ============ ① 研究升级数据完整性 ============
-const NEW_RESEARCH = ['rp_entropy', 'rp_matrix', 'rp_singularity', 'rp_offline', 'rp_wage',
-  'rp_storage', 'rp_dm', 'rp_faith', 'rp_policy', 'rp_jump'];
+const NEW_RESEARCH = ['rp_entropy', 'rp_matrix', 'rp_singularity',
+  'rp_storage', 'rp_dm', 'rp_faith', 'rp_policy', 'rp_crew'];
 
-test('研究升级：10 个现存项齐备且 cap>0、fx.key 合法', () => {
+test('研究升级：8 个现存项齐备且 cap>0、fx.key 合法（v5.3.3 删除离线协议）', () => {
   for (const id of NEW_RESEARCH) {
     const u = BALANCE.researchUpgs.find(x => x.id === id);
     assert.ok(u, `缺失研究升级 ${id}`);
@@ -79,52 +81,66 @@ test('研究升级：所有 fx.key 均被 researchMult 消费（无「死升级�
   }
 });
 
-test('研究升级：rift/delve/faith 键定向正确', () => {
-  assert.equal(BALANCE.researchUpgs.find(u => u.id === 'rp_rift').fx.key, 'rift');
+test('研究升级：delve/faith/entropy 键定向正确（v5.2.0 删除 rp_rift）', () => {
   assert.equal(BALANCE.researchUpgs.find(u => u.id === 'rp_delve').fx.key, 'delve');
   assert.equal(BALANCE.researchUpgs.find(u => u.id === 'rp_faith').fx.key, 'faith');
+  assert.equal(BALANCE.researchUpgs.find(u => u.id === 'rp_entropy').fx.key, 'ep');
+  assert.ok(!BALANCE.researchUpgs.some(u => u.id === 'rp_rift'), 'v5.2.0（反馈 5）：裂隙数学研究项应删除');
 });
 
 // ============ ② researchMult 公式正确性 ============
-test('researchMult：faith 键（圣颂研究）线性生效', () => {
+test('researchMult：faith 键（圣颂研究）线性生效（v5.0 减半）', () => {
   S.rpTheories = {};
   assert.equal(researchMult('faith'), 1, '未购应为 1');
   S.rpTheories.rp_faith = 1;
-  assert.ok(Math.abs(researchMult('faith') - 1.10) < 1e-9, 'Lv.1 应为 1.10');
+  assert.ok(Math.abs(researchMult('faith') - 1.05) < 1e-9, 'Lv.1 应为 1.05');
   S.rpTheories.rp_faith = 5;
-  assert.ok(Math.abs(researchMult('faith') - (1 + 0.10 * 5)) < 1e-9, 'Lv.5 应为 1.5');
+  assert.ok(Math.abs(researchMult('faith') - (1 + 0.05 * 5)) < 1e-9, 'Lv.5 应为 1.25');
 });
 
-test('researchMult：ep 线性 + global 复利', () => {
+test('researchMult：ep 线性 + global 复利（v5.0 减半）', () => {
   S.rpTheories = {};
-  S.rpTheories.rp_entropy = 1; // v=0.03（v4.8.10 削减 EP 乘区）
-  assert.ok(Math.abs(researchMult('ep') - 1.03) < 1e-9);
+  S.rpTheories.rp_entropy = 1; // v=0.015
+  assert.ok(Math.abs(researchMult('ep') - 1.015) < 1e-9);
   S.rpTheories = {};
-  S.rpTheories.rp_singularity = 2; // v=0.025，global 复利
-  assert.ok(Math.abs(researchMult('global') - Math.pow(1.025, 2)) < 1e-9);
+  S.rpTheories.rp_singularity = 2; // v=0.0125，global 复利
+  assert.ok(Math.abs(researchMult('global') - Math.pow(1.0125, 2)) < 1e-9);
 });
 
 // ============ ③ 裂隙凝视深渊升级购买链路 ============
-test('裂隙凝视升级：购买置位 abyssGazeUnlocked、扣 20 余烬、达 cap 后拦截', () => {
+test('裂隙凝视升级：起游戏天工期，到点结算置位 abyssGazeUnlocked、扣 1 余烬、达 cap 后拦截', () => {
   S._riftSeen = true; // v2.3.0：裂隙购买加了「裂隙已触发」门禁，种子需先见裂隙
-  S.riftEmber = 100; S.riftUpgrades = {}; S.abyssGazeUnlocked = false;
-  assert.equal(riftUpgradeCost('gaze'), 20, '凝视升级成本应为 20（取全局 upgBase）');
+  S.gameMs = 1 + MS_PER_DAY;
+  S.riftEmber = 100;
+  // v5.2.2：凝视在最后一类，夹具先把前三类各买一项以揭示到最后一类。
+  S.riftUpgrades = { sentinel: 1, auto_seal: 1, echo: 1, wellspring: 1 };
+  S.abyssWork = { rift: {}, relic: {} };
+  S.abyssGazeUnlocked = false;
+  assert.equal(riftUpgradeCost('gaze'), 1, 'v5.2.2：余烬价降到 1 量级');
   const r = buyRiftUpgrade('gaze');
   assert.equal(r.ok, true, `购买应成功，实际 ${JSON.stringify(r)}`);
+  assert.equal(r.pending, true, '购买只起工期，等级不即时生效');
+  assert.equal(r.days, 1.0, '首级工期 1.0 游戏天');
+  assert.equal(S.riftEmber, 99, '应扣 1 余烬');
+  assert.equal(riftUpgradeLevel('gaze'), 0, '工期未到点，等级仍为 0');
+  assert.equal(buyRiftUpgrade('gaze').ok, false, '同一项工期中不可重复购买');
+  S.gameMs += MS_PER_DAY * r.days;
+  stepAbyssWork(0, S);
+  assert.equal(riftUpgradeLevel('gaze'), 1, '到点后等级生效');
   assert.equal(S.abyssGazeUnlocked, true, '应置位 abyssGazeUnlocked');
-  assert.equal(S.riftEmber, 80, '应扣 20 余烬');
-  assert.equal(S.riftUpgrades.gaze, 1, 'riftUpgrades.gaze 应为 1');
-  const r2 = buyRiftUpgrade('gaze');
-  assert.equal(r2.ok, false, 'cap=1 满级后应拦截');
+  assert.equal(buyRiftUpgrade('gaze').ok, false, 'cap=1 满级后应拦截');
 });
 
 test('裂隙凝视升级：余烬不足时拦截且不改变状态', () => {
   S._riftSeen = true; // v2.3.0：同上
-  S.riftEmber = 5; S.riftUpgrades = {}; S.abyssGazeUnlocked = false;
+  S.riftEmber = 0;
+  S.riftUpgrades = { sentinel: 1, auto_seal: 1, echo: 1, wellspring: 1 };
+  S.abyssWork = { rift: {}, relic: {} };
+  S.abyssGazeUnlocked = false;
   const r = buyRiftUpgrade('gaze');
   assert.equal(r.ok, false, '余烬不足应失败');
   assert.equal(S.abyssGazeUnlocked, false, '不应置位');
-  assert.equal(S.riftUpgrades.gaze || 0, 0, '不应写入升级');
+  assert.equal(riftUpgradeLevel('gaze'), 0, '不应写入升级');
 });
 
 // ============ ④ abyssGaze 视觉层 ============

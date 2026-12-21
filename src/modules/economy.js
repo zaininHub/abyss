@@ -1,11 +1,13 @@
 import { S } from '../state.js';
+import { gameNow } from '../core/time.js'; // 5.3：临时增益/休眠补偿走游戏时钟
+import { returnGiftActive } from '../core/returnGift.js'; // v5.1.8：回归礼包乘区
 import { clampCappedResources } from '../core/stateSchema.js';
 import { UPGRADES } from '../data/upgrades.js';
 import { ETERNALS, esCost as _esCost } from '../data/eternals.js';
 import { PETS, petBaseMult, petOwnedBaseMult, PET_OWNED_RATIO, petLevelMilestoneMult, petsStarving, petKindOf, petFedIds } from '../data/pets.js';
 import { moodMultFor, HYPER_CONVERTER_ID } from '../data/threads.js';
 import { crewPush } from './crew.js';
-import { BALANCE } from '../data/balance.js';
+import { BALANCE, hatchCfgFor } from '../data/balance.js';
 import { policyMult, POLICY_KEY_LABEL } from '../data/policies.js';
 import { devotionMult, faithCap } from '../data/religions.js';
 import { faithDrainPerSec } from './religions.js';
@@ -17,17 +19,22 @@ import {
 import { lineRule, lineFlag, LINE_RULE_KEYS as K } from '../core/lineRules.js';
 import { researchMult } from '../core/research.js';
 import { orchestrationMult } from '../core/orchestration.js';
+import { resonanceEffectMult } from '../core/resonance.js';
 import { V21_BUILDINGS, buildingCostV21 } from '../data/buildings.js';
 import { esCapForChapter, ppQuotaLeft, esQuotaLeft } from '../data/rewardCaps.js';
 import { prestigeNeedFor, compressCps, cpsCapFor } from '../data/curve.js';
-import { prestigeGainOf, prestigeRpGainOf, esGainOf } from '../core/prestigeMath.js';
+import { prestigeGainOf, esGainOf } from '../core/prestigeMath.js';
+import { rankOf, rankPassivePoints, protocolEffects } from '../core/meta.js'; // 5.3：职级被动 / PP 开局协议
 import { relicMult } from '../data/relics.js';
 import { mirrorGlobalMult, mirrorOfflineMult } from './mirror.js';
+import {
+  shapeGlobalMult, shapeRpMult, shapeOfflineMult, shapeDmMult, shapeCapMult,
+} from '../data/shapes.js';
 import {
   threadBindOutputFactor, threadBindSalaryFactor, converterThreadBoost,
   leaderGlobalMult, threadLevel, threadLevelMult, converterEnabled, leaderLvOf,
 } from './threadBinding.js';
-import { fmt, fmtRes, fmtTime } from '../core/format.js';
+import { fmt, fmtRes, fmtTime, fmtRatePerDay} from '../core/format.js';
 
  // v3.10.2 ④：上限回落后的余额钳制（纯函数）
 
@@ -119,18 +126,40 @@ export function tidePhaseInfo(idx, st = S) {
   return phases[idx % phases.length];
 }
 
-export function tideMult(key, st = S) {
-  const ph = tidePhaseInfo(st.tidePhase, st);
+// 相位共鸣：增强当前相位的增益、削弱减益。
+//   - 增益：产出/薪资/正面事件时长向上放大，科技价/航行时间/负面事件权重向下放大；
+//   - 减益：以 boost 为分母向 1 收敛（负面更轻），不反向超过 1。
+function amplifyTideBenefit(key, m, boost) {
+  if (!(boost > 1) || m === 1) return m;
+  const higherBetter = key === 'ep' || key === 'salary' || key === 'eventGoodDur';
+  const lowerBetter = key === 'techCost' || key === 'expeditionTime' || key === 'eventBad';
+  if (!higherBetter && !lowerBetter) return m;
+  if (higherBetter) {
+    return m > 1 ? 1 + (m - 1) * boost : 1 - (1 - m) / boost;
+  }
+  return m < 1 ? 1 - (1 - m) * boost : 1 + (m - 1) / boost;
+}
+export function tideMultForPhase(key, phaseIdx, st = S) {
+  const ph = tidePhaseInfo(phaseIdx, st);
   // v2.8.4：零熵协议——潮汐负面效果减半（不再免疫，只减缓）
   // v3.7.0：秩序线「逻辑稳流」在此叠加规则（与科技取同一 soften 通道，不重复乘算）
   const soften = lineRule(K.TIDE_NEGATIVE, hasTech('zero_entropy', st) ? 0.5 : 0, st);
   const halve = (m) => (soften > 0 && m !== 1) ? (m < 1 ? 1 - (1 - m) * soften : 1 + (m - 1) * soften) : m;
-  if (key === 'ep') return halve(ph.epMult);
-  if (key === 'salary') return halve(ph.salaryMult);
-  if (key === 'techCost') return halve(ph.techCostMult);
-  if (key === 'eventBad') return halve(ph.eventBadWeight);
-  if (key === 'eventGoodDur') return halve(ph.eventGoodDur);
-  return 1;
+  let m = 1;
+  if (key === 'ep') m = halve(ph.epMult);
+  else if (key === 'salary') m = halve(ph.salaryMult);
+  else if (key === 'techCost') m = halve(ph.techCostMult);
+  else if (key === 'eventBad') m = halve(ph.eventBadWeight);
+  else if (key === 'eventGoodDur') m = halve(ph.eventGoodDur);
+  else if (key === 'expeditionTime') m = halve(ph.expeditionTimeMult ?? 1);
+  const cur = ((Number(st && st.tidePhase) || 0) % 4 + 4) % 4;
+  const target = ((Number(phaseIdx) || 0) % 4 + 4) % 4;
+  if (target !== cur) return m;
+  return amplifyTideBenefit(key, m, resonanceEffectMult(st));
+}
+
+export function tideMult(key, st = S) {
+  return tideMultForPhase(key, st.tidePhase, st);
 }
 
 // ========== 矩阵腐化（v2.0 §3） ==========
@@ -195,7 +224,7 @@ export function setCollapseHooks(logFn, toastFn, choiceFn, st = S) { collapseLog
 export function collapseRemainMs(st = S) {
   if (st.collapsed) return 0;
   if (!st._collapseAt) return null;
-  return Math.max(0, st._collapseAt - Date.now());
+  return Math.max(0, st._collapseAt - gameNow(st));
 }
 
 // v2.8.4：长线科技乘数（各故事线终局研究：公理偏移/深渊意志/圣物科技 → 全局 ×1.1）
@@ -239,7 +268,7 @@ export function tickCollapse(dt, st = S) {
   // 仅主动净化（cancelCollapse）或终结抉择可解除
   if (!st._collapseAt) {
     if ((st.corruption || 0) < (BALANCE.corruption.max || 100)) return;
-    st._collapseAt = Date.now() + collapseMs(st); // 60 秒倒计时（稳定协议 180s）
+    st._collapseAt = gameNow(st) + collapseMs(st); // 60 秒倒计时（稳定协议 180s），游戏时钟（暂停冻结）
     st._collapseTimer = 0;
     if (collapseLogFn) collapseLogFn('⚠️ 深渊吞噬倒计时启动：已被深渊腐化，崩溃临近——主动净化（消耗 EP）可自救，转生无法脱离', 'bad');
     if (collapseToastFn) collapseToastFn('⚠️ 深渊吞噬倒计时：已被深渊腐化——主动净化自救，或直面终结');
@@ -255,7 +284,7 @@ export function tickCollapse(dt, st = S) {
     if (collapseToastFn) collapseToastFn(`🌊 线程【${lost.name}】被深渊吞没！`);
   }
   // 倒计时终结 → 命运抉择（贿赂深渊 / 同归于尽；弹框由 main.js 接管，期间一切计时暂停）
-  if (Date.now() >= st._collapseAt) {
+  if (gameNow(st) >= st._collapseAt) {
     st._collapseAt = null;
     st._collapseTimer = 0;
     st._collapseChoicePending = true;
@@ -280,12 +309,12 @@ export function purgeDmFor(cutPct, st = S) { // DM 析出 = cut² × 0.02（50% 
   return Math.round(cutPct * cutPct * (BALANCE.corruption.purge?.dmPerPctSq || 0.02) * 100) / 100;
 }
 
-// v3.12.0 反馈⑫：职级点加速资源发展的唯一真源。
-// v4.2.X 软递减：前 softCap 点维持 +perPoint%/点（早期手感不变），超出部分按 sqrt 减速，
-//   压制「PP 指数滚雪球 → 晋升后产出爆炸」；参数统一读 BALANCE.prestigeBoost。
+// v3.12.0 反馈⑫：职级加速资源发展的唯一真源。
+// v4.2.X 软递减：前 softCap 点维持 +perPoint%/点（早期手感不变），超出部分按 sqrt 减速。
+// 5.3：PP 不再买永久乘区——原软上限保留为「职级被动」，入参由职级推导，PP 只做开局协议预算。
 export function prestigeBoost(st = S) {
   const c = BALANCE.prestigeBoost;
-  const pp = Math.max(0, Number(st.prestigePoints) || 0);
+  const pp = rankPassivePoints(rankOf(st));
   if (pp <= c.softCap) return 1 + pp * c.perPoint;
   const over = pp - c.softCap;
   return 1 + c.softCap * c.perPoint + c.perPoint * c.tailScale * Math.sqrt(over);
@@ -303,7 +332,7 @@ export function globalMult(st = S) {
   m *= (1 + elv('eff', st) * 0.05);
   m *= petMult('global', st);
   m *= bondMult(st);
-  if (st.upgrades.dmsight) m *= 1.25;
+  // v5.3.1：P房「深渊视觉 全局 +25%」删除——P房只承载赛车链，不再改全局产出。
   // v4.2.0 组织时代：日耀/全知分支已退役（原 ×2 / ×10，全局乘区补偿=P4 世界侧 T2~T4 产线）
   // v2.5.7 宗教：圣印等级全局加成（+8%/级，线性；软上限前生效）
   const rlSeal = st.religion && st.religion.seal ? st.religion.seal : 0;
@@ -330,12 +359,12 @@ export function globalMult(st = S) {
   m *= policyMult('global'); // v2.8.6 B2a：牺牲——全局 -10%
   m *= leaderGlobalMult(); // v4.3.25 反馈③：领导全局加成线性口径——Lv1 +1%，每级 +0.01 个百分点
   m *= researchMult('crew'); // v4.3.14 反馈②：班组扩编（rp_crew）乘区改挂全局——原只放大领导加成
-  // v3.4.6 反馈③：星际燃料模式——持续燃烧 CPS 加速全局产出（星图页开关，CPS 耗尽自动熄火）
-  if (st.fuelMode && (st.starCps || 0) > 0) m *= 1.5;
+  // v3.4.6 反馈③：星际燃料模式——5.3 起只在星际内部放大 CPS/航行，不再进入全局乘区。
   // v3.7.0：线专属全局乘区统一走规则表，并置于软上限「之前」。
   //   旧版信仰线 ×3 写在压缩之后，等于绕过防无限滚钳制（本次 review 修复的数值缺陷）。
   m *= lineRule(K.GLOBAL_MULT, 1, st);
   if (lineFlag(K.SYMBIOSIS, st)) m *= 1.05; // 深渊线「共生」：高腐化时的小额回报
+  m *= shapeGlobalMult(st); // v5.x 异形·拂泽：随组织解锁显形，固定全局加成
   if (m > B.softCapThreshold) {
     m = B.softCapThreshold + Math.sqrt(m - B.softCapThreshold) * B.softCapFactor;
   }
@@ -352,39 +381,30 @@ export function echoMult(st = S) {
 }
 // v2.7.3 ⑤：回响特殊升级等级（细分系统加成用）
 // v2.7.4 ⑦：RP 蒸馏效率——主动消耗 EP 转化 RP（主源）
-// 基础 1 RP = 15,000 EP；灵感蒸馏塔每级 ÷1.12（效率提升）；低于 20,000 溢出转换 → 蒸馏为主源
-// v3.3.3 反馈③：RP 转化效率随 RP 生产量递增——EP/RP 基准价 ×rpEffScale(st)（√(1+RP产出/0.15)），
-// 压制中期 RP 泛滥：1 座工坊 ×1.41、5 座 ×2.45、10 座 ×3.3，产出越高换 1 RP 越贵（蒸馏/溢出同步生效）
+// v5.0 反馈：删除「效率递增」（越产越贵）——蒸馏与自动产出均按恒定基准结算。
 export function rpProdPerSec(st = S) {
   const n = (st.upgrades && st.upgrades.atrium) || 0;
   if (n < 1 || !converterEnabled('atrium')) return 0;
   // v3.4.6 反馈⑤：班组加成对蒸馏产出的放大封顶 ×2——绑定线程的等级/职业乘区曾无上限叠乘
   // （十几条绑定线程 ×14 时实际汇率被压到 1/14，RP 获取过快且卡面显示 +0 RP/s），现钳制后口径自洽
   // v3.12.0 反馈⑫：职级点同样加速 RP 这类独立资源产出（不只 EP）
-  return (BALANCE.atrium.rate || 0.15) * n * Math.min(converterThreadBoost('atrium'), 2) * prestigeBoost(st);
-}
-export function rpEffScale(st = S) {
-  const p = rpProdPerSec(st);
-  if (!(p > 0)) return 1;
-  return Math.sqrt(1 + p / 0.15);
+  // 5.3：PP 开局协议「研究优先」改写 RP 产出乘区
+  return (BALANCE.atrium.rate || 0.15) * n * Math.min(converterThreadBoost('atrium'), 2) * prestigeBoost(st) * protocolEffects(st).rpMult * shapeRpMult(st);
 }
 export function rpDistillRate(st = S) {
   const lv = st.upgrades['rp_distill'] || 0;
   // v2.8.6：星渊罗盘「研究点转换效率 +10%/级」接线（v2.8.2 改 desc 后漏接，效率提升 = 所需 EP 减少）
   const compass = (st.relics && st.relics.compass) || 0;
   const eff = 1 + compass * 0.10;
-  // v4.3.20 反馈③：基准 30000→10000（手动蒸馏与灵感工坊自动蒸馏换汇悬殊收敛）——
-  //   工坊 n=1 有效 1000 EP/RP（150 EP/s ÷ 0.15 RP/s），手动 30000 EP/RP 差 30 倍；
-  //   降到 10000 后差距缩到 10 倍（手动贵在「即时、不走编排倍率」，保留合理溢价）。
-  //   rp_distill 科技（÷1.12^lv）/罗盘（÷eff）/效率递增（×rpEffScale）三档口径不变。
-  return (10000 / Math.pow(1.12, lv) / eff) * rpEffScale(st);
+  // v5.0 反馈：删除「效率递增」——RP 产出/蒸馏不再随产量越产越贵，恒定 10000 EP/RP 基准。
+  return 10000 / Math.pow(1.06, lv) / eff; // v5.0：蒸馏塔减耗幅度减半（原 1.12）
 }
 export function echoLv(id, st = S) {
   return (st.echoUpgrades && st.echoUpgrades[id]) || 0;
 }
-// v2.9.0 大项②：回响·仓储共鸣（EP 上限 ×1.25/级）/ 回响·薪酬共鸣（线程消耗 ×0.94/级）——跨轮回长线
+// v2.9.0 大项②：回响·仓储共鸣（EP 上限 ×1.25/级）——跨轮回长线
+// v5.0 反馈：删除「薪酬共鸣」与 echoWageMult（薪资不再有任何减免来源）。
 export function echoStorageMult(st = S) { return Math.pow(1.25, echoLv('echo_storage', st)); }
-export function echoWageMult(st = S) { return Math.pow(0.94, echoLv('echo_wage', st)); }
 
 export function costMult(st = S) {
   let m = 1;
@@ -412,22 +432,20 @@ export function clickMult(st = S) {
   if (st.runTalent === 'foc') m *= 5;
   m *= (1 + elv('click', st) * 0.1);
   m *= petMult('click', st);
-  if (Date.now() < st.clickBuffUntil) m *= st.clickBuffMult;
+  if (gameNow(st) < st.clickBuffUntil) m *= st.clickBuffMult;
   return m;
 }
 
 export function offlineRate(st = S) {
-  // v4.2.4 反馈②：离线收益默认 0——研究「远程协作」（offline1，自带 40% 基线）后才起效，
-  //   再由离线升级（效率 I~III）逐级叠加；旧档未研究 offline1 但已购效率升级的，升级照常生效。
+  // v4.2.4 反馈②：离线收益默认 0——研究「远程协作」（offline1，自带 40% 基线）后才起效；
+  //   v5.1.8：离线升级（效率 I~III）已下线，效率只由天赋/研究/遗物/镜像/异兽叠加。
   let m = 0;
   if (hasTech('offline1', st)) m = 0.4; // 钥匙科技自带 40% 档（PM §1.1 保留为前置）
   m = Math.max(m, fxValue('offlineRate')); // v2.1 建筑驱动：三档信号塔 60%/100%/200% 取最大不叠加
   if (st.runTalent === 'longlife') m *= 1.5;
   if (st.runTalent === 'off_exp') m *= 2;
   m += elv('off', st) * 0.05;
-  if (st.offUpgrades.off_eff1) m += 0.2;
-  if (st.offUpgrades.off_eff2) m += 0.3;
-  if (st.offUpgrades.off_eff3) m += 0.2; // v3.4.5：信号塔删除后由离线升级补齐 100%+ 档
+  // v5.1.8：离线升级（off_eff1~3）已整条下线——离线效率只剩「远程协作」基线 + 天赋/研究/遗物/镜像/异兽
   m *= petMult('offline', st);
   // v4.2.0 组织时代：刺客分支已退役（原离线 ×1.5）
   // v2.7.0 遗物：虚空之眼——离线效率 +12%/级（DM 超长线消费）
@@ -440,21 +458,16 @@ export function offlineRate(st = S) {
 export function offlineCap(st = S) {
   let h = 8;
   h = Math.max(h, fxValue('offlineCap')); // v2.1 建筑驱动：延时缓存站 16h/24h 取最大（v3.4.5 起建筑已删，旧档兜底）
-  if (st.offUpgrades.off_cap1) h += 4;
-  if (st.offUpgrades.off_cap2) h += 12;
+  // v5.1.8：离线升级 off_cap1/off_cap2 已下线——基线固定 8 小时（=48 游戏天）。
+  //   真正卡住实发的是 EP 存储上限，抬离线上限对玩家没有可见收益，故不再出售。
   h += elv('off2', st) * 4;
   return Math.min(h, 10) * 3600; // v3.4.6 反馈⑧：离线上限硬封顶 10 小时
 }
 
-// v3.2.4 反馈⑤：离线效率统一口径 = 基础率（信号塔/天赋/离线升级/遗物等）× 离线协议研究（+12%/级）——
+// v3.2.4 反馈⑤：离线效率统一口径 = 基础率（天赋/永恒离线/遗物等）× 离线协议研究（+12%/级）——
 // 原面板展示/暂停预览/暂停结算漏乘 researchMult('offline')，「离线协议」升级后当前离线效率不涨
 export function offlineEffRate(st = S) {
-  return offlineRate(st) * researchMult('offline') * mirrorOfflineMult(); // v2.5.0：冷存储 + 静谧议席
-}
-
-export function rpMult(st = S) {
-  // v2.1 建筑驱动：初探实验台/RP蒸馏塔/理论突破台（加法）+ 深度实验室/传奇研究所（乘算）
-  return (1 + fxValue('rpAdd')) * fxValue('rpMul');
+  return offlineRate(st) * researchMult('offline') * mirrorOfflineMult() * shapeOfflineMult(st); // v2.5.0：冷存储 + 静谧议席；v5.x 异形·约印
 }
 
 export function ppMult(st = S) {
@@ -607,24 +620,25 @@ export function vehicleBaseDmPerMin(st = S) {
   BALANCE.vehicles.ids.forEach((id, i) => { sum += (st.upgrades[id] || 0) * BALANCE.vehicles.dmRates[i]; });
   return sum;
 }
-export function vehicleRateMult(st = S) {
-  if (!converterEnabled('vehicles')) return 1;
+export function vehicleRateMult(st = S, ignoreSwitch = false) {
+  if (!ignoreSwitch && !converterEnabled('vehicles')) return 1;
   let m = 1 + fxValue('dmRateAdd') + 0.2 * abyssFishbowlLevel(st);
   if (hasAbyssMarket(st)) m *= 1.5;          // 深渊集市 ×1.5
   m *= researchMult('dm');                 // 星尘精炼（研究点）+8%/级
   m *= orchestrationMult('dm', st);         // v3.8.0：效能编排——DM 采集走标准乘区
-  if (st.upgrades.dmprotocol) m *= BALANCE.vehicles.protocolMult; // v3.7.3 ⑥：载具协议的 +50% 语义落到此乘区
+  // v5.3.1：P房「载具协议 DM +50%」删除——DM 采集不再吃 P房加成。
   // v3.3.8 反馈①：探采不吃班组乘区——线程加成曾让 27 辆×18 条线程把产出放大到 6600×（274 DM/s），
   // 与「消耗 100K 级 / 产出 10 DM 级」的目标口径差两个数量级，且超出 DM 容量后收益归零
   // v4.3.25 反馈④：领导加成是**全局**加成，DM 采集同样受益（只乘 1% 级别，不破 v3.3.8 量级约束）
   m *= leaderGlobalMult();
   return m;
 }
-export function vehicleDmPerMin(st = S) {
+export function vehicleDmPerMin(st = S, ignoreSwitch = false) {
   // v3.3.4 反馈①：探采开关统一口径——原来这里只读 converterOn.vehicles，而页头开关只写 _probeEnabled，
-  // 两轨不同步 → 页头显示「探采中」但 rate=0（永不采集）、关掉也不影响消耗
-  if (!converterEnabled('vehicles')) return 0;
-  return vehicleBaseDmPerMin(st) * vehicleRateMult(st);
+  // 两轨不同步 → 页头显示「探采中」但 rate=0（永不采集）、关掉也不影响消耗。
+  // v5.2.3：ignoreSwitch 仅供「设施卡展示名义速率」使用，结算链路一律保持原口径（不带第二参）。
+  if (!ignoreSwitch && !converterEnabled('vehicles')) return 0;
+  return vehicleBaseDmPerMin(st) * vehicleRateMult(st, ignoreSwitch) * shapeDmMult(st);
 }
 // 单次采集到账（确定性按速率计算，60s 节拍由 vehicles.tickVehicleCollect 承担；小数累加进 st.dm）
 export function collectVehicleDm(st = S) {
@@ -636,7 +650,18 @@ export function vehicleEpPerDm(st = S) {
   let total = 0;
   BALANCE.vehicles.ids.forEach(id => { total += (st.upgrades[id] || 0); });
   // v3.6.1：几何单价（不取整）委托 pricing.js
-  return geomCostRaw({ base: BALANCE.vehicles.epPerDm, growth: BALANCE.vehicles.epPerDmGrowth || 1, owned: 0, qty: total, mult: 1 });
+  const raw = geomCostRaw({ base: BALANCE.vehicles.epPerDm, growth: BALANCE.vehicles.epPerDmGrowth || 1, owned: 0, qty: total, mult: 1 });
+  return raw;
+}
+
+/** v5.4.0：探采平台对外售价——按设施等级走单条几何曲线（灵感工坊口径）。 */
+export function probePlatformCost(st = S) {
+  const owned = BALANCE.vehicles.ids.reduce((n, id) => n + (((st.upgrades || {})[id]) || 0), 0);
+  return geomCostBase({
+    base: BALANCE.vehicles.platformBase,
+    growth: BALANCE.vehicles.platformGrowth,
+    owned, qty: 0,
+  });
 }
 // ========== v1.3 L1：科技成本潮汐乘数 ==========
 // v2.8.7：科技树成本多资源（综合产物齐耗，量最大）——cost 为 {rp,ep,dm...} 对象；退潮乘数仅作用于 RP 部分
@@ -673,13 +698,8 @@ function staffCostBase(st = S) {
 // v4.3.23 反馈①：领导津贴下线——领导消耗回归普通薪资口径（staffSalaryPerSec 内按
 //   同产出同口径计薪，oneSal 已含 mood/outMult），不再有独立 EP/s 实扣。
 export function staffSalaryPerSec(st = S) {
-  let m = 1;
-  // v3.4.8 反馈⑦：能量合剂/循环供氧/生物打印餐/内存扩容/缓存优化（消耗优化整组）已删除——
-  //   旧档里残留的 upgrades.subsist*/mem/cache 字段不再产生减耗效果（模块整体下线，字段仅作存档兼容保留）
-  if (st.upgrades.dmmind) m *= 0.6;
-  m *= fxValue('fuelMul'); // v2.1 建筑驱动：节能电池 ×0.90^级 / ·II ×0.85^级
-  m *= researchMult('wage'); // v2.8.25 ②：薪酬协商（研究点）线程消耗 -4%/级
-  m *= echoWageMult(st); // v2.9.0：回响·薪酬共鸣 ×0.94/级（跨晋升）
+  // v5.0 反馈：删除全部薪资减免来源（节能电池/薪酬协商/薪酬共鸣/深渊心智）——
+  //   线程薪资恒按产出线性结算（产出:薪资 = 1.5:1），不再有任何折扣乘区。
   // v3.4.8 反馈⑥：薪资 = 线程产出 × (1/1.5) —— 锁死「产出:薪资 ≈ 1.5:1」。
   //   旧口径「单线程基数 min(0.5×1.12^i, 1.8)」在 CPU/GPU/专注放大产出后完全跟不上，
   //   实际跑出 20.97K : 452（46:1），EP 只涨不跌。现在薪资随产出线性走：
@@ -694,7 +714,7 @@ export function staffSalaryPerSec(st = S) {
   // 同级基准：空闲=1，上岗=2，领导=5；领导不会把其他成员的薪水一起抬高。
   const crew = st.cultists || [];
   if (!crew.length) return 0;
-  const baseline = salaryBase * ratio * m * lazyCostMult(st);
+  const baseline = salaryBase * ratio * lazyCostMult(st);
   const weighted = crew.reduce((sum, c) => sum + staffSalaryWeight(c, st), 0);
   return baseline * weighted / crew.length; // v2.7.1：懒惰态消耗 ×1.8（消耗 > 产出）
 }
@@ -740,8 +760,8 @@ function threadOutMultParts(st = S) {
   let rest = 1;
   rest *= (1 + fxValue('threadAdd')) * fxValue('threadMul') * researchMult('thread'); // v2.1 建筑驱动 + v2.8.4 研究点·矩阵意识
   // v3.4.7 反馈①：CPU/GPU 限购（cpu 3 级 / gpu 2 级），加成随级数乘算叠加（+50%/级、×2/级）
-  if (st.upgrades.cpu) rest *= Math.pow(1.5, st.upgrades.cpu || 0);
-  if (st.upgrades.gpu) rest *= Math.pow(2, st.upgrades.gpu || 0);
+  if (st.upgrades.cpu) rest *= Math.pow(1.25, st.upgrades.cpu || 0); // v5.0：加成减半（原 1.5）
+  if (st.upgrades.gpu) rest *= Math.pow(1.5, st.upgrades.gpu || 0); // v5.0：加成减半（原 2）
   return { focus, rest };
 }
 export function threadOutMult(st = S) {
@@ -877,13 +897,14 @@ function capParts(base, per, ratio, key, st = S) {
   const lv = (st.upgrades && st.upgrades[key]) || 0;
   const vault = vaultCap(0, per, lv, st);
   const floor = ratio ? prodCapFloor(ratio, st) : 0;
-  return { base, vault, floor, ratio: ratio || 0, total: Math.round(base + vault + floor) };
+  return { base, vault, floor, ratio: ratio || 0, total: Math.round((base + vault + floor) * shapeCapMult(st)) };
 }
-export function rpCap(st = S) { return capParts(2500, 400, 0.25, 'rp_vault', st).total; } // v2.8.30 ⑤：RP 上限首给减少（5000→2500）
+// v5.5（用户 12-16）：星际同调数值过高，RP/PT 基座比例大幅下调（0.25→0.05 / 0.18→0.03）。
+export function rpCap(st = S) { return capParts(2500, 400, 0.05, 'rp_vault', st).total; } // v2.8.30 ⑤：RP 上限首给减少（5000→2500）
 export function dmCap(st = S) { return capParts(1000, 100, 0, 'dm_vault', st).total; }
-export function ptCap(st = S) { return capParts(1000, 200, 0.18, 'pt_vault', st).total; }
-export function rpCapParts(st = S) { return capParts(2500, 400, 0.25, 'rp_vault', st); }
-export function ptCapParts(st = S) { return capParts(1000, 200, 0.18, 'pt_vault', st); }
+export function ptCap(st = S) { return capParts(1000, 200, 0.03, 'pt_vault', st).total; }
+export function rpCapParts(st = S) { return capParts(2500, 400, 0.05, 'rp_vault', st); }
+export function ptCapParts(st = S) { return capParts(1000, 200, 0.03, 'pt_vault', st); }
 export function dmCapParts(st = S) { return capParts(1000, 100, 0, 'dm_vault', st); }
 // v3.12.13：资源增减全局统计（任务进度口径：累计获得 / 累计花费）。
 // 任务系统据此为「已解锁资源」生成 获取 / 消耗 / 相关升级 三类任务，未解锁资源绝不刷出。
@@ -925,7 +946,7 @@ export function prestigeNeed(st = S) {
   //   使「每章 ≈ 一次晋升周期」的节奏不随轮次膨胀。
   // v4.4.8（第 1 章节奏补丁）：首升 5e6→8e6（首轮 ≈ 200 游戏天 = 5~7 现实天），
   //   此后每轮 ×1.12（与 prestigeBoost +10%/点 抵消，节奏不随轮次膨胀）。
-  return prestigeNeedFor(st.prestige || 0);
+  return prestigeNeedFor(st.prestige || 0, st.chapter);
 }
 
 export function prestigeGain(st = S) {
@@ -937,14 +958,6 @@ export function prestigeGain(st = S) {
     ppMult: ppMult(st),
     echoBonus: st._echoBonus,
     quotaLeft: ppQuotaLeft(st, st.chapter),
-  });
-}
-
-export function prestigeRpGain(st = S) {
-  return prestigeRpGainOf({
-    runEarned: st.runEarned,
-    need: prestigeNeed(st),
-    rpMult: rpMult(st),
   });
 }
 
@@ -964,9 +977,11 @@ export function computeCps(st = S) {
   m *= lazyProdMult(st); // v2.7.1：懒惰态线程产出 ×0.4
   // v1.3 模块 B：数据中心（每 10 线程全局产出加成）
   m *= datacenterMult(st);
-  if (Date.now() < st.buffUntil) m *= st.buffMult;
+  if (gameNow(st) < st.buffUntil) m *= st.buffMult;
+  // v5.1.8 回归礼包：离线回来的限时产出加成（独立字段，与事件 buff 互不覆盖）
+  if (returnGiftActive(st, gameNow(st))) m *= st.returnGift.mult;
   // v2.5.2 反馈①：休眠补偿 buff（休眠 ≥60s 恢复后 ×1.5 持续 60s）
-  if (st.restBonusUntil && Date.now() < st.restBonusUntil) m *= st.restBonusMult || 1.5;
+  if (st.restBonusUntil && gameNow(st) < st.restBonusUntil) m *= st.restBonusMult || 1.5;
   m *= critExpectedMult(st);  // v2.1：暴击反应堆期望乘算（死代码真实接线）
   m *= corruptionPenalty(st); // v2.0：矩阵腐化惩罚
   m *= tideMult('ep', st);      // v2.0：深渊潮汐相位乘数
@@ -999,7 +1014,6 @@ export function multBreakdown(st = S) {
   if (pet !== 1) parts.push(`宠物 ×${pet.toFixed(2)}`);
   const bond = bondMult(st);
   if (bond !== 1) parts.push(`羁绊 ×${bond.toFixed(2)}`);
-  if (st.upgrades.dmsight) parts.push('深渊视界 ×1.25');
   // v4.2.0 组织时代：分支/圣战军战报行随钩子一同退役（圣印行保留）
   const seal = st.religion && st.religion.seal ? st.religion.seal : 0;
   if (seal > 0) parts.push(`圣印 ×${(1 + 0.08 * seal).toFixed(2)}`);
@@ -1016,6 +1030,8 @@ export function multBreakdown(st = S) {
   const lineG = lineRule(K.GLOBAL_MULT, 1, st);
   if (lineG !== 1) parts.push(`线专属全局 ×${lineG.toFixed(2)}`);
   if (lineFlag(K.SYMBIOSIS, st)) parts.push('共生 ×1.05');
+  const shapeG = shapeGlobalMult(st);
+  if (shapeG !== 1) parts.push(`异形·拂泽 ×${shapeG.toFixed(2)}`);
   // v4.6.51 反馈②：补全 globalMult 尾段与 computeCps 层的漏列乘区——此前弹窗只列到共生，
   //   镜像/深渊之心/回响/虔敬/政策（EP·全局）/班组研究/燃料模式/薪资状态/懒惰/数据中心/
   //   临时增益/休眠补偿/暴击/腐化/潮汐/效能编排/研究（EP·全局）/遗存/长线科技全部缺席，
@@ -1029,22 +1045,22 @@ export function multBreakdown(st = S) {
   if (em !== 1) parts.push(`轮回回响 ×${em.toFixed(2)}`);
   const dev = devotionMult();
   if (dev !== 1) parts.push(`虔敬加成 ×${dev.toFixed(2)}`);
-  const vowSuffix = () => (st.vowPolicyBoost ? '（含立誓 +5%）' : '');
   const polEp = policyMult('ep', st);
-  if (polEp !== 1) parts.push(`政策·${POLICY_KEY_LABEL.ep} ×${polEp.toFixed(2)}${polEp > 1 ? vowSuffix() : ''}`);
+  if (polEp !== 1) parts.push(`政策·${POLICY_KEY_LABEL.ep} ×${polEp.toFixed(2)}`);
   const polG = policyMult('global', st);
-  if (polG !== 1) parts.push(`政策·${POLICY_KEY_LABEL.global} ×${polG.toFixed(2)}${polG > 1 ? vowSuffix() : ''}`);
+  if (polG !== 1) parts.push(`政策·${POLICY_KEY_LABEL.global} ×${polG.toFixed(2)}`);
   const crew = researchMult('crew', st);
   if (crew !== 1) parts.push(`研究·班组 ×${crew.toFixed(2)}`);
-  if (st.fuelMode && (st.starCps || 0) > 0) parts.push('星际燃料 ×1.50');
+  if (st.fuelMode && (st.starCps || 0) > 0) parts.push('星际燃料（内部）');
   const wageM = wageOutputMult(st);
   if (wageM !== 1) parts.push(`薪资状态 ×${wageM.toFixed(2)}`);
   const lazyM = lazyProdMult(st);
   if (lazyM !== 1) parts.push(`懒惰态 ×${lazyM.toFixed(2)}`);
   const dcM = datacenterMult(st);
   if (dcM !== 1) parts.push(`数据中心 ×${dcM.toFixed(2)}`);
-  if (Date.now() < st.buffUntil && st.buffMult) parts.push(`临时增益 ×${st.buffMult.toFixed(2)}`);
-  if (st.restBonusUntil && Date.now() < st.restBonusUntil) parts.push(`休眠补偿 ×${(st.restBonusMult || 1.5).toFixed(2)}`);
+  if (gameNow(st) < st.buffUntil && st.buffMult) parts.push(`临时增益 ×${st.buffMult.toFixed(2)}`);
+  if (returnGiftActive(st, gameNow(st))) parts.push(`回归礼包 ×${st.returnGift.mult.toFixed(2)}`);
+  if (st.restBonusUntil && gameNow(st) < st.restBonusUntil) parts.push(`休眠补偿 ×${(st.restBonusMult || 1.5).toFixed(2)}`);
   const crit = critExpectedMult(st);
   if (crit !== 1) parts.push(`暴击期望 ×${crit.toFixed(2)}`);
   const corM = corruptionPenalty(st);
@@ -1066,18 +1082,10 @@ export function multBreakdown(st = S) {
   return parts;
 }
 
-// v4.3.21 反馈③：消耗侧减免明细——只列「全局消耗减少」类乘区（与 staffSalaryPerSec 的 m 段同源），
-//   不再复读产出侧全局加成（职级/全局加成/宠物/遗物等）。
+// v5.0 反馈：薪资减免来源全部删除——消耗侧不再有「消耗减少」乘区，明细恒为空。
 export function drainMultBreakdown(st = S) {
-  const parts = [];
-  if (st.upgrades.dmmind) parts.push('深渊心智 消耗 -40%');
-  const fuel = fxValue('fuelMul');
-  if (fuel < 0.999) parts.push(`节能建筑 消耗 -${((1 - fuel) * 100).toFixed(0)}%`);
-  const wageTech = researchMult('wage');
-  if (wageTech < 0.999) parts.push(`薪酬协商 消耗 -${((1 - wageTech) * 100).toFixed(0)}%`);
-  const echo = echoWageMult(st);
-  if (echo < 0.999) parts.push(`回响·薪酬共鸣 消耗 -${((1 - echo) * 100).toFixed(0)}%`);
-  return parts;
+  void st; // 保留显式 state 签名（v4.6.15 注入约定），当前无减免来源可列
+  return [];
 }
 
 export function cpsBreakdown(st = S) {
@@ -1091,10 +1099,10 @@ export function cpsBreakdown(st = S) {
   //   而是直接给绝对量（+X/s），与线程行分开计算、分开展示。
   const { total: thread, focusPart } = staffOutputParts(st);
   const parts = [];
-  if (other > 0.005) parts.push(`基础产出 +${fmt(other)}/s`);
+  if (other > 0.005) parts.push(`基础产出 +${fmtRatePerDay(other)}`);
   const bare = thread - focusPart;
-  if (bare > 0.005) parts.push(`线程 +${fmt(bare)}/s`);
-  if (focusPart > 0.005) parts.push(`线程·专注加成 +${fmt(focusPart)}/s`);
+  if (bare > 0.005) parts.push(`线程 +${fmtRatePerDay(bare)}`);
+  if (focusPart > 0.005) parts.push(`线程·专注加成 +${fmtRatePerDay(focusPart)}`);
   return parts;
 }
 // 顶栏/明细展示「应付消耗」：EP 被招募刚好扣空时，
@@ -1115,16 +1123,16 @@ export function displayedDrainPerSec(st = S) {
 export function displayedDrainBreakdown(st = S) {
   const parts = [];
   const sal = displayedSalaryDrainPerSec(st);
-  if (sal > 0.005) parts.push(`线程薪资 -${fmt(sal)}/s`);
+  if (sal > 0.005) parts.push(`线程薪资 -${fmtRatePerDay(sal)}`);
   // v4.3.23 反馈①：领导津贴行删除（津贴机制整体下线，领导消耗并入普通薪资）
   const probe = probeDrainPerSec(st);
-  if (probe > 0.005) parts.push(`载具探采 -${fmt(probe)}/s`);
+  if (probe > 0.005) parts.push(`探采平台 -${fmtRatePerDay(probe)}`);
   const faith = faithDrainNow(st); // v2.8.30 ③：信仰生产消耗（圣所产出时）
-  if (faith > 0.005) parts.push(`信仰生产 -${fmt(faith)}/s`);
+  if (faith > 0.005) parts.push(`信仰生产 -${fmtRatePerDay(faith)}`);
   const hatch = hatchDrainPerSec(st); // v3.2.1 反馈⑥：异兽孵化 EP 扣减计入消耗值
   if (hatch > 0.005) parts.push(`异兽孵化 -${fmt(hatch)}/s`); // v4.6.28：维持改耗粮食，孵化只反映玩家主动买 PT 商品的回填
   const atrium = atriumDrainPerSec(st); // v3.3.2 反馈③：灵感工坊蒸馏 EP 扣减计入消耗值
-  if (atrium > 0.005) parts.push(`灵感工坊 -${fmt(atrium)}/s`);
+  if (atrium > 0.005) parts.push(`灵感工坊 -${fmtRatePerDay(atrium)}`);
   // v4.6.27：RP 满仓即停（旧涓流已删）——工坊开着但不消耗，明细单独说明。
   if ((st.upgrades && st.upgrades.atrium) > 0 && (st.rp || 0) >= rpCap(st)
     && st.atriumOn !== false && !(st.converterOn && st.converterOn.atrium === false)) {
@@ -1231,7 +1239,7 @@ export function totalDrainPerSec(st = S) {
 export function ptHatchEpPerSec(st = S) {
   if (st.ptAutoHatch !== true || st.ptDistillOn !== true) return 0;
   // v2.8.0 反馈④：单价改读 BALANCE.hatch（此前硬编码 15000，与 balance 两份漂移）
-  return (BALANCE.hatch?.epPerSec || 1500) * (st.ptHatchLv || 1) * converterThreadBoost('hatch');
+  return (hatchCfgFor(st.chapter).epPerSec || 1500) * (st.ptHatchLv || 1) * converterThreadBoost('hatch');
 }
 
 // ========== EP 存储上限 ==========
@@ -1255,8 +1263,14 @@ function capBasisSignature(st = S) {
 //   所以允许回落不会让线程数量 / 薪资四态的实时波动造成上限抖动。
 function epCapBasisCps(st = S) {
   const sig = capBasisSignature(st);
-  if (st._epCapBasisSig !== sig) {
+  const now = gameNow(st);
+  // v5.2.7：除结构性签名外，另有「强制刷新周期」——见 BALANCE.capBasisRefreshSec 注释。
+  const refreshMs = (B.capBasisRefreshSec || 60) * 1000;
+  const stale = !(st._epCapBasisAt > 0) || (now - st._epCapBasisAt) >= refreshMs;
+  if (st._epCapBasisSig !== sig || stale) {
+    const sigChanged = st._epCapBasisSig !== sig;
     st._epCapBasisSig = sig;
+    st._epCapBasisAt = now;
     if (!capBasisBusy) {
       capBasisBusy = true;
       let cps = 0;
@@ -1270,7 +1284,10 @@ function epCapBasisCps(st = S) {
         st.buffUntil = svBU; st.buffMult = svBM; st.restBonusUntil = svRU; st.restBonusMult = svRM;
         capBasisBusy = false;
       }
-      st._epCapBasisCps = isFinite(cps) && cps > 0 ? cps : 0;
+      const next = isFinite(cps) && cps > 0 ? cps : 0;
+      // 签名变化（买了升级/建筑/科技/晋升）→ 以当前产能为新基准，允许回落（v3.12.0 口径）；
+      //   仅因时间过期 → 只上调，防止怠工 ×0.25 / 薪资四态把上限压出抖动。
+      st._epCapBasisCps = sigChanged ? next : Math.max(st._epCapBasisCps || 0, next);
     }
   }
   return st._epCapBasisCps || 0;
@@ -1334,7 +1351,7 @@ export function epStorageCap(st = S) {
     const floor = Math.min(Math.max(timeFloor, baseCap * mult), baseCap * hardRatio);
     if (isFinite(floor) && floor > 0 && isFinite(cap) && cap > 0) cap = Math.max(cap, floor);
   }
-  return Math.round(cap);
+  return Math.round(cap * shapeCapMult(st));
 }
 
 // ========== v3.0.8：存储类文案统一口径 ==========

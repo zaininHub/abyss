@@ -199,14 +199,15 @@ async function uiCheck(page) {
         if (rects.length > 1 && rects[rects.length - 1].width < 28) orphanLines++;
       }
       let clickOk = false, focusOk = false;
-      const beforeEnabled = q.resonanceState(S).enabled;
       if (toggle) {
+        // v5.2.23：首项「随潮汐共鸣」与四固定焦点互斥——点首项选中随潮汐（开启）；
+        //   再点当前选中项关闭共鸣。
         toggle.click(); q.sim.render();
-        const mid = q.resonanceState(S).enabled;
+        const mid = q.resonanceState(S);
         const t2 = card.querySelector('[data-res-toggle]');
         if (t2) { t2.click(); q.sim.render(); }
-        const after = q.resonanceState(S).enabled;
-        clickOk = beforeEnabled !== mid && after === beforeEnabled;
+        const after = q.resonanceState(S);
+        clickOk = mid.enabled === true && mid.focus === 'tide' && after.enabled === false;
       }
       const want = sm.focus === 'ep' ? 'rp' : 'ep';
       const fb = card.querySelector(`[data-res-focus="${want}"]`);
@@ -800,13 +801,13 @@ try {
   if (!resonanceDue) {
     ok('共鸣 UI 断言在门禁章前跳过（第 10 章后才渲染，v410 专项全量覆盖）');
   } else if (rui.ok && rui.buttons === 5 && rui.labelsOk && rui.pressedOk && rui.sizeOk) {
-    ok('共鸣开关 + 四焦点按钮均有 aria-label / aria-pressed 且点击目标 ≥24×24',
+    ok('共鸣五选项（随潮汐共鸣 + 四焦点）均有 aria-label / aria-pressed 且点击目标 ≥24×24',
       `最小 ${Math.min(...rui.sizes.map(x => x.w))}×${Math.min(...rui.sizes.map(x => x.h))}px`);
   } else bad('共鸣按钮可访问性不达标', JSON.stringify(rui));
   if (resonanceDue && rui.ok && rui.orphanLines === 0) ok('编排卡窄卡文案无孤字换行', 'getClientRects 末行宽度检测');
   else if (resonanceDue) bad('编排卡存在孤字换行', JSON.stringify({ orphanLines: rui.orphanLines }));
-  if (resonanceDue && rui.ok && rui.clickOk && rui.focusOk) ok('共鸣开关 / 焦点真实 DOM 点击后读侧即时同步',
-    '开关双态回环 + 焦点切换生效');
+  if (resonanceDue && rui.ok && rui.clickOk && rui.focusOk) ok('随潮汐共鸣 / 固定焦点真实 DOM 点击后读侧即时同步',
+    '随潮汐选中→再点关闭 + 焦点切换生效');
   else if (resonanceDue) bad('共鸣真实点击链路异常', JSON.stringify({ clickOk: rui.clickOk, focusOk: rui.focusOk }));
   if (resonanceDue && rui.ok && rui.textOk) ok('共鸣层数与四管线倍率文本与读侧一致',
     `${rui.layers}/20 层 · ${rui.rows.map(x => x.key + '×' + x.mult.toFixed(2)).join(' ')}`);
@@ -963,7 +964,7 @@ try {
       `${A.cards.join(',')}`);
   else bad('AI 面板动作卡或步进器缺项', JSON.stringify({ cards: A.cards, switches: A.switches, steppers: A.steppers }));
   // v4.3.2 反馈①：面板不再写「常驻班组/涨价」与独立台账行，台账改为 fixed DOM 气泡悬浮在助手行上
-  if (!A.hasLedger && !A.crewHint && /本局已执行/.test(A.headTip || '') && !A.badText)
+  if (!A.hasLedger && !A.crewHint && /自动购买/.test(A.headTip || '') && !A.badText)
     ok('助手区块只留数量/占编/购买，台账移至悬浮（面板无教学文案）', (A.headTip || '').slice(0, 46));
   else bad('助手区块 UI 文案异常', JSON.stringify({ l: A.hasLedger, c: A.crewHint, t: (A.headTip || '').slice(0, 40), b: A.badText }));
   if (A.stallConsistent) ok('未绑定提示与占用读侧同源（开启但未绑定占编的动作才提示）');

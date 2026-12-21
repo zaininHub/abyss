@@ -10,7 +10,9 @@
 //
 // 注意：本模块在 Node 侧直接 import src/core/stateSchema.js（纯 ESM 无 DOM 依赖，
 // v3100-state-schema 单测同范式）——键清单不复制，防止与产品漂移。
-import { CROSS_RUN_KEYS } from '../../src/core/stateSchema.js';
+import './_nodeStorageShim.mjs'; // 必须先执行：给 src/state.js 模块加载期的 load() 提供 localStorage 桩
+import { CROSS_RUN_KEYS, RUN_RESET_KEYS, RUN_RUNTIME_KEYS } from '../../src/core/stateSchema.js';
+import { defaultState } from '../../src/state.js';
 
 /**
  * 隐式保留的进度型键：不在 RUN_RESET_KEYS（晋升不清零），也不是 CROSS_RUN_KEYS
@@ -25,6 +27,16 @@ export const PROGRESS_KEYS = Object.freeze([
   'milesDone', 'projectsDone',
   'totalBuys', 'totalClicks',
   'upgrades', 'tech', 'policies', 'cultists', 'wageState', 'ep', // v4.4.0 诊断扩展：职守/经济窒息取证（与 run-range 内联 KEYS 同步）
+  // v5.2.11：星图三键——都不在 RUN_RESET_KEYS（晋升不清），galaxyDone 只在 COMPAT_KEYS 兜底。
+  //   链式跑若不携带，ch12 输入 colonies={}/galaxyDone={} → 星系控制/殖民职守全 0、整章判死。
+  'colonies', 'galaxyDone', 'starCps',
+  // v5.2.13（12-14 链式实测 · ch9~ch12 长尾根因）：`S.starchart.day` 必须与 `expeditions` 同寿命。
+  //   在途远征的剩余日 = startDay + durDays − starDay()，而链式种子只带 expeditions、不带 starchart
+  //   → 星钟从 0 起算、startDay 却是上一章的天数（ch10 输入实测 startDay=391.9）→ 该槽位被
+  //   幻觉航程占死 392 天（队列上限 2，等于半个星线停摆），ch12 更是两个槽位同时占死直至 D487。
+  //   产品语义里 S.starchart 不在 RUN_RESET_KEYS（晋升不清），跑动中的远征跨章照常返航——
+  //   快照少这一键测的是「玩家不可能处于的状态」，故补入（含 day/lines/gacha/papers/starCore）。
+  'starchart',
 ]);
 
 /** 全部快照键（CROSS_RUN_KEYS ∪ PROGRESS_KEYS，去重保序）。 */
@@ -63,6 +75,36 @@ export function seedFromSnapshot(snap, { storyline = 'default', boost = null, ch
     if (k === 'tech') seed.tech = { ai_core: true };
     else if (k === 'upgrades') seed.upgrades = {};
     else seed[k] = 0;
+  }
+  // v5.2.8：章间切换 = 一次真实晋升——必须按产品的 RUN_RESET_KEYS / RUN_RUNTIME_KEYS 清空
+  //   「本局制」字段，而不是只清 ep/upgrades/tech。
+  //   旧实现把 cultists / wageState / pets / policies / riftUpgrades / resDiscovered 原样带进新章：
+  //   ch3 开局于是带着 ch2 留下的一批线程（工资 9.6 EP/s）却零升级（cps 3.55），
+  //   EP 被工资吃光恒为 8 → 整章 0 次购买、0 产出（实测 D1~D560、cps 3.55→0），
+  //   CH 判 FAIL。而产品语义里 cultists 在 RUN_RESET_KEYS（晋升清零、玩家重新招），
+  //   测试种子必须同口径，否则测的是「产品不存在的状态」。
+  {
+    const DEF = defaultState();
+    for (const k of [...RUN_RESET_KEYS, ...RUN_RUNTIME_KEYS]) {
+      if (Object.prototype.hasOwnProperty.call(DEF, k)) seed[k] = JSON.parse(JSON.stringify(DEF[k]));
+    }
+  }
+  // v5.2.9：resDiscovered 不能按 defaultState 一刀切——产品 resetRunState（stateSchema.js:231）
+  //   对资源发现是「只保留跨周期锚点」：ep 恒 true，es/faith/rp/dm 沿用晋升前的值（v3.12.3 反馈⑤
+  //   实锤 DM 若回落会整块变「???」）。旧实现取 defaultResDiscovered() 会把 rp/dm 抹成 false，
+  //   于是第 4 章的星图（RP）与深渊（DM）链在种子层就锁死，测的是「玩家不可能处于的状态」。
+  //   这里逐字镜像产品的五项（run/tide 等常显项保留默认 true，不参与产品重置集）。
+  {
+    const prev = (snap && snap.resDiscovered) || {};
+    seed.resDiscovered = {
+      ep: true,
+      es: !!(prev.es || (Number(seed.es) || 0) > 0),
+      faith: !!prev.faith,
+      rp: !!prev.rp,
+      dm: !!prev.dm,
+      run: true,
+      tide: true,
+    };
   }
   // carry 垫底：只对「数值型跨局资产」生效（prestige/es/prestigePoints），逐键取 max
   if (boost) {
@@ -179,8 +221,14 @@ export function compareBudget(expected, input, actual, opts = {}) {
   // 规则 3：章节真实推进（由调用方断言 actual.chapter；这里只记录）
   out.chapter = actual.chapter;
   // 规则 4：resDiscovered 锚点单调不回退
+  //   v5.2.10（12-13 ch6 实锤）：只有**跨章锚点**允许参与「不回退」判定。产品把 resDiscovered
+  //   放在 RUN_RESET_KEYS（stateSchema.js:92）——晋升时 pt/dm 等本局制发现键会被重置为 false，
+  //   再由玩家在本章重新点亮；拿「上一章终态」当输入去比，就会把产品的正常重置报成
+  //   「resDiscovered.pt 回退（true→false）」（ch5 点过异兽、ch6 不玩异兽 → 必然出现）。
   const discIn = input.resDiscovered || {}, discOut = actual.resDiscovered || {};
+  const DISC_ANCHORS = new Set(['ep', 'es', 'faith', 'rp', 'dm', 'run', 'tide']);
   for (const k of Object.keys(discOut)) {
+    if (!DISC_ANCHORS.has(k)) continue;
     if (discIn[k] && !discOut[k]) deviations.push(`resDiscovered.${k} 回退（true→false）`);
   }
   out.resDiscovered = discOut;

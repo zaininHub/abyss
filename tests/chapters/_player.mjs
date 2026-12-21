@@ -31,6 +31,8 @@ export function playerInit(cfg = {}) {
     // v4.3.6：目标章（N+1）进入门槛 minDays——hold gap 自适应依据（run-range 从
     //   产品 chapters.js 读入；v3110 不传 → 默认 5 保持旧行为 300）。
     nextMinDays: Number(cfg.nextMinDays || 5),
+    // v5.2.7：给子玩法预留的 EP 比例（按上限算）。0 = 旧行为（产能优先，子玩法自生自灭）。
+    subReserveRatio: cfg.subReserveRatio == null ? 0 : Number(cfg.subReserveRatio),
   };
   // v4.3.6：hold gap 自适应拉伸（晋升驻留死锁修复）。晋升回拨 chapterEnteredAt=now-1d
   //   （prestige.js）→ daysIn 峰值 = gap/60 + 1（v4.4.0：1 游戏日 = 60 tick）；旧固定
@@ -156,7 +158,9 @@ export function playerInit(cfg = {}) {
       if (S.ep >= q.epStorageCap() * 0.999) st.capStalls++;
 
       // 每 6 tick（= 1 游戏分钟）做一次玩家决策
-      if (i % 6 === 0) {
+      // v5.2.7：节拍改读全局 tick 计数（原先读批内下标 i）——这样子玩家可以按 tick 逐帧插入
+      //   （__runBatch(1) × 60 + __subTick()），决策频率与整批 60 tick 完全一致，不会因拆批变成 6 倍决策。
+      if (window.__tickCount % 6 === 0) {
         // v4.4.0 时间基座修正后：1 游戏日 = 60 tick（10 分钟）。真人 10 分钟点击/购买
         //   远不止 1 次——每决策点做 6 次点击/购买，约合 60 次/游戏日，贴近活跃玩家强度。
         for (let k = 0; k < 6; k++) {
@@ -181,12 +185,42 @@ export function playerInit(cfg = {}) {
         // 既存不到 15 万买库、也换不到 RP，会锁死在原地（v4.4.3 实测 400 天 cps 5）。
         // 先把 EP 上限养到 70 万（够买最贵早期科技 6e5），再在满仓时农场 RP：
         // 否则会在 16 万小上限里农 160 天，RP 够了却买不起科技（v4.4.3 实测 techs 只到 2）。
+        // v5.2.7（12-12 ch4/5 校准）：农场期仍允许在贴近上限时买仓储。
+        //   旧注释（见上）本来就写着「农场期只停生产件，仍允许买仓储」，但代码里 capCands 分支
+        //   带着 !rpFarming 守卫，导致农场期一个仓储都不买 —— 实测 ch4 D300~D372 buys 冻在 100、
+        //   EP 长期贴顶、溢出的产量全部作废（3.99e6≈5.5% 产量）。仓储是唯一能抬高上限的合法消费，
+        //   不买它等于把「EP 溢出」诊断项固定在 FAIL。
         const rpFarming = needTechRp && haveVault && farmCap >= 7e5 && S.ep >= farmCap * 0.9;
+        // v5.2.11（12-13 ch8 实锤 · **星战线整章哑火的总开关**）：
+        //   `unlocks.hasAnchor('pt')` = `pt > 0 || upgrades.pt_vault >= 1`，它是「异兽」与「星图」
+        //   两个 tab 的**唯一**入口开关（switchTab 里对 expedition 直接 return）。
+        //   而 pt 是本局资源、`pt_vault` 又在 RUN_RESET_KEYS 里 —— **每次晋升两个 tab 同时消失**。
+        //   现场：ch8 跑到 D438，pt=0 / pt_vault=undefined / resDiscovered.pt=false，
+        //   子玩家的星际驱动每帧 switchTab('expedition') 被静默拒绝（tabMiss），
+        //   faction 恒 null、星区只有 local、raidsRepelled=0 → 3 条引导一条都动不了 → 整章判死
+        //   （旧报告 ch7~9 advancedDay=null 也是这条）。
+        //   产品给的复原路径：买「饵料仓库」pt_vault（EP 计价，1.6e5 起）→ 锚点回来。
+        //   真人一定会点（不然异兽/星图都进不去），所以这里按「每次晋升后重建锚点」处理。
+        try {
+          const ptOk = (S.pt || 0) > 0 || (((S.upgrades && S.upgrades.pt_vault) || 0) > 0);
+          const goalCh = Number(window.__playerCfg && window.__playerCfg.goalChapter) || 0;
+          if (!ptOk && goalCh >= 4) {
+            const u = (q.UPGRADES || []).find(x => x.id === 'pt_vault');
+            const c = u && q.bulkCostCalc(u, 1);
+            if (u && Number.isFinite(c) && c <= S.ep) {
+              const r = q.sim.buyUpgrade(u);
+              if (!(r === false || (r && r.ok === false))) st.chapBuys++;
+            }
+          }
+        } catch (e) { if (st.errors.length < 12) st.errors.push('ptAnchor:' + e.message); }
         // 农场期只停生产件，仍允许在贴近上限时买仓储：否则 EP 上限冻在 1.2 万，
         // rp_vault（15 万）与科技（EP 5 万起）永远买不起，RP 满了也没法换科技。
         for (let k = 0; k < 6; k++) try {
           const cap = q.epStorageCap();
           let pick = null;
+          // v5.2.12：星图门票（下一站星系 EP 票价）。声明在 for 块顶层——下方 `if (!rpFarming)`
+          //   块内赋值、块外的 wantBigEp 段引用（上一版写在块内 → 块外 TDZ/未定义 → 购买段全抛）。
+          let ticketEp = 0;
           // v4.4.2 真人策略修正：**先生产、后扩容**。
           //   旧逻辑 EP>60% 上限就优先买仓，结果 EP 被反复压回 60% 以下，
           //   生产件（成本 ~55% 上限）永远差一点买不起 → cps 线性爬、购买停摆。
@@ -198,13 +232,93 @@ export function playerInit(cfg = {}) {
               const c = q.bulkCostCalc(u, 1);
               // 留 3 分钟工资 + 5% 上限底仓，避免「买光 EP → 欠薪 → 线程流失 → 产能崩塌」
               const salary = q.staffSalaryPerSec ? q.staffSalaryPerSec() : 0;
-              const reserve = Math.max(q.epStorageCap() * 0.05, salary * 180);
+              // v5.3：裂隙在场且 EP 已过封印成本 55% 时，把封印费当预留——
+              //   否则「见钱就买产能」会把 EP 永远压在 sealCost 之下，首次封印永不发生
+              //   （第 1~2 章引导链第 3 项 = 封印 1 次，直接卡死章节推进）。
+              const sealReserve = (S.activeRift && (S.ep || 0) >= (S.activeRift.sealCost || Infinity) * 0.55)
+                ? (S.activeRift.sealCost || 0) : 0;
+              // v5.2.7（用户 12-12「自动玩家要像真人」）：给本章子玩法留一份预算。
+              //   旧逻辑「见钱就买产能」会把 EP 压到 5% 底仓，子玩法按钮永远点不动——
+              //   ch4 的 featured 是星际，实测 expeditionsDone=0、techs=1，等于本章主玩法没被玩。
+              //   真人会把「本章要推进的那件事」的钱单独留出来，所以这里按上限比例预留，
+              //   由子玩家（_subplayer.mjs）在同一 tick 内先花掉。
+              // v5.2.9 补修（ch5 首轮实锤）：预留不能是「上限的固定比例」无脑生效——
+              //   ch5 开局 EP 上限被扩容件推到 54211、cps 只有 3.95/s，0.15 比例的预留
+              //   = 8132 EP ≈ 34 分钟收入，于是「攒不到预留 → 不买任何东西 → cps 不涨 →
+              //   更攒不到」自我锁死（实测 D8~D12 EP 涨到 6669 仍 0 购买、cps 恒 3.95）。
+              //   真人不会为「还不知道能不能凑齐的远征门票」无限死等：钱连预留线都摸不到时，
+              //   先把 15% 降回 5% 底仓买产能；等 EP 真的攒过预留线，再恢复 15% 子玩法预算。
+              let subRatio = window.__playerCfg.subReserveRatio == null
+                ? 0 : window.__playerCfg.subReserveRatio;
+              let subReserve = subRatio > 0 ? q.epStorageCap() * subRatio : 0;
+              if (subRatio > 0 && (S.ep || 0) < subReserve * 1.05) subReserve = q.epStorageCap() * 0.05;
+              // v5.2.12（12-14 ch5 实锤 · **星图门票与 EP 上限的结构矛盾**）：
+              //   ch5 跑到 D437 时远征一次都没完成（expTotal 恒 16）→「本章远征三次」硬引导环死锁。
+              //   现场：下一站火星票 ep:1e7，而 ch5 的 EP **上限峰值只有 6.42e6** ——
+              //   上限都装不下票价，且子玩家「见钱就买产线」把余额长期压在 40~60% 水位。
+              //   真人会为「本章新玩法」先扩容再攒钱，所以这里做两件事：
+              //     ① ticketEp 并入 wantBigEp（下方）→ capStuck 驱动扩容，上限最终能超过票价；
+              //     ② 上限已装得下票价时，把余额预留到票价（带滞回：够了就买票、不够不锁死产线）。
+              //   逐站链（expedition.galaxyUnlocked）决定了「第一个未完成的星系」就是下一站。
+              // 注意：此段在 `const chapNumEarly`（函数后段的星图段）声明之前执行，
+              //   直接引用会命中 TDZ → 整段抛错被 catch 吞掉（本文件 624 行已记录同类坑）。
+              //   这里就地取章号，不复用后段变量。
+              const chNumTicket = parseInt(String(S.chapter), 10) || 1;
+              try {
+                for (const g of (q.GALAXIES || [])) {
+                  if ((g.minChapter || 1) > chNumTicket) continue;
+                  if ((S.galaxyDone || {})[g.id]) continue;
+                  ticketEp = q.galaxyCost ? q.galaxyCost(g).ep : ((g.cost && g.cost.ep) || 0); // v5.2.24：读产品成本读侧（含倍率）
+                  break; // 逐站链：按 GALAXIES 顺序，第一个未完成的就是下一站
+                }
+              } catch (e) { /* 星图未解锁时忽略 */ }
+              // 只有上限真能装下票价时才预留，否则先靠 wantBigEp 扩容（防「攒不到→不买→cps 不涨」自锁）
+              const ticketReserve = (ticketEp > 0 && q.epStorageCap() >= ticketEp * 1.02 && (S.ep || 0) < ticketEp)
+                ? ticketEp : 0;
+              // v5.2.12（12-14 ch3 链式实锤 · 第二例「本章主线按钮比子玩法预算贵」）：
+              //   宗教章 guide2「立起圣所」是硬引导环，而圣所一级实价 3e5 EP，
+              //   ch3 的 EP 上限被压到 1.03e6 → 给子玩法的 15% 预算只有 1.5e5，**永远买不起**；
+              //   实测整章 560 天 subPlay.temples 恒 0、guideDone 断链（chain-4 ch3 卡死）。
+              //   真人会为「本章主线的一个按钮」单独攒钱：上限装得下造价时把余额预留到造价，
+              //   装不下就不预留（交给正常扩容路径，防「攒不到→不买→cps 不涨」自锁）。
+              let templeReserve = 0;
+              try {
+                const featNow = typeof q.chapterFeatured === 'function' ? q.chapterFeatured(S.chapter) : null;
+                const tLv = (S.religion && S.religion.temple) || 0;
+                if (featNow === 'religion' && tLv < 1 && typeof q.templeCost === 'function') {
+                  const tc = q.templeCost();
+                  if (tc > 0 && q.epStorageCap() >= tc * 1.02 && (S.ep || 0) < tc) templeReserve = tc;
+                }
+              } catch (e) { /* 宗教未解锁时忽略 */ }
+              const reserve = Math.max(q.epStorageCap() * 0.05, salary * 180, sealReserve, subReserve, ticketReserve, templeReserve);
               if (!Number.isFinite(c) || c > S.ep * 0.95 || S.ep - c < reserve) continue;
               const score = c / Math.max(u.cps, 1e-9);
               if (score < bestScore) { bestScore = score; pick = u; }
             }
           }
-          if (!pick && !rpFarming && S.ep >= cap * 0.9) {
+          // v5.2.9（12-12 ch4 实测）：真人「想买的东西比上限还贵 → 先扩容」。
+          //   ch4 的深空探测要 5e6 EP，而 EP 上限被「结构性扩容 ×6 硬顶」压在 3.75M
+          //   （economy.epStorageCap 时间基座口径）→ 净攒到上限也永远付不起，
+          //   旧条件「EP ≥ 90% 上限才扩容」下 EP 长期在 40~50% 水位 → 一次都不扩 → 整章卡死。
+          //   这里把「上限 < 某个还没买的关键 EP 目标」也算扩容信号，门槛降到 55% 水位。
+          let wantBigEp = 0;
+          try {
+            for (const t of q.getTechs()) {
+              if (S.tech && S.tech[t.id]) continue;
+              const e = (t.cost && t.cost.ep) || 0;
+              if (e > wantBigEp) wantBigEp = e;
+            }
+          } catch (e) { /* 科技表未就绪时忽略 */ }
+          // v5.2.12（12-14 ch5）：下一站星图门票（火星 1e7）也是「想买但 EP 上限装不下」的大件，
+          //   并入扩容信号 → capStuck 在 55% 水位就触发扩容，上限能长过票价（storage 无限级）。
+          if (ticketEp > wantBigEp) wantBigEp = ticketEp;
+          // v5.2.9：试过把「圣所下一级价」并入 wantBigEp（想让 ch3 早点扩容买圣所三级），
+          //   实测无效且有害——扩容件本身也贵，capStuck 仍要求 EP 过 55% 上限，而主玩家
+          //   「见钱就买产线」把 EP 长期压在 40~60% 水位，触发不了；反而让后续章节多扩了一次。
+          //   结论：ch3 的节奏问题属于「职守目标超过了当章 EP 上限」的定价矛盾，按用户
+          //   v5.2.8 口径「改职守、不动门控」处理（见 data/tasks.js 的 religion[0].guide3）。
+          const capStuck = wantBigEp > cap && (S.ep || 0) >= cap * 0.55;
+          if (!pick && (S.ep >= cap * 0.9 || capStuck)) {
             let best = Infinity;
             for (const u of window.__capCands) {
               if ((S.upgrades[u.id] || 0) >= (u.maxLevel || Infinity)) continue;
@@ -283,9 +397,15 @@ export function playerInit(cfg = {}) {
           //   （v4.5.0 注释本意）。原逻辑在「职守清+已晋升+cond 真」时仍 hold，推章只在
           //   晋升瞬间发生 → AI 死锁到 stalled 300 游戏天兜底（ch4 实测 688 天=晋升+300）。
           //   加 !condNow：条件已真时放行晋升，晋升瞬间即推章。
+          // v5.2.8：**到达目标章之后也停晋升**——旧逻辑 goalReached 时放行，导致 ch2 推进到
+          //   ch3 后又晋升 3 次；晋升清空 upgrades（RUN_RESET_KEYS 的本局投入）→ ch3 开局
+          //   upgrades={}、EP 上限只剩 35K，而 8 条线程工资 9.6 EP/s 吃掉全部产出（点击 +1/次
+          //   只有 0.1/s）→ EP 恒 8、购买 0 次、cps 从 3.5 掉到 0 → 整章 560 天死锁（实测）。
+          //   语义：目标章已交付 = 本章内容已玩完，再晋升只是把刚建好的产能清零。
           const holdForGate = window.__playerCfg.holdPrestigeUntilAdvanced
-            && !goalReached && !gateNeedsPrestige && !contentGate && !stalled
-            && dutiesReady && prestigedThisChapter && !gateNeedsMorePrestige && !condNow;
+            && (goalReached
+              || (!gateNeedsPrestige && !contentGate && !stalled
+                && dutiesReady && prestigedThisChapter && !gateNeedsMorePrestige && !condNow));
           if (window.__playerCfg.__pcProbe && window.__tickCount % 600 === 0) {
             try {
               const __st = (window.__stats = window.__stats || {});
@@ -420,8 +540,36 @@ export function playerInit(cfg = {}) {
     sampleContent(); // v4.4.0：天末采样本章真实内容覆盖（只读）
     const S2 = window.S;
     const st2 = q.flowStats();
+    // v5.2.2：CH 判定改为「主子资源不溢出 / 不不足 + 产出的子资源能推动本章子玩法」。
+    //   逐日回传余额、上限、累计消耗与子玩法计数，全部只读 S / QA 真源，不伪造玩家进度。
+    const capOf = (fn) => (typeof fn === 'function' ? Number(fn.call(q)) || 0 : 0);
+    const sumObj = (o) => Object.values(o || {}).reduce((a, v) => a + (Number(v) || 0), 0);
     return {
       content: { ...st.content },
+      res: { ep: S2.ep || 0, rp: S2.rp || 0, pt: S2.pt || 0, dm: S2.dm || 0, faith: S2.faith || 0 },
+      resCap: { ep: capOf(q.epStorageCap), rp: capOf(q.rpCap), pt: capOf(q.ptCap),
+        dm: capOf(q.dmCap), faith: capOf(q.faithCap) },
+      spent: { ...(S2._spentRes || {}) },
+      gain: { ...(S2._gainRes || {}) },
+      discovered: { ...(S2.resDiscovered || {}) },
+      subPlay: {
+        tech: Object.keys(S2.tech || {}).length,
+        relics: sumObj(S2.relics), riftUpgrades: sumObj(S2.riftUpgrades),
+        racing: (S2.racing && S2.racing.totalRaces) || 0,
+        purifiers: ['purifier1', 'purifier2', 'purifier3'].reduce((a, k) => a + ((S2.upgrades || {})[k] || 0), 0),
+        pets: Object.keys(S2.pets || {}).length,
+        // v5.2.7（用户 12-12「自动玩家要像真人」）：旧口径只数 5 项，宗教/星际/镜像/深潜的动作
+        //   在报告里完全看不见——ch4 的 featured 是星际，实测 expeditionsDone=0 却显示「子玩法+0 类」，
+        //   分不清是「没玩」还是「没统计」。四类补齐后，报告的「子玩法+N 类」才代表真的推动了玩法。
+        temples: (S2.religion && S2.religion.temple) || 0,
+        seal: (S2.religion && S2.religion.sealLv) || 0,
+        devotion: Math.round(S2.devotion || 0),
+        transcend: S2.transcend || 0,
+        expeditions: S2.expeditionsDone || 0,
+        colonies: sumObj(S2.colonies),
+        merit: Math.round(S2.merit || 0),
+        delveDepth: (S2.delve && S2.delve.depth) || 0,
+      },
       ep: S2.ep, cps: q.computeCps(), cap: q.epStorageCap(),
       chapter: String(S2.chapter || '1'), corruption: S2.corruption || 0,
       rp: S2.rp || 0, dm: S2.dm || 0, faith: S2.faith || 0, es: S2.es || 0,
@@ -433,6 +581,18 @@ export function playerInit(cfg = {}) {
       runEarned: S2.runEarned || 0, need: q.prestigeNeed(),
       // v4.5.2：章节体量标定用——allTimeEp 不清零，chEp = 本章起点以来的累计产出
       allTimeEp: S2.allTimeEp || 0, chEp: Math.max(0, (S2.allTimeEp || 0) - (S2.chEpStart || 0)),
+      ovf: S2.epOverflowTotal || 0, // v5.2.7：真实溢出累计（与 chEp 同源、只在 addEp 截断时累加）——判定「产量是否真的大于仓储」的唯一硬证据
+      // v5.2.9：章节推进自检——职守是否真的「按 5/7 判定」放行。
+      //   ch4 实测出现「职守只亮 4 项却推进了」的疑点（chEp 闸 4400 万 / 目标 8400 万），
+      //   这三项把 product 的判定口径与采样口径同时暴露出来，避免再靠猜。
+      tasksReady: typeof q.chapterTasksReady === 'function' ? !!q.chapterTasksReady() : null,
+      tasksDone: (() => {
+        try {
+          const list = q.chapterTasks(S2.chapter) || [];
+          return list.filter(t => q.taskProgress(t, S2) >= t.goal).length + '/' + list.length;
+        } catch { return null; }
+      })(),
+      chEpStart: S2.chEpStart || 0,
       // v4.4.2：诊断——为什么买不动（成本/上限/持有量三条线一起看）
       eci: typeof q.epCostIndex === 'function' ? q.epCostIndex() : null,
       upgrades: Object.entries(S2.upgrades || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 6),
@@ -539,18 +699,269 @@ export function playerInit(cfg = {}) {
           if (!(r === false || (r && r.ok === false))) st.chapBuys++;
         }
       }
-      // RP 满仓且 EP 低于水位时经产品入口（快捷开关 [data-qs=atrium]）关蒸馏防 EP 抽血；
-      // EP 回升过 80% 水位再开回来（研究升级还需要 RP 产出）。
+      // RP 满仓时的蒸馏开关（真人：RP 满了就关蒸馏，花掉一半再开，不该继续烧 EP 换溢出的 RP）。
+      // v5.2.11（12-13 ch7 实测）：旧逻辑第三个分支是 `rpFull && epOk && off → 开`——
+      //   意思是「RP 满仓 + EP 充裕就把蒸馏开回来」。这正是 ch7 实测 RP 贴顶仍进账 134 天
+      //   （wasteDays=134、健康 WARN、整章 FAIL）的来源：开着蒸馏持续把 EP 换成被上限截断的 RP。
+      //   改成带滞回的两态：≥98% cap 关、<60% cap 且 EP 充裕才开回来。
       try {
         const qs = document.querySelector('#quick-switches [data-qs="atrium"]');
         if (qs) {
-          const rpFull = (S.rp || 0) >= q.rpCap();
-          const epLow = S.ep < epCap * 0.6, epOk = S.ep > epCap * 0.8;
-          if (rpFull && epLow && S.atriumOn !== false) { qs.click(); st.atriumToggles = (st.atriumToggles || 0) + 1; }
-          else if (rpFull && epOk && S.atriumOn === false) { qs.click(); st.atriumToggles = (st.atriumToggles || 0) + 1; }
+          const capRp = q.rpCap();
+          const rpNearly = (S.rp || 0) >= capRp * 0.98;
+          const rpRoom = (S.rp || 0) < capRp * 0.6;
+          const epOk = S.ep > epCap * 0.8;
+          if (rpNearly && S.atriumOn !== false) { qs.click(); st.atriumToggles = (st.atriumToggles || 0) + 1; }
+          else if (rpRoom && epOk && S.atriumOn === false) { qs.click(); st.atriumToggles = (st.atriumToggles || 0) + 1; }
         }
       } catch (e) { if (st.errors.length < 12) st.errors.push('atriumQs:' + e.message); }
     } catch (e) { if (st.errors.length < 12) st.errors.push('chapEntry:' + e.message); }
+    // ⓪b 圣所止损（v5.2.9，用户 12-12 口径：信仰消耗是「子玩法软限制」，真人会自己处置）
+    //   现场：第 3 章建起圣所后 religion 跨局保留 → 第 4 章开局 upgrades 清空、cps 0，
+    //   而圣所 Lv3 的消耗 ≈ 0.01×3 FP/s × 8000×1.18² ≈ 334 EP/s，收入只有点击 0.16 EP/s。
+    //   modules/religions.js 的欠供语义（v4.6.52「pay affordable, produce 0」）会把
+    //   「余额 + 帧内水位」整帧吸收到 0 → EP 恒 0 → 第一件升级永远买不起 → 整章 0 购买
+    //   0 推进（实测 ch4 D1~D560 ep 恒 9.6、cps 恒 0、buys 0）。
+    //   真人处置：看到「EP 不足，信仰停产」就把圣所关掉，产能够了再开回来。
+    //   判定只用产品真源：_templeStalled（帧级欠供信号）+ faithDrainPerSec（圣所实际 EP 消耗），
+    //   关态读不到消耗（关了就不产出）→ 记下「上次开着时的消耗」当基准；
+    //   重开条件 cps ≥ 3× 该基准（真人「现在养得起了」），3 倍滞回防开关横跳；
+    //   连续 20 个决策点（≈20 游戏分钟）才关，避免「刚买完升级瞬间见底」的误关。
+    try {
+      const qs = document.querySelector('#quick-switches [data-qs="temple"]');
+      if (qs) {
+        // v5.2.10g（12-13 ch3 回归根因）：判「开/关」只能认**转化器**（converterOn.temple）。
+        //   快捷开关 [data-qs=temple] 只翻 converterOn，不动 S.religion.templeOff（那是面板
+        //   toggleTemple 的私有标记）；产品真正的生产闸是 converterEnabled('temple')。
+        //   旧写法取 OR：关一次（converter off）→ 再开（converter on，但 templeOff 仍 false）…
+        //   反过来若面板标记过 templeOff=true，之后用快捷开关开回来 → converter on、templeOff
+        //   还挂着 true → 玩家以为「已关」不再止损 → 圣所一直吃 416 EP/s（ch3 实测 EP 被钉在
+        //   8.4、cps 200 天不涨、整章 373 → 484 天）。
+        // v5.2.11（12-13 ch6 实锤修正）：判「开/关」必须**两个口径都看**，任一为「关」即不产出。
+        //   读源码定论：templeFaithPerSec() 首行 `if (templeOff) return 0`（r=0 → 不产不耗）；
+        //   tickReligion 又另判 converterEnabled('temple')，其首行 `converterOn.temple === false → false`。
+        //   所以「templeOff || converterOn.temple===false」是唯一与产品一致的关态定义。
+        //   上一版只认 converterOn，被晋升路径（prestige 只写 templeOff）整崩：ch6 内晋升一次
+        //   → 圣所关、玩家看不见 → faith 钉死 204、赞颂攒不到、整章 D615 不推进。
+        //   产品侧已同步修成单入口 setConverterEnabled（两标记永远同写），OR 读法此后恒等价。
+        const off = !!((S.religion && S.religion.templeOff) || (S.converterOn && S.converterOn.temple === false));
+        const drainNow = q.faithDrainPerSec ? q.faithDrainPerSec() : 0;
+        const capNow = q.epStorageCap();
+        const chKey = String(S.chapter);
+        // v5.2.10（12-12 ch6 实锤）：本章 featured === 'religion' 时圣所是**主线唯一 FP 来源**，
+        //   停转 = faith / devotion / 朝圣者 / 编年史 / 超验全停 → 4 项职守永远清不掉
+        //   （实测 ch6 跑到 D814：templeOff=true、faith 66、devotion 0、pages 0、只清 2/6 项）。
+        //   真人不会为了省 EP 把本章主角关掉——宁可产线慢一点。所以宗教章一律：不主动关、
+        //   已关则立刻开回来（不等 4× 产能门槛，只要不是当场欠供）。
+        const relChapter = q.chapterFeatured ? q.chapterFeatured(S.chapter) === 'religion' : false;
+        // 换章（晋升后）重置「本章放弃重开」标记——真人每章重新评估一次
+        if (st.templeGiveUpCh !== chKey) { st.templeGiveUpCh = chKey; st.templeGiveUp = false; st.templeRetries = 0; st.templeCloses = 0; }
+        // 关态读不到消耗（关了就不产出）→ 用「开着时见过的最大值」当基准（圣所升级只会更贵）
+        if (!off && drainNow > 0) st.templeDrainSeen = Math.max(st.templeDrainSeen || 0, drainNow);
+        if (!off) {
+          st.templeStarveStreak = S._templeStalled ? (st.templeStarveStreak || 0) + 1 : 0;
+          // v5.2.10f（12-13 ch3 回归实锤）：**不设关闭次数上限**。
+          //   试过「宗教章最多关 1~3 次」，结果第 3 次之后圣所永远开着、永远欠供：
+          //   圣所 Lv1 在信仰乘区（storyline ×2 + 政策 + 科技 ⇒ mult ≈ 5.2）下实付 416 EP/s，
+          //   而 ch3 的 cps 只有 ~194/s → EP 被钉死在 8.4、cps 240 天不涨、圣所 2 级拖到 D336、
+          //   整章 373 → 484 天。真人不会让一个「永远付不起」的转化器一直开着。
+          //   关闭会扣 30% 信仰，但反复关闭=反复止损，远比「整章卡死」便宜。
+          const maxCloses = 99;
+          if (st.templeStarveStreak >= 20 && (S.ep || 0) < capNow * 0.02 && (st.templeCloses || 0) < maxCloses) {
+            qs.click();
+            st.templeToggles = (st.templeToggles || 0) + 1;
+            st.templeStarveStreak = 0;
+            st.templeStarveOff = true;
+            st.templeCloses = (st.templeCloses || 0) + 1;
+            // v5.2.9：第二次「开回来又欠供」→ 本章不再开（真人试过不行就等产能真的起来）
+            if ((st.templeRetries || 0) > 0) st.templeGiveUp = true;
+          }
+        } else if ((!st.templeGiveUp || relChapter) && ((st.templeDrainSeen || 0) > 0 || relChapter) && (S.religion && (S.religion.temple || 0) > 0)) {
+          // 重开从严：产能 ≥ 4× 上次实付消耗，且余额 ≥ 25% 上限（真人「攒出底子再开」）。
+          //   旧 3× + 不看余额 → 实测把 Lv4 的圣所（445 EP/s）在 cps 1061 时就开回去，
+          //   两游戏天后又欠供关掉，来回横跳、期间 EP 归零买不了任何东西。
+          // 宗教章放宽：本章主线就靠 FP，等到 4× 产能才开 = 大半章 faith/devotion 全 0。
+          //   真人做法是「有现金流就开、见底就关」（宁可在 EP 边缘反复，也不让主线停摆）。
+          // 宗教章 + 从未见过消耗（本章开局就是关态，关态读不到 drain）→ 先打开一次「看看要多少钱」，
+          //   真人就是这么试探的；打开后本帧就记下 drainSeen，后续按正常滞回走。
+          const probe = relChapter && !(st.templeDrainSeen > 0);
+          // v5.2.10：宗教章门槛从 1.5× 提到 2×——1.5× 只是「勉强付得起」，剩下的现金流
+          //   还不够买一件产线，EP 长期贴在 0 附近，整章既没信仰也没成长。
+          const okCps = probe ? 0 : (relChapter ? st.templeDrainSeen * 1.5 : st.templeDrainSeen * 4);
+          const okEp = relChapter || probe ? capNow * 0.1 : capNow * 0.25;
+          if (q.computeCps() >= okCps && (S.ep || 0) >= okEp) {
+            qs.click();
+            st.templeToggles = (st.templeToggles || 0) + 1;
+            st.templeStarveOff = false;
+            st.templeStarveStreak = 0;
+            st.templeRetries = (st.templeRetries || 0) + 1;
+          }
+        }
+      }
+    } catch (e) { if (st.errors.length < 12) st.errors.push('templeQs:' + e.message); }
+    // ⓪c 灵感工坊（RP 产能）——第 4 章起星图链是真吃 RP 的：
+    //   深空探测 180 RP + 每趟远征 500 RP（ch4 要 3 趟 + 跃迁），而 RP 唯一可规模化来源
+    //   就是灵感工坊蒸馏（0.15 RP/s/级，450 EP/s/级）。旧注释「只买 rp_vault 不买 atrium」
+    //   针对的是 v4.6.23 之前的「满仓涓流（每 5s 烧 50K EP）」机制，该机制已下线
+    //   （现在欠供即停、吃多少扣多少），所以真人在需要 RP 的章节一定会买。
+    //   买入门槛：产能 ≥ 工坊消耗 2 倍、余额 ≥ 2 分钟消耗（真人不会买了就欠供）。
+    try {
+      const chN = parseInt(String(S.chapter), 10) || 1;
+      const lv = (S.upgrades && S.upgrades.atrium) || 0;
+      const cpsNow = q.computeCps();
+      const capNow = q.epStorageCap();
+      const atmEp = q.BALANCE && q.BALANCE.atrium ? q.BALANCE.atrium.epRate : 450;
+      const rpFull = (S.rp || 0) >= q.rpCap();
+      // v5.2.9 补修：门槛必须按「**新等级**的实付消耗 vs 当前 cps」算，不能只按 Lv1 的 450。
+      //   旧写法 `lv < 2 && cps >= 450*2` 在 ch4 后半段（cps 1307）命中了 Lv2 买入——
+      //   而 Lv2 消耗 = 450×2² = 1800 EP/s > cps 1307，买了当帧就欠供，EP 从此恒 0（ch4 结束
+      //   ep=10.8 / templeOff=false / atrium=2 的实锤状态），并把这个死局整体带进 ch5。
+      //   真人不会买「消耗吃掉三分之一以上产能」的转化器：门槛 = 新级消耗 ≤ cps×0.35。
+      const nextDrain = atmEp * (lv + 1) * (lv + 1);
+      if (chN >= 4 && lv < 2 && !rpFull && cpsNow >= nextDrain / 0.35) {
+        const u = q.UPGRADES.find(x => x.id === 'atrium');
+        const c = u && q.bulkCostCalc(u, 1);
+        if (u && Number.isFinite(c) && c <= (S.ep || 0) * 0.5
+          && (S.ep || 0) > nextDrain * 120 && (S.ep || 0) > capNow * 0.15) {
+          const r = q.sim.buyUpgrade(u);
+          if (!(r === false || (r && r.ok === false))) st.chapBuys++;
+        }
+      }
+      const qs = document.querySelector('#quick-switches [data-qs="atrium"]');
+      if (qs && lv > 0) {
+        const off = (S.atriumOn === false) || !!(S.converterOn && S.converterOn.atrium === false);
+        const drainNow = q.atriumDrainPerSec ? q.atriumDrainPerSec() : 0;
+        if (!off && drainNow > 0) st.atriumDrainSeen = Math.max(st.atriumDrainSeen || 0, drainNow);
+        if (!off) {
+          st.atriumStarveStreak = S._atriumStalled ? (st.atriumStarveStreak || 0) + 1 : 0;
+          if (st.atriumStarveStreak >= 20 && (S.ep || 0) < capNow * 0.02) {
+            qs.click(); st.atriumToggles = (st.atriumToggles || 0) + 1; st.atriumStarveStreak = 0;
+          }
+        } else if (!rpFull && (st.atriumDrainSeen || 0) > 0
+          && q.computeCps() >= st.atriumDrainSeen * 3 && (S.ep || 0) >= capNow * 0.15) {
+          qs.click(); st.atriumToggles = (st.atriumToggles || 0) + 1; st.atriumStarveStreak = 0;
+        }
+      }
+    } catch (e) { if (st.errors.length < 12) st.errors.push('atriumBuy:' + e.message); }
+    // ⓪b2 深渊腐化守则（v5.2.11 · ch11 首跑实锤：**经济被自己的子玩法拖死**）
+    //   深潜每周期按产出比例吃 EP（10 分钟产出 × (0.12+0.03×层深)），且每周期 +0.6%×层深的腐化；
+    //   自动玩家把「下潜」当常开开关 → 腐化顶到 100 → 崩溃倒计时 + 反复主动净化（0.6%×上限/百分点）
+    //   → EP 被抽干。实测 ch11 跑满 750 天：cps 卡在 6K、chEp≈0、职守 2/6、升 6 级就再也买不起。
+    //   真人做法：够钱才下潜、腐化过半就上浮、平时先买净化节点把腐化压住。
+    try {
+      const capD = q.epStorageCap();
+      const corrupt = S.corruption || 0;
+      const diving = !!(S.delve && S.delve.active);
+      // v5.2.11 二跑（ch11 450 天）：阈值太保守 → 下潜在上限 75%/腐化 45% 处来回卡，
+      //   深度 6→10 花了 350 天（深度十层成了唯一瓶颈）。真人容忍度更宽：
+      //   上浮条件放到 EP < 45% 上限 或 腐化 ≥ 65（腐化罚则下限只有 -30%，留足余量）。
+      if (diving && ((S.ep || 0) < capD * 0.45 || corrupt >= 65)) {
+        q.sim.delveToggle(); st.delveStops = (st.delveStops || 0) + 1;
+      }
+      // 净化节点：DM 计价（purifier1 = 50 DM 起），腐化过半且没满载才买，撑住后再下潜。
+      if (corrupt >= 45 && (window.__tickCount || 0) % 60 === 0) {
+        for (const id of ['purifier1', 'purifier2', 'purifier3']) {
+          const u = q.UPGRADES.find(x => x.id === id);
+          if (!u) continue;
+          if ((S.upgrades[id] || 0) >= (u.maxLevel || 3)) continue;
+          const c = q.bulkCostCalc(u, 1);
+          if (!Number.isFinite(c)) break;
+          if (u.dmCost ? (S.dm || 0) < c : (S.ep || 0) < c) continue;
+          const r = q.sim.buyUpgrade(u);   // 注意：此段没有局部 sim 变量，必须走 q.sim
+          if (r && r.ok !== false) st.purifierBuys = (st.purifierBuys || 0) + 1;
+          break;
+        }
+      }
+    } catch (e) { if (st.errors.length < 12) st.errors.push('delveSteward:' + e.message); }
+    // ⓪c2 RP 满仓出口（v5.2.9）：RP 上限在 ch5 被「神谕所」被动产出 + 蒸馏顶满（实测 cap 2900
+    //   贴顶），满仓后 addRp 一律被截断 → 资源健康判「贴顶仍进账 11 天」溢出 → 整章 WARN/FAIL。
+    //   真人满仓会去研究点页把 RP 花掉（这是 RP 的唯一正常出口），所以这里按「买得起的最贵一项」
+    //   消费，既消掉溢出，又符合「贵=高价值」的真实取舍。入口走产品函数 buyResearchUpgrade。
+    try {
+      if ((S.rp || 0) >= q.rpCap() * 0.98) {
+        const upgs = (q.BALANCE && q.BALANCE.researchUpgs) || [];
+        let best = null, bestCost = -1;
+        for (const u of upgs) {
+          if (!u || !u.id) continue;
+          const lv = (S.rpTheories && S.rpTheories[u.id]) || 0;
+          if (lv >= (u.cap || Infinity)) continue;
+          try { if (!q.researchResourceUnlocked(u)) continue; } catch (e) { continue; }
+          const c = q.researchUpgCost(u.id);
+          if (!Number.isFinite(c) || c > (S.rp || 0) || c <= 0) continue;
+          if (c > bestCost) { bestCost = c; best = u; }
+        }
+        if (best) {
+          const r = q.sim.buyResearchUpgrade(best.id);
+          if (!(r === false || (r && r.ok === false))) st.chapBuys++;
+        } else {
+          // v5.2.11（12-13 ch7 实测）：**研究升级比 RP 上限贵**时（rp_crew 首级 9,600 RP，
+          //   而 ch7 的 rpCap 只有 2,900），满仓 RP 根本花不出去 → 永久溢出。
+          //   真人这时会去商店扩容（矩阵存储库 rp_vault，EP 计价），而不是让 RP 一直爆仓。
+          //   「想买的东西比上限贵 → 先扩容」与圣所那条判据同源。
+          const vault = (q.UPGRADES || []).find(x => x.id === 'rp_vault');
+          if (vault) {
+            const c = q.bulkCostCalc(vault, 1);
+            if (Number.isFinite(c) && c <= (S.ep || 0)) {
+              const r = q.sim.buyUpgrade(vault);
+              if (!(r === false || (r && r.ok === false))) st.chapBuys++;
+            }
+          }
+        }
+      }
+    } catch (e) { if (st.errors.length < 12) st.errors.push('rpSink:' + e.message); }
+    // ⓪d EP 窒息急救（v5.2.9，用户 12-12 口径：转化器欠供 → 这是子玩法软限制，真人自己处置）
+    //   现场（ch5 首轮实锤，跑了 560 天白跑）：ch4 收尾时的资产 = 圣所 Lv5（0.05 FP/s ×
+    //   8000×1.18⁴ ≈ 777 EP/s）+ 工坊 Lv2（1800 EP/s）+ 载具探采 全部跨章/本局保留，
+    //   而新章 upgrades 被 RUN_RESET_KEYS 清空、cps≈0 —— 三处「pay affordable, produce 0」
+    //   的欠供语义把每帧 EP 吸到 0：D1~D560 ep 恒 10.8、cps 恒 0、buys 0、upgrades {}、
+    //   advancedDay=null。圣所/工坊各自的止损都关了（templeOff=true），但探采的旧止损被
+    //   「expeditionsDone>=1 → 远征优先」豁免，于是它单独把现金流吸干。
+    //   真人处置：把烧钱的自动化全关掉，靠点击攒出第一条产线，再逐个开回来。
+    //   判据只用产品真源：ep < 上限 2% ∧（cps < 5 ∨ 总消耗 > cps×1.5），连续 45 决策点
+    //   （≈7.5 游戏分钟，避开「刚买完升级瞬间见底」的误判）；触发后一次性全关，整数记 st.chokeFixes。
+    try {
+      const chokeEp = S.ep || 0, chokeCap = q.epStorageCap(), chokeCps = q.computeCps();
+      const chokeDrain = q.totalDrainPerSec ? q.totalDrainPerSec() : 0;
+      const choking = chokeEp < chokeCap * 0.02 && (chokeCps < 5 || chokeDrain > chokeCps * 1.5);
+      st.chokeStreak = choking ? (st.chokeStreak || 0) + 1 : 0;
+      if (st.chokeStreak >= 45) {
+        st.chokeStreak = 0;
+        let off_ = 0;
+        // ① 快捷开关（圣所 / 蒸馏）——converterOn 是产品真源
+        //   v5.2.10：宗教章不关圣所（关了 faith/devotion/编年史全停，本章主线直接死）；
+        //     宁可慢一点买产线，也不能断主线——真人在自己主角章会这么做。
+        const relCh = q.chapterFeatured ? q.chapterFeatured(S.chapter) === 'religion' : false;
+        for (const key of ['temple', 'atrium']) {
+          if (key === 'temple' && relCh) continue;
+          const sw = document.querySelector(`#quick-switches [data-qs="${key}"]`);
+          if (!sw) continue;
+          const isOff = !!(S.converterOn && S.converterOn[key] === false)
+            || (key === 'atrium' && S.atriumOn === false);
+          if (!isOff) { sw.click(); off_++; }
+        }
+        // ② 探采（深渊页开关）/ 孵化（异兽页开关）——不在快捷列表里，按需切页再点
+        let switched = false;
+        if (((S.upgrades && S.upgrades.scooter) || 0) > 0 && !(S.converterOn && S.converterOn.vehicles === false)) {
+          try {
+            q.sim.switchTab('rift-tab'); q.sim.render(); switched = true;
+            const pb = document.querySelector('[data-probe-switch]');
+            if (pb) { pb.click(); off_++; }
+          } catch (e) { /* 面板未解锁时静默 */ }
+        }
+        if (S.ptAutoHatch === true && S.ptDistillOn !== false) {
+          try {
+            q.sim.switchTab('pets'); q.sim.render(); switched = true;
+            const hb = document.querySelector('[data-pt-distill-toggle]');
+            if (hb) { hb.click(); off_++; }
+          } catch (e) { /* 面板未解锁时静默 */ }
+        }
+        if (switched) q.sim.switchTab('shop'); // 后续升级/建造走商店页 DOM
+        // 关掉至少一项 → 留 15 个决策点观察（EP 是否开始回血），之后再判定；
+        //   一项都没关成（全已在关态 / DOM 未就绪）→ 清零，避免每个决策点空转切页。
+        st.chokeFixes = (st.chokeFixes || 0) + off_;
+        st.chokeStreak = off_ > 0 ? 15 : 0;
+      }
+    } catch (e) { if (st.errors.length < 12) st.errors.push('choke:' + e.message); }
     // ① 钥匙科技：买得起就买（deep_space 180 RP + 5e6 EP + 1000 DM 是远征前置；
     //    offline1 顺带解锁离线；entropy_reduce/chaos_shield 补 techCount）
     // v4.2.8 校准根因修复：自动玩家从不切 tech tab → dirty.tech 恒 false → renderTech 从未跑
@@ -628,7 +1039,13 @@ export function playerInit(cfg = {}) {
       //   全部收入倒进 PT：实测 92 天 EP 恒 0、cps 冻在 82、runEarned 1.5M 再不动。
       //   只有「下一章是星图/远征章」或「已到第 4 章且远征未满」才需要 PT。
       const chapNow = parseInt(String(S.chapter), 10);
-      const wantExps = [4, 8].includes(chapNow + 1) || (chapNow >= 4 && (S.expeditionsDone || 0) < 24);
+      // v5.2.11（12-13 ch12 实锤）：旧条件只覆盖「下一章是 4/8」或「累计远征 < 24」，
+      //   而 expeditionsDone 是跨章累计数（ch8 就到 307）→ ch12 的 wantExps 恒 false，
+      //   于是**再也没派过探测队**：本局 galaxyDone 空、colonies 空、starCps 只有 5。
+      //   第 12 章的主内容就是「造物（殖民地）」，必须持续派遣；另外星图在解锁章也应保持
+      //   一路在飞（星际燃料只有远征返航才会产出）。
+      const wantExps = [4, 8].includes(chapNow + 1) || chapNow >= 12
+        || (chapNow >= 4 && (S.expeditionsDone || 0) < 24);
       // v4.4.6：ch4 远征启动成本 = 1e6 EP + 500 RP + 500 PT（moon）。旧玩家把 PT 花在异兽、
       //   RP 花在科技，PT 恒 0 → 星图目的地永远 `.cant` → expeditionsDone 卡在 0~2。
       //   真玩家会为“下一趟远征”留资源：低于保留线时不买宠物/不抽科技，孵化开关按需补 PT。
@@ -659,7 +1076,8 @@ export function playerInit(cfg = {}) {
       // v4.4.0 CH2 内容覆盖：异兽是第 2 章主角（chapterGates.pets=2），旧玩家从不打开宠物面板。
       //   只买第一只（仓鼠 10 PT），不抢星图/远征的 PT 锚点；价格以卡面 .cant 为准。
       try {
-        if (parseInt(String(S.chapter), 10) >= 2 && !Object.keys(S.pets || {}).length && (S.pt || 0) >= 10
+        // v5.2.8：ch2 guide3 改为「第二只异兽」→ 要买到 2 只（旧条件只在 0 只时买 1 只）。
+        if (parseInt(String(S.chapter), 10) >= 2 && Object.keys(S.pets || {}).length < 2 && (S.pt || 0) >= 10
           && !(needLaunch && (S.pt || 0) < RES_PT + 10)) {
           q.sim.switchTab('pets'); q.sim.render();
           const pc = document.querySelector('#pet-grid [data-pet-buy]:not(.cant)');
@@ -671,10 +1089,35 @@ export function playerInit(cfg = {}) {
           q.sim.switchTab('shop');
         }
       } catch (e) { if (st.errors.length < 12) st.errors.push('pet:' + e.message); }
+      // v5.2.0：ch2 daily「喂养三次」+ guide「喂下第一口」需要真点投喂（零食仓有货才可喂）。
+      //   旧玩家只买不喂，ch2 只能凑 guide1+body = 2/7 → 章内永不推进。
+      try {
+        const ownedPetIds = Object.keys(S.pets || {});
+        const feedBase = (S._chTaskBase && S._chTaskBase.petFeed) || 0;
+        const feedNow = (S._petActs && S._petActs.feed) || 0;
+        const needFeed = parseInt(String(S.chapter), 10) >= 2 && ownedPetIds.length > 0 && (feedNow - feedBase) < 3;
+        if (needFeed) {
+          q.sim.switchTab('pets'); q.sim.render();
+          if (((S.petSnack || 0) < 1) && (S.pt || 0) >= 32) {
+            const sb = document.querySelector('[data-pet-snack-buy]:not(.cant)');
+            if (sb) sb.click();
+          }
+          // 投喂按钮只在「本级经验未满」时渲染；连点直到本章增量够 3 次或按钮消失。
+          for (let i = 0; i < 4; i++) {
+            const fb = document.querySelector('[data-pet-feed]:not(.disabled):not(.cant)');
+            if (!fb) break;
+            const b = (S._petActs && S._petActs.feed) || 0;
+            fb.click();
+            if (((S._petActs && S._petActs.feed) || 0) <= b) break;
+            st.chapBuys++;
+          }
+          q.sim.switchTab('shop');
+        }
+      } catch (e) { if (st.errors.length < 12) st.errors.push('petfeed:' + e.message); }
       // v4.6.28：乐园补粮——出战宠物粮食 <30 时买一包（50 PT），保住异兽加成不因断粮休战
       try {
         const needFood = Object.keys(S.pets || {}).length > 0 && (S.activePets || []).length > 0
-          && (S.petFood || 0) < 30 && (S.pt || 0) >= 60 && !(needLaunch && (S.pt || 0) < RES_PT + 60);
+          && (S.petFood || 0) < 30 && (S.pt || 0) >= 30 && !(needLaunch && (S.pt || 0) < RES_PT + 30); // v5.2.8：干粮袋 30 PT / 50 粮，旧 60 门槛让 PT 常年 0~30 的早期章永远补不上粮
         if (needFood) {
           q.sim.switchTab('pets'); q.sim.render();
           const fb = document.querySelector('#pet-grid [data-pet-food-buy]:not(.cant)');
@@ -707,8 +1150,12 @@ export function playerInit(cfg = {}) {
         // 只为点亮 PT 锚点/买第一只异兽：PT 够 20 就关，避免在 ch2 低 cps 段长期抽 EP。
         const cpsP = q.computeCps ? q.computeCps() : 0;
         // 有宠物时维持低档孵化（宠物维持费按 PT 计），否则 PT 池被吃空变饥饿
-        // 第 2 章：PT 池 <12 且 EP 有余量就开（0.5 PT/s、3000 EP/s），够买/养第一只兽即可
-        const wantOn = (S.pt || 0) < 200 && (S.ep || 0) > 60000; // 留 200 PT 缓冲，宠物维持费不饿死
+        // v5.2.8：门槛从硬编码 60000 改成「按当前产能留 2 分钟缓冲」——
+        //   hatchCfgFor 已按实测 CPS 标定（ch2 只有 ~81 EP/s），旧 60000 门槛让孵化永远开不起来，
+        //   PT 全年只产出 586（一只干粮袋 30 PT）→ 宠物断粮饿死（实测 D300 pets 2→0）。
+        //   150 PT 缓冲：够买 2 只兽 + 2 包粮 + 若干零食，到量就关，EP 留给产能。
+        const keepEp = Math.max(12000, cpsP * 120);
+        const wantOn = (S.pt || 0) < 150 && (S.ep || 0) > keepEp;
         window.__setHatch(wantOn);
       } else if (needLaunch && S.ptAutoHatch) {
         // 远征保留线：孵化是 EP→PT 的转换器（12K EP/秒），cps 撑不住时开着会把 EP 锁死在 0
@@ -720,7 +1167,7 @@ export function playerInit(cfg = {}) {
         // v4.6.28 压章门：25k 门槛让 ch4 早期（cps 几百）PT 恒 0、首支远征拖到 day500+。
         //   补「首票专用档」：船票钱（moon ep）已在手且 PT 未达标时，允许占空比孵化——
         //   EP>3 万开、<1.5 万关，烧 EP 存量换 PT（hatch 3000 EP/s→0.5 PT/s，120 PT≈满 EP 烧 40s）。
-        const moonTicket = 3e5; // 与 expedition.js moon.cost.ep 对齐
+        const moonTicket = (q.galaxyCost && q.GALAXIES && q.GALAXIES[0]) ? q.galaxyCost(q.GALAXIES[0]).ep : 3e5 * 25; // v5.2.24：与 expedition.js 成本读侧对齐
         const wantDistillOn = ptNow < RES_PT && (cpsNow2 > 25000
           || (ptNow < 130 && (S.ep || 0) > Math.min(moonTicket, q.epStorageCap() * 0.5) && (S.ep || 0) > 3e4));
         window.__setHatch(wantDistillOn);
@@ -750,34 +1197,48 @@ export function playerInit(cfg = {}) {
       //   攒到 cps 达标再开（真实玩家行为：先关着，等有钱了再开）。
       {
         const hasVeh = !!(S.upgrades && S.upgrades.scooter);
-        // v4.6.25：税率用「静态满额口径」——vehicleDmPerMin 在探采关闭时返回 0，
-        // 若直接用它算税，关掉后税=0 → probeAffordable 恒 true → 立刻重开 → 又关……抖动。
-        // nominal perMin = 0.045×载具加成（用 epPerDm 与由 upgrades 反推的载具数还原），
-        // 或简单取「上一帧观测到的税」缓存（首帧用固定 0.045/scooter 近似）。
-        const scooters = (S.upgrades && S.upgrades.scooter) || 0;
-        const nominalPerMin = q.vehicleRateMult ? 0.045 * q.vehicleRateMult() * scooters : 0.045 * scooters;
-        const vehTax = q.vehicleEpPerDm ? (nominalPerMin / 60) * q.vehicleEpPerDm() : 0;
+        // 用设施面板的名义费率，避免关停后误判零消耗或沿用旧版摩托车税率。
+        const vehTax = q.vehicleDmPerMin(S, true) / 60 * q.vehicleEpPerDm();
         const probeAffordable = q.computeCps() >= vehTax * 2;
-        if (chapNow >= 4 && !hasVeh && (S.ep || 0) > 1500 * 1.1 && probeAffordable) {
+        // v5.3-ch1：第 1~2 章的 featured 玩法就是深渊——职守「探采之手」要求 dm>0，
+        //   而 DM 唯一入口是载具。旧门槛 chapNow>=4 让 1~3 章永远拿不到 DM（裂隙/遗物链断头）。
+        const wantVehicle = chapNow >= 4 || !(S.resDiscovered && S.resDiscovered.dm);
+        // v5.2.8：DM 没有出口时关探采止损（真人行为，不是兜底）——
+        //   第 1~3 章 P房（dm.shop）锁在星图后，DM 只能囤不能花；探采是纯负资产（烧 EP 换 DM），
+        //   DM 攒到上限还开着 = 每秒白烧 EP 换被截断的 DM（实测 ch1 wasteDays=10 → CH 判 WARN）。
+        //   闸门 = P房未解锁 ∧ DM ≥ 上限 95%；P房解锁后（[data-buy=pit_garage] 可购）自动恢复。
+        const dmCapNow = q.dmCap ? q.dmCap() : 0;
+        const dmSinkless = !(S.upgrades && S.upgrades.pit_garage);
+        const dmChoked = dmSinkless && dmCapNow > 0 && (S.dm || 0) >= dmCapNow * 0.95;
+        if (wantVehicle && !hasVeh && (S.ep || 0) > 1500 * 1.1 && probeAffordable) {
           try { const sc = (q.UPGRADES || []).find(u => u.id === 'scooter'); if (sc) q.sim.buyUpgrade(sc); } catch (e) { window.__stats.errors.push('scooter: ' + e.message); }
-        } else if (hasVeh && S._probeEnabled !== false && !probeAffordable && !(S.expeditions || []).length && (S.expeditionsDone || 0) < 1) {
-          // 已有载具但养不起：只在前 1 次远征完成前允许关（deep_space 之后远征优先级高于省钱）
+        } else if (hasVeh && S._probeEnabled !== false && (dmChoked || !probeAffordable)) {
+          // 已有载具但养不起 / DM 无处可花：关掉探采。
+          // v5.2.9 补修（ch5 首轮实锤）：旧条件在「已经有远征记录」时整体豁免（原意是
+          //   「远征优先，别为省钱断 DM」），结果 ch5 开局 cps 0.47、探采每秒烧 26.5 EP
+          //   把 EP 恒钉在 12，连续 9 天 cps 不动、一件升级都买不起。探采欠供时产出本来就是
+          //   0（pay affordable, produce 0），关掉不会少一枚 DM —— 所以「养不起就关」是纯止损，
+          //   与是否有远征记录无关。cps 一旦回到 2× 税率就由下面的分支自动开回来。
           try {
-            q.sim.switchTab('shop'); q.sim.render();
-            const pb = document.querySelector('[data-probe-toggle]');
+            q.sim.switchTab('rift-tab'); q.sim.render(); // v5.2.5：探采开关已移入深渊页
+            const pb = document.querySelector('[data-probe-switch]');
             if (pb) { pb.click(); st.probeToggles = (st.probeToggles || 0) + 1; }
           } catch (e) { /* 面板未解锁时静默 */ }
-        } else if (hasVeh && S._probeEnabled === false && probeAffordable) {
+        } else if (hasVeh && S._probeEnabled === false && probeAffordable && !dmChoked) {
           try {
-            q.sim.switchTab('shop'); q.sim.render();
-            const pb = document.querySelector('[data-probe-toggle]');
+            q.sim.switchTab('rift-tab'); q.sim.render(); // v5.2.5：探采开关已移入深渊页
+            const pb = document.querySelector('[data-probe-switch]');
             if (pb) { pb.click(); st.probeToggles = (st.probeToggles || 0) + 1; }
           } catch (e) { /* ignore */ }
         }
       }
       // v4.5.0：第 1 章职守「别一个人扛」要求至少 1 名线程——真人开局就会招 1~2 名。
       //   星图（ch4+）/封裂（ch17+）仍需招满 8 名，沿用原门槛。
-      const hireGoal = (wantExps || needSeals) ? 8 : 2;
+      // v5.3：裂隙门槛仍是 8 条线程（BALANCE.rift.threadUnlock），而第 1~2 章的引导职守
+      //   就是深渊链（裂隙初现 → 载具 → 首次封印）。未见过裂隙时必须招满 8 名，否则
+      //   tickRift 的 _riftT 恒 0、裂隙永不出生、本章职守永不可达 → 章内不晋升 → 死锁。
+      const needRift = !S._riftSeen;
+      const hireGoal = (wantExps || needSeals || needRift) ? 8 : 2;
       const wantCrew = (st.hires || 0) < hireGoal;
       if (wantCrew) {
         // v4.4.0 修复：原实现只要 cultists<8 就点招募，欠薪流失后无限重招 → EP 被
@@ -794,8 +1255,12 @@ export function playerInit(cfg = {}) {
         const salaryNow = q.staffSalaryPerSec ? q.staffSalaryPerSec() : 0;
         const nextSalary = (q.BALANCE && q.BALANCE.thread && q.BALANCE.thread.salaryPerSec) || 1.2;
         const netOk = (outNow - salaryNow) > nextSalary * 2 || (S.cultists || []).length === 0;
+        // v5.3-ch0：裂隙门槛 8 线程是硬需求（第 1 章引导职守），此时允许「入不敷出也扩编」——
+        //   只要求总收入（cps 含线程产出）≥ 2× 满编薪资，避免把 EP 抽成 0 的老问题。
+        const cpsAll = q.computeCps ? q.computeCps() : 0;
+        const eightOk = needRift && cpsAll >= nextSalary * 8 * 2;
         const canAffordHire = (S.ep || 0) > Math.max(q.epStorageCap() * 0.12, salaryNow * 120);
-        if (netOk && canAffordHire && (S.cultists || []).length < 8 && (st.hires || 0) < hireGoal) {
+        if ((netOk || eightOk) && canAffordHire && (S.cultists || []).length < 8 && (st.hires || 0) < hireGoal) {
           try { q.sim.switchTab('shop'); q.sim.render(); } catch (e) { /* ignore */ }
           const before = (S.cultists || []).length;
           const hb = document.getElementById('hire-btn');
@@ -810,6 +1275,95 @@ export function playerInit(cfg = {}) {
         const sealBtn = document.getElementById('seal-rift');
         if (sealBtn && !sealBtn.disabled) { sealBtn.click(); st.riftSeals = (st.riftSeals || 0) + 1; }
         q.sim.switchTab('shop');
+      }
+      // ⑤ v5.3 深渊职守链（第 1~2 章 featured = abyss；遗物/裂隙升级吃「DM + 余烬」）：
+      //   载具 → DM → P房 / 赛车（比赛产余烬）→ 裂隙升级（余烬）/ 遗物（DM+余烬）。
+      //   旧自动玩家只买载具、从不进深渊面板 → 引导链 3 项 + 日常 2 项永不完成 → 章内不晋升。
+      {
+        const upNow = S.upgrades || {};
+        const hasVeh5 = !!(upNow.scooter);
+        const dmSeen5 = !!(S.resDiscovered && S.resDiscovered.dm);
+        // ⑤a v5.2.1 P房 / 赛车链：P房 → 买车 → 无限下探 → 自动开赛 / 自动维护 → 内存 → 参赛。
+        //   赛车链只花 DM，不新增 EP 出口；CH 经济审计靠这段把 EP→DM→余烬的转化跑起来。
+        //   v5.2.8：旧实现有三个「点了等于没点」的坑，实测 ch1 372 天 racing.totalRaces 恒 0、
+        //   riftEmber 恒 0 → 职守 daily1（裂隙升级 2 级）/ daily2（遗物 1 件）两项永不可达 →
+        //   3/6 < 5/7 → 章节永不推进（advancedDay 全 null）。三坑：
+        //     ① 购车 minDm 写成 200（车价 60）→ 只有 DM>200 才点，早期整车队起不来；
+        //     ② 只点一次购车 → 单车 18 天/场、胜率 50%、0.1 余烬/胜 ≈ 1 余烬/游戏年，
+        //        而本章职守要 3 余烬（裂隙升级 2 级 1+2 + 遗物首级 1）→ 必须铺 3~4 辆车；
+        //     ③ 没买「自动开赛」→ 每次决策只手动开 1 辆车，4 辆车要 4 个决策点才全上场。
+        if (hasVeh5 && dmSeen5) {
+          try {
+            q.sim.switchTab('rift-tab'); q.sim.render();
+            // 只信产品卡面态（.cant 由 racingPanel.refreshInPlace 按 DM 实时刷新），不自己算价
+            const clickIf = (sel, minDm) => {
+              const el = document.querySelector(sel);
+              if (el && !el.classList.contains('cant') && !el.disabled && (S.dm || 0) >= (minDm || 0)) {
+                el.click(); st.chapBuys++; return true;
+              }
+              return false;
+            };
+            // ① 总门禁：P房（200 DM）→ 买过任意赛车才揭示「无限下探」（120 DM）
+            clickIf('#dm-shop [data-buy="pit_garage"]', 0);
+            // ② 车队：余烬产出 = 车数 × 场次，单车撑不起职守；每决策点最多补 1 辆（防一次抽干 DM）
+            clickIf('[data-race-buy="f4"]', 60);
+            clickIf('#dm-shop [data-buy="infinite_delve"]', 0);
+            // ③ 内存：每 racesPerMaint(10) 场耗 1，不足会永久卡在待维护
+            if (((S.racing && S.racing.mem) || 0) < 6) clickIf('[data-race-mem-buy]', 40);
+            // ④ 手动兜底（未开自动参赛滑块时）：参赛 / 维护各点一次（不可用时按钮 disabled，clickIf 自动跳过）
+            if (!(S.racing && S.racing.autoOn === true)) clickIf('[data-race-start="f4"]', 2);
+            clickIf('[data-race-maint="f4"]', 0);
+            // ⑤ P房自动升级（v5.2.21 自动参赛 = P房升级项，与自动维护同构）：
+            //   自动维护 300 DM 先摆上货架，买下并打开滑块 → 下一项自动参赛 360 DM 才揭示。
+            const amBought = !!((S.upgrades || {}).race_auto_maint);
+            const arBought = !!((S.upgrades || {}).race_auto);
+            if ((S.dm || 0) > 600 && !amBought) clickIf('#dm-shop [data-buy="race_auto_maint"]', 300);
+            else if (amBought && !(S.racing && S.racing.autoMaint)) clickIf('[data-race-automaint-toggle]', 0);
+            else if (amBought && (S.dm || 0) > 600 && !arBought) clickIf('#dm-shop [data-buy="race_auto"]', 360);
+            else if (arBought && !(S.racing && S.racing.autoOn === true)) clickIf('[data-race-auto-toggle]', 0);
+          } catch (e) { /* 面板未解锁时静默 */ }
+        }
+        // ⑤a′ v5.2.8：裂隙等级（EP 2e5 + DM 10 起）——第 1 章职守「裂隙等级 1 级」的唯一入口。
+        //   与余烬升级在同一面板；卡面 data-rift-level-buy 自带 disabled（EP/DM 不足即灰），
+        //   所以只信按钮态，不自己算价。只升到 1 级（本章职守目标），不与余烬升级抢预算。
+        if (((S.riftLevelTech) || 0) < 1) {
+          try {
+            q.sim.switchTab('rift-tab'); q.sim.render();
+            const lvBuy = document.querySelector('[data-rift-level-buy]');
+            if (lvBuy && !lvBuy.disabled) {
+              const before = S.riftLevelTech || 0;
+              lvBuy.click();
+              if ((S.riftLevelTech || 0) > before) st.chapBuys++;
+            }
+          } catch (e) { /* 面板未解锁时静默 */ }
+        }
+        // ⑤b 裂隙升级（余烬）：余烬升级树——只点产品真实按钮，不写 S。
+        const upSum = Object.values(S.riftUpgrades || {}).reduce((a, v) => a + (Number(v) || 0), 0);
+        if (upSum < 3 && (S.riftEmber || 0) > 0) {
+          try {
+            q.sim.switchTab('rift-tab'); q.sim.render();
+            const lvBtn = document.querySelector('[data-rift-upg] button[data-rift-buy]:not(.disabled)');
+            if (lvBtn && !lvBtn.disabled) {
+              const before = Object.values(S.riftUpgrades || {}).reduce((a, v) => a + (Number(v) || 0), 0);
+              lvBtn.click();
+              const after = Object.values(S.riftUpgrades || {}).reduce((a, v) => a + (Number(v) || 0), 0);
+              if (after > before) { st.chapBuys++; st.riftUpgs = (st.riftUpgs || 0) + (after - before); }
+            }
+          } catch (e) { /* 面板未解锁时静默 */ }
+        }
+        // ⑤c 遗物（DM + 余烬）：v5.2.8 起 ch1 职守不再要求遗物（余烬在 P房解锁前恒 0），
+        //   这里只作为「余烬够了才买」的长线动作保留——没有余烬就不切 tab，省一次全量渲染。
+        if (!Object.keys(S.relics || {}).length && (S.riftEmber || 0) >= 1 && (S.dm || 0) >= 150) {
+          try {
+            q.sim.switchTab('relics'); q.sim.render();
+            const rb = document.querySelector('[data-relic-buy]:not(.disabled):not([disabled])');
+            if (rb) {
+              const before = Object.keys(S.relics || {}).length;
+              rb.click();
+              if (Object.keys(S.relics || {}).length > before) { st.chapBuys++; st.relicBuys = (st.relicBuys || 0) + 1; }
+            }
+          } catch (e) { /* 面板未解锁时静默 */ }
+        }
       }
       if (wantExps && (S.expeditions || []).length < 2 && (S.starCps || 0) >= 0) {
         q.sim.switchTab('expedition');
@@ -843,7 +1397,7 @@ export function playerInit(cfg = {}) {
           q.sim.switchTab('shop');
         }
       } else if ((S.religion.temple || 0) < 8
-        && S.ep > Math.max(q.epStorageCap() * 0.25, 5e5 * Math.pow(1.7, S.religion.temple || 0) * 1.5)) {
+        && S.ep > Math.max(q.epStorageCap() * 0.25, q.templeCost() * 1.1)) {
         // 圣所升级（信仰唯一稳定产能 0.01/lv/s × 乘区）：目标 8 级（faith 60/90 需要稳定流）。
         // v4.6.25 复盘：原水位 cap×0.5 在心境拉平（产出减半）后永不可达——主购买循环在 EP≥cap×0.9
         //   时持续买 storage 抬高 cap，EP 恒卡水下（ch6 900 天实测 EP 1.74e11 < cap/2 1.93e11，
@@ -861,6 +1415,10 @@ export function playerInit(cfg = {}) {
         if (window.__tickCount - (st._lastChronTry ?? -99) >= 36) {
           st._lastChronTry = window.__tickCount;
           q.sim.switchTab('religion'); q.sim.render();
+          if (chapNumEarly === 6 || chapNumEarly === 9) {
+            document.querySelector('[data-religion-praise]:not(.disabled)')?.click();
+            document.querySelector('[data-religion-transcend]:not(.disabled)')?.click();
+          }
           const relic = document.querySelector('#religion-panel [data-chron-relic]:not(.disabled)');
           if (relic) { relic.click(); st.chapBuys++; st.relicBuys = (st.relicBuys || 0) + 1; }
           else {
@@ -941,14 +1499,17 @@ export function playerInit(cfg = {}) {
     } catch (e) { if (st.errors.length < 12) st.errors.push('chapMirror:' + e.message); }
     // ⑦ 深潜（第 12 章职守）：先唤醒深渊之眼，再注资一轮
     try {
-      if (chapZ >= 12) {
+      if (chapZ >= 11) {
         q.sim.switchTab('delve'); q.sim.render();
         const un = document.querySelector('[data-delve-unlock]');
         if (un && !un.disabled) { un.click(); q.sim.render(); st.chapBuys++; }
+        if (chapZ === 11 && !Object.values(S.delve?.up || {}).some(Boolean)) {
+          document.querySelector('[data-delve-upg] button:not(.disabled)')?.click();
+        }
         const inj = document.querySelector('[data-delve-inject]:not([disabled])');
         if (inj) { inj.click(); q.sim.render(); st.chapBuys++; }
       }
-      if (chapZ >= 12) q.sim.switchTab('shop');
+      if (chapZ >= 11) q.sim.switchTab('shop');
     } catch (e) { if (st.errors.length < 12) st.errors.push('chapDelve:' + e.message); }
   };
   return window.__playerCfg;

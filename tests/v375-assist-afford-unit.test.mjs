@@ -17,7 +17,7 @@ globalThis.document = {
 globalThis.window = { addEventListener() {} };
 
 const { S } = await import('../src/state.js');
-const { assistantCount, assistantCost, assistantBuyState, refreshAssistantAffordability } = await import('../src/modules/ai.js');
+const { assistantCount, assistantCost, assistantBuyState, assistantCap, refreshAssistantAffordability } = await import('../src/modules/ai.js');
 
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const AI = read('src/modules/ai.js');
@@ -30,7 +30,7 @@ const reset = (n = 0) => {
   S.ep = 0;
 };
 
-test('① 助手成本随数量递增（baseCost × costGrowth^n），无上限', () => {
+test('① 助手成本随数量递增（baseCost × costGrowth^n），上限 30', () => {
   reset();
   const c0 = assistantCost();
   reset(1);
@@ -39,7 +39,8 @@ test('① 助手成本随数量递增（baseCost × costGrowth^n），无上限'
   const c3 = assistantCost();
   assert.ok(c1 > c0, '第 2 名应更贵');
   assert.ok(c3 > c1, '第 4 名应更贵');
-  assert.equal(assistantCount(), 3, '数量可无上限增长（不再 8 槽封顶）');
+  assert.equal(assistantCount(), 3, '旧档/少量助手仍正常计数');
+  assert.equal(assistantCap(), 30, 'v5.6：上限 30');
 });
 
 test('② EP 不足 → disabled=true 且提示缺口；卡面仍展示价格', () => {

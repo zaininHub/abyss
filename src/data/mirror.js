@@ -25,18 +25,18 @@ export const MIRROR_CONTRACTS = Object.freeze([
   },
   {
     id: 'ascetic', name: '苦行者契约', pct: 0.20,
-    desc: '本局不购入任何载具与深渊商店项',
+    desc: '本局不购入任何探采平台升级，也不购买 P 房自动维护/自动参赛',
     test: (s) => {
       const veh = (BALANCE.vehicles && BALANCE.vehicles.ids) || [];
-      const dm = ['dmsight', 'dmfeed', 'dmmind', 'dmprotocol'];
+      const dm = ['race_auto_maint', 'race_auto']; // v5.3.1/v5.2.21：旧三项 P房加成科技整组删除，契约盯 P房解锁项（自动维护/自动参赛）
       const up = s.upgrades || {};
       return [...veh, ...dm].every((id) => !up[id]);
     },
   },
   {
     id: 'scholar', name: '学者契约', pct: 0.25,
-    desc: '本局购入的研究项达到 3 项',
-    test: (s) => Object.keys(s.rpTheories || {}).length >= 3,
+    desc: '本局购入的研究项达到 6 项',
+    test: (s) => Object.keys(s.rpTheories || {}).length >= 6,
   },
 ]);
 

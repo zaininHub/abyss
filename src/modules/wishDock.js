@@ -5,7 +5,7 @@
 // 不引用 main.js 的任何局部状态。对外仅暴露四个初始化/刷新函数，行为与抽出前一致。
 import { S, save } from '../state.js';
 import { dirty, log, toast } from '../core/runtime.js';
-import { spendRes, addEp, fmt } from './economy.js';
+import { spendRes, addEp } from './economy.js';
 import { checkSpecialTasks } from './progression.js';
 
 let wishCoolUntil = 0;
@@ -171,8 +171,7 @@ function onWishToss() {
     w.classList.add(win ? 'win' : 'splash');
     if (win) {
       S.wishWon = true; // 中奖标记（成就）
-      const gained = addEp(WISH_REWARD); // 统一入口：受 EP 上限约束，溢出部分入 RP 溢出池
-      log(`许愿池：奇迹发生！+${fmt(gained)} EP${gained < WISH_REWARD ? '（已达存储上限，溢出转入 RP 池）' : ''}`, 'good');
+      addEp(WISH_REWARD); // 统一入口：受 EP 上限约束，溢出部分入 RP 溢出池
       toast('✨ 奇迹发生了！+100K EP');
     } else {
       toast('水花都没有…（-100 EP）');

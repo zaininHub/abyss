@@ -6,14 +6,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'fs';
 
 import { GALAXIES, galaxyUnlocked, galaxyUnlockReason, galaxyDur, launchExpedition } from '../src/modules/expedition.js';
-import { cosmosResUnlocked } from '../src/modules/cosmos.js';
 import { SEC_PER_DAY } from '../src/core/time.js';
 import { S } from '../src/state.js';
 
 const idsAt = (ch, done = {}) => {
   S.chapter = String(ch);
   S.galaxyDone = done;
-  return GALAXIES.filter(galaxyUnlocked).map(g => g.id);
+  return GALAXIES.filter(g => galaxyUnlocked(g)).map(g => g.id);
 };
 
 test('v4.8.12 逐站：ch4 只有月球；章节不会一次放出多站', () => {
@@ -55,8 +54,8 @@ test('v4.8.12 未解锁星域不能通过 launchExpedition 绕过 UI 派出', ()
 
 test('v4.4.6 远征时长与游戏时钟同源（1 游戏天 = 10 分钟，不是 24 小时）', () => {
   const moon = GALAXIES.find(g => g.id === 'moon');
-  assert.equal(galaxyDur(moon), moon.durDays * SEC_PER_DAY);
-  assert.equal(galaxyDur(moon), 600, '月球 1 天 = 600s');
+  assert.equal(galaxyDur(moon), moon.durDays * SEC_PER_DAY * 0.95);
+  assert.equal(galaxyDur(moon), 570, '月球 1 天 × 远航 Lv1 减时 5%');
 });
 
 test('v4.8.12 星图不再用当前 CPS 余额当解锁门槛（避免花掉 CPS 后星域消失）', () => {
@@ -67,19 +66,4 @@ test('v4.8.12 星图不再用当前 CPS 余额当解锁门槛（避免花掉 CPS
   assert.ok(!/cpsReq/.test(wiki), 'Wiki 不再宣传 CPS 阈值');
 });
 
-test('v4.8.12 宇宙工程按目标资源渐次露出', () => {
-  Object.assign(S, {
-    upgrades: { rp_vault: 1, pt_vault: 1, scooter: 1 },
-    religion: {}, delve: {}, riftEmber: 0, _riftSeen: false, vs: 0,
-  });
-  assert.equal(cosmosResUnlocked('rp'), true, 'RP 在星图解锁时已具备');
-  assert.equal(cosmosResUnlocked('pt'), true, 'PT 锚点随星图开启');
-  assert.equal(cosmosResUnlocked('dm'), true, '有载具才显示 DM 工程');
-  assert.equal(cosmosResUnlocked('faith'), false, '未开宗教不显示 FP 工程');
-  assert.equal(cosmosResUnlocked('ember'), false, '未见裂隙不显示余烬工程');
-  assert.equal(cosmosResUnlocked('vs'), false, '未开深潜不显示 VS 工程');
-  S.religion = { unlocked: true }; S.delve = { unlocked: true }; S._riftSeen = true;
-  assert.equal(cosmosResUnlocked('faith'), true);
-  assert.equal(cosmosResUnlocked('ember'), true);
-  assert.equal(cosmosResUnlocked('vs'), true);
-});
+

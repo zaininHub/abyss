@@ -44,6 +44,39 @@ test('S1 专用零食按档位排队：第一只默认解锁，其余需先买�
   assert.equal(D.petSpecialUnlocked(S, 'robot'), false, '再下一只仍锁定');
 });
 
+test('S1b v5.2.5：解锁下一只的份数递增（5/10/15…），不再是固定 5 份', () => {
+  fresh(['hamster', 'cat', 'robot']);
+  assert.equal(D.petSpecialStep(0), 0, '第一只免费');
+  assert.equal(D.petSpecialStep(1), 5, '第二只 5 份');
+  assert.equal(D.petSpecialStep(2), 10, '第三只 10 份');
+  assert.equal(D.petSpecialStep(3), 15, '第四只 15 份');
+  // 买够 5 份 hamster 只解锁 cat；robot 还需要 10 份 cat
+  for (let i = 0; i < 5; i++) assert.ok(P.buySnackSpecial('hamster'));
+  assert.equal(D.petSpecialUnlocked(S, 'cat'), true);
+  for (let i = 0; i < 9; i++) assert.ok(P.buySnackSpecial('cat'));
+  assert.equal(D.petSpecialUnlocked(S, 'robot'), false, '9 份还不够（需 10）');
+  assert.ok(P.buySnackSpecial('cat'));
+  assert.equal(D.petSpecialUnlocked(S, 'robot'), true, '补齐 10 份才解锁下一只');
+});
+
+test('S1c v5.3.1：下一只解锁后上一只改买 ×5；未拥有的异兽不解锁', () => {
+  fresh(['hamster', 'cat']);
+  assert.equal(D.petSpecialBatch(S, 'hamster'), 1, '猫未解锁时庭鼠仍单份');
+  for (let i = 0; i < 5; i++) assert.ok(P.buySnackSpecial('hamster'));
+  assert.equal(D.petSpecialUnlocked(S, 'cat'), true);
+  assert.equal(D.petSpecialBatch(S, 'hamster'), 5, '下一只解锁后上一只变 ×5');
+  const bought = S._petBuys['sp_hamster'];
+  const stock = S.petSnackSpecial.hamster;
+  assert.ok(P.buySnackSpecial('hamster'));
+  assert.equal(S._petBuys['sp_hamster'], bought + 5, '一次计入 5 份解锁进度');
+  assert.equal(S.petSnackSpecial.hamster, stock + 5, '一次入仓 5 份');
+  assert.equal(D.petSpecialBatch(S, 'cat'), 1, '链尾没有下一只，仍单份');
+  // 未买入的异兽即使塞了买过计数也不解锁（渲染链不含它）
+  S._petBuys['sp_robot'] = 999;
+  assert.equal(D.petSpecialUnlocked(S, 'robot'), false);
+  assert.equal(P.buySnackSpecial('robot'), false);
+});
+
 test('S2 未解锁的专用零食不可购买（不扣 PT、不入仓）', () => {
   fresh(['hamster', 'cat']);
   const pt0 = S.pt;
@@ -91,7 +124,7 @@ test('S5 隐藏任务激活时投喂只推进任务，不受「经验已满」�
 test('S6 卡面：专用货架按解锁链渲染，投喂按钮在经验满时灰显', () => {
   assert.match(src, /if \(!petSpecialUnlocked\(S, id\)\) continue;/, '专用货架只渲染已解锁的');
   assert.match(src, /const expFull = !questOn && p\.level < 100 && p\.exp >= xpNeed;/, '经验满判定');
-  assert.match(src, /const feedBlocked = expFull \|\| feedStock <= 0;/, '经验满与库存空都灰显');
+  assert.match(src, /const feedBlocked = expFull \|\| feedStock < batch;/, '经验满与库存不足（不足一次批量）都灰显');
   assert.match(src, /经验已满——先点「升级」再投喂/, '灰显原因进悬浮说明');
   assert.match(src, /S\._petBuys\['sp_' \+ id\]/, '专用零食购买计入逐只解锁计数');
 });

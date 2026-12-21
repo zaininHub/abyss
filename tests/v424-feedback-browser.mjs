@@ -39,13 +39,13 @@ try {
   await page.click('#pauseBtn');
   await sleep(500);
   const pauseTxt = await page.evaluate(() => document.getElementById('pause-info')?.textContent || '');
-  if (pauseTxt.includes('未解锁') && pauseTxt.includes('远程协作')) ok('① 暂停预览显示「未解锁」引导', pauseTxt.slice(0, 60));
-  else bad('① 暂停预览显示「未解锁」引导', pauseTxt.slice(0, 60));
+  if (pauseTxt.includes('离线满 1 游戏天可领取')) ok('① 未达档时预览给出礼包门槛提示', pauseTxt.slice(0, 60));
+  else bad('① 未达档时预览给出礼包门槛提示', pauseTxt.slice(0, 60));
 
-  // ---- ② 离线面板文案 ----
-  const offTxt = await page.evaluate(() => document.getElementById('offline-panel')?.textContent || '');
-  if (offTxt.includes('0%') && offTxt.includes('未解锁')) ok('② 离线面板效率 0% + 引导文案');
-  else bad('② 离线面板效率 0% + 引导文案', offTxt.slice(0, 80));
+  // ---- ② 离线面板（v5.1.11 起整块下线） ----
+  const offGone = await page.evaluate(() => !document.getElementById('offline-panel'));
+  if (offGone) ok('② 离线面板已下线（节点不存在）');
+  else bad('② 离线面板已下线', '仍存在 #offline-panel');
 
   // ---- ③ 班组未解锁：1 条线程绑超线程，产品帧系统跑 2s → xp 仍 0 ----
   await page.click('#pause-resume');
@@ -78,7 +78,7 @@ try {
   if (lvC.xp > 0 && lvC.unlocked) ok('④ 达标 10 条后 XP 恢复积累 + 持久标记落位', JSON.stringify(lvC));
   else bad('④ 达标 10 条后 XP 恢复积累 + 持久标记落位', JSON.stringify(lvC));
 
-  // ---- ⑤ 研究远程协作后：暂停预览恢复 +N EP ----
+  // ---- ⑤ 暂停弹框已精简（v5.1.10）：只留回归礼包，不再有已暂停/预计收入/算法解释 ----
   await page.evaluate(() => {
     const S = window.S;
     S.tech = { offline1: true };
@@ -88,8 +88,10 @@ try {
   await page.click('#pauseBtn');
   await sleep(500);
   const pauseTxt2 = await page.evaluate(() => document.getElementById('pause-info')?.textContent || '');
-  if (!pauseTxt2.includes('未解锁') && pauseTxt2.includes('预计离线收入')) ok('⑤ 解锁后暂停预览恢复收益口径', pauseTxt2.replace(/\n/g, ' ').slice(0, 80));
-  else bad('⑤ 解锁后暂停预览恢复收益口径', pauseTxt2.slice(0, 80));
+  const lean = !/已暂停/.test(pauseTxt2) && !/预计离线收入/.test(pauseTxt2)
+    && !/按离线效率/.test(pauseTxt2) && /回归礼包/.test(pauseTxt2);
+  if (lean) ok('⑤ 暂停预览只留回归礼包（已暂停/预计收入/算法解释三行下线）', pauseTxt2.replace(/\n/g, ' ').slice(0, 80));
+  else bad('⑤ 暂停预览未精简', pauseTxt2.slice(0, 80));
   await page.click('#pause-resume').catch(() => {});
   await sleep(300);
 

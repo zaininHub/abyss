@@ -177,16 +177,15 @@ console.log('[4] 任命不重置等级 / 卸任保留（v4.3.23）');
   }
 }
 
-// ===== ⑤ 透镜悬浮 DOM（wiki/balance 文案由专项源码锁 R1 保证，此处验解锁卡面渲染） =====
-console.log('[5] 透镜悬浮文案');
+// ===== ⑤ 透镜卡面（v5.1.12：卡面「深入不含」已删，仅图鉴保留说明） =====
+console.log('[5] 透镜卡面不含机制说明');
 {
   const r = await page.evaluate(() => {
-    // 全 DOM 搜「深入不含」（透镜卡需解锁，新档未解锁时至少 wiki 弹层/源码锁兜底）
-    const all = document.body.innerHTML || '';
-    return { hit: /深入不含/.test(all) };
+    // 只看深渊面板区域（wiki 弹层不在其中），卡面不得再出现「深入不含」
+    const pane = document.getElementById('tab-rift-tab') || document.body;
+    return { hit: /深入不含/.test(pane.innerHTML || '') };
   });
-  if (!r.hit) console.log('  skip - 透镜卡未解锁（新档），文案由专项源码锁 R1 锁定');
-  else ok(true, '透镜文案「深入不含」出现在 DOM');
+  ok(!r.hit, '卡面不含「深入不含」（v5.1.12 已删）');
 }
 
 console.log(`\n页面错误: ${pageErrors.length}${pageErrors.length ? ' → ' + pageErrors.join(' | ') : ''}`);

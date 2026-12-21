@@ -8,11 +8,12 @@ import { templeFaithPerSec } from '../data/religions.js'; // 信仰圣所 FP/s�
 import { dmCap } from './economy.js'; // v4.6.25 反馈②：DM spend 目标按上限估
 import { anchorDone } from './disclosure.js'; // v3.12.13：资源未解锁不刷出对应任务（与顶栏同口径）
 import { relicsUnlocked } from '../data/relics.js'; // v4.3.7 反馈⑤：DM spend/buy 任务要求遗物升级可用
-import { gateOpen } from '../core/chapterGates.js'; // v4.6.25：ES spend 任务要求永恒矩阵章节门
+import { gateOpen, chapterAtLeast, SUB_CHAPTERS } from '../core/chapterGates.js'; // v4.6.25：ES spend 任务要求永恒矩阵章节门
 import { accessCheck } from '../core/access.js';    // v4.6.25：eternal.buy 的完整权限口径
 import { fxValue } from '../core/effectEngine.js'; // v2.1 建筑驱动：项目平行台
 import { BALANCE } from '../data/balance.js';
-import { MS_PER_DAY, GAME_SEC_PER_REAL } from '../core/time.js'; // v4.6.32 反馈④：陪伴任务目标按游戏秒折算 // v4.8.12：任务限时改游戏天 // v4.8.14：现实→游戏秒换算收口到 time.js
+import { anyResearchUpgradeAvailable } from './shop.js'; // v5.7：研究全满后不再刷理论推演任务
+import { MS_PER_DAY, GAME_SEC_PER_REAL, gameNow } from '../core/time.js'; // v4.6.32 反馈④：陪伴任务目标按游戏秒折算 // v4.8.12：任务限时改游戏天 // v4.8.14：现实→游戏秒换算收口到 time.js // 5.3：游戏时钟
 
 // v3.12.13：资源驱动任务系统。
 // 任务只针对「已解锁资源」生成（spawnProject 按 RES_PROJECTS + anchorDone 门控），
@@ -68,11 +69,12 @@ export function availableResKinds() { // v2.8.0：导出供反馈测试断言「
     // gain（深渊采掘）不受影响：scooter 本身即产 DM。其余资源无 kind 级附加条件（kindGate 为空）。
     // v4.6.25：kind 级门控扩展——
     //   dm 的 消耗/购入 依赖遗物系统可用（v4.3.7 反馈⑤）；
-    //   es 的 消耗 依赖永恒矩阵开放（CHAPTER_GATES.eternals=6），否则任务无处可花。
+    //   es 的 消耗 依赖永恒矩阵开放（第 6 章），否则任务无处可花。
     const kindGate = kind => {
       if (key === 'dm' && kind.metric !== 'gain') return relicsUnlocked();
+      if (key === 'rp' && kind.metric === 'buy') return anyResearchUpgradeAvailable(S);
       if (kind.gate === 'eternalBuy') {
-        if (!gateOpen('eternals', S)) return false;
+        if (!chapterAtLeast(SUB_CHAPTERS.eternals, S)) return false;
         return accessCheck('eternal.buy', S).ok;
       }
       // v4.6.32 反馈④：异兽任务只对「已拥有异兽」的玩家出现
@@ -196,8 +198,8 @@ function tierDurationMs(tier) {
 }
 
 export function spawnProject(opts = {}) {
-  lastSpawnAt = Date.now();
-  const now = Date.now();
+  lastSpawnAt = gameNow(S);
+  const now = gameNow(S);
   // v2.7.4 ⑤：手动激活=新手任务——游戏刚开始（首次生成）必出一次，此后不再出现
   // （替代 v2.5 ② 的 80/20 随机加权；click 任务仅保留新手引导价值）
   if (!S._clickTutorialDone) {
@@ -314,12 +316,19 @@ function finishProject(p) {
 // v2.0 P1 修复：tickProjects 返回本帧是否有状态变化（changed），由 main.js 主循环消费：
 // changed === true 时置 dirty.projects 触发任务面板重绘。
 export function tickProjects() {
-  const now = Date.now();
+  const now = gameNow(S);
   let changed = false;
   let autoDone = false; // 本帧是否有负面任务自动结束（需要落盘）
   const before = S.projects.length;
   for (const p of S.projects) {
     if (p.status !== 'active') continue;
+    // v5.7（用户 12-18）：已解锁研究全部满级时，进行中的理论推演任务直接取消。
+    if (p.type === 'res' && p.resKey === 'rp' && p.metric === 'buy' && !anyResearchUpgradeAvailable(S)) {
+      p.status = 'expired';
+      changed = true;
+      if (logFn) logFn(`研究已全部满级，任务「${p.name}」已取消`, '');
+      continue;
+    }
     if (p.type === 'click') {
       p.progress = S.totalClicks - (p.clicksAt || 0);
     } else if (p.type === 'res') {
@@ -391,7 +400,7 @@ export function claimProject(p) {
     if (anchorDone('rp', S)) addRp(r.amount);
     else epGained = addEp(Math.min(r.amount * 100, epStorageCap()));
   }
-  else if (r.kind === 'buff') { S.buffMult = r.buffMult; S.buffUntil = Date.now() + r.dur * 1000; }
+  else if (r.kind === 'buff') { S.buffMult = r.buffMult; S.buffUntil = gameNow(S) + r.dur * 1000; }
   // v3.8.0 review 修复：领取成功才计入累计完成数（此前只有暂停回程会 ++，在线正常游玩
   // 达成目标 → 手动领取永远为 0，章节 25 / 政策 observe / 成就 projects50 / 编排解锁全部不可达）。
   // v3.10.2 ①：收敛到 finishProject()，与负面任务自动结束共用同一计数入口。

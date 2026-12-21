@@ -1,6 +1,6 @@
 // v4.6.5：浏览器保活（Wake Lock）从 main.js 抽出——状态（sentinel）与存档读写由外部注入，
 // 便于在无浏览器环境下单测「开关意图 ↔ 锁请求」的收敛逻辑。
-export function createKeepAwake({ S, save, toast, log, supported }) {
+export function createKeepAwake({ S, save, toast, supported }) {
   let sentinel = null;
   async function request() {
     if (!supported || sentinel) return !!sentinel;
@@ -39,10 +39,8 @@ export function createKeepAwake({ S, save, toast, log, supported }) {
       if (S.keepAwake) {
         const ok = await request();
         if (!ok) { S.keepAwake = false; save(S); toast('保活请求被浏览器拒绝，未开启'); }
-        else log('浏览器保活已开启：屏幕保持唤醒，挂机产出不再因休眠中断', 'good');
       } else {
         await release();
-        log('浏览器保活已关闭', 'bad');
       }
       syncUI();
     });

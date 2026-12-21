@@ -28,7 +28,7 @@ export function threadCost(count) {
 // 匹配岗位绑定 → 无 EP/消耗惩罚且转化加成更高；不匹配 → 产出↓消耗↑；懒惰 → 更差。
 // affinity === 'command' 表示领导材料（统御官），不绑定生产，可晋升为领导者。
 export const PROFESSIONS = [
-  { id: 'prospector', name: '勘探员', icon: '🔭', affinity: 'vehicles', desc: '擅长探采平台（载具 DM 采集）' },
+  { id: 'prospector', name: '勘探员', icon: '🔭', affinity: 'vehicles', desc: '擅长探采平台（DM 采集）' },
   { id: 'distiller',  name: '蒸馏师', icon: '⚗️', affinity: 'atrium',   desc: '擅长灵感工坊（RP 蒸馏）' },
   { id: 'keeper',     name: '饲育师', icon: '🥚', affinity: 'hatch',    desc: '擅长异兽孵化（PT 孵化）' }, // v3.3.3 反馈⑦：孵化接入线程绑定
   { id: 'acolyte',    name: '祭司',   icon: '🕯️', affinity: 'temple',   desc: '擅长圣所（FP 生产）' }, // v3.3.3 反馈⑦：圣所接入线程绑定

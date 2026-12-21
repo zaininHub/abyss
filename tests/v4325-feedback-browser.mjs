@@ -23,7 +23,7 @@ const { page, errs } = await prepPage(browser, { save });
 
 let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) { pass++; console.log('  ok - ' + msg); } else { fail++; console.log('  NOT OK - ' + msg); } };
-const V = (() => { const m = readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/深渊效能工作台 v([\d.]+)/); return m ? m[1] : '?'; })();
+const V = (() => { const m = readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/工作台 v([\d.]+)/); return m ? m[1] : '?'; })();
 console.log(`\n=== v${V} 浏览器验收：认证徽章 / 领导卡 / 产出弹窗 ===`);
 
 await gotoAndSettle(page);

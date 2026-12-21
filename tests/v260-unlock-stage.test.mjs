@@ -27,36 +27,30 @@ test('A1 章节门禁没走到 → hidden（不是 ???）', () => {
   assert.equal(accessStage('dm.shop', S), 'hidden', '第 1 章不可能解锁深渊商店');
   assert.equal(accessStage('vehicle.advanced', S), 'hidden');
   assert.equal(accessStage('pets.buy', S), 'hidden', '第 1 章没有异兽');
-  assert.equal(accessStage('bazaar.unlock', S), 'hidden');
   assert.equal(accessStage('mirror.open', S), 'hidden');
   assert.equal(accessStage('delve.unlock', S), 'hidden');
   reset({ chapter: '6', prestige: 5, prestigePoints: 5 });
-  assert.equal(accessStage('bazaar.unlock', S), 'hidden', '第 6 章仍看不到集市（第 7 章才到）');
   assert.equal(accessStage('mirror.open', S), 'hidden');
   assert.equal(accessStage('dm.shop', S), 'gated', '第 6 章星图已过章节门禁，缺的是星图本身');
 });
 
 test('A2 章节到了但前置未达 → gated（??? 灰显）', () => {
-  reset({ chapter: String(CHAPTER_GATES.starchart), tech: {}, upgrades: {}, resDiscovered: {}, pt: 0 });
+  reset({ chapter: String(CHAPTER_GATES.star), tech: {}, upgrades: {}, resDiscovered: {}, pt: 0 });
   assert.equal(accessStage('dm.shop', S), 'gated', '第 4 章能解锁，但星图还没开');
   assert.equal(accessStage('vehicle.advanced', S), 'gated');
   reset({ chapter: String(CHAPTER_GATES.pets), upgrades: {}, pt: 0 });
   assert.equal(accessStage('pets.buy', S), 'gated', '第 2 章能解锁，但还没买饵料仓库');
-  reset({ chapter: String(CHAPTER_GATES.bazaar), prestige: 0 });
-  assert.equal(accessStage('bazaar.unlock', S), 'gated', '第 7 章能解锁，但还没晋升过');
 });
 
 test('A3 条件满足 → open', () => {
   reset({
-    chapter: String(CHAPTER_GATES.starchart), tech: { deep_space: true }, _riftSeen: true,
+    chapter: String(CHAPTER_GATES.star), tech: { deep_space: true }, _riftSeen: true,
     upgrades: { rp_vault: 1, pt_vault: 1 }, resDiscovered: { rp: true, pt: true, dm: true }, pt: 3,
   });
   assert.equal(accessStage('dm.shop', S), 'open');
   assert.equal(accessStage('vehicle.advanced', S), 'open');
   reset({ chapter: String(CHAPTER_GATES.pets), pt: 5 });
   assert.equal(accessStage('pets.buy', S), 'open');
-  reset({ chapter: String(CHAPTER_GATES.bazaar), prestige: 15, prestigePoints: 8 });
-  assert.equal(accessStage('bazaar.unlock', S), 'open');
 });
 
 test('A4 无章节门禁的动作永远只有 open / gated（不会因为章数不够而消失）', () => {
@@ -72,7 +66,7 @@ test('A4 无章节门禁的动作永远只有 open / gated（不会因为章数�
 test('A7 章节到了、前置也过了，但计价资源还没到手 → 仍 gated（不是 open）', () => {
   // 星图开了、裂隙触发过，但 DM 一次没见过 → 深渊商店里没有任何东西买得起，不该装成 open
   reset({
-    chapter: String(CHAPTER_GATES.starchart), tech: { deep_space: true }, _riftSeen: true,
+    chapter: String(CHAPTER_GATES.star), tech: { deep_space: true }, _riftSeen: true,
     upgrades: { rp_vault: 1, pt_vault: 1 }, resDiscovered: { rp: true, pt: true }, pt: 3, dm: 0,
   });
   assert.equal(accessStage('dm.shop', S), 'gated', 'DM 未发现 → 深渊商店只能灰显');
@@ -97,9 +91,7 @@ test('A6 接线：顶栏 tab 三态 + 深渊商店/探采高级按三态收放',
     ['btn-pets', 'pets.buy'],
     ['btn-religion', 'religion.unlock'],
     ['btn-policy', 'policy.open'],
-    ['btn-bazaar', 'bazaar.unlock'],
     ['btn-delve', 'delve.unlock'],
-    ['btn-mirror', 'mirror.open'],
   ];
   for (const [id, policy] of TABS) {
     // 每个 tab 都必须经 setTabStage + tabStage(<自己的解锁判定>, '<策略 id>')
@@ -110,8 +102,13 @@ test('A6 接线：顶栏 tab 三态 + 深渊商店/探采高级按三态收放',
     );
     assert.ok(main.includes(`'${policy}'`), `${id} 的章节策略 ${policy} 已登记`);
   }
+  assert.ok(main.includes("setTabStage(document.getElementById('btn-mirror'), mirrorVisible() ? 'open' : 'hidden')"), '镜像未解锁时隐藏入口');
+  assert.ok(src('src/core/access.js').includes("'mirror.open'"), '镜像章节策略仍在访问表登记');
   const shop = src('src/modules/shop.js');
   assert.match(shop, /const dmStage = accessStage\('dm\.shop', S\);/, '深渊商店先问三态');
   assert.match(shop, /if \(dmStage === 'hidden'\) \{[\s\S]{0,200}?container\.style\.display = 'none';/, '本章不可能解锁 → 整块不显示');
-  assert.match(shop, /accessStage\('vehicle\.advanced', S\) !== 'hidden'/, '探采高级：不可能解锁时不摆 ??? 卡');
+  // v5.2.3：探采平台改为设施区单卡，高级档门禁下沉到 probeNextVehicle 的可购候选筛选。
+  const probeFn = shop.slice(shop.indexOf('function probeNextVehicle'), shop.indexOf('let probeCardEl'));
+  assert.match(probeFn, /accessCheck\(/, '探采候选仍经 accessCheck 门禁');
+  assert.match(probeFn, /'vehicle\.advanced'/, '探采高级档仍按三态门禁筛选可购候选');
 });

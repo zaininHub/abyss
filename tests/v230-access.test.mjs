@@ -14,10 +14,8 @@ import { readFileSync } from 'node:fs';
 import { ACCESS, rules, accessCheck, accessReason, accessOk, accessChapter } from '../src/core/access.js';
 import { CHAPTER_GATES, GATE_IDS, gateOpen, gateChapter, gateChapterText } from '../src/core/chapterGates.js';
 import { S } from '../src/state.js';
-import { moduleVisible, moduleBuyState, moduleUnlockDef } from '../src/modules/moduleUnlocks.js';
 import { relicsUnlocked } from '../src/data/relics.js';
 import { relicsTabOpen } from '../src/core/unlocks.js';
-import { cosmosUnlocked } from '../src/modules/cosmos.js';
 import { delvePrereqOk, delvePrereqReason } from '../src/modules/delve.js';
 import { starColoniesUnlocked, launchExpedition } from '../src/modules/expedition.js';
 import { canUnlockReligion } from '../src/modules/religions.js';
@@ -27,8 +25,8 @@ import { policyOpenGroups } from '../src/data/policies.js';
 const src = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
 // ---------- A 表完整性 ----------
-test('A1 章节门禁表：14 项、GateIds 与表键一一对应（v2.5.0 增镜像三件套、永恒矩阵 8→6）', () => {
-  assert.equal(GATE_IDS.length, 14);
+test('A1 章节门禁表：6 个玩法、GateIds 与表键一一对应（5.3 收敛）', () => {
+  assert.equal(GATE_IDS.length, 6);
   assert.deepEqual([...GATE_IDS].sort(), Object.keys(CHAPTER_GATES).sort());
   for (const id of GATE_IDS) {
     const n = gateChapter(id);
@@ -50,13 +48,10 @@ test('A2 访问策略表：chapter 引用不悬空、规则原子形状正确、
       assert.equal(typeof r.why, 'function', `${id} 的规则 ${r.id} 缺 why`);
     }
   }
-  // 用户反馈的那条必须登记（章节 + 晋升），否则集市又会退回「只看职级」。
-  assert.ok(ACCESS['bazaar.unlock']);
-  assert.equal(ACCESS['bazaar.unlock'].chapter, 'bazaar');
 });
 
 test('A3 规则原子：章节规则引用表、资源规则读 resDiscovered、is 规则读字段', () => {
-  const ch = rules.chapter('relics');
+  const ch = rules.chapter('abyss');
   assert.equal(ch.test({ chapter: '1' }), true);
   assert.equal(ch.test({ chapter: '18' }), true);
   const res = rules.resource('dm');
@@ -77,8 +72,7 @@ test('B1 未注册的动作 fail-closed（旧实现是静默放行）', () => {
 
 test('B2 未注册的章节门禁 fail-closed，且不影响已注册项', () => {
   assert.equal(gateOpen('unknown_gate', { chapter: '18' }), false);
-  assert.equal(gateOpen('relics', { chapter: '1' }), true);
-  assert.equal(gateOpen('bazaar', { chapter: '6' }), false);
+  assert.equal(gateOpen('abyss', { chapter: '1' }), true);
 });
 
 test('B3 ctx 覆盖：可临时抬高章节 / 追加规则，不污染全局表', () => {
@@ -90,7 +84,6 @@ test('B3 ctx 覆盖：可临时抬高章节 / 追加规则，不污染全局表'
   assert.equal(accessCheck('shop.upgrade', { chapter: '8' }, { chapter: 9 }).ok, false);
   assert.equal(accessCheck('shop.upgrade', { chapter: '9' }, { chapter: 9 }).ok, true);
   assert.equal(accessChapter('relic.buy'), 1);
-  assert.equal(accessChapter('bazaar.unlock'), 7);
   assert.equal(Object.keys(ACCESS).length, before, 'ACCESS 不应被 ctx 改动');
 });
 
@@ -101,23 +94,16 @@ test('C1 购买函数首行调用 accessCheck：门禁动作已接线', () => {
     'src/modules/relics.js': ['relic.buy', 'purifier.buy'],
     'src/modules/tech.js': ['tech.buy', 'eternal.buy'],
     'src/modules/delve.js': ['delve.unlock', 'delve.upgrade'],
-    'src/modules/cosmos.js': ['cosmos.buy'],
     'src/modules/expedition.js': ['expedition.launch', 'colony.claim'],
-    'src/modules/bazaar.js': ['bazaar.trade'],
-    // moduleUnlocks 用动态 id（`${key}.unlock`）覆盖未来模块，故单独断言
-    'src/modules/moduleUnlocks.js': [],
     'src/modules/pets.js': ['pets.buy'],
     'src/modules/ai.js': ['assistant.buy'],
     'src/modules/echoShop.js': ['echo.buy'],
     'src/modules/rift.js': ['rift.tech', 'rift.upgrade'],
-    'src/modules/shop.js': ['shop.crossroad'],
-    'src/modules/shopPurchase.js': ['shop.offline', 'vehicle.buy', 'vehicle.advanced', 'dm.shop'], // v4.6.6：购买语义已外置
+    'src/modules/shopPurchase.js': ['vehicle.buy', 'vehicle.advanced', 'dm.shop'], // v4.6.6：购买语义已外置 // v5.1.8：离线升级门禁已下线
     'src/modules/religions.js': ['religion.unlock'],
     'src/data/policies.js': ['policy.open'],
     'src/core/resonance.js': ['resonance.open'],
   };
-  const mu = src('src/modules/moduleUnlocks.js');
-  assert.ok(mu.includes('accessCheck(id, S)') && mu.includes('`${key}.unlock`'), 'moduleUnlocks 应经 accessCheck 动态查策略');
   for (const [file, ids] of Object.entries(wired)) {
     const body = src(file);
     for (const id of ids) {
@@ -154,11 +140,10 @@ test('D1 遗物：章节 ∧ DM 已发现 ∧ 裂隙已触发，三条件缺一�
   }
 });
 
-test('D2 宇宙 / 深潜 / 殖民 / 宗教 / 共鸣 / 政策与访问层同判', () => {
+test('D2 深潜 / 殖民 / 宗教 / 共鸣 / 政策与访问层同判', () => {
   const keep = { chapter: S.chapter, tech: S.tech, resDiscovered: S.resDiscovered, religion: S.religion, es: S.es, projectsDone: S.projectsDone, prestige: S.prestige };
   try {
     Object.assign(S, { chapter: '1', tech: {}, resDiscovered: {}, religion: {}, es: 0, projectsDone: 0, prestige: 0 });
-    assert.equal(cosmosUnlocked(), accessCheck('cosmos.buy', S).ok);
     assert.equal(delvePrereqOk(), accessCheck('delve.unlock', S).ok);
     assert.equal(starColoniesUnlocked(), accessCheck('colony.claim', S).ok);
     assert.equal(canUnlockReligion(), accessCheck('religion.unlock', S).ok);
@@ -181,23 +166,6 @@ test('D2 宇宙 / 深潜 / 殖民 / 宗教 / 共鸣 / 政策与访问层同判',
 test('D3 深潜原因文案：章号来自门禁表（第 11 章），不是手写', () => {
   assert.match(delvePrereqReason({ chapter: '1' }), new RegExp(`第 ${CHAPTER_GATES.delve} 章`));
   assert.equal(delvePrereqReason({ chapter: '11', es: 0 }), `需转生 ES ≥ 3`);
-});
-
-test('D4 集市：第 2 章不可见、第 7 章可见；买断后任意章节可见', () => {
-  const keep = { chapter: S.chapter, prestige: S.prestige, prestigePoints: S.prestigePoints, bazaar: S.bazaar };
-  try {
-    Object.assign(S, { chapter: '2', prestige: 3, prestigePoints: 2, bazaar: { unlocked: false } });
-    assert.equal(moduleVisible('bazaar'), false);
-    assert.match(moduleBuyState('bazaar').reason, new RegExp(`第 ${CHAPTER_GATES.bazaar} 章`));
-    Object.assign(S, { chapter: '7', prestige: 15, prestigePoints: 7 });
-    assert.equal(moduleVisible('bazaar'), true);
-    assert.equal(moduleBuyState('bazaar').ok, true);
-    Object.assign(S, { chapter: '2', bazaar: { unlocked: true } });
-    assert.equal(moduleVisible('bazaar'), true, '已买断不回退');
-  } finally {
-    Object.assign(S, keep);
-  }
-  assert.equal(moduleUnlockDef('bazaar').cost, 5);
 });
 
 // ---------- E 远征入口可复用 ----------
@@ -225,7 +193,7 @@ test('F1 探采：基础载具随裂隙（第 1 章即可），高级载具与�
     Object.assign(S, { _riftSeen: true });
     assert.equal(accessCheck('vehicle.buy', S).ok, true, '裂隙一出现就能买基础载具（不再等 DM）');
     assert.equal(accessCheck('vehicle.advanced', S).ok, false);
-    assert.match(accessCheck('vehicle.advanced', S).reason, /星图/, '高级载具的原因应指向星图');
+    assert.match(accessCheck('vehicle.advanced', S).reason, /星际/, '高级载具的原因应指向星际');
     assert.equal(accessCheck('dm.shop', S).ok, false, '深渊商店属于探采高级');
     Object.assign(S, { chapter: '4', tech: { deep_space: true }, upgrades: { rp_vault: 1, pt_vault: 1 } });
     assert.equal(accessCheck('vehicle.advanced', S).ok, true);

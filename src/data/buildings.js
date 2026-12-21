@@ -38,7 +38,7 @@ export function getAllBuildings() {
 //   组B crit_furnace / crit_reactor / crit_reactor_2——effectEngine agg:'crit' 按级连乘
 //   Π(1+chance×(mult-1))，crit_reactor_2 cap 1→16 = ×381.8，期望堆叠本质等同乘算威力；
 //   且 3 座全是 cap 1「1 级即生效」楼型，抬 cap 还要先新定义每级堆叠语义。
-export const OUTPUT_FAMILY_IDS = ['coop_hall', 'eco_battery', 'eco_battery_2'];
+export const OUTPUT_FAMILY_IDS = ['coop_hall']; // v5.0：节能电池 I/II 已删除（薪资不再可减免）
 
 // 楼 → 族映射：D 全族 / 产出族 id 白名单；其余（A/C/F/G/H/I/X、基础栋、组B 整组、组E 乘算锚点）无映射
 // → 静态 cap 恒真——组A 锚链 / 组I 双楼 / 乘算锚点楼在 v2.2 全代码路径上 maxLevel 不可变（PM 断言 5 + 乘数保护）。

@@ -14,11 +14,11 @@
 //   平时恒「正常」，欠薪及以下照旧死锁（w.state !== 'ok' 分支）。
 import { S } from '../state.js';
 import { BALANCE } from '../data/balance.js';
-import { SEC_PER_GAMEHOUR } from '../core/time.js';
+import { SEC_PER_GAMEHOUR, gameNow } from '../core/time.js';
 import { staffSalaryPerSec, wageDebtMult, wageKeepCostMult, wageLoseChance, fmt } from './economy.js';
 import { crewPush } from './crew.js'; // v3.1.0 反馈③：班组流水（状态切换写入班组事件）
 import { ledgerTake, ledgerPeek } from '../core/flowEngine.js'; // v4.6.25 反馈③：扣薪并入帧内流水，与产出同帧互抵
-import { shapeMoodPlan, MOOD_RANK } from '../data/shapes.js'; // v4.1.0 异形心境参数包（纯数据，不读宗教状态机）
+import { MOOD_POOL } from '../data/shapes.js'; // 心境基础游走池（异形不再改写心境）
 
 let logFn = null;
 let toastFn = null;
@@ -126,7 +126,9 @@ export function tickWages(dt, st = S) {
   function grantRestBonus(w, st = S) {
     if ((w.dormantSec || 0) >= W.restCompGh) {
       st.restBonusMult = W.restBonusMult || 1.5;
-      st.restBonusUntil = Date.now() + (W.restBonusGh || 4.8) * SEC_PER_GAMEHOUR * 1000; // 真实秒落地
+      // v5.2.16 单口径收口：economy.js 一直用 gameNow(st) 读这个截止时刻，写入却用 Date.now() →
+      //   暂停/弹框期间 gameMs 冻结而墙上钟照走，剩余时间被真实时间偷走。改为同一个 gameNow 写入。
+      st.restBonusUntil = gameNow(st) + (W.restBonusGh || 4.8) * SEC_PER_GAMEHOUR * 1000;
       wlog(`休眠 ${Math.round(w.dormantSec)} 游戏时后恢复：获得休眠补偿，产出 ×${st.restBonusMult} 持续 ${Math.round((W.restBonusGh || 4.8) * SEC_PER_GAMEHOUR)}s`, 'good');
       if (toastFn) toastFn('😴 休眠补偿：恢复后产出 ×1.5（120s）');
     }
@@ -143,7 +145,7 @@ export function tickWages(dt, st = S) {
       w.dormantSec += gdt;
       if (w.dormantSec >= W.loseAfterGh) {
         w.state = 'losing'; w.loseTimer = 0;
-        wlog(`休眠持续 ${W.loseAfterGh} 游戏时（3 游戏天），进入流失预警：每 ${W.loseEveryGh} 游戏时 ${Math.round(wageLoseChance() * 100)}% 概率流失 1 线程`, 'bad');
+        wlog(`休眠持续 ${W.loseAfterGh} 游戏时（3 天），进入流失预警：每 ${W.loseEveryGh} 游戏时 ${Math.round(wageLoseChance() * 100)}% 概率流失 1 线程`, 'bad');
         crewPush('班组进入流失预警——再不回血就要有人离开', 'bad'); // v3.1.0 反馈③
         if (toastFn) toastFn('⚠️ 流失预警：线程可能流失！');
       }
@@ -184,51 +186,23 @@ export function tickWages(dt, st = S) {
   }
 
   // ---- 个体 mood（v4.4.0 P2：只作用于宗教线程 c.org；普通线程恒「正常」+欠薪死锁） ----
-  // v4.1.0 异形：组织异形显形时改写心境游走（data/shapes.js 提供纯参数包，本文件不读宗教状态机）。
-  // 基础行为保持逐字一致：timer 到期后进入「每帧 10% 判定」的重掷窗，掷中才重置 30~90s。
+  // 基础行为：timer 到期后进入「每帧 10% 判定」的重掷窗，掷中才重置 30~90s。
+  // v5.x：异形效果已改为确定成长加成，不再改写心境游走。
   if (w.state === 'ok') {
     for (const c of st.cultists) {
       if (!c.org && c.mood !== '正常') c.mood = '正常'; // 普通线程无心境增益（拉平 ×1）
     }
     const duty = st.cultists.filter(c => c.org); // 宗教线程（驻扎组织者）
     if (duty.length > 0) {
-      const plan = shapeMoodPlan(st);
       // v4.4.0 P2c（拍板④）：游走概率随 EP 连续供给天数上升（10 天封顶 +0.4），断供清零回到基准
       const supply = (st.religion && st.religion.duty && st.religion.duty.supplyDays) || 0;
-      const walkChance = plan.chance + Math.min(0.4, supply * 0.04);
-      // 圣库/约印的「复薪归还」：欠薪跌落的线程在回到满薪当帧修复（圣库=归还巅峰，约印=托底高效）
-      if (plan.memoryBest || plan.floor) {
-        for (const c of duty) {
-          if (plan.memoryBest && c.mood === '死锁' && c._shapeBest) c.mood = c._shapeBest; // 复薪归还：死锁→曾达最佳
-          if (plan.floor && (MOOD_RANK[c.mood] || 0) < MOOD_RANK['高效']) c.mood = '高效'; // 约印托底：低于高效拉回高效
-          if (plan.memoryBest && (c.mood === '超频' || c.mood === '优化')) c._shapeBest = c.mood; // 记忆登记（择优保存）
-        }
-      }
-      if (plan.kind === 'sync') {
-        // 信条：全员同拍——按队首非「超频」线程的时钟判定一次，全队共变同一心境
-        const lead = duty.find(c => c.mood !== '超频');
-        if (lead && lead.moodTimer <= 0 && Math.random() < walkChance) {
-          const mood = plan.pool[Math.floor(Math.random() * plan.pool.length)];
-          for (const c of duty) {
-            if (c.mood === '超频') continue;
-            c.mood = mood;
-            c.moodTimer = 30 + Math.random() * 60;
-          }
-        }
-      } else {
-        for (const c of duty) {
-          c.moodTimer -= dt;
-          if (c.moodTimer > 0 || c.mood === '超频') continue;
-          const chance = (plan.huntLow && (MOOD_RANK[c.mood] || 0) <= MOOD_RANK['正常']) ? plan.huntLow : plan.chance;
-          if (Math.random() >= chance) continue;
-          let pool = plan.floor ? plan.floorPool : plan.pool;
-          if (plan.ratchet) {
-            pool = pool.filter(m => (MOOD_RANK[m] || 0) > (MOOD_RANK[c.mood] || 0));
-            if (pool.length === 0) continue; // 已在最高处，无可掷
-          }
-          c.mood = pool[Math.floor(Math.random() * pool.length)];
-          c.moodTimer = 30 + Math.random() * 60;
-        }
+      const walkChance = 0.1 + Math.min(0.4, supply * 0.04);
+      for (const c of duty) {
+        c.moodTimer -= dt;
+        if (c.moodTimer > 0 || c.mood === '超频') continue;
+        if (Math.random() >= walkChance) continue;
+        c.mood = MOOD_POOL[Math.floor(Math.random() * MOOD_POOL.length)];
+        c.moodTimer = 30 + Math.random() * 60;
       }
     }
   } else {

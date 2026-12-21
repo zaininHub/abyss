@@ -12,7 +12,8 @@
 //   - v4.5.0：驻留天数门槛已移除（minDays 全表删除），补条件时同步把职守标记为已清；
 //   - 信仰/深渊物质每帧会被 faithCap()/dmCap() 钳制，因此同步抬高对应仓库等级，否则下一帧
 //     条件就会被钳回不达标（第 31/45 章尤其明显）。
-import { CHAPTERS } from '../data/chapters.js';
+import { CHAPTERS, worldModulesOf } from '../data/chapters.js';
+import { chapterGateOf } from '../data/chapterRhythm.js';
 import { markChapterTasksCleared } from '../modules/tasks.js'; // v4.5.0：职守门控（开发者补条件时同步标记）
 import { RESONANCE_TUNING } from './resonance.js';
 import { TECHS } from '../data/techs.js';
@@ -28,25 +29,13 @@ import { PRESTIGE_NEED_BASE, PRESTIGE_NEED_GROWTH, prestigeNeedFor } from '../da
 
 /** S.prestige 次晋升时的晋升需求（= 下一次「晋升」按钮的门槛）。 */
 function prestigeNeedOf(S) {
-  return prestigeNeedFor(Number(S && S.prestige) || 0);
+  return prestigeNeedFor(Number(S && S.prestige) || 0, S?.chapter);
 }
 
 // 每章 cond 的数值门槛（与 src/data/chapters.js 的 cond 逐条对应）。
 // 新增/修改章节条件时必须同步本表；tests/v4331-cheat-fill.test.mjs 会遍历 1..CHAPTERS.length
 // 全量断言 cond 成立，避免本表与数据悄悄漂移。
 const CHAPTER_REQS = Object.freeze({
-  2: { prestige: 2, prestigePoints: 1 },
-  3: { techCount: 8 },
-  4: { prestige: 6 }, // v4.6.0：ES 改为第 5 章起发放，第 4 章门槛=反复重写自己 6 次
-  5: { expeditionsDone: 8 },
-  6: { faith: 5 }, // cond: faith>=5 || Object.keys(religion).length>0（补 faith 即可，不伪造宗教解锁态）
-  7: { prestige: 15 },
-  // v2.8.0 反馈⑧：第 8~12 章改为「上一章动作」门槛——补的是动作产物，不再是纯数值。
-  8: { mirrorContract: true }, // cond: 签过镜像契约 || 集市成交 ≥5 笔
-  9: { mirrorWarTech: 1 },     // cond: 买过永恒矩阵项 || 算力战争科技 ≥1 级
-  10: { councilSeat: true },   // cond: 坐过一席三方议会
-  11: { es: 150 },             // 第 10 章是纯积累章，保留 ES 沉淀口径
-  12: { delveRun: 1 },         // cond: 跑过一轮深潜
   13: { prestige: 70 },
   14: { prestige: 130 },
   15: { prestige: 260 },
@@ -55,12 +44,12 @@ const CHAPTER_REQS = Object.freeze({
   18: { endShrine: true }, // cond: buildings.end_shrine>=1 || tech.true_end
   19: { riftsSealed: 8 },
   20: { dm: 100 },
-  21: { dmmind: true }, // cond: upgrades.dmmind
+  21: { riftEmber: 10 }, // v5.3.1：P房载具协议删除后，番外「回响」改盯余烬累计
   22: { es: 300, riftsSealed: 5 },
   23: { expeditionsDone: 30 },
   24: { prestige: 100 },
   25: { projectsDone: 40 },
-  26: { riftEmber: 5000 },
+  26: { riftsSealed: 10 },
   27: { expeditionsDone: 60 },
   28: { allTimeEp: 1e12 },
   29: { projectsDone: 80 },
@@ -70,19 +59,19 @@ const CHAPTER_REQS = Object.freeze({
   33: { resonanceLayers: 1 },
   34: { resonanceFocus: true }, // cond: resonance.focus && focus !== 'ep'
   35: { projectsDone: 160 },
-  36: { riftEmber: 2e4 },
+  36: { riftsSealed: 18 },
   37: { resonanceLayers: 20 },
   38: { allTimeEp: 1e18 },
   39: { projectsDone: 220 },
   40: { allTimeEp: 1e17 },
   41: { resonanceLayers: 12 },
-  42: { riftEmber: 3e4 },
+  42: { riftsSealed: 30 },
   43: { expeditionsDone: 60 },
   44: { es: 5e3 },
   45: { faith: 1e4 },
   46: { projectsDone: 320 },
   47: { projectsDone: 500 },
-  48: { riftEmber: 1e5 },
+  48: { riftsSealed: 50 },
   49: { es: 1e5 },
   50: { expeditionsDone: 120 },
   51: { resonanceLayers: 15 },
@@ -94,13 +83,8 @@ const NUMERIC_FIELDS = [
   'riftsSealed', 'riftEmber', 'allTimeEp', 'es', 'faith', 'dm',
 ];
 
-// v4.3.36 反馈①：章节门禁模块的买断价 → 需要在目标章补足的职级点（真实价格 + 1 余量）。
-//   旧实现只按章节 cond 抬字段，第 2 章补到 2 PP 而集市要 5 PP，购买卡永远灰
-//   （用户反馈：console 进第二章，PP 不足无法解锁集市）。集市改第 7 章后，
-//   console 推到第 7 章同样必须先拿得到 5 PP，否则「推到章却玩不了本章内容」。
-//   价格真源仍是 src/modules/moduleUnlocks.js 的 MODULE_UNLOCKS[].cost；
-//   tests/v420-chapter-modules.test.mjs 断言本表与之同步，防两处漂移。
-export const MODULE_PP_BY_CHAPTER = Object.freeze({ 7: 6 }); // 第 7 章集市：5 PP + 1 余量
+// v5.3：集市删除后不再有按章开放的 PP 买断模块，保留空表供旧测试/外部检索。
+export const MODULE_PP_BY_CHAPTER = Object.freeze({});
 
 // 真实 id 清单（只读 data，不造假 id）：6 个科技 + 34 个可解锁建筑 = 40 个键位，够覆盖 ch10 的 38。
 const TECH_IDS = TECHS.map(t => t && t.id).filter(Boolean);
@@ -134,6 +118,45 @@ function ensureObj(S, key) {
   return S[key];
 }
 
+// 5.3：主线 1~12 章的世界指标门——补齐 EP/RP 速率、大世界模块数、升级总数。
+function applyWorldGate(S, chapter, fields) {
+  const gate = chapterGateOf(chapter);
+  if (!gate) return;
+  // 速率（留 1% 余量）
+  const ep = Math.max(Number(S._epRate5d) || 0, gate.epRate * 1.01);
+  const rp = Math.max(Number(S._rpRate5d) || 0, gate.rpRate * 1.01);
+  S._epRate5d = ep; fields._epRate5d = ep;
+  S._rpRate5d = rp; fields._rpRate5d = rp;
+  // 大世界模块：把「真实读得到」的系统标记都点亮，保证模块数达标。
+  const disc = ensureObj(S, 'resDiscovered');
+  disc.rp = true; disc.pt = true; disc.faith = true; disc.dm = true;
+  S._riftSeen = true;
+  const tech = ensureObj(S, 'tech');
+  if (TECH_IDS[0] && !tech[TECH_IDS[0]]) tech[TECH_IDS[0]] = 1;
+  if (!tech.deep_space) tech.deep_space = 1;
+  if (!(Number(S.projectsDone) > 0)) { S.projectsDone = 1; fields.projectsDone = 1; }
+  if (!Array.isArray(S.cultists) || S.cultists.length === 0) S.cultists = [{ id: 'cheat_thread' }];
+  if (!S.mirror || typeof S.mirror !== 'object') S.mirror = { merit: 0, techs: {}, seen: {}, allSeen: false };
+  if (!S.mirror.techs || typeof S.mirror.techs !== 'object') S.mirror.techs = {};
+  if (Object.keys(S.mirror.techs).length === 0) S.mirror.techs.cheat = 1;
+  if (!S.delve || typeof S.delve !== 'object') S.delve = { up: {}, xp: 0, cycleT: 0 };
+  if (!(S.delve.unlocked || S.delve.xp > 0)) { S.delve.xp = 1; fields['delve.xp'] = 1; }
+  if (worldModulesOf(S) < gate.worldModules) {
+    if (!S.resonance || typeof S.resonance !== 'object') S.resonance = {};
+    S.resonance.enabled = true;
+  }
+  if (worldModulesOf(S) < gate.worldModules) { S.mirrorRun = S.mirrorRun || {}; S.mirrorRun.contract = S.mirrorRun.contract || 'scholar'; }
+  // 升级总数：不足时用一个真实升级项的等级补齐。
+  const upgrades = ensureObj(S, 'upgrades');
+  let sum = Object.values(upgrades).reduce((a, v) => a + (Number(v) || 0), 0);
+  if (sum < gate.worldUpgrades) {
+    const key = 'warmup_node';
+    const cur = Number(upgrades[key]) || 0;
+    upgrades[key] = cur + (gate.worldUpgrades - sum);
+    fields['upgrades.' + key] = upgrades[key];
+  }
+}
+
 /** targetChapter 钳到 [1, CHAPTERS.length]；NaN/undefined 按 1 处理，±Infinity 钳到端点。 */
 function clampChapter(targetChapter) {
   const raw = Number(targetChapter);
@@ -160,7 +183,7 @@ function applyChapterReqs(S, uptoChapter, opts = {}) {
   const gate = Object.create(null);
   let needTech = 0;
   let needEndShrine = false;
-  let needDmmind = false;
+  let needEmber = 0;
   let needFocus = false;
   let needContract = false;
   let needCouncil = false;
@@ -176,7 +199,7 @@ function applyChapterReqs(S, uptoChapter, opts = {}) {
       switch (key) {
         case 'techCount': needTech = Math.max(needTech, value); break;
         case 'endShrine': needEndShrine = true; break;
-        case 'dmmind': needDmmind = true; break;
+        case 'riftEmber': needEmber = Math.max(needEmber, value); break;
         case 'resonanceFocus': needFocus = true; break;
         case 'mirrorContract': needContract = true; break;
         case 'councilSeat': needCouncil = true; break;
@@ -188,7 +211,7 @@ function applyChapterReqs(S, uptoChapter, opts = {}) {
     }
   }
 
-  // 本章才开放的模块买断价（集市 5 PP）：推进到该章必须买得起，否则「进了章却玩不了本章内容」。
+  // 本章才开放的模块买断价（v5.3 起无此类模块，保留循环以兼容空表）
   let modulePP = 0;
   for (const [ch, pp] of Object.entries(MODULE_PP_BY_CHAPTER)) {
     if (Number(ch) > uptoChapter) continue;
@@ -278,13 +301,10 @@ function applyChapterReqs(S, uptoChapter, opts = {}) {
     }
   }
 
-  // 6) ch21：真实升级项 dmmind（src/data/upgrades.js）
-  if (needDmmind) {
-    const upgrades = ensureObj(S, 'upgrades');
-    if (!upgrades.dmmind) {
-      upgrades.dmmind = 1;
-      fields['upgrades.dmmind'] = 1;
-    }
+  // 6) ch21：番外「回响」改为余烬累计（原 dmprotocol 升级项已删除）
+  if (needEmber > 0 && (Number(S.riftEmber) || 0) < needEmber) {
+    S.riftEmber = needEmber;
+    fields['riftEmber'] = needEmber;
   }
 
   // 6b) v2.8.0 反馈⑧：第 8~12 章的动作产物（镜像契约 / 议席 / 算力战争 / 深潜轮次）
@@ -344,6 +364,9 @@ function applyChapterReqs(S, uptoChapter, opts = {}) {
       fields['upgrades.dm_vault'] = level;
     }
   }
+
+  // 5.3：主线 1~12 章统一补世界指标门（速率 / 模块数 / 升级数）。
+  if (uptoChapter >= 1 && uptoChapter <= 12) applyWorldGate(S, uptoChapter, fields);
 
   return { fields, gate };
 }

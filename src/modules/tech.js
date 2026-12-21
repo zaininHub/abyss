@@ -42,16 +42,7 @@ export function renderTech(container) {
   techEls.clear();
   techSection = buildOwnedSection('tech-tree', container, '研究');
   const techs = getTechs();
-  // v2.1 兼容：旧档已研究的非钥匙科技保留为标记，展示一次性说明卡
-  const keyIds = new Set(techs.map(t => t.id));
-  const legacyOwned = Object.keys(S.tech || {}).filter(id => !keyIds.has(id));
-  if (legacyOwned.length) {
-    const note = document.createElement('div');
-    note.className = 'tech-note';
-    note.style.cssText = 'grid-column:1/-1;padding:8px 12px;margin:4px 0;border:1px dashed var(--warn,#c8a24a);border-radius:8px;font-size:12px;opacity:.85';
-    note.innerHTML = `已研究的 ${legacyOwned.length} 项旧研究的效力已折算进建筑体系，此处仅保留解锁标记。`;
-    container.appendChild(note);
-  }
+  // v5.1.12：旧档「已研究项效力折算」说明卡删除——底层机制不对玩家解释
   const visible = techs.filter(techVisible);
   const owned = visible.filter(t => hasTech(t.id));
   const rest = visible.filter(t => !hasTech(t.id));
@@ -212,9 +203,9 @@ function makeEternalLockedCard() {
   const div = document.createElement('div');
   div.className = 'tech locked';
   div.style.cursor = 'default';
-  div.innerHTML = `<div class="n">???</div>
-    <div class="d">${CHAIN_PREVIEW}</div>
-    <div class="c">—</div>`;
+  div.innerHTML = `<div class="name"><span>???</span></div>
+    <div class="desc">${CHAIN_PREVIEW}</div>
+    <div class="cost">—</div>`;
   return div;
 }
 
@@ -227,9 +218,9 @@ function makeEternalItem(e) {
   div.dataset.eternal = e.id;
   div.className = 'tech' + (!afford && !maxed ? ' locked' : '');
   div.style.cursor = maxed ? 'default' : (afford ? 'pointer' : 'not-allowed');
-  div.innerHTML = `<div class="n">${e.name} <span style="color:var(--warn)">Lv.${lv}</span></div>
-    <div class="d">${e.desc}</div>
-    <div class="c" style="color:var(--warn)">${maxed ? '已拥有' : (afford ? cost + ' ES' : '还差 ' + fmt(cost - S.es) + ' ES')}</div>`;
+  div.innerHTML = `<div class="name"><span>${e.name}</span><span class="count" style="color:var(--warn)">Lv.${lv}</span></div>
+    <div class="desc">${e.desc}</div>
+    <div class="cost" style="color:var(--warn)">${maxed ? '已拥有' : fmt(cost) + ' ES'}</div>`;
   return div;
 }
 
@@ -241,10 +232,10 @@ function updateEternalItem(e) {
   const afford = S.es >= cost;
   const maxed = e.cap && lv >= e.cap;
   el.style.cursor = maxed ? 'default' : (afford ? 'pointer' : 'not-allowed');
-  const n = el.querySelector('.n');
-  if (n) n.innerHTML = `${e.name} <span style="color:var(--warn)">Lv.${lv}</span>`;
-  const c = el.querySelector('.c');
-  if (c) c.innerHTML = maxed ? '已拥有' : (afford ? `${cost} ES` : `还差 ${fmt(cost - S.es)} ES`);
+  const n = el.querySelector('.name .count');
+  if (n) n.textContent = `Lv.${lv}`;
+  const c = el.querySelector('.cost');
+  if (c) c.innerHTML = maxed ? '已拥有' : `${fmt(cost)} ES`;
   el.classList.toggle('locked', !afford && !maxed);
 }
 
@@ -262,9 +253,10 @@ export function refreshEternalAffordability() {
     const afford = es >= cost;
     el.classList.toggle('locked', !maxed && !afford);
     el.style.cursor = maxed ? 'default' : (afford ? 'pointer' : 'not-allowed');
-    const c = el.querySelector('.c');
+    const c = el.querySelector('.cost');
     if (!c) continue;
-    const txt = maxed ? '已拥有' : (afford ? `${cost} ES` : `还差 ${fmt(cost - es)} ES`);
+    // v5.3.3 反馈⑨：卡片只展示总价，不再显示「还差多少 ES」。
+    const txt = maxed ? '已拥有' : `${fmt(cost)} ES`;
     if (c.textContent !== txt) c.textContent = txt;
   }
 }
@@ -295,5 +287,8 @@ export function buyEternal(e) {
   S.eternal[e.id] = (S.eternal[e.id] || 0) + 1;
   updateEternalItem(e); // v1.3 E：购后原地更新，不再整列表重建
   refreshEternalAffordability(); // v4.8.12 反馈⑤：同面板其余卡按新余额立即灰显
-  if (!wasOwned) dirty.tech = true; // v2.3：p 推进 → 下个 tick（≤100ms）整面板重入刷新链窗口
+  if (!wasOwned) {
+    dirty.tech = true;
+    dirty.prestige = true; // v5.3.3：永恒矩阵已迁入档案，开放新卡时刷新档案面板
+  }
 }

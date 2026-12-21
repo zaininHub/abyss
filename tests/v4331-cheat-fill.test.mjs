@@ -3,11 +3,10 @@
 // MS_PER_DAY（10 分钟/日）回拨；非法入参钳到 [1, CHAPTERS.length]；字段只抬不降。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CHAPTERS, currentChapter } from '../src/data/chapters.js';
+import { CHAPTERS, worldModulesOf } from '../src/data/chapters.js';
+import { chapterGateOf } from '../src/data/chapterRhythm.js';
 import { fillChapterResources } from '../src/core/devCheat.js';
 import { MS_PER_DAY, daysSince } from '../src/core/time.js';
-import { TECHS } from '../src/data/techs.js';
-import { V21_BUILDINGS } from '../src/data/buildings.js';
 
 // Node 无 localStorage：补最小桩，避免 state.js 的 load() 走「存档读取失败」分支（仅测试用）。
 if (!globalThis.localStorage) {
@@ -52,21 +51,17 @@ test('连续调用 1→51（同一状态）：不抛错且每章 cond 都成立'
   }
 });
 
-test('techCount 用真实 tech/建筑 id 补足（ch3 需 8；v2.8.0 起 ch10 改为议席动作门槛）', () => {
+test('5.3 世界指标补齐：EP/RP 速率、模块数、升级总数都达标', () => {
   const S = defaultState();
   const r = fillChapterResources(S, 3);
-  const techIds = new Set(TECHS.map(t => t.id));
-  const buildingIds = new Set(V21_BUILDINGS.filter(b => b.via !== 'upgrade').map(b => b.id));
-  const count = Object.keys(S.tech).length + Object.keys(S.unlockedBuildings).length;
-  assert.ok(count >= 8, `techCount 应 ≥8，实际 ${count}`);
-  assert.ok(r.fields.techCount >= 8, '返回值应记录最终 techCount');
-  assert.ok(!r.fields.techCountCapped, '当前数据（6 科技 + 34 建筑）足够，不应标记上限不足');
-  for (const id of Object.keys(S.tech)) assert.ok(techIds.has(id), `科技 id 必须真实：${id}`);
-  for (const id of Object.keys(S.unlockedBuildings)) assert.ok(buildingIds.has(id), `建筑 id 必须真实：${id}`);
-  assert.ok(!('rp_distill' in S.unlockedBuildings), 'via:upgrade 的 rp_distill 不应写进 unlockedBuildings');
+  const gate = chapterGateOf(3);
+  assert.ok(S._epRate5d >= gate.epRate, `EP 速率应 ≥ ${gate.epRate}`);
+  assert.ok(S._rpRate5d >= gate.rpRate, `RP 速率应 ≥ ${gate.rpRate}`);
+  assert.ok(worldModulesOf(S) >= gate.worldModules, `模块数应 ≥ ${gate.worldModules}`);
+  assert.ok(r.fields._epRate5d > 0, '返回值应记录速率补齐');
 });
 
-test('特殊条件：ch18 end_shrine / ch21 dmmind / ch34 focus / ch4 prestige>=6', () => {
+test('特殊条件：ch18 end_shrine / ch21 riftEmber / ch34 focus / ch4 世界指标', () => {
   const s18 = defaultState();
   fillChapterResources(s18, 18);
   assert.ok(s18.buildings.end_shrine >= 1, 'ch18 应直接写 buildings.end_shrine=1');
@@ -74,7 +69,7 @@ test('特殊条件：ch18 end_shrine / ch21 dmmind / ch34 focus / ch4 prestige>=
 
   const s21 = defaultState();
   fillChapterResources(s21, 21);
-  assert.ok(s21.upgrades.dmmind >= 1, 'ch21 应写 upgrades.dmmind');
+  assert.ok(s21.riftEmber >= 10, 'ch21 应写 riftEmber ≥ 10');
   assert.equal(CHAPTERS[20].cond(s21), true);
 
   const s34 = defaultState();
@@ -84,7 +79,7 @@ test('特殊条件：ch18 end_shrine / ch21 dmmind / ch34 focus / ch4 prestige>=
 
   const s4 = defaultState();
   fillChapterResources(s4, 4);
-  assert.ok((s4.prestige || 0) >= 6, 'v4.6.0：ch4 的 prestige>=6 应成立（ES 改为第 5 章起发放）');
+  assert.ok(s4._epRate5d > 0, '5.3：ch4 由世界指标门判定');
   assert.equal(CHAPTERS[3].cond(s4), true);
 });
 
@@ -123,12 +118,11 @@ test('非法 targetChapter 钳制到 [1, CHAPTERS.length]，返回 fields 非空
   assert.ok(Object.keys(high.fields).length > 0, '钳制到末章后 fields 应非空');
 });
 
-test('console 推章后本章模块买得起：fillChapter(7) 的职级点 ≥ 集市买断价', () => {
+test('console 推章后不再需要为章节模块预留 PP（v5.3 集市删除）', () => {
   const S = defaultState();
   fillChapterResources(S, 7);
-  assert.ok(S.prestigePoints >= 5, `第 7 章应至少补到 5 PP（集市 5 PP 买断），实际 ${S.prestigePoints}`);
-  // 第 2 章不再需要为集市补 PP：当年 fillChapter(2) 只给 2 PP、集市要 5 PP 才点不动
+  assert.ok(S.prestigePoints >= 0, '第 7 章职级点合法');
   const s2 = defaultState();
   fillChapterResources(s2, 2);
-  assert.ok(s2.prestige >= 2 || s2.prestigePoints >= 1, 'ch2 条件仍成立');
+  assert.equal(CHAPTERS[1].cond(s2), true, 'ch2 世界指标条件成立');
 });

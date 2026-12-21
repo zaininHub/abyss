@@ -93,34 +93,7 @@ export const SPECIAL_TASKS = [
     triggered: false,
     line: 'any',
   },
-  // 线专属
-  {
-    id: 'sp_order_protocol',
-    name: '协议测试',
-    desc: '限时内完成指定次数的"重写"操作',
-    condition: (S) => S.storyline === 'line_order' && Object.keys(S.orderRewrites || {}).length >= 3,
-    reward: { rp: 5, msg: 'RP + 协议进度' },
-    triggered: false,
-    line: 'line_order',
-  },
-  {
-    id: 'sp_abyss_gaze',
-    name: '深渊凝视',
-    desc: '限时内让腐化达到指定数值并保持 60 秒',
-    condition: (S) => S.storyline === 'line_abyss' && (S.corruption || 0) >= 30,
-    reward: { dm: 2, msg: 'DM + 腐化共生体经验' },
-    triggered: false,
-    line: 'line_abyss',
-  },
-  {
-    id: 'sp_faith_mission',
-    name: '传教',
-    desc: '限时内招募指定数量的线程',
-    condition: (S) => S.storyline === 'line_faith' && S.cultists.length >= 50,
-    reward: { fa: 5, msg: 'FA + 圣殿建造折扣' },
-    triggered: false,
-    line: 'line_faith',
-  },
+  // v5.2.11：三条线专属特殊任务随故事线分支整体下线。
 ];
 
 // ========== 彩蛋定义（8个） ==========

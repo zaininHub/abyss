@@ -28,26 +28,22 @@ test('v2.8.30 政策链：选定 Lv.1 → 推进下一级（效果切换）→ �
   assert.equal(policyLv('faith'), 1);
 });
 
-test('v2.8.30 神权协议（line_faith）：全局 ×3 且信仰生产消耗 ×2', () => {
-  S.policies = {};
-  S.storyline = 'line_faith';
-  const g = globalMult();
-  S.storyline = 'default';
-  const d = globalMult();
-  assert.ok(g >= d * 3 * 0.99 && g <= d * 3 * 1.01, `line_faith 全局应 ×3（${d} → ${g}）`);
-  // 信仰 ×2（faithDrainPerSec 消耗同步翻倍，与 tick 同口径）
+test('v5.2.11 神权协议（line_faith）下线：信仰消耗不再有 line_faith 硬编码 ×2', () => {
+  // 旧档一律迁回 default，玩家无法再进入 line_faith；消费层的线专属硬编码已移除。
   S.religion = { unlocked: true, temple: 1, branch: 'sun', sun: true };
   S.faith = 100;
+  S.storyline = 'default';
   const f1 = faithDrainPerSec();
-  S.storyline = 'line_faith';
+  S.storyline = 'line_faith'; // 造一个已下线的历史状态：消费层不应再区分
   const f2 = faithDrainPerSec();
   S.storyline = 'default';
-  assert.ok(f2 >= f1 * 2 * 0.99 && f2 <= f1 * 2 * 1.01, `line_faith 信仰消耗应 ×2（${f1} → ${f2}）`);
+  assert.ok(Math.abs(f2 - f1) < 1e-9, `line_faith 信仰消耗不应再有 ×2（${f1} → ${f2}）`);
 });
 
-test('v3.0.3 研究升级：许愿池已移入设施（非 researchUpgs）；薪酬 desc 已去除「当前」括号', () => {
+test('v3.0.3 研究升级：许愿池已移入设施；v5.0 薪酬协商已删除', () => {
+  // v5.0 反馈：删除全部薪资减免来源——薪酬协商不再存在于 researchUpgs
   const wage = researchUpgs.find(x => x.id === 'rp_wage');
-  assert.ok(wage.desc.includes('-4%/s'), '薪酬协商 desc 应为 /s（无（当前）括号）');
+  assert.equal(wage, undefined, '薪酬协商已删除（薪资不再可减免）');
   // v3.0.3：wish_well 从 researchUpgs 移入 BALANCE.buildings（通用设施）
   const wish = researchUpgs.find(x => x.id === 'wish_well');
   assert.equal(wish, undefined, '许愿池不在 researchUpgs（已移入设施）');

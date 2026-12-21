@@ -11,17 +11,20 @@ import { S, save } from '../state.js';
 import { fmt } from '../core/format.js';
 import { toast } from '../core/runtime.js';
 import { accessCheck } from '../core/access.js';
-import { gateOpen, CHAPTER_GATES } from '../core/chapterGates.js';
+import { gateOpen, chapterAtLeast, SUB_CHAPTERS } from '../core/chapterGates.js';
 import {
   MIRROR_CONTRACTS, MIRROR_WAR_TECHS, MIRROR_COUNCIL, MIRROR_COUNCIL_ALL_BONUS,
   MIRROR_MERIT_PER_EP, warTechCost,
 } from '../data/mirror.js';
 
 export function ensureMirror() {
-  if (!S.mirror || typeof S.mirror !== 'object') S.mirror = { merit: 0, techs: {}, seen: {}, allSeen: false };
+  if (!S.mirror || typeof S.mirror !== 'object') S.mirror = { merit: 0, meritTotal: 0, techs: {}, seen: {}, allSeen: false };
   if (!S.mirror.techs || typeof S.mirror.techs !== 'object') S.mirror.techs = {};
   if (!S.mirror.seen || typeof S.mirror.seen !== 'object') S.mirror.seen = {};
   if (typeof S.mirror.merit !== 'number') S.mirror.merit = 0;
+  // v5.2.0：累计战功用「历史最高余额」兜底旧档——旧档没有该字段，无法还原真实累计，
+  //   用当前余额作下界（保证老玩家不因升级背约）。
+  if (typeof S.mirror.meritTotal !== 'number') S.mirror.meritTotal = S.mirror.merit || 0;
   if (typeof S.mirror.allSeen !== 'boolean') S.mirror.allSeen = false;
   if (!S.mirrorRun || typeof S.mirrorRun !== 'object') {
     S.mirrorRun = { contract: null, base: 0, council: null, meritBasis: 0 };
@@ -34,8 +37,8 @@ export function ensureMirror() {
 export function mirrorVisible() {
   return gateOpen('mirror', S) && (S.prestige || 0) >= 1;
 }
-export function warUnlocked() { return gateOpen('mirrorwar', S); }
-export function councilUnlocked() { return gateOpen('mirrorcouncil', S); }
+export function warUnlocked() { return chapterAtLeast(SUB_CHAPTERS.mirrorwar, S); }
+export function councilUnlocked() { return chapterAtLeast(SUB_CHAPTERS.mirrorcouncil, S); }
 
 export function contractDef(id) {
   return MIRROR_CONTRACTS.find((c) => c.id === id) || null;
@@ -78,7 +81,9 @@ export function syncMirrorMerit() {
   const basis = typeof S.mirrorRun.meritBasis === 'number' ? S.mirrorRun.meritBasis : (S.runEarned || 0);
   const delta = (S.runEarned || 0) - basis;
   if (delta <= 0) return;
-  S.mirror.merit += delta * MIRROR_MERIT_PER_EP * meritRateMult();
+  const gained = delta * MIRROR_MERIT_PER_EP * meritRateMult();
+  S.mirror.merit += gained;
+  S.mirror.meritTotal += gained; // v5.2.0：累计口径（职守读这个，消费科技不掉进度）
   S.mirrorRun.meritBasis = S.runEarned || 0;
 }
 
@@ -168,9 +173,8 @@ export function renderMirror(container) {
   if (!container) return;
   ensureMirror();
   if (!mirrorVisible()) {
-    container.innerHTML = `<div class="panel" style="padding:14px">
-      <h3 style="margin-top:0;color:var(--dim)">🪞 镜像尚未接通</h3>
-      <p style="font-size:13px;line-height:1.9;color:var(--text-2)">推进到第 ${CHAPTER_GATES.mirror} 章后，另一条时间线的你会发来第一次通讯。</p></div>`;
+    // v5.4.7：未解锁时整个镜像入口不显示，不在页内留空壳或占位文案。
+    container.innerHTML = '';
     return;
   }
 
@@ -192,12 +196,10 @@ export function renderMirror(container) {
       style="display:block;width:100%;text-align:left;margin-bottom:6px;font-size:12px">
       ${x.name} <span style="color:var(--text-3)">· ${x.desc} → 全局 ${pctText(x.pct)}</span></button>`).join('');
   }
-  html += card('① 镜像契约', '每局只能签一份，条件持续判定，达成即生效；晋升后作废。', cbody);
+  html += card('① 镜像契约', '每局限签一份，达成后本局生效，晋升作废。', cbody);
 
-  // ② 算力战争
-  if (!warUnlocked()) {
-    html += card('② 算力战争', `第 ${CHAPTER_GATES.mirrorwar} 章解锁：镜像开始截取你的算力，战功可换永久军备。`, '');
-  } else {
+  // ② 算力战争（v5.4.7：未解锁不显示占位卡）
+  if (warUnlocked()) {
     const rows = MIRROR_WAR_TECHS.map((t) => {
       const lv = warLevel(t.id);
       const maxed = lv >= t.cap;
@@ -213,10 +215,8 @@ export function renderMirror(container) {
     html += card('② 算力战争', '本局产出的一部分被镜像截为战功（跨转生保留）。', rows);
   }
 
-  // ③ 三方议会
-  if (!councilUnlocked()) {
-    html += card('③ 三方议会', `第 ${CHAPTER_GATES.mirrorcouncil} 章解锁：三个你坐下来分算力。`, '');
-  } else {
+  // ③ 三方议会（v5.4.7：未解锁不显示占位卡）
+  if (councilUnlocked()) {
     const cur = councilPick();
     const seats = MIRROR_COUNCIL.map((x) => {
       const on = cur && cur.id === x.id;

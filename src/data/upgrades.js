@@ -1,5 +1,6 @@
 // 升级模块（v2.0：前期数值与资源建筑改由 balance.js 驱动；新增数据熔炉与净化节点）
 import { BALANCE, FP_BALANCE } from './balance.js';
+import { RACE } from './racing.js'; // v5.2.1：P房 / 无限下探的 DM 价单一真源
 
 const B = BALANCE;
 
@@ -15,8 +16,8 @@ export const UPGRADES = [
   // v3.4.6 反馈⑫：曲线整体对调——前期备用粮仓（12K 首购 +4,000/级 ×1.18、20 级封顶、先解锁），
   //   后期存储节点（45K 首购 +12,000/级恒定、无限级）
   //   单位价口径：粮仓 L1 3.00 EP/点（×1.229/级上探）→ 存储节点 L1 3.75 EP/点（×1.20/级）
-  {id:'reserve_bin',name:'备用粮仓',base:B.reserveBin.base,growth:B.reserveBin.growth,maxLevel:B.reserveBin.maxLevel,cps:0,cat:'D',desc:'EP 存储上限 +4,000/级（逐级 +18%，前期防死锁关键件，20 级封顶）'},
-  {id:'storage',name:'存储节点',base:B.storage.base,growth:B.storage.growth,cps:0,desc:'EP 存储上限 +12,000/级（逐级 +15%，无限级）'},
+  {id:'reserve_bin',name:'备用粮仓',base:B.reserveBin.base,growth:B.reserveBin.growth,maxLevel:B.reserveBin.maxLevel,cps:0,cat:'D',desc:'EP 存储上限 +4,000/级（逐级 +18%，20 级封顶）'},
+  {id:'storage',name:'存储节点',base:B.storage.base,growth:B.storage.growth,cps:0,desc:'EP 存储上限 +6,000/级（逐级 +10%，无限级）'},
   // v2.8.27 ②：全资源存储上限建筑（EP 购买，主商店「存储与资源建筑」统一入口）
   // v3.4.4 反馈①：上限改「逐级扩容」——首级 +400 起、逐级 +15%（economy.VAULT_CAP_GROWTH），买得越深单级增量越大
   {id:'rp_vault',name:'矩阵存储库',cat:'D',unlimited:true,base:1.2e5,growth:1.5,cps:0,fx:{key:'rpCapAdd',value:400},desc:'RP 上限逐级扩容（首级 +400，逐级 +15%）'},
@@ -77,46 +78,67 @@ export const UPGRADES = [
   //   与「班组消耗 ≈ 产出的 2/3」新口径冲突（减成本项会让消耗重新掉下去），且该组 5 项全部限购后
   //   只剩一列无效按钮。旧档已购的减耗效果仍按字段生效（见 economy.staffSalaryPerSec 的兼容分支）。
   // 保留「产出强化」两项：CPU 超频 / GPU 加速（限购，加成随级乘算）
-  {id:'cpu',name:'CPU 超频',base:30000000.0,growth:1.9,cps:0.0,maxLevel:3,cat:'thread',desc:'所有线程产出 +50%/级'}, // v3.4.7 ①：限购 3 级；④：6e7 → 3e7
-  {id:'gpu',name:'GPU 加速',base:60000000.0,growth:1.9,cps:0.0,maxLevel:2,cat:'thread',desc:'所有线程产出 +100%/级'}, // v3.4.7 ①：限购 2 级；④：6e9 → 6e7
+  {id:'cpu',name:'CPU 超频',base:30000000.0,growth:1.9,cps:0.0,maxLevel:3,cat:'thread',desc:'所有线程产出 +25%/级'}, // v5.0：加成减半，售价不变 // v3.4.7 ①：限购 3 级；④：6e7 → 3e7
+  {id:'gpu',name:'GPU 加速',base:60000000.0,growth:1.9,cps:0.0,maxLevel:2,cat:'thread',desc:'所有线程产出 +50%/级'}, // v5.0：加成减半，售价不变 // v3.4.7 ①：限购 2 级；④：6e9 → 6e7
   // v2.7.4 ⑥：新增阶段仓库（via upgrade 直读并入上限；链序披露天然分阶段——前期备用粮仓、后期深井仓储）
   // v3.4.4 反馈②：按价格重排「前期存储节点 → 后期备用粮仓」
   //   存储节点 3.00 EP/点（L1）· 每级单价 ×1.229（增量也涨）→ L20 150 EP/点
   //   备用粮仓 3.75 EP/点（L1）· 每级单价 ×1.20（增量恒定 12K）→ L11 起反超、L20 只要 120 EP/点
   //   深井仓储 2.25 EP/点（L1）· 每级单价 ×1.22 → 后期大宗扩容（原 5e4 换 +80 万 = 0.06 EP/点，比存储节点便宜 48 倍，本次一并纠正）
   // v3.4.6 反馈⑫：备用粮仓定义上移至存储节点之前（链序：粮仓先解锁先显示）；深井仓储仍为终局大宗
-  {id:'deep_bin',name:'深井仓储',base:B.deepBin.base,growth:B.deepBin.growth,cps:0,cat:'D',desc:'EP 存储上限 +800,000/级（逐级 +15%）'},
+  {id:'deep_bin',name:'深井仓储',base:B.deepBin.base,growth:B.deepBin.growth,cps:0,cat:'D',desc:'EP 存储上限 +500,000/级（逐级 +10%）'},
   // 探采平台：v3.7.3 反馈⑥——载具只消耗 EP 换取 DM，不再提供 EP 基础产出（cps 恒 0）。
-  // 载具协议（dmprotocol）改为提升 DM 采集速率（见 economy.vehicleRateMult），不再乘 CPS。
+  // v5.3.1：载具协议（dmprotocol）整组删除，载具只负责把 EP 换成 DM。
+  // v5.4.0：旧四档作为平台内部档位保留；对外售价改走 economy.probePlatformCost 的设施曲线，
+  //   这里的 base/growth 仅兼容旧购买入口与历史测试，不参与探采平台卡面定价。
   {id:'scooter',name:'外勤摩托队',base:1500.0,growth:1.30,cps:0,desc:'地面快速采集'},
   {id:'convoy',name:'装甲车队',base:150000.0,growth:1.30,cps:0,desc:'重装地面采集'},
   {id:'orbital',name:'轨道飞行器',base:15000000.0,growth:1.30,cps:0,desc:'近地轨道采集'},
   {id:'submersible',name:'深渊潜航器',base:1500000000.0,growth:1.30,cps:0,desc:'深海/深空潜航'},
-  // 深渊科技
-  {id:'dmsight',name:'深渊视觉',base:0.0,cps:0.0,dmCost:5,desc:'全局 +25%',cat:'dm'},
-  {id:'dmfeed',name:'深渊供能',base:0.0,cps:0.0,dmCost:20,desc:'事件奖励 +100%',cat:'dm'},
-  {id:'dmmind',name:'深渊心智',base:0.0,cps:0.0,dmCost:50,desc:'线程消耗 -40%',cat:'dm'},
-  // v1.3 模块 D 第 3 层：载具协议（20 DM 一次性，DM 采集速率 +50%）
-  {id:'dmprotocol',name:'载具协议',base:0.0,cps:0.0,dmCost:B.vehicles.protocolDmCost,desc:'所有载具产出 +50%',cat:'dm'},
+  // v5.3.1（用户 12-13）：P房三项全局/资源加成（深渊视觉 / 深渊供能 / 载具协议）整组删除——
+  //   P房只承载赛车链，不再给全局产出、事件奖励或 DM 采集加成。
+  // v5.2.1：赛车门禁 + 无限下探（买过赛车后才揭示，见 shop.js 的 dmRevealed）。
+  // v5.2.5（用户 12-12）：门禁项原名「P房」与所在分区标题「P房」重名（深渊页出现两个 P房），改名「地下赛事」。
+  {id:'pit_garage',name:'地下赛事',base:0.0,cps:0.0,dmCost:RACE.pitDmCost,desc:'开放赛车与自动比赛',cat:'dm'},
+  {id:'infinite_delve',name:'无限下探',base:0.0,cps:0.0,dmCost:RACE.delveDmCost,desc:'消耗 DM 参赛，胜出得余烬',cat:'dm',hidden:true},
+  // v5.3.1：自动维护从赛车面板移到 P房购买；买下后赛车面板顶栏才出现开/关滑块。
+  {id:'race_auto_maint',name:'自动维护',base:0.0,cps:0.0,dmCost:RACE.autoMaintDmCost,desc:'解锁赛车自动维护开关',cat:'dm',hidden:true},
+  // v5.2.21（用户 12-15 第 5 轮反馈）：自动参赛与自动维护同构——P房升级项解锁顶栏开关，不再按挡位单独买。
+  {id:'race_auto',name:'自动参赛',base:0.0,cps:0.0,dmCost:RACE.autoRaceDmCost,desc:'解锁赛车自动参赛开关',cat:'dm',hidden:true},
+  // v5.4.0（用户 12-16）：P房内存库容，避免玩家/AI 无上限囤内存。
+  {id:'race_mem_cap',name:'内存扩容',base:0.0,cps:0.0,dmCost:RACE.memCapDmCost,levelGrowth:RACE.memCapGrowth,maxLevel:RACE.memCapMaxLevel,desc:`内存上限 +${RACE.memCapStep}/级`,cat:'dm',hidden:true,alwaysShow:true},
   // v2.0 净化节点（矩阵腐化对策，EP 购买、可叠加，速率由 balance.js 配置）
   ...B.corruption.purifiers.map(p => ({
     id: p.id, name: p.name, base: p.base, cps: 0, cat: 'purifier', maxLevel: 3, dmCost: p.dmCost || false, desc: p.desc, // v2.8.21 ⑥：净化节点限购 3 级、DM 消耗（不耗 EP）
   })),
   // v3.12.3 反馈②：集市「回响刷新」按钮的解锁件——一次性 EP 购买，只在集市开张后出现在升级商店
-  { id: 'bazaar_echo', name: '回响账簿', base: 1200000000.0, growth: 1.0, cps: 0, cat: 'bazaar', maxLevel: 1,
-    desc: '解锁深渊集市的「回响刷新」（消耗 1 点深渊回响重掷摊位与汇率，不消耗 EP）' },
 ];
+
+// v5.2.0（反馈 11）：多级 DM 科技单价——一次性科技 maxLevel=1 时与旧口径逐字一致。
+// 不做脏值兜底：未定义 levelGrowth 的项按 1 倍直算，缺项（u 为空）返回 Infinity 由调用方拒绝。
+export function dmUpgradeCost(u, lv) {
+  if (!u) return Infinity;
+  const base = Number(u.dmCost);
+  if (!Number.isFinite(base) || base < 0) return Infinity;
+  const g = Number(u.levelGrowth);
+  const grown = Number.isFinite(g) && g > 1 ? Math.pow(g, Math.max(0, lv | 0)) : 1;
+  return Math.ceil(base * grown);
+}
+
+// 多级科技的等级上限（一次性解锁类默认 1 级）。
+export function dmUpgradeMax(u) {
+  if (!u) return 0;
+  const m = Number(u.maxLevel);
+  return Number.isFinite(m) && m > 0 ? Math.floor(m) : 1;
+}
 
 export function upgradeCost(u, count, costMultFn) {
   const mult = costMultFn ? costMultFn() : 1;
   return Math.ceil(u.base * Math.pow(1.15, count) * mult);
 }
 
-// v4.2.X：bulkCost / isUpgradeUnlocked 死导出已删除（全仓零调用）。
-// v3.12.3 反馈⑤：花「跨转生货币」买的升级必须跨转生保留。
-//   深渊科技（cat:'dm'，DM 购买）与净化节点（cat:'purifier'，DM 购买）的计价货币 DM 本身就是
-//   跨转生资产（不在本局重置清单里），一旦连升级一起清零，玩家会看到「DM 还在、买到的节点没了」。
-//   晋升 / 轮回两条路径共用本函数，避免两份清单漂移。
+// 5.3：净化节点按「大玩法」处理——节点等级/进度跨晋升保留，购买用的 DM 货币清零，
+//   再入场统一走 gameplay entry（记忆锚点可抵扣）。深渊科技（cat:'dm'）同样保留。
 export function crossRunUpgradeSubset(owned = {}) {
   const keep = new Set(UPGRADES.filter(u => u.cat === 'dm' || u.cat === 'purifier').map(u => u.id));
   const out = {};

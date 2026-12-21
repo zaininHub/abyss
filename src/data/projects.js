@@ -69,7 +69,7 @@ export const RES_PROJECTS = {
 import { MS_PER_DAY } from '../core/time.js'; // v4.8.12：任务时长/刷新冷却统一按游戏天
 
 export const MAX_PROJECTS = 3;
-export const PENDING_EXPIRE = 3600000; // 1小时（6 游戏天）
+export const PENDING_EXPIRE = 6 * MS_PER_DAY; // 6 游戏天（1 天 = 600 现实秒）
 // v4.8.12 反馈②：降低刷新频率——冷却由 1 游戏天提高到 2 游戏天（配合 2~30 天的分级任务时长）
 export const PROJECT_SPAWN_COOLDOWN = 2 * MS_PER_DAY;
 

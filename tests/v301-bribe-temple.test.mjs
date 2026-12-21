@@ -31,8 +31,8 @@ test('问题2+3：贿赂后腐化清零（非 50）+ 清除所有吞噬标记', 
   assert.ok(!src.includes('S.corruption = 50;'), '不再有腐化回落 50% 的旧逻辑');
   // 显式清除 collapsed（防刷新启动检查 main.js:if(S.collapsed||S._collapseChoicePending) showCollapseChoice()）
   assert.ok(/function resolve\(kind\)[\s\S]*?S\.collapsed = false/.test(src), 'resolve 显式清除 S.collapsed');
-  // 日志含"腐化已被深渊收回"
-  assert.ok(src.includes('腐化已被深渊收回'), '贿赂日志含"腐化已被深渊收回"');
+  // v5.0：手动点击类操作不写系统日志——贿赂确认日志已移除，仅保留成就 toast
+  assert.ok(!/log\(`贿赂深渊/.test(src), '手动点击不再写系统日志');
 });
 
 test('问题2：wiki.js 描述同步为"腐化清零"', () => {

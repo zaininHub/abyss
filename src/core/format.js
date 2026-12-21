@@ -1,5 +1,35 @@
 // 纯数值/时间格式化（无 S / 无 DOM 依赖）
 // 原定义在 economy.js，v3.6.1 抽出为公共内核：所有模块与 UI 构件统一引用，避免各面板自造格式化。
+import { SEC_PER_DAY } from './time.js';
+
+// ===== v5.2.0：游戏天速率口径（用户 12-11 反馈 9）=====
+// 游戏的节奏单位是「游戏天」（1 天 = SEC_PER_DAY 游戏秒）。内部仍按秒连续结算，
+// 但凡是给玩家看的长线速率（信仰、深渊物质、虚空碎片、余烬、赛车产出）一律折算成
+// 「每天多少」并保留一位小数——0.03/s 这种读数对玩家没有意义。
+export function perDay(perSec) {
+  return (Number(perSec) || 0) * SEC_PER_DAY;
+}
+/** 每秒速率 → 「X.X/天」。零值给 0.0，避免出现空白。 */
+export function fmtPerDay(perSec, digits = 1) {
+  return `${perDay(perSec).toFixed(digits)}/天`;
+}
+/** 每秒速率 → 玩家可读的「每天」数值（不含单位后缀）：小数保一位，大数走 K/M 两位小数。 */
+export function fmtRateValue(perSec) {
+  const d = perDay(perSec);
+  const a = Math.abs(d);
+  if (!(a > 0)) return '0';
+  if (a < 100) return d.toFixed(1);
+  return fmt(d);
+}
+/** 每秒速率 → 玩家可读的「每天」速率（如 1.4M/天）；卡面需要「X EP/天」时用 fmtRateValue 拼资源名。 */
+export function fmtRatePerDay(perSec) {
+  return `${fmtRateValue(perSec)}/天`;
+}
+
+/** 已经是「每天」口径的数值 → 「X.X/天」。 */
+export function fmtDayValue(perDayValue, digits = 1) {
+  return `${(Number(perDayValue) || 0).toFixed(digits)}/天`;
+}
 
 export function fmt(n) {
   if (!isFinite(n)) return '∞';
@@ -44,12 +74,13 @@ export function fmtLongDuration(sec) {
   return fmtTime(sec);
 }
 
-// 顶栏净流为负时的「预期 EP 耗尽时间」：0 / 负数 / 非法值显式兜底，其余复用长时段口径。
-// 命名刻意避开 rift.js 的 fmtEta（那是分钟级裂隙倒计时），本函数可输出天 / 小时级。
+// 顶栏净流为负时的「预期 EP 耗尽时间」：0 / 负数 / 非法值显式兜底。
+// 展示统一按游戏天口径（1 游戏天 = SEC_PER_DAY = 600 游戏秒），与顶栏速率 / 玩法计时一致。
 export function fmtDepletionEta(sec) {
   if (!Number.isFinite(sec)) return '—';
   if (sec <= 0) return '已耗尽';
-  return fmtLongDuration(sec);
+  const days = sec / SEC_PER_DAY;
+  return `${Math.max(0.01, days).toFixed(2)} 天`;
 }
 
 // 顶栏净流为负时的耗尽秒数：EP 余额 / 每秒净亏空。非有限或已耗尽返回 0（文案由 fmtEta 兜底）。

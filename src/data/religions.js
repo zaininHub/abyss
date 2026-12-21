@@ -7,6 +7,7 @@ import { relicMult } from './relics.js'; // v2.7.0：永暗祷文——信仰产
 import { FP_BALANCE } from './balance.js'; // v3.12.10 ③：FP 节奏基准（产出 / 上限同源）
 import { geomSeriesSum } from '../core/pricing.js'; // 仓库逐级增量统一走几何级数原语
 import { coreFpPerSec } from './faithBuildings.js'; // v4.8.7：共同香火通用建筑 FP 产出
+import { shapeFaithMult } from './shapes.js'; // v5.x 异形·信条：信仰产出成长加成
 
 // 圣印（升级点）：随进度解锁等级上限——基础 3 / RP 后 5 / DM 后 8 / ES 后 10
 export function sealMaxLevel() {
@@ -20,8 +21,16 @@ export function sealMaxLevel() {
 }
 
 // v3.12.12 反馈②：圣印 FP 消耗大幅提高——起步 500 → 4000（×2.9/级不变），压低早期连点、拔高终局门槛
+// v5.2.7（用户 12-12「先处理消耗端」）：第 2 级起成本封顶在「当前 FP 上限 × 0.85」。
+//   旧式 4000×2.9^lv 在 ch4/5 是 11,600 / 33,640，而 FP 上限只有 4,745——要装下得把圣龛升到
+//   15 级（8.4e8 EP，而 ch5 整章 EP 产量才 7.3e7）。结果圣印从第 2 级起结构性不可达：
+//   ch3 的 FP 消耗是 0、ch4/ch5 各只花掉 4,000，其余全部贴顶。FP 成了没有出口的死资源。
+//   首级仍固定 4,000：vowGrant 赠礼恰好买断首枚（v3.12.18 契约，不新增数值膨胀）。
+//   上限被圣龛/虚空祭坛拉到足够大之后，成本自动回到 2.9^lv 曲线，终局门槛不受影响。
 export function sealUpgradeCost(level) {
-  return Math.round(4000 * Math.pow(2.9, level));
+  const raw = Math.round(4000 * Math.pow(2.9, level));
+  if (level <= 0) return raw;
+  return Math.min(raw, Math.max(2000, Math.round(faithCap() * 0.85)));
 }
 
 // 圣所（信仰产出建筑）：EP 购买，每级 +0.01 信仰/s，无等级上限（v3.12.10 ③ 由 0.05 下调）
@@ -51,7 +60,7 @@ export function templeFaithPerSec() {
   if (flv > 0) r *= (1 + 0.10 * flv);
   // v4.8.7：共同香火通用建筑（香堂/修道院/篝火营地）——线内固定 FP 产出，不进全局乘区
   r += coreFpPerSec(S);
-  return r;
+  return r * shapeFaithMult(S);
 }
 
 // ===== v4.2.0 组织时代：神谕塔/圣战军已随八分支一同退役（功能并入 P3 对抗 / P4 产线） =====
@@ -59,34 +68,46 @@ export function templeFaithPerSec() {
 export function religionUnlocked() { return !!(S.religion && S.religion.unlocked); }
 
 // ===== v2.8.6 B1a：信仰 → 赞颂 → 虔诚 → 超验 → 隐密圣学（参考 KG Order of the Sun 四层转化） =====
-// 克制原则：转化收益软上限、超验成本指数涨、隐密圣学跨周期保留但解锁科技每轮重研
+// 克制原则：转化收益不设上限、超验成本指数涨、隐密圣学跨周期保留但解锁科技每轮重研
 export const PRAISE = {
-  thresholdRatio: 0.8,   // 信仰 ≥ 容量 80% 才可赞颂
-  rateBase: 1,           // 转化率基础
-  ratePerTranscend: 0.25,// 每超验层级 转化率 +0.25（叠乘于平方项：rate = 1 + 0.25×T²）
-  devPerSqrt: 0.02,      // 虔诚全局加成 = √虔诚 × 0.02（软上限）
-  devSoftCap: 0.40,      // 软上限 40%
-  devSoftAfter: 500,     // 虔诚 > 500 后衰减 50%
-  transcendBase: 100,    // 超验成本 100 × 2.2^层级
-  transcendGrowth: 3.0, // v2.8.30 ⑤：超验涨价（2.2→3.0，后期虔诚消耗更重）
+  rateBase: 0.1,         // 转化率基础（v5.5：FP→虔诚不再 1:1，下调为 10%）
+  ratePerTranscend: 0.05,// 每超验层级 转化率 +0.05（叠乘于平方项：rate = 0.1 + 0.05×T²）
+  devPerSqrt: 0.02,      // 虔诚全局加成 = √虔诚 × 0.02（虔诚本身与全局加成都无上限）
+  // 超验成本大幅上调：1000 × 4.0^层级（原 100 × 3.0^层级）
+  transcendBase: 1000,
+  transcendGrowth: 4.0,
 };
 export const SECRET_SANCTUMS = [
-  { id: 'black_sanctum', name: '黑曜圣所', needTranscend: 1, costEmberBase: 10, costEmberGrowth: 1.8, devGate: 10,
-    fx: { key: 'devCap', v: 0.10 }, desc: '虔诚加成软上限 +10%/座' },
-  { id: 'star_hall',     name: '星辰回廊', needTranscend: 3, costEmberBase: 50, costEmberGrowth: 1.8, devGate: 50,
-    fx: { key: 'faith', v: 0.10 }, desc: '信仰产出 +10%/座' },
-  { id: 'void_altar',    name: '虚空祭坛', needTranscend: 5, costEmberBase: 200, costEmberGrowth: 1.8, devGate: 200,
-    fx: { key: 'faithCap', v: 0.50 }, desc: '信仰存储上限 +50%/座' },
+  { id: 'black_sanctum', name: '黑曜圣所', needTranscend: 1, costFaithBase: 10, costFaithGrowth: 1.8, devGate: 10, maxLv: 10,
+    fx: { key: 'devMult', v: 0.15 }, desc: '虔诚全局加成 +15%/座' },
+  { id: 'star_hall',     name: '星辰回廊', needTranscend: 3, costFaithBase: 50, costFaithGrowth: 1.8, devGate: 50, maxLv: 10,
+    fx: { key: 'faith', v: 0.20 }, desc: '信仰产出 +20%/座' },
+  { id: 'void_altar',    name: '虚空祭坛', needTranscend: 5, costFaithBase: 200, costFaithGrowth: 1.8, devGate: 200, maxLv: 10,
+    fx: { key: 'faithCap', v: 1.00 }, desc: '信仰存储上限 +100%/座' },
 ];
 export function devotion() { return S.devotion || 0; }
 export function transcendLevel() { return (S.transcend) || 0; }
 export function secretSanctumLv(id) { return (S.secretSanctums && S.secretSanctums[id]) || 0; }
+export function secretSanctumMax(id) { return (SECRET_SANCTUMS.find(x => x.id === id) || {}).maxLv || 0; }
+export function secretSanctumMaxed(id) {
+  const max = secretSanctumMax(id);
+  return max > 0 && secretSanctumLv(id) >= max;
+}
+// 隐密圣学加成乘区（唯一真源）：按表内 fx.v × 座数生成 1 + bonus；无座数时恒为 1。
+export function secretSanctumFactor(id) {
+  const d = SECRET_SANCTUMS.find(x => x.id === id);
+  if (!d || !d.fx) return 1;
+  const lv = Math.min(secretSanctumLv(id), d.maxLv || secretSanctumLv(id));
+  return lv > 0 ? 1 + d.fx.v * lv : 1;
+}
+// 5.3：隐密圣学改为消耗 FP（原余烬改为 ×100 的 FP 口径），不再跨玩法消耗深渊子货币
 export function secretSanctumCost(id) {
   const d = SECRET_SANCTUMS.find(x => x.id === id);
   if (!d) return 0;
-  return Math.round(d.costEmberBase * Math.pow(d.costEmberGrowth, secretSanctumLv(id)));
+  const lv = Math.min(secretSanctumLv(id), d.maxLv || secretSanctumLv(id));
+  return Math.round(d.costFaithBase * 100 * Math.pow(d.costFaithGrowth, lv));
 }
-// 赞颂转化率 = 1 + 0.25 × 超验层级²（KG 风格：每层平方提升）
+// 赞颂转化率 = 0.1 + 0.05 × 超验层级²（KG 风格：每层平方提升）
 export function praiseRate() {
   const t = transcendLevel();
   return PRAISE.rateBase + PRAISE.ratePerTranscend * t * t;
@@ -105,8 +126,7 @@ export function faithCap() {
   //   直接读 S.religion.unlocked：data 层反向 import modules 的 religionUnlocked() 会成环。
   const grant = S.religion && S.religion.unlocked ? FP_BALANCE.vowGrant : 0;
   let cap = FP_BALANCE.capBase + grant + faithVaultBonus() + sealLevel() * FP_BALANCE.sealCapPerLv;
-  const va = secretSanctumLv('void_altar');
-  if (va > 0) cap *= (1 + 0.5 * va);
+  cap *= secretSanctumFactor('void_altar');
   return Math.round(cap);
 }
 
@@ -115,8 +135,7 @@ export function faithCapNextDelta() {
   const lv = (S.upgrades && S.upgrades.faith_vault) || 0;
   const cur = geomSeriesSum({ first: FP_BALANCE.capPerVaultLv, growth: FP_BALANCE.capVaultGrowth, n: lv });
   const next = geomSeriesSum({ first: FP_BALANCE.capPerVaultLv, growth: FP_BALANCE.capVaultGrowth, n: lv + 1 });
-  const va = secretSanctumLv('void_altar');
-  const mult = va > 0 ? (1 + 0.5 * va) : 1;
+  const mult = secretSanctumFactor('void_altar');
   return Math.round((next - cur) * mult);
 }
 
@@ -125,8 +144,7 @@ export function faithCapNextDelta() {
 // 虚空祭坛乘区按现有座数折算（与 faithCap 同式）；只用于 UI 提示，不参与任何购买判定。
 export function vaultLvFor(target) {
   const grant = S.religion && S.religion.unlocked ? FP_BALANCE.vowGrant : 0;
-  const va = secretSanctumLv('void_altar');
-  const mult = va > 0 ? (1 + 0.5 * va) : 1;
+  const mult = secretSanctumFactor('void_altar');
   const fixed = FP_BALANCE.capBase + grant + sealLevel() * FP_BALANCE.sealCapPerLv;
   for (let n = 0; n <= 400; n++) {
     const cap = Math.round((fixed + geomSeriesSum({ first: FP_BALANCE.capPerVaultLv, growth: FP_BALANCE.capVaultGrowth, n })) * mult);
@@ -140,13 +158,12 @@ export function fpCapFillSec() {
   const r = templeFaithPerSec();
   return r > 0 ? faithCap() / r : Infinity;
 }
-// 虔诚全局加成（软上限：≤40% 线性，超出部分 50% 衰减；黑曜圣所抬高软上限 +10%/座）
+// 虔诚全局加成 = √虔诚 × devPerSqrt × 黑曜圣所乘区（1 + 15%/座）；不设软上限。
 export function devotionMult() {
   const dev = S.devotion || 0;
   if (dev <= 0) return 1;
   let bonus = Math.sqrt(dev) * PRAISE.devPerSqrt;
-  let cap = PRAISE.devSoftCap * (1 + 0.10 * secretSanctumLv('black_sanctum'));
-  if (bonus > cap) bonus = cap + (bonus - cap) * 0.5; // 软上限后 50% 衰减
+  bonus *= secretSanctumFactor('black_sanctum');
   return 1 + bonus;
 }
 // 超验成本

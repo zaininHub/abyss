@@ -18,20 +18,20 @@ function mk(over = {}) {
     withTempLv: (_b, id, fn) => fn() + (id === 'rp_vault' ? 400 : 0) + (id === 'cache' ? 1 : 0)
       + (['cpu', 'gpu', 'subsist1', 'subsist2', 'subsist3', 'mem'].includes(id) ? 0.5 : 0),
     vaultCaps: Object.fromEntries(Object.entries(caps).map(([k, v]) => [k, () => v])),
-    vaultParts: { rp_vault: () => ({ floor: 5000, ratio: 0.25 }) },
     ...over,
   });
 }
 
-test('v4.6.2 仓库卡：本级增量口径 + 产出基座附注', () => {
+test('v4.6.2 仓库卡：只展示本级增量，不再拼产出基座等内部术语', () => {
   const d = mk();
   const s = d.storageDesc({ id: 'rp_vault' });
-  assert.equal(s, 'RP 上限 +400 · 产出基座 5.00K（EP 上限 +25%）');
+  assert.equal(s, 'RP 上限 +400');
+  assert.ok(!s.includes('产出基座'));
 });
 
-test('v4.6.2 仓库卡：本级已达上限时的兜底文案', () => {
+test('v4.6.2 仓库卡：增量被钳住时中性展示当前上限（v5.1 下线否定式文案）', () => {
   const d = mk({ withTempLv: (_b, _id, fn) => fn() });
-  assert.equal(d.storageDesc({ id: 'pt_vault' }), 'PT 上限 1.20K（本级已达上限）');
+  assert.equal(d.storageDesc({ id: 'pt_vault' }), 'PT 上限 1.20K');
 });
 
 test('v4.8.7 存储卡：只显示升级后的 EP 上限增量', () => {

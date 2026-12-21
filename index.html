@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>深渊效能工作台 v4.0.0</title>
+<title>工作台 v5.7.0</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/src/style.css">
 </head>
@@ -16,19 +16,16 @@
     <div class="stat" title="EP（能量点）：核心资源。点击英雄区或挂机产出获得。显示「当前 / 存储上限」；溢出上限会累积矩阵腐化，购买「备用粮仓/存储节点」或达成里程碑可扩容。"><b>⚡EP</b><span id="h-ep">0</span></div>
     <!-- v4.3.15 反馈⑤：「本局」累计 EP stat 已删除——晋升面板「本局累计」（#prg-run）已承载同口径，
          顶栏资源位拥挤；runEarned 数据仍是晋升结算真源，仅顶栏不再展示。 -->
-    <div class="stat" id="h-rank-stat" data-res-stat="rank"><b>职级</b><span id="h-rank">0</span></div>
+    <div class="stat" id="h-rank-stat" style="display:none" data-res-stat="rank"><b>职级</b><span id="h-rank">0</span></div>
     <div class="stat" id="h-rp-stat" data-res-stat="rp"><b>🔬RP</b><span id="h-rp">0</span></div>
-    <div class="stat" id="h-es-stat" data-res-stat="es"><b>💎ES</b><span id="h-es">0</span></div>
+    <div class="stat" id="h-es-stat" style="display:none" data-res-stat="es"><b>💎ES</b><span id="h-es">0</span></div>
     <div class="stat" id="h-faith-stat" data-res-stat="faith"><b>🙏FP</b><span id="h-faith">0</span></div>
     <div class="stat" id="h-pt-stat" data-res-stat="pt"><b>🍪PT</b><span id="h-pt">0</span></div>
     <div class="stat" id="devotion-stat" style="display:none" data-res-stat="devotion"><b>🙏虔诚</b><span id="h-devotion">0</span></div>
     <div class="stat" id="starcps-stat" style="display:none" data-res-stat="starcps"><b>🛰CPS</b><span id="h-starcps">0</span></div>
     <div class="stat" id="h-dm-stat" data-res-stat="dm"><b>🌀DM</b><span id="h-dm">0</span></div>
-    <div class="stat" id="ember-stat" style="display:none" data-res-stat="ember"><b>🔥余烬</b><span id="h-ember">0</span></div>
+    <div class="stat" id="h-merit-stat" style="display:none" data-res-stat="merit"><b>🏅战功</b><span id="h-merit">0</span></div>
     <div class="stat" id="vs-stat" style="display:none" data-res-stat="vs"><b>🌑VS</b><span id="h-vs">0</span></div>
-    <div class="stat" id="splinter-stat" title="湮灭残片：被深渊吞噬（崩溃）后强制转生获得 ×1。暂无消费用途，仅作保留（跨转生累计）。" style="display:none"><b>🧩湮灭残片</b><span id="h-splinter">0</span></div>
-    <!-- v4.2.X：轮回 stat 已移除；回响改由晋升结算获得，顶栏保留回响余额 -->
-    <div class="stat" id="echo-stat" title="深渊回响：晋升结算获得，跨晋升保留，每点全局产出 +5%。集市回响刷新、回响商店消耗它。" style="display:none"><b>🔮回响</b><span id="h-echo">0</span></div>
     <div id="h-buff" title="当前全局增益/减益：来自随机事件、裂隙拥抱、项目奖励等。"></div>
     <!-- v2.0 潮汐状态 -->
     <!-- v4.2.2 反馈④：潮汐顶栏只留「图标+相位名+倒计时」，加成明细改 DOM 气泡（bindTideTipPop 启动时移除本静态 title 防双弹） -->
@@ -115,12 +112,12 @@
   <!-- 主网格（v3.3.3 反馈②：四列布局——第一列任务/自动转化/裂隙/成就、第二列英雄/班组、中列标签页、右列日志/故事线/晋升） -->
   <div class="grid">
     <!-- 第二列：英雄 + 班组 -->
-    <!-- v3.3.3 反馈②：四列布局——第一列：任务版 / 自动转化 / 裂隙 / 成就 -->
+    <!-- v5.3.2 用户 12-16：四列布局——第一列：AI 助手 / 自动转化 / 裂隙 / 成就；右列：日志 / 故事线 / 任务版 / 晋升 -->
     <div class="first-col">
-      <!-- 任务版 -->
-      <div class="panel">
-        <h3>任务版</h3>
-        <div id="projects"></div>
+      <!-- AI 助手（v5.3.2 用户 12-16：从左侧第二列移到原任务版位置） -->
+      <div id="ai-card" class="panel ai-card" style="display:none">
+        <h3><span class="ai-title">🤖 AI 助手</span><span class="ai-assist-slot" data-ai-assist-slot></span><span class="ai-reserve-inline" data-ai-reserve-slot></span></h3>
+        <div id="ai-panel"></div>
       </div>
 
       <!-- 深渊裂隙（v3.3.8 反馈③：深入裂隙状态 + 矩阵腐化条自 hero 移入此处） -->
@@ -167,7 +164,7 @@
           <span class="next-recruit">
             <span id="staff-preview" class="nr-body" style="font-size:10.5px;color:var(--text-2)"></span>
           </span>
-          <button class="btn recruit-btn" id="hire-btn" title="招募一条产出线程：持续产出 EP，但每秒消耗薪资（薪资随线程数递增，单线程消耗封顶不超过产出）">
+          <button class="btn recruit-btn" id="hire-btn" title="招募一条产出线程：持续产出 EP，每秒消耗薪资">
             <span class="recruit-label">招募</span>
             <span class="recruit-cost mono" id="hire-cost">0</span>
           </button>
@@ -188,48 +185,50 @@
         </div>
         <!-- v2.0 EP 容量提示 -->
         <div id="ep-cap-hint" class="ep-cap-hint" style="display:none"></div>
-        <!-- v1.3 A：AI 助手面板（研究「AI 管理核心」后显示） -->
-        <div id="ai-card" class="panel ai-card" style="display:none">
-          <h3><span class="ai-title">🤖 AI 助手</span><span class="ai-assist-slot" data-ai-assist-slot></span><span class="ai-reserve-inline" data-ai-reserve-slot></span></h3>
-          <div id="ai-panel"></div>
-        </div>
-        <!-- v4.3.2 反馈①：AI 台账悬浮气泡（fixed DOM，取代 data-tip::after 的窄锚点竖排） -->
-        <div id="ai-tip-pop" class="wage-tip-pop ai-tip-pop" role="tooltip" aria-hidden="true"></div>
         <!-- v2.0 矩阵腐化进度条 -->
         <div id="abyss-collapse" style="display:none;margin:10px 0;padding:12px 16px;border:1px solid var(--red,#e5484d);border-radius:8px;background:rgba(229,72,77,.12);color:var(--red,#ff6b6b);font-size:12.5px;line-height:1.7"></div>
       </div>
 
-      <!-- v3.10.3：效能编排 + 班组合并为单一面板（完成 3 任务/1 晋升 或 ≥10 线程解锁其一即显示）；
-           从首列移至此处，避免与深渊裂隙卡互相挤压；编排控件在 #orchestration-panel，班组在 #crew-panel（siblings）
-           v4.2.2 反馈③：卡面标题删除——panel 内部已有「效能编排 / 相位共鸣」分块标题与班组概要行，
-           顶层「效能编排与班组」纯重复且与分块标题层级冲突 -->
-      <div class="panel" id="orchestration-card" style="display:none">
-        <div id="orchestration-panel"></div>
+      <!-- 5.x-alpha 反馈③：左二列从 AI 助手开始整体滚动（英雄区固定，助手/编排/班组同处一个滚动容器） -->
+      <div class="left-scroll">
+        <!-- v3.10.3：效能编排 + 班组合并为单一面板（完成 3 任务/1 晋升 或 ≥10 线程解锁其一即显示）；
+             从首列移至此处，避免与深渊裂隙卡互相挤压；编排控件在 #orchestration-panel，班组在 #crew-panel（siblings）
+             v4.2.2 反馈③：卡面标题删除——panel 内部已有「效能编排 / 相位共鸣」分块标题与班组概要行，
+             顶层「效能编排与班组」纯重复且与分块标题层级冲突 -->
+        <div class="panel" id="orchestration-card" style="display:none">
+          <div id="orchestration-panel"></div>
+        </div>
+        <!-- v4.6.66（用户 12-05 第 7 条）：班组/宗室独立成模块卡，与效能编排分开 -->
+        <div class="panel" id="crew-card" style="display:none">
+          <div id="crew-panel"></div>
+        </div>
       </div>
-      <!-- v4.6.66（用户 12-05 第 7 条）：班组/宗室独立成模块卡，与效能编排分开 -->
-      <div class="panel" id="crew-card" style="display:none">
-        <div id="crew-panel"></div>
-      </div>
+      <!-- v4.3.2 反馈①：AI 台账悬浮气泡（fixed DOM，取代 data-tip::after 的窄锚点竖排） -->
+      <div id="ai-tip-pop" class="wage-tip-pop ai-tip-pop" role="tooltip" aria-hidden="true"></div>
     </div>
 
     <!-- 中列：标签页 -->
     <div class="right-col">
       <div class="tabs">
         <!-- 大模块 tab 按解锁顺序从左往右排列（= CHAPTER_GATES 的真实门控章序；tests/v240-tab-order 锁定）：
-             商店/科技树（开局）→ 研究点 ch1 → 裂隙 ch1 → 遗物 ch1 → 异兽 ch2
-             → 宗教 ch3 → 政策 ch3 → 星图 ch4 → 集市 ch7 → 镜像 ch7（契约）→ 深潜 ch11。
-             v2.5.0：镜像协议（契约 ch7 / 算力战争 ch8 / 三方议会 ch9）接入，tab 与集市同章。
-             v2.4.1：按重排后的门禁重新排序（遗物随裂隙回到第 1 章、星图第 4 章、集市第 7 章）。 -->
+             商店/科技树（开局）→ 研究点 ch1 → 深渊（裂隙+遗物）ch1 → 异兽 ch2
+             → 宗教 ch3 → 政策 ch3 → 星图 ch4 → 镜像 ch7（契约）→ 深潜 ch11。
+             v5.3：集市整体下线。
+             v5.1.0-alpha：裂隙与遗物 UI 合并为「深渊」单页签——两分区同屏展示，玩法零改动；
+               #btn-rift-tab 为唯一可见入口并改名「深渊」，#btn-relics 保留为隐藏别名（兼容旧脚本 / 测试 / 程序化切换）。 -->
         <button class="btn on" id="btn-shop">商店</button>
         <button class="btn" id="btn-tech">科技树</button>
         <button class="btn" id="btn-rp">研究点</button>
-        <button class="btn" id="btn-rift-tab">裂隙</button>
+        <button class="btn" id="btn-rift-tab">深渊</button>
         <button class="btn" id="btn-relics">遗物</button>
+        <!-- v5.2.17（用户 12-15）：晋升面板内容拆分——回响/职级/深度/记忆抽成「档案」大模块，
+             与异兽平级的顶栏 tab；晋升任务留在右列常驻「晋升」面板。解锁同源（P3 + 晋升经济门槛），
+             未开启时由 syncPrestigePanelVisibility 整枚隐藏。 -->
+        <button class="btn" id="btn-archive">档案</button>
         <button class="btn" id="btn-pets">异兽</button>
         <button class="btn" id="btn-religion">宗教</button>
         <button class="btn" id="btn-policy">政策</button>
-        <button class="btn" id="btn-expedition">星图</button>
-        <button class="btn" id="btn-bazaar" title="深渊集市：富余资源换稀缺资源，汇率每 45 秒波动一次">集市</button>
+        <button class="btn" id="btn-expedition">星际</button>
         <button class="btn" id="btn-mirror">镜像</button>
         <button class="btn" id="btn-delve">深潜</button>
         <!-- v4.2.X：轮回 tab 已移除，回响商店并入晋升面板 -->
@@ -237,7 +236,6 @@
              保留隐藏桩元素与 switchTab 绑定（兼容程序化切换与既有测试） -->
         <button class="btn" id="btn-prestige" style="display:none">晋升</button>
         <button class="btn" id="btn-achievement" style="display:none">成就</button>
-        <button class="btn" id="btn-offline" style="display:none">离线</button>
         <button class="btn" id="btn-storyline" style="display:none">故事线</button>
       </div>
 
@@ -246,10 +244,11 @@
         <div class="tab-pane on" id="tab-shop">
           <!-- v2.3.1 ⑥（rev18 9.4）：bulk-bar 倍率条整节移除，购买固定 ×1 -->
           <div id="shop-list" class="shop-grid"></div>
+          <div id="global-queue" class="global-queue" style="display:none"></div>
           <!-- v3.3.1 反馈①②：灵感工坊 / 异兽孵化升级并入「设施」区（卡内只有购买与升级；开关分别在研究点/异兽页） -->
           <!-- v3.4.7 反馈⑥：升级商店中所有不能无限购买的（线程强化 7 件全部限购、效能建筑全部族内封顶）整体并入「设施」区——
                两个原标题仅当区内存在可无限购买的项时才显示（当前均为空 → 恒隐藏），有限项在设施区尾部继续按原分组渲染 -->
-          <h3 style="margin-top:12px" id="bld-title">设施</h3>
+          <h3 style="margin-top:12px" id="bld-title"><b>设施</b></h3>
           <div id="building-list" class="shop-grid"></div>
           <h3 style="margin-top:12px" id="thread-title" hidden>线程强化</h3>
           <div id="thread-shop" class="shop-grid"></div>
@@ -259,12 +258,11 @@
 
         <!-- 科技树 -->
         <div class="tab-pane" id="tab-tech">
-          <!-- v4.3.1 反馈④：页内「科技树」标题与 tab 名重复，已删；永恒矩阵/裂隙等级标题保留（各自独立区块） -->
+          <!-- v4.3.1 反馈④：页内「科技树」标题与 tab 名重复，已删。
+               v5.3.3（用户 12-16）：永恒矩阵整块迁入档案，科技页不再保留 ES 标题与卡片。 -->
           <div id="tech-tree" class="tech-grid"></div>
-          <h3 style="margin-top:12px" id="eternal-title">永恒矩阵（ES 购买）· 当前 <span id="tech-es" class="mono" style="color:var(--warn)">0</span> ES <span style="font-size:10.5px;color:var(--text-3);font-weight:400;margin-left:6px">主打 AI 能力与前期丝滑</span></h3>
-          <div id="eternal-list" class="tech-grid"></div>
           <!-- v4.3.14 反馈③：裂隙等级（EP + DM 无限升级）自科技树迁入裂隙模块（#rift-tab-panel），
-               科技树独立分类删除——rift-tech-title / rift-tech-list 挂载点移除，main.js 渲染时清空兜底 -->
+               科技树独立分类删除——abyss-rift-sec-title / rift-tech-list 挂载点移除，main.js 渲染时清空兜底 -->
         </div>
 
         <!-- v2.5 ④：研究点（RP 独立栏目，解锁唯一入口 = 购入矩阵存储库） -->
@@ -278,23 +276,18 @@
           <div id="family-upgrade-list" class="shop-grid"></div>
         </div>
 
-        <!-- 遗物（探采平台 + 深渊商店） -->
-        <div class="tab-pane" id="tab-relics">
-          <h3 id="vehicle-title">探采平台 <span id="v21-overflow-stat" style="font-size:12px;font-weight:400;color:var(--text-2)"></span></h3>
-          <div id="vehicle-collect" class="vehicle-collect" title=""></div>
-          <div id="vehicle-shop" class="shop-grid"></div>
-          <h3 style="margin-top:16px" id="dm-shop-title">深渊商店</h3>
-          <div id="dm-shop" class="shop-grid"></div>
-          <!-- v4.2.5 反馈①：「深渊遗物」补类目标题——此前遗物面板裸排在深渊商店之后且无 h3 边界，
-               深渊商店收起时 foldSiblings 会把遗物面板连带收起（越界误伤）；补标题后深渊商店
-               折叠到此处停止，遗物自身也获得与其他分区一致的 13px cyan 可折叠类目标题 -->
-          <h3 style="margin-top:16px" id="relic-title">深渊遗物</h3>
-          <div id="relics-panel" style="margin-top:16px"></div>
+        <!-- v5.1.0-alpha：遗物分区已并入「深渊」tab（见下方 #tab-rift-tab），
+             本空 pane 仅作为兼容别名保留（旧脚本 / 测试按 id 取节点），不再承载内容。 -->
+        <div class="tab-pane" id="tab-relics"></div>
+        <!-- 档案（v5.2.17）：与异兽平级的晋升档案大模块——回响商店 / 职级与开局协议 /
+             ES 深度节点 / 拾取记忆，模块内子页签分目录展示（晋升任务仍留在右列「晋升」面板）。 -->
+        <div class="tab-pane" id="tab-archive">
+          <div id="archive-panel"></div>
         </div>
         <div class="tab-pane" id="tab-pets">
-          <div id="pet-grid" class="pet-grid"></div>
-          <!-- v4.1.0：异形——组织常驻模块分区（随宗教组织解锁；未解锁组织时由 renderShapeGrid 清空） -->
-          <div id="shape-grid" class="pet-grid" style="margin-top:8px"></div>
+          <!-- 已显形异形并入异兽列表；未显形类目置底 -->
+          <div id="pet-grid" class="pet-grid" style="margin-top:8px"></div>
+          <div id="shape-grid" class="pet-grid"></div>
         </div>
 
         <!-- 星图 -->
@@ -311,12 +304,38 @@
         <div class="tab-pane" id="tab-delve">
           <div id="delve-panel"></div>
         </div>
+        <!-- 深渊 tab（v5.2.11）：参照星际做局部子页签——总览 / 赛车 / 裂隙。
+             v5.3.3（用户 12-16）：遗物并入总览，不再单独占一个子页。
+             v5.2.18（用户 12-15）：撤掉「探采」小分类并入总览；P房（深渊商店）移入赛车子页。
+             所有内部 id 与事件委托宿主原样保留，#btn-relics / #tab-relics 仍是隐藏别名。 -->
         <div class="tab-pane" id="tab-rift-tab">
-          <div id="rift-tab-panel"></div>
-        </div>
-        <!-- v3.0.0：深渊集市 -->
-        <div class="tab-pane" id="tab-bazaar">
-          <div id="bazaar-panel"></div>
+          <div id="abyss-subtabs"></div>
+          <div class="abyss-subpane on" data-abyss-subtab="overview">
+            <!-- 子资源余额行：由 renderRiftPanel 同步写入，常驻总览页 -->
+            <div id="abyss-subres"></div>
+            <!-- 探采平台（原「探采」子页并入总览）：探采开关 + 旧载具容器。
+                 无载具时 renderProbeSwitch 把标题与开关一起隐藏。 -->
+            <h3 class="abyss-cat" style="margin-top:12px;display:none" id="probe-title">探采平台</h3>
+            <div id="probe-switch-host"></div>
+            <!-- 旧载具容器留空壳仅为兼容旧 id 守卫（v523 专项断言其不可见）。 -->
+            <h3 class="abyss-cat" style="margin-top:16px;display:none" id="vehicle-title">探采平台 <span id="v21-overflow-stat" style="font-size:12px;font-weight:400;color:var(--text-2)"></span></h3>
+            <div id="vehicle-collect" class="vehicle-collect" title="" style="display:none"></div>
+            <div id="vehicle-shop" class="shop-grid" style="display:none"></div>
+            <!-- v5.3.3：遗物并入总览 -->
+            <h3 class="abyss-cat" style="margin-top:16px" id="relic-title">遗物</h3>
+            <div id="relics-panel" style="margin-top:8px"></div>
+          </div>
+          <div class="abyss-subpane" data-abyss-subtab="race">
+            <div id="race-panel" class="race-panel"></div>
+            <!-- P房（原「探采」子页移入赛车）：购车入口 #race-car-shop + 深渊科技 #dm-shop -->
+            <h3 class="abyss-cat" style="margin-top:16px" id="dm-shop-title">P房</h3>
+            <div id="race-car-shop" class="shop-grid" style="margin-bottom:8px"></div>
+            <div id="dm-shop" class="shop-grid"></div>
+          </div>
+          <div class="abyss-subpane" data-abyss-subtab="rift">
+            <h3 class="abyss-cat" style="margin-top:8px" id="abyss-rift-sec-title">裂隙强化</h3>
+            <div id="rift-tab-panel"></div>
+          </div>
         </div>
         <!-- v2.5.0：镜像协议（契约 / 算力战争 / 三方议会，7/8/9 章逐块解锁） -->
         <div class="tab-pane" id="tab-mirror">
@@ -325,27 +344,25 @@
       </div>
     </div>
 
-    <!-- 右列（v3.2.1 反馈④第三栏；v3.3.3 反馈②成就移至第一列）：日志 / 故事线 / 晋升（常驻可见） -->
+    <!-- 右列（v5.4.0）：任务版 / 日志 / 故事线（常驻可见）；v5.4.1 晋升并入「档案」 -->
     <div class="side-col">
-      <!-- 日志 -->
+      <!-- 任务版（v5.3.2 用户 12-16：原最左列移到右列；v5.3.3 用户 12-16：置顶） -->
+      <div class="panel projects-panel">
+        <h3>任务版</h3>
+        <div id="projects"></div>
+      </div>
+
+      <!-- 日志（v5.4.0 用户 12-16：与故事线对调，放到任务版下方） -->
       <div class="panel log-panel" id="log-panel">
         <h3 title="最近 20 条，刷新后仍保留">系统日志</h3>
         <div id="log-content" class="log-content"></div>
         <div id="log-resize" class="log-resize" title="拖拽调整日志高度" aria-hidden="true"></div>
       </div>
 
-      <!-- 故事线（原 tab-storyline，常驻右列；id 保留兼容 switchTab/测试）；v3.2.4 反馈①：点击标题收起/展开 -->
+      <!-- 故事线（原 tab-storyline，常驻右列最下方；id 保留兼容 switchTab/测试）；v3.2.4 反馈①：点击标题收起/展开 -->
       <div class="panel" id="tab-storyline">
         <h3 id="storyline-h3" style="cursor:pointer;user-select:none" title="点击收起 / 展开">故事线 <span class="sl-ind" style="color:var(--text-3)">▾</span><button class="sl-zoom" id="storyline-zoom" title="放大查看故事线" aria-label="放大查看故事线">⤢</button></h3>
         <div id="storyline-panel"></div>
-        <h3 style="margin-top:14px" id="crossroad-title">命运的岔路口 <span style="font-size:12px;font-weight:400;color:var(--text-2)">三选一立誓 · 可保持中立</span></h3>
-        <div id="crossroad-list" class="shop-grid"></div>
-      </div>
-
-      <!-- 晋升（原 tab-prestige，常驻右列） -->
-      <div class="panel" id="tab-prestige">
-        <h3>晋升</h3>
-        <div id="prestige-panel"></div>
       </div>
     </div>
   </div>
@@ -439,18 +456,25 @@
     </div>
   </div>
 
+  <!-- v5.0：星际征召结果弹窗——一次展示本次全部结果，按星级配色 -->
+  <div id="gacha-modal" class="modal" role="dialog" aria-modal="true" aria-label="星际征召结果">
+    <div class="modal-box gacha-modal-box">
+      <button class="modal-x" id="gacha-x" title="关闭">×</button>
+      <div class="gacha-modal-h" id="gacha-modal-h">星际征召结果</div>
+      <div id="gacha-modal-body" class="gacha-result-grid"></div>
+      <button class="btn" id="gacha-ok" style="width:100%;margin-top:12px">收下</button>
+    </div>
+  </div>
+
   <!-- v2.5 ⑥：暂停 / 离线恢复模态框（v3.2.1 反馈⑤：离线管理并入暂停界面） -->
   <div id="pause-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="pause-modal-title" aria-hidden="true">
     <div class="modal-box">
-      <h3 id="pause-modal-title" style="margin-top:0;color:var(--red)">系统暂停 · 模拟离线</h3>
+      <h3 id="pause-modal-title" style="margin-top:0;color:var(--red)">系统暂停</h3>
       <div id="pause-info" style="font-size:13px;line-height:2;margin:8px 0 14px"></div>
       <button class="btn" id="pause-resume" style="width:100%">恢复并结算</button>
-      <!-- v3.14.6：暂停（模拟离线）期间可操作快照管理——侧栏存档菜单整体搬入此处（main.js 搬家），恢复时归位 -->
+      <!-- v3.14.6：暂停期间可操作快照管理——侧栏存档菜单整体搬入此处（main.js 搬家），恢复时归位 -->
       <div id="pause-save-mount" style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px">
         <div class="save-list-label">快照管理</div>
-      </div>
-      <div id="tab-offline" style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px">
-        <div id="offline-panel"></div>
       </div>
     </div>
   </div>

@@ -84,7 +84,7 @@ test('T5 融合宠单轨：待命零贡献（不再残留等级乘区），出�
 test('T6 卡面单轨文案：出战型一行「出战 X +a%」，desc 无常驻括号', () => {
   base();
   const txt = P.petEffectText('hamster', S.pets.hamster);
-  assert.match(txt, /^出战 全局 \+\d+%$/, `单轨文案：${txt}`);
+  assert.match(txt, /^全局 \+\d+%$/, `单轨文案（出战态由滑块表达，不再标字样）：${txt}`);
   assert.ok(!/常驻/.test(txt), '出战型卡面不再显示常驻轨');
   assert.equal(PETS.find(p => p.id === 'ghost').desc, '出战 经验 +12%', '窥视者 desc 新值新格式');
   for (const def of PETS) {

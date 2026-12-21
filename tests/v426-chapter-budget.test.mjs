@@ -76,17 +76,22 @@ test('C1. 预算链：carry 锚点 + rush 推导满足晋升类章节门槛（v4
     `ch16 输出锚点 carry.prestige(${BUDGET[16].carry.prestige}) 应兜底覆盖 ch15 门槛 260`);
 });
 
-test('C2. ES 类门槛（11 章 >=150）可由章节奖励配额累计覆盖', async () => {
-  // v4.6.0：ES 只在第 5 章起发放，且每章有固定配额（6+3×ch）——不再依赖预算区间下界，
-  //   累计配额才是硬上限。这里锁住「配额累计足以跨过第 11 章门槛」这一可持续性前提。
+test('C2. 第 11 章改为世界指标门；ES 配额仍可累计（不再作为章节门槛）', async () => {
   const { esQuota } = await import('../src/data/rewardCaps.js');
   let es = 0;
   for (let n = 5; n <= 11; n++) es += esQuota(n);
-  assert.ok(es >= 150, `第 5~11 章 ES 配额累计 ${es} 应 ≥ 第 11 章门槛 150`);
+  assert.ok(es >= 150, `第 5~11 章 ES 配额累计 ${es} 应 ≥ 150（玩法深度钥匙仍够用）`);
   const { CHAPTERS } = await import('../src/data/chapters.js');
   const ch11 = CHAPTERS.find((c) => parseInt(c.id, 10) === 11);
   assert.ok(ch11 && typeof ch11.cond === 'function', '第 11 章应有可求值的 cond');
-  assert.ok(ch11.cond({ es: 150 }), '第 11 章 cond 在 es=150 时应成立');
+  assert.equal(ch11.cond({ es: 150 }), false, '5.3：纯 ES 存量不再放行第 11 章');
+  assert.equal(ch11.cond({
+    chapter: '10', _epRate5d: 1e9, _rpRate5d: 1e8, upgrades: { warmup_node: 200 },
+    cultists: [{ id: 't' }], projectsDone: 1, _riftSeen: true,
+    resDiscovered: { rp: true, pt: true, faith: true, dm: true },
+    tech: { deep_space: true }, religion: { unlocked: true }, delve: { unlocked: true },
+    mirror: { techs: { recycle: 1 } }, resonance: { enabled: true }, prestige: 1,
+  }), true, '第 11 章 cond 在世界指标达标后成立');
 });
 
 test('D1. 快照键 = CROSS_RUN_KEYS ∪ PROGRESS_KEYS（无遗漏无孤儿）', () => {

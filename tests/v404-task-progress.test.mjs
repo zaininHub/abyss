@@ -91,7 +91,7 @@ test('A3 端到端：「限时内累计获得 EP」任务真的会涨，达目�
   // 与 spawnProject 生成的 res/gain/ep 任务同结构
   S.projects = [{
     type: 'res', resKey: 'ep', metric: 'gain', name: '产能冲刺', desc: '限时内累计获得 EP',
-    goal: 500, progress: 0, startsAt: now, deadline: now + 30 * 60000,
+    goal: 500, progress: 0, startsAt: now, deadline: now + 30 * 600000,
     reward: { kind: 'ep', amount: 100 }, status: 'active', pendingAt: 0, base,
   }];
   const cps = eco.computeCps();

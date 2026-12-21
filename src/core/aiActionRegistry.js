@@ -37,23 +37,26 @@ export const AI_ACTION_GROUPS = Object.freeze([
 
 export const AI_ACTION_GROUP_KEYS = Object.freeze(AI_ACTION_GROUPS.map(g => g.key));
 
-// desc 直接作为开关 title 文案；节拍写「每决策周期」而非「每 5s」——
-// 实际间隔会被拟态矩阵 / 混沌触须缩短，旧文案「每 5s」与读侧不符（UI 准确性修复）。
+// desc 直接作为开关 title 文案；节拍写「每决策周期」——
+// 基础节拍为 150 秒（一个潮汐相位，每天 4 次），实际间隔会被拟态矩阵 / 混沌触须 / 永恒拟我缩短。
 export const AI_ACTIONS = Object.freeze([
   Object.freeze({
     id: 'upgrade', switchKey: 'autoUpgrade', name: '自动升级', group: 'basic',
-    crewSize: 1, crewMax: 1, cadence: 'decision',
-    desc: '每决策周期购买回本时间最短的产出项（成本 ÷ 边际 CPS，含全局乘数）；EP 低于预留线时暂停',
+    crewSize: 1, cadence: 'decision',
+    tipLabel: '自动购买工位升级',
+    desc: '每决策周期购买回本时间最短的「工位」升级（成本 ÷ 边际 CPS，含全局乘数）；EP 低于预留线时暂停',
   }),
   Object.freeze({
     id: 'hire', switchKey: 'autoHire', name: '自动招募', group: 'basic',
-    crewSize: 1, crewMax: 1, cadence: 'decision',
+    crewSize: 1, cadence: 'decision',
+    tipLabel: '自动购买线程',
     desc: '线程净产出为正且 EP ≥ 2×招募成本时自动招募；净产出为负自动停止',
   }),
   Object.freeze({
     id: 'claim', switchKey: 'autoClaim', name: '自动领取', group: 'basic',
     crewSize: 1, crewMax: 1, cadence: 'decision', maxPerCycle: Infinity,
-    desc: '任务完成进入待领取状态立即自动领取',
+    tipLabel: '自动领取任务',
+    desc: '任务完成进入待领取状态立即自动领取；占编上限 1 名助手',
   }),
   // v4.6.31 反馈②：异兽玩法（v4.6.28+）引入粮仓后，粮仓水位需要有人盯——补一个基础自动买粮。
   // v4.6.33 反馈：与自动购建同款——需在 RP 商店购买激活后才出现/生效。
@@ -61,16 +64,40 @@ export const AI_ACTIONS = Object.freeze([
     id: 'feed', switchKey: 'autoFeed', name: '自动买粮', group: 'basic',
     // v4.6.44 用户拍板：不限绑定人数（每名助手每次检查多囤 1 包）；频率另按「每游戏天一次」节流（ai.feedTimer）
     crewSize: 1, crewMax: Infinity, cadence: 'decision', // v4.6.41：绑定后才执行（0 占编不跑，解绑即关）
-    desc: '购买激活后：每游戏天检查一次，粮仓低于半仓时按绑定人数囤口粮（PT 消耗，满仓自动停）',
+    tipLabel: '自动购买口粮',
+    desc: '购买激活后：每天检查一次，粮仓低于半仓时按绑定人数囤口粮（PT 消耗，满仓自动停）',
+  }),
+  // v5.2.22（第 6 轮反馈）：新增 AI 升级项「自动买内存」——P房待维护赛车缺内存时自动补足（DM 消耗）。
+  //   与自动买粮同构：需在 RP 商店「AI 助手」一次性购买激活后才渲染 / 生效。
+  Object.freeze({
+    id: 'mem', switchKey: 'autoMem', name: '自动买内存', group: 'basic',
+    crewSize: 1, crewMax: Infinity, cadence: 'decision',
+    tipLabel: '自动购买内存',
+    desc: '购买激活后：P房待维护赛车缺内存时自动购买（每名助手每次 1 份，消耗 DM）',
+  }),
+  // v5.6：异兽零食自动化——每执行周期把通用零食与已拥有异兽的专用零食各尝试买一份，并自动投喂
+  Object.freeze({
+    id: 'snack', switchKey: 'autoSnack', name: '自动买零食', group: 'basic',
+    crewSize: 1, crewMax: Infinity, cadence: 'decision',
+    tipLabel: '自动购买零食',
+    desc: '每决策周期对所有零食（通用 + 已拥有异兽的专用）各尝试买一份；PT 不足或零食仓满自动停',
+  }),
+  Object.freeze({
+    id: 'snackFeed', switchKey: 'autoSnackFeed', name: '自动喂零食', group: 'basic',
+    crewSize: 1, crewMax: Infinity, cadence: 'decision',
+    tipLabel: '自动投喂零食',
+    desc: '每决策周期给每只可投喂的异兽投喂一次零食（优先专用；Lv≥5 且库存≥5 时按批量规则投喂）',
   }),
   Object.freeze({
     id: 'build', switchKey: 'autoBuild', name: '自动购建', group: 'advanced',
     crewSize: 1, cadence: 'decision', // v4.6.41：绑定后才执行（0 占编不跑，解绑即关）
-    desc: '每决策周期购买已解锁建筑（EP 成本最低优先，不低于预留线）；每名助手 1 栋',
+    tipLabel: '自动购买仓储区',
+    desc: '每个决策周期自动购买主商店「仓储区」中已解锁的建筑（不含工位与设施区）；EP 成本最低优先、不低于预留线，每名助手每周期 1 栋',
   }),
   Object.freeze({
     id: 'tech', switchKey: 'autoTech', name: '自动研究', group: 'advanced',
     crewSize: 1, cadence: 'decision', // v4.6.41：绑定后才执行（0 占编不跑，解绑即关）
+    tipLabel: '自动购买科技',
     desc: '每决策周期自动购买最便宜的已解锁科技（RP 消耗，至多 1 个/周期）',
   }),
 ]);
@@ -78,7 +105,7 @@ export const AI_ACTIONS = Object.freeze([
 export const AI_ACTION_IDS = Object.freeze(AI_ACTIONS.map(a => a.id));
 export const AI_ACTION_SWITCH_KEYS = Object.freeze(AI_ACTIONS.map(a => a.switchKey));
 
-// 需要 AI 助手编制的动作清单（开放且可用的动作 → 需占编）；所有 5 项都需编制。
+// 需要 AI 助手编制的动作清单（开放且可用的动作 → 需占编）；所有动作都需编制。
 // UI 提示、面板、30 天推演断言都从这里派生。
 export const AI_CREW_REQUIRED_IDS = Object.freeze(
   AI_ACTIONS.filter(a => a.crewSize > 0).map(a => a.id),
@@ -96,8 +123,8 @@ export function crewSizeOf(id) {
   const a = actionById(id);
   return a ? a.crewSize : 0;
 }
-// 每个动作的占编硬上限（v3.12.5 反馈②：基础三项各 1 名，多绑无意义——一次决策周期只跑一次）。
-// 未声明的动作视为「无上限」（进阶两项仍可按需多绑，用于提升单周期吞吐）。
+// 每个动作的占编硬上限：未声明视为「无上限」——每多绑定 1 名助手，
+// 该动作每决策周期（一潮汐一次）就多执行 1 次。
 export function crewMaxOf(id) {
   const a = actionById(id);
   if (!a) return 0;

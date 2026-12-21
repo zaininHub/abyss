@@ -40,12 +40,18 @@ test('R1b sp3 残留补结算静默（帧扫描不打日志）', () => {
 
 // ============ ② 裂隙科技门控 + 文案 ============
 
-test('R2a 裂隙科技树在余烬获取前不渲染 + 文案改「裂隙科技」', () => {
+test('R2a 裂隙升级树按「已见裂隙 / 余烬 / 已购」显隐 + 类目标题「裂隙强化」', () => {
   const src = stripComments(read('src/modules/rift.js'));
   assert.ok(/emberSeen\s*=\s*\(S\.riftEmber\s*\|\|\s*0\)\s*>\s*0/.test(src), '余烬获取判定缺失');
-  assert.ok(/if\s*\(emberSeen\)\s*\{/.test(src), '科技树未按余烬门控');
-  assert.ok(/「裂隙科技」|>裂隙科技</.test(src) || />裂隙科技<\//.test(src), '标题非「裂隙科技」');
-  assert.ok(!/>裂隙科技 · 余烬购买</.test(src), '旧标题「裂隙科技 · 余烬购买」残留');
+  assert.ok(/if\s*\(showSection\)\s*\{/.test(src), '科技树未按分区门控');
+  // v5.2.2：不再一次性铺开全部 11 项，按类递进揭示。
+  assert.ok(/visibleItems\('rift', S\)/.test(src), '裂隙强化应按类递进揭示');
+  assert.ok(/gdBar\(work\.pct/.test(src), '每个升级项应有游戏天进度条');
+  // v5.1.0-alpha 再反馈：标题从面板内 11px 小字升为 index.html 的 h3#abyss-rift-sec-title，并改名「裂隙强化」
+  const html = read('index.html');
+  assert.ok(/id="abyss-rift-sec-title">裂隙强化</.test(html), '类目标题应为「裂隙强化」（h3）');
+  assert.ok(/getElementById\('abyss-rift-sec-title'\)/.test(src), '面板应按门控显隐该标题');
+  assert.ok(!/裂隙科技/.test(stripComments(html)), 'index.html 不应残留旧名「裂隙科技」');
 });
 
 test('R2b VS 升级（echo/voidheart）在 VS 获取前隐藏', () => {
@@ -67,7 +73,7 @@ test('R3 两条 .btn:hover 规则都排除 tab-locked', () => {
 
 test('R4a 裂隙开启日志改「入口已开放」', () => {
   const src = stripComments(read('src/modules/rift.js'));
-  assert.ok(/探采平台与深渊商店入口已开放/.test(src), '日志未改入口语义');
+  assert.ok(/探采平台与 P房 入口已开放/.test(src), '日志未改入口语义（商店已更名 P房）');
   assert.ok(!/探采平台与深渊商店已解锁/.test(src), '旧「已解锁」文案残留');
 });
 
@@ -77,7 +83,7 @@ test('R4b 首裂不发 DM（firstRift 标记 + 结算分流）', () => {
   assert.ok(/r\.firstRift\s*\?\s*0\s*:\s*sealDmReward/.test(src), '结算未按首裂分流');
   // 深入按钮提示不再引导「裂隙封印获得 DM」
   assert.ok(!/购入首辆载具或通过裂隙封印获得/.test(src), '旧 DM 获取提示残留');
-  assert.ok(/购入首辆载具后经探采获得/.test(src), '新 DM 获取提示缺失');
+  assert.ok(/升级探采平台后经探采获得/.test(src), '新 DM 获取提示缺失');
 });
 
 // ============ ⑤ EP 上限提示按 RP 解锁态分流 ============

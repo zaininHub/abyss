@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { S } from '../src/state.js';
-import { CHAPTER_GATES } from '../src/core/chapterGates.js';
+import { CHAPTER_GATES, SUB_CHAPTERS } from '../src/core/chapterGates.js';
 import { accessCheck } from '../src/core/access.js';
 import {
   mirrorVisible, warUnlocked, councilUnlocked,
@@ -52,8 +52,8 @@ test('A1 tab 可见性与三块门禁：7 / 8 / 9 章各开一块', () => {
   S.chapter = '9';
   assert.equal(councilUnlocked(), true);
   assert.equal(CHAPTER_GATES.mirror, 7);
-  assert.equal(CHAPTER_GATES.mirrorwar, 8);
-  assert.equal(CHAPTER_GATES.mirrorcouncil, 9);
+  assert.equal(SUB_CHAPTERS.mirrorwar, 8);
+  assert.equal(SUB_CHAPTERS.mirrorcouncil, 9);
   Object.assign(S, keep);
 });
 
@@ -76,7 +76,7 @@ test('A2 契约：每局一份、条件持续判定、达成即进全局乘区',
   assert.equal(activeContract(), null);
 });
 
-test('A3 苦行者：不碰载具与深渊商店才成立；学者：研究项 ≥3', () => {
+test('A3 苦行者：不碰探采升级与 P 房科技才成立；学者：研究项 ≥6', () => {
   resetMirror();
   S.chapter = '7'; S.prestige = 5;
   S.upgrades = {};
@@ -86,14 +86,14 @@ test('A3 苦行者：不碰载具与深渊商店才成立；学者：研究项 �
   assert.equal(contractMet(), true, '一件载具都没买');
   S.upgrades = { scooter: 1 };
   assert.equal(contractMet(), false, '买了外勤摩托队就违约');
-  S.upgrades = { dmsight: 1 };
-  assert.equal(contractMet(), false, '买了深渊商店项也违约');
+  S.upgrades = { race_auto_maint: 1 };
+  assert.equal(contractMet(), false, '买了P房科技也违约');
   resetMirror();
   S.upgrades = {};
-  S.rpTheories = { a: 1, b: 1 };
+  S.rpTheories = { a: 1, b: 1, c: 1, d: 1, e: 1 };
   signContract('scholar');
-  assert.equal(contractMet(), false, '才 2 项研究');
-  S.rpTheories = { a: 1, b: 1, c: 1 };
+  assert.equal(contractMet(), false, '才 5 项研究');
+  S.rpTheories = { a: 1, b: 1, c: 1, d: 1, e: 1, f: 1 };
   assert.equal(contractMet(), true);
 });
 
@@ -153,8 +153,8 @@ test('A6 接线：乘区 / 帧结算 / 面板 / tab 四处都真的接上了', (
   assert.ok(fs.includes("'mirror',"), 'FRAME_SYSTEM_IDS 已登记');
   const main = src('src/main.js');
   assert.ok(main.includes("registerPanel({ key: 'mirror'"), '面板已注册');
-  // v2.6.0：tab 走三态（open / gated=??? / hidden）——镜像同样经 tabStage + accessStage 单源
-  assert.ok(/setTabStage\(document\.getElementById\('btn-mirror'\),\s*tabStage\(mirrorVisible\(\),\s*'mirror\.open'\)\)/.test(main), 'tab 三态读 mirrorVisible + accessStage');
+  // v5.4.7：镜像未解锁时整入口隐藏（不再展示 gated 的 ??? 按钮）
+  assert.ok(main.includes("setTabStage(document.getElementById('btn-mirror'), mirrorVisible() ? 'open' : 'hidden')"), '镜像未解锁时隐藏 tab');
   const html = src('index.html');
   assert.ok(html.includes('id="btn-mirror"') && html.includes('id="mirror-panel"'), 'DOM 挂载点存在');
   // 购买 / 选择入口统一走 accessCheck 策略表（与 v2.3.0 访问层同源）
@@ -168,7 +168,7 @@ test('A7 旧档兼容：缺 mirror / mirrorRun 时 ensureMirror 补默认值且�
   S.mirror = undefined;
   S.mirrorRun = undefined;
   const m = ensureMirror();
-  assert.deepEqual(m, { merit: 0, techs: {}, seen: {}, allSeen: false });
+  assert.deepEqual(m, { merit: 0, meritTotal: 0, techs: {}, seen: {}, allSeen: false });
   assert.equal(S.mirrorRun.contract, null);
   assert.equal(typeof S.mirrorRun.meritBasis, 'number');
 });

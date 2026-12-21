@@ -10,6 +10,7 @@ import { TIDE_ORCHESTRATION } from './core/orchestration.js';
 // v4.2.0：版本更新数据清洗（独立 _upgradeVer 标记，与 SAVE_VERSION 解耦）。
 //   chapterGates.js 不反向依赖 state.js，无循环。
 import { runUpgrades } from './core/chapterGates.js';
+import { MS_PER_DAY, gameNow } from './core/time.js'; // v5.2.22：旧档限时 buff 时长清洗（游戏钟口径）
 
 export const SAVE_KEY = 'abyss_idle_v2';
 export const SAVE_VERSION = 6;
@@ -20,13 +21,20 @@ export function defaultState() {
     ep: BALANCE.initialEp, rp: 0, es: 0, fa: 0, pt: 0, dm: 0,
     startedAt: Date.now(), // v3.6.0 方向⑦：模块解锁按游玩天数推进的基准（账号级，晋升不清）
     runStartedAt: Date.now(), // v4.8.12 反馈①：本局游戏天基准——晋升后归零，顶栏天数从第 0 天重新计
+    gameMs: Date.now(), // 5.3 游戏时钟：只在主循环运行时累加（暂停/离线冻结）
     // 统计
     totalClicks: 0, totalBuys: 0,
     runEarned: 0, allTimeEp: 0,
     // v3.10.2 ④：本局运行时快照（EP 上限时间基座 / 孵化消耗 EMA）。
     // 显式声明默认值，转生/轮回由 RUN_RUNTIME_KEYS 统一归零，避免跨局残留过高仓容。
     _rpOverflowSeen: false, _epCapBasisCps: 0, _epCapBasisSig: '',
+    // 5.3 章节门世界指标：EP/RP 的 5 游戏天滑动平均（本局运行时快照，晋升清零）
+    _epRate5d: 0, _rpRate5d: 0,
+    // 5.3 任务引导链：本章起点计数器快照（换章重算，晋升不清）
+    _chTaskBase: {},
     _hatchEma: 0, // v4.6.27：涓流计时器 _atriumTrickle/_ptTrickle 随满仓即停语义删除
+    // v5.1 5.3：建造队列（按游戏天推进；晋升清空）
+    _purchaseQueues: {},
     // 线程
     cultists: [], staffUnhappy: 0,
     // 升级/建筑
@@ -44,11 +52,16 @@ export function defaultState() {
     petXpMult: 1, petXpUntil: 0, fuseLuckUntil: 0,
     // 晋升/永恒
     prestige: 0, prestigePoints: 0, runTalent: null,
+    // 5.3 晋升层：PP 开局协议（本局）、记忆碎片（跨局）、拾取记忆窗口、ES 玩法深度节点
+    ppProtocol: {}, memoryShards: 0, memoryPick: null, depthNodes: {},
     eternal: {},
     // v2.8.4：湮灭残片（崩溃转生 +1，暂无消费用途，仅保留）+ 深渊遗存（轮回携带）+ RP 研究升级
     abyssSplinter: 0, relicLegacy: {}, rpTheories: {},
     // 离线
+    // v5.1.8：离线升级全部下线，offUpgrades 仅作旧档字段兼容（不再读取；见 core/returnGift.js）
     offUpgrades: {}, offHistory: [],
+    // v5.1.8 回归礼包：离线回来的一次性限时产出加成（mult 倍率 / until 游戏时钟毫秒）
+    returnGift: { mult: 1, until: 0 },
     gotOffline: false, lastOfflineSec: 0, lastOfflineGain: 0,
     // 任务版
     projects: [], projectsDone: 0,
@@ -59,17 +72,19 @@ export function defaultState() {
     _petBuys: {}, // v4.8.9：口粮/零食分档解锁计数（dry/meat/brew/snack，跨晋升保留）
     _projOnce: {}, // v2.8.0 反馈⑥：一次性任务 kind 的已刷记录（key = `${res}.${metric}`）
     // 探索/宗教
-    expeditions: [], expeditionsDone: 0, galaxyDone: {}, // v3.12.7 ⑦：按星系的探索回数（深空殖民入口门槛；星际里程碑已并入成就）
+    expeditions: [], expeditionsDone: 0, galaxyDone: {}, expeditionAuto: {}, // v3.12.7 ⑦：按星系的探索回数（深空殖民入口门槛；星际里程碑已并入成就）
     cosmos: { lv: {} }, // v3.0.3 后续反馈④：宇宙探索工程等级（本局制，晋升重置）
     chaptersUnlocked: {}, // v2.8.5 A3：故事线章节解锁持久化（图鉴）
     devotion: 0, transcend: 0, secretSanctums: {}, // v2.8.6 B1a：虔诚/超验/隐密圣学（跨周期）
     policies: {}, policyRerolls: {}, vowPolicyBoost: false, policyRuns: [], policyPickDay: -1, // v2.8.6 B2a：周期政策（每轮重选）+ 政策走向历史；v4.8.12：上次选择的本局游戏天（-1=本局未选，组间冷却）
     // v3.12.3 反馈②：摊位（lineup）/ 品质（quality）/ 30 分钟整体刷新计时器；旧档 shuffleTimer/regenTimer 已废弃
-    bazaar: { unlocked: false, trades: 0, refreshCount: 0, marketTimer: 0, rates: {}, stock: {}, quality: {}, lineup: [] }, // v3.0.0：深渊集市（成交笔数跨周期，摊位/库存/汇率每轮重置）
-    moduleUnlocks: { bazaar: false }, // v3.12.0 反馈⑬：首次晋升后用职级点买断的大模块（跨局保留）；v4.2.X 轮回项已移除
+    // v5.3：集市已删除，字段仅作旧档兼容读取，不再初始化/写入。
+    bazaar: undefined,
     religion: {}, faith: 0,
     // v2.5.0：镜像协议——跨转生层（战功 / 战争科技 / 已坐议席），本局层见 mirrorRun
-    mirror: { merit: 0, techs: {}, seen: {}, allSeen: false },
+    // meritTotal（v5.2.0）：累计入账战功，只增不减。职守/成就用累计口径——旧口径读余额时，
+    // 买一次战争科技就把「战功过千」进度打回 0，章内职守永远凑不满。
+    mirror: { merit: 0, meritTotal: 0, techs: {}, seen: {}, allSeen: false },
     // v2.5.0：镜像本局层（契约 / 议席 / 战功结算基准）——晋升清零，故不在 CROSS_RUN_KEYS
     mirrorRun: { contract: null, base: 0, council: null, meritBasis: 0 },
     // 事件
@@ -95,6 +110,10 @@ export function defaultState() {
     activeRift: null, riftsSealed: 0,
     riftEmber: 0, riftUpgrades: {}, riftExpedition: null,
     riftLevelTech: 0, // v3.3.9 反馈⑤：裂隙等级科技（EP+DM，科技树无限升级；跨转生保留）
+    // v5.2.1：P房 / 深渊赛车（本局制）——每档车实例、内存、自动解锁、20 场胜负窗口
+    racing: { cars: {}, chain: {}, mem: 0, auto: {}, autoMaint: false, rng: 1, round: { n: 0, wins: 0 }, totalRaces: 0, totalWins: 0 },
+    // v5.2.2：裂隙强化 / 遗物「逐项游戏天工期」——每条记录 { startMs, durDays }，按 track:id 索引。
+    abyssWork: { rift: {}, relic: {} },
     starCps: 0, fuelMode: false, // v3.4.6 反馈③：星际燃料 CPS（星图探索产出 · 宇宙探索/殖民升级货币 · 燃料模式持续燃烧加速全局）
     starRes: {}, // v3.6.0 方向⑧：按星系分组的星际专属资源（stardust/voidmite/dmite/plasma/exo）
     colonies: {}, // v3.6.0 方向⑤⑧：已建立的星系殖民地（键=星系 id，值=true → 该星系探索消耗 ×0.1、时间 ÷24）
@@ -131,7 +150,8 @@ export function defaultState() {
     // v3.11.3：crew = 每个动作「绑定（占编）」的助手数；开启自动占编 crewSize，关闭/解绑释放，不消耗。
     ai: { autoUpgrade: false, autoHire: false, autoClaim: false, reserve: BALANCE.ai.defaultReserve, timer: 0,
         autoBuild: false, autoBuildUnlocked: false,
-        autoTech: false, autoFeed: false, autoFeedUnlocked: false, assistants: 0, crew: {}, actionCounts: {}, _stallWarnAt: 0 },
+        autoTech: false, autoFeed: false, autoFeedUnlocked: false, autoMem: false, autoMemUnlocked: false,
+        autoSnack: false, autoSnackFeed: false, assistants: 0, crew: {}, actionCounts: {}, _stallWarnAt: 0 },
     // v2.8.21 ③：自动研究开关默认字段；v3.10.5：alloc 改 assistants（助手=一次性消耗品，无编队/槽位/按类型分配）
     // v3.11.2：删除 assistantsSpent / supplyTimer（不再消耗 / 不再补给）；_stallWarnAt 复用于「编制不足」告警节流。
     // 随 NESTED_DEFAULT_KEYS 里的 'ai' 自动兜底旧档，SAVE_VERSION 保持 6。
@@ -288,23 +308,14 @@ function migrateSave(raw) {
       teamwork:    { coop_hall: 3 },
       team2:       { team_temple: 2 },
       team3:       { super_team: 2 },
-      fuel_eff:    { eco_battery: 3 },
-      fuel2:       { eco_battery_2: 2 },
-      rp_first:    { exp_bench: 1 },
-      rp_boost:    { rp_distiller: 1 },
-      rp2:         { deep_lab: 1 },
-      rp3:         { theory_desk: 1 },
-      grand_rp:    { legend_institute: 2 },
-      // v3.4.5：offline_s/offline1/remote/grand_off/offline16/offline24 不再迁移——信号塔与延时缓存站已从效能建筑删除，
-      // 离线效率/上限改由离线升级（off_eff1~3 / off_cap1~2）提供
+      // v5.0：节能电池 I/II 与晋升奖励建筑（初探实验台等 5 座）已删除——旧科技→建筑迁移一并下线。
+      // v5.1.8：离线效率/上限改由「远程协作」基线 + 天赋/遗物/研究/镜像提供（离线升级已下线）
       patience:    { chance_sensor: 1 },
       event_boost: { chance_sensor_2: 1 },
       luck:        { lucky_nebula: 1 },
       event3:      { event_tide_lab: 1 },
       morale2:     { proj_supervisor: 1 },
       project2:    { proj_parallel: 1 },
-      prestige2:   { cycle_temple: 2 },
-      grand_pp:    { legend_rank_hall: 1 },
     };
     const target = {};
     for (const [tid, map] of Object.entries(TECH_MIGRATE_V21)) {
@@ -325,28 +336,12 @@ function migrateSave(raw) {
     data._v21Migrated = true; // main.js 启动时一次性 toast
   }
 
-  // v4 -> v5 迁移：岔路口升级项驱动重设计（PM §4.1 七类矩阵，架构方案 2.3 节）
-  // 判定只依赖 storyline 与 chapter 两个跨版本语义不变的字段；段内全状态基幂等（||默认 / Math.max 合成 / 条件赋值），
-  // 同一存档跑两次结果一致；写集合与 v3→v4 段零交集（v21 段只写 buildingsV21 表内 55 个 id，定向建筑 id 为 v2.2 新增）。
-  // 迁移合成本身不调 loadStoryline——线运行态注册统一由启动幂等链 ensureStorylineRuntime 完成（main.js）。
+  // v4 -> v5 迁移（v5.2.11 岔路口下线）：仅保留 familyUpgrades 跨转生档位补齐。
+  // 旧档即使带 storyline / crossroad 字段，也由启动幂等链 ensureStorylineRuntime 一律迁回 default 并清除定向建筑。
   if (fromVer < 5) {
-    data.crossroad = data.crossroad || 'inactive';
-    data.crossroadLockedBy = data.crossroadLockedBy || null;
+    data.crossroad = 'inactive';
+    data.crossroadLockedBy = null;
     data.familyUpgrades = data.familyUpgrades || {};
-    data.buildings = data.buildings || {};
-    const chNum = parseInt(String(data.chapter || '1'), 10) || 1;
-    const sl = data.storyline || 'default';
-    if (sl !== 'default') {
-      // 已选线档：locked + 合成对应定向建筑 1 级（幂等：已存在则不动）
-      data.crossroad = 'locked';
-      data.crossroadLockedBy = BALANCE.lineToCrossroad[sl] || null;
-      const bid = data.crossroadLockedBy;
-      if (bid) data.buildings[bid] = Math.max(data.buildings[bid] || 0, 1);
-    } else if (chNum >= 5) {
-      // 未选线已过第5章：open（中立路径合法）
-      data.crossroad = 'open';
-    }
-    // else：default + ch<5 → inactive（默认值即结论）
     data._v22Migrated = true;
   }
 
@@ -401,6 +396,13 @@ export function load() {
       }
     }
     const out = { ...defs, ...normalizeCrew(migrated), _version: SAVE_VERSION };
+    // 5.3 开局协议多选：旧档的单协议 { id, tier, gameplay } 迁移为映射表；空值归一为 {}
+    if (out.ppProtocol && typeof out.ppProtocol === 'object' && out.ppProtocol.id) {
+      const legacy = out.ppProtocol;
+      out.ppProtocol = legacy.id ? { [legacy.id]: { tier: Math.max(1, Math.floor(Number(legacy.tier) || 1)), gameplay: legacy.gameplay || null } } : {};
+    } else if (!out.ppProtocol || typeof out.ppProtocol !== 'object' || Array.isArray(out.ppProtocol)) {
+      out.ppProtocol = {};
+    }
     // v4.0.5：职级点必须是整数。历史版本 ppMult() 的 √2 / ×3 曾写出 1.41421356…，
     //   只在结算侧 round 挡不住已经落盘的旧档小数（顶栏会一直显示长小数），
     //   所以读取侧再收敛一次：旧档一次性变整数，新档本就不会产生小数。
@@ -415,6 +417,31 @@ export function load() {
     // v4.2.0：版本更新一次性清洗——清掉旧档宗教早解锁残留标记（_religionHintSeen），
     //   使宗教入口回到「章节门禁 + 真实解锁态」判定。独立 _upgradeVer 保证只清一次，
     //   玩家后续自己触发的标记不会被反复误删。
+    // v5.2.2：裂隙不再产余烬，余烬改由深渊赛车独家供给（约 1.2 / 游戏年），价格同步降到 1~5 量级。
+    //   旧档从封印/拥抱/深入攒下的余烬（实测可达 160+）若原样带入，会一次买穿全部强化，
+    //   前期长线节奏直接失效。按 10:1 折算并封顶 5（约 4 游戏年自然产量），一次性幂等迁移。
+    if (!out._emberV522) {
+      const legacy = Number(out.riftEmber) || 0;
+      if (legacy > 5) out.riftEmber = Math.min(5, Math.round(legacy) / 10);
+      out._emberV522 = true;
+    }
+    // v5.2.11：岔路口三选一立誓与三条故事线分支整体下线。
+    // 所有旧档（含已是 v6 的选线档）一律迁回默认线；三栋定向建筑 fx:null 本无数值，直接移除；
+    // 幂等：迁移后 crossroad=inactive / storyline=default，重复读取不再变化。
+    out.storyline = 'default';
+    out.crossroad = 'inactive';
+    out.crossroadLockedBy = null;
+    out.vowPolicyBoost = false;
+    if (out.buildings) {
+      for (const bid of ['order_pillar', 'abyss_anchor', 'faith_shrine']) delete out.buildings[bid];
+    }
+    // v5.2.22 反馈④：旧版事件曾用 Date.now() 墙钟写 buffUntil（与 v5.3 起的游戏钟 gameMs 双口径），
+    //   离线/暂停越久剩余时间被放大得越离谱（实报「产出-40%（196.18 游戏天）」）。
+    //   合法限时增益/减益上限 ≤ 9 游戏天（事件/任务/裂隙），超出 30 游戏天必为旧口径残留 → 直接到期清空。
+    const __gn = gameNow(out);
+    const __maxBuffMs = 30 * MS_PER_DAY;
+    if (Number(out.buffUntil) > __gn + __maxBuffMs) { out.buffUntil = 0; out.buffMult = 1; }
+    if (Number(out.clickBuffUntil) > __gn + __maxBuffMs) { out.clickBuffUntil = 0; out.clickBuffMult = 1; }
     runUpgrades(out);
     return out;
   } catch (err) {

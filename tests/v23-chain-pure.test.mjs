@@ -20,7 +20,7 @@ const byFlag = (it) => it.bought;
   rec('P2 新档 chainNextIdx = 0（链头即唯一可购位，K=1）', sp.chainNextIdx === 0 && sp.K === 1);
 }
 {
-  for (const [mod, n] of [['thread', 7], ['vehicles', 4], ['dm', 4], ['v21', 51], ['eternal', 14], ['offline', 4]]) {
+  for (const [mod, n] of [['thread', 7], ['vehicles', 4], ['dm', 4], ['v21', 51], ['eternal', 14]]) {
     const sp = chainSplit(mod, mk(n), byFlag, S);
     rec(`P3 ${mod} 新档首屏恒 1（共 ${n} 项，K=p+1 无模块差异）`, sp.K === 1 && sp.visible.length === 1, `K=${sp.K}`);
   }

@@ -11,7 +11,7 @@
 export const CHAPTER_UNLOCKS = Object.freeze([
   // 第 1 章：基础循环 + 「深渊」这条长线的两个入口（裂隙首现于 8 线程 + 10 分钟）
   { chapter: 1,  id: 'workbench', name: '工作台 / 线程 / 商店', announce: '工作台、线程与商店已就位', base: true },
-  { chapter: 1,  id: 'rift',      name: '深渊裂隙 / 探采平台', announce: '深渊裂隙睁开，探采平台可以买载具换 DM 了' },
+  { chapter: 1,  id: 'rift',      name: '深渊裂隙 / 探采平台', announce: '深渊裂隙睁开，探采平台可以开采 DM 了' },
   { chapter: 1,  id: 'relics',    name: '深渊遗物',            announce: '深渊遗物苏醒，DM 有了长线去处' },
   // 第 2 章：异兽线（饵料仓库 = PT 入口；锚点仍是 PT 本人，不做章节硬门禁）
   { chapter: 2,  id: 'pets',      name: '异兽 / 饵料仓库（PT）', announce: '饵料仓库出现，异兽与 PT 线开启' },
@@ -19,17 +19,14 @@ export const CHAPTER_UNLOCKS = Object.freeze([
   { chapter: 3,  id: 'religion',  name: '宗教',                announce: '信仰苏醒——宗教面板可唤醒信仰' },
   { chapter: 3,  id: 'policy',    name: '周期政策',            announce: '周期政策开放——集结分身，自主立法' },
   // 第 4 章：星图（含探采高级：深渊商店 + 后三档载具）+ 首次晋升留下的跨局货币 ES
-  { chapter: 4,  id: 'starchart', name: '星图 / 探采高级',      announce: '星图接入：远征队可以出发，深渊商店与高级载具解锁' },
+  { chapter: 4,  id: 'starchart', name: '星际 / 探采高级',      announce: '星际接入：远征队可以出发，科技与探采平台高级等级解锁' },
   { chapter: 4,  id: 'es',        name: '永恒碎片（ES）',      announce: '永恒碎片沉淀——晋升开始留下跨局货币' },
-  // 第 5 章：分支岔路 + 相位共鸣（共鸣前置只是项目/晋升，压到 10 章纯属排期浪费）
-  { chapter: 5,  id: 'crossroad', name: '岔路口',              announce: '命运的岔路口出现——深渊已在低语中显形' },
+  // 第 5 章：相位共鸣（岔路口 v5.2.11 下线；共鸣前置只是项目/晋升，压到 10 章纯属排期浪费）
   { chapter: 5,  id: 'resonance', name: '相位共鸣',            announce: '相位共鸣接入编排卡——另一个你开始共振' },
   { chapter: 6,  id: 'transcend', name: '超验 / 隐密圣学',     announce: '赞颂与超验开启，神格之路铺开' },
   // v2.5.0：永恒矩阵提前到第 6 章与超验同章——「飞升」不再是一个空章，ES 有了当期的去处
   //   （v4.6.33 维持 6：「一章最多两个内容」为 v2.4.0 用户定稿）
   { chapter: 6,  id: 'eternals',  name: '永恒矩阵',            announce: '永恒矩阵浮现，ES 可换成永久强化' },
-  // 第 7 章：集市从「首发晋升」挪到中局——职级点已攒够，5 PP 买断不再卡死
-  { chapter: 7,  id: 'bazaar',    name: '深渊集市',            announce: '深渊集市开张——富余资源可以换稀缺资源' },
   // v2.5.0：镜像协议三件套（原设计稿 13/14/15 章）提前到 7/8/9 章，一个 tab 逐章放开
   { chapter: 7,  id: 'mirror',        name: '镜像协议 / 镜像契约', announce: '另一条时间线的你发来通讯——可以签下第一份契约' },
   { chapter: 8,  id: 'mirrorwar',     name: '算力战争',           announce: '镜像开始截取你的算力——战功可换永久军备' },

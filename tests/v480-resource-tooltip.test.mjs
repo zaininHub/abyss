@@ -25,7 +25,7 @@ test('非 EP 资源悬浮不混入 EP 转换成本', () => {
 });
 
 test('所有非 EP 顶栏资源走资源自身悬浮', () => {
-  assert.match(main, /\['rp', 'pt', 'dm', 'faith', 'es', 'devotion', 'starcps', 'ember', 'vs'\]\.includes\(kind\)/,
+  assert.match(main, /\['rp', 'pt', 'dm', 'faith', 'es', 'devotion', 'starcps', 'ember', 'vs', 'merit'\]\.includes\(kind\)/,
     '非 EP 资源不能回退到 EP 产出/消耗气泡');
   assert.match(tooltip, /当前没有持续流/, '无自身持续流时应明确说明，而非伪造 0/s');
 });

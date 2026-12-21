@@ -18,7 +18,6 @@ export const ACH_CATS = Object.freeze([
   { key: 'abyss',    name: '深渊',     icon: '🌑' },
   { key: 'religion', name: '宗教',     icon: '🙏' },
   { key: 'star',     name: '星际',     icon: '🛰️' },
-  { key: 'bazaar',   name: '集市契约', icon: '🏪' },
   { key: 'policy',   name: '制度',     icon: '⚖️' },
   { key: 'ai',       name: 'AI 自动化', icon: '🤖' },
   { key: 'story',    name: '剧情',     icon: '📖' },
@@ -66,23 +65,18 @@ export const ACHIEVEMENTS = [
   { id: 'fishbowl1', name: '缸中之渊', icon: '🐙', desc: '建造深渊鱼缸（触手苏醒）', test: (s, ctx) => (s.upgrades && s.upgrades.abyss_fishbowl) >= 1, cat: 'base' },
   { id: 'collapsed', name: '被深渊吞噬', icon: '🌊', desc: '腐化满额且 EP 触顶，线程出逃殆尽——本局被深渊吞噬（晋升失败）', test: (s, ctx) => !!s.collapsed, cat: 'abyss' },
   { id: 'idle60', name: '静默一分钟', icon: '⏳', desc: '开局后 1 分钟不做任何操作（静置彩蛋）', test: (s, ctx) => !!(s._easterEggsFound && s._easterEggsFound.idle_start), cat: 'egg' },
-  { id: 'crossroad', name: '三岔抉择', icon: '🛤️', desc: '在岔路口立誓，选择一条故事线', test: (s, ctx) => !!(s.storyline && s.storyline !== 'default'), cat: 'story' },
   { id: 'abyss_gaze_egg', name: '凝视深渊', icon: '👁️', desc: '在裂隙余烬中购得「深渊凝视」——屏幕底部中央浮起一只眼睛，正左右打量着你', test: (s, ctx) => !!s.abyssGazeUnlocked, cat: 'egg' },
   { id: 'wish1',    name: '掷币入井', icon: '🪙', desc: '首次向许愿池投币（100 EP）', test: (s, ctx) => (s.wishCoins || 0) >= 1, cat: 'egg' },
   { id: 'wishwin',  name: '奇迹发生', icon: '✨', desc: '许愿池中奖（0.01% 概率 +100K EP）', test: (s, ctx) => !!s.wishWon, cat: 'egg' },
   // v4.3.11 反馈③：首购离职礼盒成就——由 checkSpecialTasks 完成 sp3_farewell 时点亮
   //   （S.achievements.farewell_gift 直写，checkAch 注册表轮询读到即播报）
   { id: 'farewell_gift', name: '临别赠礼', icon: '🎁', desc: '首次购得「离职礼盒」（1 EP）送给流失预警中的线程', test: (s, ctx) => !!(s.achievements && s.achievements.farewell_gift) || !!(s._specialTasksDone && s._specialTasksDone.sp3_farewell), cat: 'egg' },
-  { id: 'bazaar1',    name: '初次交易', icon: '🏪', desc: '在深渊集市完成首笔交易', test: (s, ctx) => (s.bazaar && s.bazaar.trades) >= 1, cat: 'bazaar' },
-  { id: 'bazaar_t3',  name: '集市巨贾', icon: '💼', desc: '集市等级达到 Lv.3（累计 60 笔成交）', test: (s, ctx) => (s.bazaar && s.bazaar.trades) >= 60, cat: 'bazaar' },
-  { id: 'bazaar100', name: '百笔成交', icon: '📈', desc: '在深渊集市累计完成 100 笔交易', test: (s, ctx) => (s.bazaar && s.bazaar.trades) >= 100, cat: 'bazaar' },
-  { id: 'bazaar_t5', name: '星际巨贾', icon: '🛰️', desc: '在深渊集市累计完成 500 笔交易', test: (s, ctx) => (s.bazaar && s.bazaar.trades) >= 500, cat: 'bazaar' },
   { id: 'demon_friend', name: '恶魔的朋友', icon: '🤝', desc: '深渊吞噬倒计时终结时选择贿赂深渊——上缴 90% EP，成为深渊的朋友', cat: 'egg' },
   { id: 'gaze_abyss', name: '同归于尽', icon: '🌑', desc: '深渊吞噬倒计时终结时选择同归于尽——崩溃吞没了你，也杀死了深渊', cat: 'egg' },
   { id: 'tentacle_combo', name: '深渊连击', icon: '🐙', desc: '深渊之中 5 秒内连点触手 5 次——深渊收走了 1% EP', cat: 'egg' },
   { id: 'gaze_stare', name: '五目相对', icon: '👁️', desc: '5 秒内凝视深渊 5 次——它收走了 20% EP，并记住了你', cat: 'egg' },
   // v3.6.0 成就扩充（方向②）：覆盖星际/宗教/政策/裂隙/AI/剧情/长线
-  { id: 'exped1',    name: '初次远征',   icon: '🛰️', desc: '完成首次星际探索，星图在眼前展开', test: (s, ctx) => (s.expeditionsDone || 0) >= 1, cat: 'star' },
+  { id: 'exped1',    name: '初次远征',   icon: '🛰️', desc: '完成首次星际探索，星际版图在眼前展开', test: (s, ctx) => (s.expeditionsDone || 0) >= 1, cat: 'star' },
   { id: 'exped10',   name: '星海旅人',   icon: '🛰️', desc: '累计完成 10 次星际探索', test: (s, ctx) => (s.expeditionsDone || 0) >= 10, cat: 'star' },
   { id: 'exped50',   name: '深空常客',   icon: '🛰️', desc: '累计完成 50 次星际探索', test: (s, ctx) => (s.expeditionsDone || 0) >= 50, cat: 'star' },
   // v3.12.7 ⑧：原「星际里程碑」三个门槛（1/3/6 个星系）并入成就，不再有独立领取卡片
@@ -91,8 +85,8 @@ export const ACHIEVEMENTS = [
   { id: 'colony6',   name: '星际联邦',   icon: '🏴', desc: '在全部 6 个星系建立殖民地', test: (s) => Object.values(s.colonies || {}).filter(Boolean).length >= 6, cat: 'star' },
   { id: 'cps1k',     name: '燃料点火',   icon: '🔥', desc: '星际燃料 CPS 达到 1K', test: (s, ctx) => (s.starCps || 0) >= 1e3, cat: 'star' },
   { id: 'cps100k',   name: '星炬燎原',   icon: '🔥', desc: '星际燃料 CPS 达到 100K', test: (s, ctx) => (s.starCps || 0) >= 1e5, cat: 'star' },
-  { id: 'cosmos1',   name: '宇宙工坊',   icon: '🌌', desc: '启动首个宇宙探索工程', test: (s, ctx) => Object.values(s.cosmos?.lv || {}).filter(v => v >= 1).length >= 1, cat: 'star' },
-  { id: 'cosmos5',   name: '群星匠人',   icon: '🌌', desc: '五类宇宙工程各至少 1 级', test: (s, ctx) => { const v = s.cosmos?.lv || {}; return ['asteroid','collider','starwish','cinder','beacon','distill'].filter(k => (v[k] || 0) >= 1).length >= 5; }, cat: 'star' },
+  { id: 'star1',     name: '星际征召',   icon: '🧩', desc: '完成首次星际征召', test: (s) => ((s.starchart && s.starchart.gacha && s.starchart.gacha.total) || 0) >= 1, cat: 'star' },
+  { id: 'star5',     name: '星区总督',   icon: '⚔️', desc: '控制至少 3 个星区', test: (s) => Object.values((s.galactic && s.galactic.sectors) || {}).filter(x => x && x.controlled).length >= 3, cat: 'star' },
   { id: 'faith5k',   name: '信徒如云',   icon: '🙏', desc: '持有 5K 信仰', test: (s, ctx) => (s.faith || 0) >= 5000, cat: 'religion' },
   { id: 'faith100k', name: '神国降临',   icon: '🙏', desc: '持有 100K 信仰', test: (s, ctx) => (s.faith || 0) >= 1e5, cat: 'religion' },
   // v3.15.0：宗教编年史成就（提案 §2.6：不动 ACH_CATS，条目带 line × domain 二维标注——
@@ -116,12 +110,12 @@ export const ACHIEVEMENTS = [
   { id: 'ai_autobuild', name: '自治协议', icon: '🤖', desc: '激活 AI 自动购建', test: (s, ctx) => !!(s.ai && s.ai.autoBuildUnlocked), cat: 'ai' },
   { id: 'ai_assist', name: '助手入列',   icon: '🤖', desc: '购入首位 AI 助手（一次性消耗品）', test: (s, ctx) => (s.ai?.assistants || 0) >= 1, cat: 'ai' }, // v3.10.5：助手改为消耗品，成就口径同步
   // v3.7.0：改用 chapterProgress —— 旧 parseInt 让变体章节（12A/14B）玩家永远拿不到 chapter18
-  { id: 'chapter5',  name: '星图展开',   icon: '📖', desc: '剧情推进至第 5 章', test: (s, ctx) => ctx.chapterProgress(s.chapter || '1') >= 5, cat: 'story' },
+  { id: 'chapter5',  name: '星际展开',   icon: '📖', desc: '剧情推进至第 5 章', test: (s, ctx) => ctx.chapterProgress(s.chapter || '1') >= 5, cat: 'story' },
   { id: 'chapter9',  name: '命运分岔',   icon: '📖', desc: '剧情推进至第 9 章', test: (s, ctx) => ctx.chapterProgress(s.chapter || '1') >= 9, cat: 'story' },
   { id: 'chapter18', name: '终末序曲',   icon: '📖', desc: '剧情推进至第 18 章', test: (s, ctx) => ctx.chapterProgress(s.chapter || '1') >= 18, cat: 'story' },
   { id: 'es10k',     name: '永恒长城',   icon: '💎', desc: '持有 10K ES', test: (s, ctx) => (s.es || 0) >= 1e4, cat: 'loop' },
   { id: 'reincarn20', name: '二十重劫', icon: '♻️', desc: '完成 20 次晋升', test: (s, ctx) => (s.prestige || 0) >= 20, cat: 'loop' },
-  { id: 'pt1m',      name: '契约帝国',   icon: '🍪', desc: '持有 1M PT', test: (s, ctx) => (s.pt || 0) >= 1e6, cat: 'bazaar' },
+  { id: 'pt1m',      name: '契约帝国',   icon: '🍪', desc: '持有 1M PT', test: (s, ctx) => (s.pt || 0) >= 1e6, cat: 'pet' },
   { id: 'dm10m',     name: '深渊富矿',   icon: '🜏', desc: '持有 10M DM', test: (s, ctx) => (s.dm || 0) >= 1e7, cat: 'abyss' },
   // v3.7.0 成就扩充（78→86，+10%）：全部只读已持久化字段，判定 O(1)
   { id: 'event100',   name: '见多识广',   icon: '🎲', desc: '累计触发 100 次随机事件', test: (s, ctx) => (s.eventsSeen || 0) >= 100, cat: 'ledger' },
@@ -148,10 +142,10 @@ export const ACHIEVEMENTS = [
   { id: 'rift30',       name: '三十道缝',   icon: '🌀', desc: '累计封印 30 道深渊裂隙', test: (s, ctx) => (s.riftsSealed || 0) >= 30, cat: 'abyss' },
   // v3.10.0 成就扩充（100→115，+15%）：删除 es1k / vow 两条语义重复项，新增 17 条。
   // 全部只读已持久化字段；新玩法「相位共鸣」与新增内容各给可达目标。
-  { id: 'resonance_on',    name: '听见相位',   icon: '◉', desc: '首次开启相位共鸣，让算力跟着潮汐叠加', test: (s, ctx) => !!(s.resonance && s.resonance.enabled), cat: 'policy' },
+  { id: 'resonance_on',    name: '听见相位',   icon: '◉', desc: '首次开启相位共鸣，让潮汐跟着层数减速', test: (s, ctx) => !!(s.resonance && s.resonance.enabled), cat: 'policy' },
   { id: 'resonance_10',    name: '十叠回响',   icon: '◉', desc: '相位共鸣积累到 10 层', test: (s, ctx) => (s.resonance?.layers || 0) >= 10, cat: 'policy' },
   { id: 'resonance_20',    name: '满弦',       icon: '◉', desc: '相位共鸣积累到 20 层上限', test: (s, ctx) => (s.resonance?.layers || 0) >= 20, cat: 'policy' },
-  { id: 'resonance_focus', name: '换一条弦',   icon: '◉', desc: '把共鸣焦点从产出改到别的管线', test: (s, ctx) => !!(s.resonance && s.resonance.focus && s.resonance.focus !== 'ep'), cat: 'policy' },
+  { id: 'resonance_focus', name: '换一条弦',   icon: '◉', desc: '把共鸣焦点从涨潮改到别的相位', test: (s, ctx) => !!(s.resonance && s.resonance.focus && s.resonance.focus !== 'ep'), cat: 'policy' },
   // v3.12.8：删除「潮汐级联」——对应策略已移除；四条剩余策略由 orch_switch / orch_tide 覆盖
   { id: 'chapter35',       name: '共鸣纪年',   icon: '📖', desc: '剧情推进至番外·共鸣纪年（第 35 章进度）', test: (s, ctx) => ctx.chapterProgress(s.chapter || '1') >= 35, cat: 'story' },
   { id: 'chapter38',       name: '仍在值班',   icon: '📖', desc: '剧情推进至番外·仍在值班（第 38 章进度）', test: (s, ctx) => ctx.chapterProgress(s.chapter || '1') >= 38, cat: 'story' },
@@ -171,8 +165,8 @@ export const ACHIEVEMENTS = [
   // 避免语义去重审计把两条完全相同的判定源码判为重复定义。
   { id: 'assistant1',      name: '第一次代班',   icon: '🤖', desc: '本局首次执行任一自动化动作', test: (s, ctx) => Object.values(s.ai?.actionCounts || {}).some(n => (n || 0) > 0), cat: 'ai' },
   { id: 'assistant10',     name: '十人班组',     icon: '🤖', desc: '同时拥有 10 名 AI 助手', test: (s, ctx) => (s.ai?.assistants || 0) >= 10, cat: 'ai' },
-  { id: 'assistant50',     name: '五十人轮值',   icon: '🤖', desc: '同时拥有 50 名 AI 助手', test: (s, ctx) => (s.ai?.assistants || 0) >= 50, cat: 'ai' },
-  { id: 'assistant_cap',   name: '补给满仓',     icon: '🤖', desc: '助手自动补给积攒至上限', test: (s, ctx) => (s.ai?.assistants || 0) >= 300, cat: 'ai' },
+  { id: 'assistant50',     name: '二十人轮值',   icon: '🤖', desc: '同时拥有 20 名 AI 助手', test: (s, ctx) => (s.ai?.assistants || 0) >= 20, cat: 'ai' },
+  { id: 'assistant_cap',   name: '满编班组',     icon: '🤖', desc: '同时拥有 30 名 AI 助手（上限）', test: (s, ctx) => (s.ai?.assistants || 0) >= 30, cat: 'ai' },
   { id: 'action_upgrade10',name: '代班升级十次', icon: '📋', desc: '本局自动升级执行 10 次', test: (s, ctx) => (s.ai?.actionCounts?.upgrade || 0) >= 10, cat: 'ai' },
   { id: 'action_hire10',   name: '代班招募十次', icon: '📋', desc: '本局自动招募执行 10 次', test: (s, ctx) => (s.ai?.actionCounts?.hire || 0) >= 10, cat: 'ai' },
   { id: 'action_claim10',  name: '代班领取十次', icon: '📋', desc: '本局自动领取执行 10 次', test: (s, ctx) => (s.ai?.actionCounts?.claim || 0) >= 10, cat: 'ai' },

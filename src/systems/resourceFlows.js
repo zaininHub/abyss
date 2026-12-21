@@ -13,17 +13,32 @@
 //
 // 新增玩法若要影响资源，只需在 core 注册修饰器并给流声明 modKey —— 不必改这里、也不必改主循环。
 import { registerFlow, flowMultiplier, registerModifier, bookFlow, FLOW_PHASES as P } from '../core/flowEngine.js';
-import { BALANCE } from '../data/balance.js';
+import { BALANCE, hatchCfgFor } from '../data/balance.js';
 import { UPGRADES } from '../data/upgrades.js';
 import {
   computeCps, epStorageCap, addEp, addRp, addPt, settleEpFlow, clickMult, isLazy,
-  hasTech, rpCap, rpEffScale, rpProdPerSec, ptCap, researchMult, gainRes, spendRes,
+  hasTech, rpCap, rpProdPerSec, ptCap, researchMult, gainRes, spendRes,
 } from '../modules/economy.js';
 import { converterEnabled, converterThreadBoost, leaderGlobalMult } from '../modules/threadBinding.js';
 import { faithCap } from '../data/religions.js';
 import { petEatingUpkeepPerSec, petStarving } from '../modules/pets.js';
 
 const { EP_PRODUCE, EP_AUX, PRODUCERS, CONVERTERS } = P;
+
+// 5.3 章节门：EP/RP 的 5 游戏天滑动平均（EMA）。1 游戏天 = 600 秒（core/time.js）。
+const RATE_WINDOW_SEC = 5 * 600;
+function updateRateEma(S, key, target, dt) {
+  if (!(dt > 0)) return;
+  const alpha = 1 - Math.exp(-dt / RATE_WINDOW_SEC);
+  const prev = Number(S[key]) || 0;
+  S[key] = prev + alpha * ((Number(target) || 0) - prev);
+}
+/** 5.3 游戏时钟：只有主循环运行时推进；暂停 / 离线期间冻结。 */
+function tickGameClock(S, dt) {
+  if (!(dt > 0)) return;
+  if (!Number.isFinite(Number(S.gameMs)) || !(Number(S.gameMs) > 0)) S.gameMs = Date.now();
+  S.gameMs += dt * 1000;
+}
 
 // ========== v4.6.25 反馈③：帧内资源流水账 ==========
 // 目标：一帧内对同一资源的多次增 / 扣不再各自立即结算，而是先记入流水，
@@ -79,6 +94,9 @@ registerFlow({
     //   「净增量 / 净消耗」结算余额与统计。这样玩家看到的是「这一帧净赚多少」，
     //   而不是「加一点 → 扣一点 → 加一点」的锯齿；消费类任务（spend EP）也只按净消耗记账。
     const cps = computeCps();
+    tickGameClock(S, dt);
+    updateRateEma(S, '_epRate5d', cps, dt);
+    updateRateEma(S, '_rpRate5d', rpProdPerSec(S), dt);
     const gain = cps * dt;
     ledgerAdd('ep', gain);
     return { resource: 'ep', produced: gain, gross: gain, deferred: true };
@@ -156,11 +174,10 @@ registerFlow({
     ledgerTake('ep', used);
     const funded = epNeed <= 0 || used >= epNeed - 1e-9;
     S._atriumStalled = !funded; // 资源气泡定性标注「EP 不足，暂停」（不给缺口数字）
-    // v4.8.8：卡片/顶栏/真实结算统一到 rpProdPerSec 口径——含工坊级数、班组绑定（≤×2）与职级加成，
-    //   再按效率递增 rpEffScale 折算（产出越高，每点 RP 越贵），最后乘流修饰器（效能编排 × 领导）。
+    // v5.0 反馈：删除「效率递增」折算——RP 产出只受工坊级数/班组/职级与流修饰器影响。
     //   v4.6.52：EP 不足整轮需求时 scale=0（停产），足额时恒 1（不再按比例折算）。
     const scale = funded ? 1 : 0;
-    const rpGain = rpProdPerSec() * dt / rpEffScale() * mult * scale;
+    const rpGain = rpProdPerSec() * dt * mult * scale;
     const before = S.rp || 0;
     addRp(rpGain);
     bookFlow('ep', 'out', used); // 实际 spendRes 记账在帧尾 settleResources 统一做
@@ -223,7 +240,7 @@ registerFlow({
       return;
     }
     const hatchLv = S.ptHatchLv || 1;
-    const hatchCfg = BALANCE.hatch || { epPerSec: 15000, epPerPt: 150000 };
+    const hatchCfg = hatchCfgFor(S.chapter); // v5.2.0：按本章节奏折算，早期章节不再永久欠供
     const ptRoom = Math.max(0, ptCap() - (S.pt || 0));
 
     if (ptRoom < 0.02) { // 已贴满仓：无空间可填，暂停（等异兽维持腾位），EMA 平滑回落
@@ -269,7 +286,7 @@ registerFlow({
     }
     S.starCps = 0;
     S.fuelMode = false;
-    if (log) log('星际燃料耗尽：燃料模式已熄火（全局加成失效）', 'warn');
+    if (log) log('星际燃料耗尽：燃料模式已熄火（星际产出加速失效）', 'warn');
   },
 });
 

@@ -23,14 +23,19 @@ const MAIN = CHAPTERS.filter(c => typeof c.id === 'number' && c.id >= 1 && c.id 
 function rich(chapter) {
   return {
     chapter: String(chapter),
-    tech: Object.fromEntries(Array.from({ length: 60 }, (_, i) => ['t' + i, true])),
+    tech: { ...Object.fromEntries(Array.from({ length: 60 }, (_, i) => ['t' + i, true])), deep_space: true },
     unlockedBuildings: {}, prestige: 999, prestigePoints: 999, es: 1e9, faith: 999,
     expeditionsDone: 999, riftsSealed: 999, riftEmber: 1e9, dm: 1e9,
-    allTimeEp: 1e21, projectsDone: 999, buildings: { end_shrine: 1 }, upgrades: {}, religion: {},
+    allTimeEp: 1e21, projectsDone: 999, buildings: { end_shrine: 1 },
+    upgrades: { warmup_node: 200 }, religion: { unlocked: true },
+    // 5.3 世界指标门
+    _epRate5d: 1e9, _rpRate5d: 1e8, cultists: [{ id: 't' }], _riftSeen: true,
+    resDiscovered: { rp: true, pt: true, faith: true, dm: true },
     wageState: { state: 'ok' }, storyline: 'default',
-    bazaar: { unlocked: true, trades: 50 }, delve: { up: {}, xp: 120, cycleT: 0 },
+    delve: { unlocked: true, up: {}, xp: 120, cycleT: 0 },
     mirror: { merit: 1e6, techs: { recycle: 1 }, seen: { output: true }, allSeen: true },
     mirrorRun: { contract: 'conqueror', base: 0, council: 'output', meritBasis: 0 },
+    resonance: { enabled: true },
   };
 }
 
@@ -62,10 +67,9 @@ test('B2 条件满足也只推进一章（连跳防护）', () => {
 });
 
 test('B3 条件不满足时停在本章', () => {
-  const s = rich(2);
-  s.prestige = 0; s.prestigePoints = 0; // 第 3 章 cond = techCount>=8，这里刚好满足；用第 4 章造不满足
-  s.es = 0;
-  assert.equal(currentChapter({ ...s, chapter: '3' }, CHAPTERS).id, 3, '第 4 章 cond(es>0) 未满足应停在 3');
+  const s = rich(3);
+  s._epRate5d = 0; s._rpRate5d = 0; // 世界指标未达，第 4 章 cond 不成立
+  assert.equal(currentChapter({ ...s, chapter: '3' }, CHAPTERS).id, 3, '第 4 章世界指标未达应停在 3');
 });
 
 test('C 职守未清时：不可晋升、不可推进章节', () => {
@@ -87,13 +91,16 @@ test('C2 职守清空 + 本章晋升一次后：晋升与推进同时放行', ()
   assert.equal(chapterTasksReady(S), true);
 });
 
-test('C3 职守清空但本章还没晋升 → 章节仍不推进', () => {
+test('C3 引导链未完成 → 章节仍不推进', () => {
   const S = defaultState();
   Object.assign(S, { chapter: '3', prestige: 5, runEarned: 1e15, tech: { a: 1, b: 1, c: 1 } });
   S._taskChapter = 3;
-  S.chapterPrestigeAt = 5; // 本章内 0 次晋升
+  S.chapterPrestigeAt = 5;
+  // 只标记 5/7 项（cleared）但引导链未完成：chapterTasksReady 必须拒绝
+  S.tasks = { cleared: { 3: true }, rewarded: {}, done: {} };
+  assert.equal(chapterTasksReady(S), false, '引导链未完成不得推进章节');
   markChapterTasksCleared(S, 3);
-  assert.equal(chapterTasksReady(S), false, '本章内必须至少晋升一次');
+  assert.equal(chapterTasksReady(S), true, '引导链补齐后放行（不再要求章内晋升）');
 });
 
 test('D 晋升面板源码仍保留「职守/回响」两段（面向玩家，不出现测试口径）', () => {

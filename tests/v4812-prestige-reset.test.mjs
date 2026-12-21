@@ -27,6 +27,7 @@ const { RUN_RESET_KEYS, ABSOLUTE_CLOCK_PATHS, resetRunState } = await import('..
 const { log, clearLogs } = await import('../src/core/runtime.js');
 const { anchorDone, anchorShown } = await import('../src/modules/disclosure.js');
 const pg = await import('../src/modules/prestige.js');
+const { crossRunUpgradeSubset } = await import('../src/data/upgrades.js');
 
 const mainSrc = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 const prestigeSrc = readFileSync(new URL('../src/modules/prestige.js', import.meta.url), 'utf8');
@@ -36,6 +37,14 @@ const { availableResKinds, spawnProject } = await import('../src/modules/project
 function logCount() {
   return JSON.parse(store.get(LOG_KEY) || '[]').length;
 }
+
+test('v5.3 净化节点按大玩法跨晋升保留，深渊科技同样保留', () => {
+  const keep = crossRunUpgradeSubset({ purifier1: 3, purifier3: 1, race_auto_maint: 1, storage: 9 });
+  assert.equal(keep.purifier1, 3, '净化节点 I 跨晋升保留');
+  assert.equal(keep.purifier3, 1, '净化节点 III 跨晋升保留');
+  assert.equal(keep.race_auto_maint, 1, 'P房科技跨晋升保留');
+  assert.equal(keep.storage, undefined, '普通 EP 升级不保留');
+});
 
 test('L1 政策组开放不再写日志，只保留 toast', () => {
   assert.ok(!mainSrc.includes('「${g.name}」已开放'), '已移除「政策组…已开放」日志');
@@ -50,8 +59,8 @@ test('L2 晋升后清空当前日志', () => {
   assert.equal(logCount(), 2, '日志已落盘');
   clearLogs();
   assert.equal(logCount(), 0, 'clearLogs 清空缓存');
-  // doPrestige 末尾调用 clearLogs：晋升过程中的日志一起清掉，等待新章节日志
-  assert.match(prestigeSrc, /clearLogs\(\);\s*\n\s*return \{ gain, rpg, esg, echo, legacy \}/);
+  // doPrestige 末尾先调用 clearLogs 清掉晋升过程日志，随后才写新章节日志
+  assert.match(prestigeSrc, /clearLogs\(\);\s*\n\s*if \(entered\) \{[\s\S]*?log\(`章节推进：[\s\S]*?return \{ gain, esg, echo, legacy, shards \}/);
 });
 
 test('L3 FP / PT / DM 归入本局重置（不携带到下一章节）', () => {

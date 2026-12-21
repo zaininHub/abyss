@@ -5,7 +5,7 @@
 
 // ========== 脏检查渲染标记 ==========
 // v3.10.0：初始键由 core/panelKeys.js 的面板清单派生，消除 v3.9.0 的「19 个初始键 ↔ 26 个注册面板」
-// 漂移（offline / log 两个幽灵键 + rp / religion / policy / delve / bazaar / riftTab 六个缺键）。
+// 漂移（offline / log 两个幽灵键 + rp / religion / policy / delve / riftTab 六个缺键）。
 import { createDirty } from './panelKeys.js';
 export const dirty = createDirty();
 

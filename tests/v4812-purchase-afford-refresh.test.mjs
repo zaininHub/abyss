@@ -19,16 +19,12 @@ test('P1 永恒矩阵：所有卡按当前 ES 重算灰态，且购买后立即�
   assert.match(techSrc, /updateEternalItem\(e\);[\s\S]*?refreshEternalAffordability\(\);/, '购买后立即刷新其余卡');
 });
 
-test('P2 离线升级：所有卡按当前 RP/EP 重算灰态，且购买后立即刷新', () => {
-  assert.match(shopSrc, /export function refreshOfflineAffordability\(\)/);
-  assert.match(shopSrc, /querySelectorAll\('\.off-upg\[data-buy\]'\)/);
-  assert.match(shopSrc, /el\.style\.opacity = can \? '' : '0\.5'/);
-  assert.match(shopSrc, /refreshOfflineAffordability\(\);[^\n]*买掉一项/, '购买后立即刷新其余卡');
+test('P2 离线升级已下线：不再有灰态快刷入口（改回归礼包）', () => {
+  assert.ok(!/refreshOfflineAffordability/.test(shopSrc), 'shop 不应再有离线灰态刷新');
+  assert.ok(!/refreshOfflineAffordability/.test(frameSrc), '300ms 快刷不应再挂离线');
 });
 
-test('P3 两项都接入 300ms 可购态快刷（余额变化即时同步）', () => {
+test('P3 永恒矩阵接入 300ms 可购态快刷（余额变化即时同步）', () => {
   assert.match(frameSrc, /refreshTechState\(\);\s*\n\s*refreshEternalAffordability\(\);/);
-  assert.match(frameSrc, /refreshShopAffordability\(\);\s*\n\s*refreshOfflineAffordability\(\);/);
-  assert.match(frameSrc, /import \{ refreshShopAffordability, refreshShopChain, refreshOfflineAffordability \} from '\.\.\/modules\/shop\.js'/);
   assert.match(frameSrc, /import \{ refreshTechState, refreshEternalAffordability \} from '\.\.\/modules\/tech\.js'/);
 });

@@ -30,7 +30,7 @@ const byId = (id) => V21_BUILDINGS.find(b => b.id === id);
 const ENTRY = ['warmup_node', 'eff_tower', 'double_workshop'];
 const UNIT = 3e4;              // 入门档：每 +1% 的 Lv.0 基价
 // 每级等效产出增量（%）：乘算按 value-1 折算，与 balance.js 的 aPct 同口径
-const pctOf = (b) => Math.round((b.fx.key === 'globalMul' ? b.fx.value - 1 : b.fx.value) * 100);
+const pctOf = (b) => Math.round((b.fx.key === 'globalMul' ? b.fx.value - 1 : b.fx.value) * 1000) / 10;
 
 function reset() {
   S.upgrades = {}; S.buildings = {}; S.tech = {}; S.religion = {}; S.policies = {};
@@ -50,15 +50,15 @@ test('① 组 A 恰好 10 座，入门三座 id 与顺序不变', () => {
 
 test('② 全组卡面文案统一句式「每级全局产出 +X%」，不再出现 ×N 混写', () => {
   for (const b of A) {
-    assert.match(b.desc, /^每级全局产出 \+\d+%$/, `${b.id} 文案：${b.desc}`);
+    assert.match(b.desc, /^每级全局产出 \+\d+(?:\.\d+)?%$/, `${b.id} 文案：${b.desc}`);
     assert.ok(!b.desc.includes('×'), `${b.id} 仍用乘号写法`);
   }
-  assert.equal(new Set(A.map(b => b.desc.replace(/\d+/, 'X'))).size, 1, '全组句式必须一致');
+  assert.equal(new Set(A.map(b => b.desc.replace(/\d+(?:\.\d+)?/, 'X'))).size, 1, '全组句式必须一致');
 });
 
 test('③ 文案数字由 fx 派生（改 fx 不改 desc 会被单测挡下）', () => {
   for (const b of A) {
-    assert.equal(Number(b.desc.match(/\+(\d+)%/)[1]), pctOf(b), `${b.id} 文案与效果数值不符`);
+    assert.equal(Number(b.desc.match(/\+(\d+(?:\.\d+)?)%/)[1]), pctOf(b), `${b.id} 文案与效果数值不符`);
   }
   assert.match(BAL, /const aGain = \(key, value\) => \(\{ fx: \{ key, value \}, desc: `每级全局产出 \+\$\{aPct\(key, value\)\}%` \}\)/);
   // 组 A 不再手写 desc 字面量
@@ -66,20 +66,20 @@ test('③ 文案数字由 fx 派生（改 fx 不改 desc 会被单测挡下）',
   assert.ok(!/desc: '每级全局产出 \+/.test(BAL), '仍有 +X% 手写文案（应走 aGain）');
 });
 
-test('④ 入门三座 fx 语义未被文案改动波及（v4.8.10 EP 乘区削减）', () => {
+test('④ 入门三座 fx 语义未被文案改动波及（v5.0 加成减半）', () => {
   assert.equal(byId('warmup_node').fx.key, 'globalAdd');
-  assert.equal(byId('warmup_node').fx.value, 0.02);
+  assert.equal(byId('warmup_node').fx.value, 0.01);
   assert.equal(byId('eff_tower').fx.key, 'globalAdd');
-  assert.equal(byId('eff_tower').fx.value, 0.06);
+  assert.equal(byId('eff_tower').fx.value, 0.03);
   assert.equal(byId('double_workshop').fx.key, 'globalMul');
-  assert.equal(byId('double_workshop').fx.value, 1.09);
+  assert.equal(byId('double_workshop').fx.value, 1.045);
 });
 
-test('⑤ 入门三座 Lv.0 基价 = 增量% × 3e4（+2%/+6%/+9% → 6e4/1.8e5/2.7e5）', () => {
+test('⑤ 入门三座 Lv.0 基价不变（减半后单位加成价 = 2×3e4）', () => {
   assert.deepEqual(ENTRY.map(id => byId(id).base), [6e4, 1.8e5, 2.7e5]);
   for (const id of ENTRY) {
     const b = byId(id);
-    assert.equal(b.base, pctOf(b) * UNIT, `${id} 基价与加成不成比例`);
+    assert.equal(b.base, pctOf(b) * UNIT * 2, `${id} 基价与减半后的加成不成比例`);
   }
 });
 
@@ -129,10 +129,12 @@ test('⑨ 全组 Lv.0 单价（每 +1%）单调不降，后期逐档抬高抑制
   for (let i = 1; i < unit.length; i++) {
     // v3.12.13 反馈⑩：量子叠加器整体 ×1000（2e6→2e9）成为组A 溢价 outlier，跳过与其相邻的单调性比较
     if (A[i - 1].id === 'quantum_stacker') continue;
+    // v5.6 反馈②：调度中枢按用户要求大幅涨价，作为组内溢价 outlier，跳过相邻比较
+    if (A[i].id === 'dispatch_hub') continue;
     assert.ok(unit[i] >= unit[i - 1] - 1e-9, `第 ${i} 座 ${A[i].id} 单价 ${unit[i]} 低于前一座 ${A[i - 1].id} ${unit[i - 1]}`);
   }
   assert.ok(unit[3] > unit[0] * 1.9, '中期档应显著高于入门档');
-  assert.ok(unit[9] > unit[3], '终局档应高于中期档');
+  assert.ok(unit[9] > unit[5], '终局档应高于中后期档（跳过被反馈②抬价的调度中枢）');
 });
 
 test('⑩ 改价不跨里程碑档位（三座仍为 m0，后期锚链档位不变）', () => {
@@ -145,8 +147,8 @@ test('⑩ 改价不跨里程碑档位（三座仍为 m0，后期锚链档位不�
 test('⑪ 效果引擎读值不变（文案改版不动玩法）', () => {
   reset();
   S.buildings = { warmup_node: 5, eff_tower: 9, double_workshop: 9 };
-  assert.ok(Math.abs(fxValue('globalAdd') - (0.02 * 5 + 0.06 * 9 + 0.12 * 0)) < 1e-12);
-  assert.ok(Math.abs(fxValue('globalMul') - Math.pow(1.09, 9)) < 1e-12);
+  assert.ok(Math.abs(fxValue('globalAdd') - (0.01 * 5 + 0.03 * 9)) < 1e-12);
+  assert.ok(Math.abs(fxValue('globalMul') - Math.pow(1.045, 9)) < 1e-12);
   S.buildings = {};
 });
 

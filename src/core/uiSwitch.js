@@ -43,3 +43,13 @@ export function switchInline(on = false) {
 }
 
 export { label as switchLabelHtml };
+
+/** 原地刷新一枚 switchHtml 生成的滑块（不重建 DOM，避免整块面板闪烁）。 */
+export function switchSetState(el, on, text, title = '') {
+  if (!el) return;
+  el.classList.toggle('on', !!on);
+  el.setAttribute('aria-checked', on ? 'true' : 'false');
+  const lb = el.querySelector('.ui-switch-label');
+  if (lb) lb.textContent = text || '';
+  if (title) el.title = title;
+}

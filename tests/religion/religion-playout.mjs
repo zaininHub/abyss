@@ -79,7 +79,7 @@ await step(page, '1a 宗教面板可渲染（已解锁态）', async () => {
   await page.evaluate(() => window.__R.tab('religion'));
   if (!await page.evaluate(() => window.__R.has('#religion-panel'))) throw new Error('面板未渲染');
   const body = await page.evaluate(() => document.querySelector('#religion-panel').textContent.slice(0, 120));
-  if (!/信仰已觉醒/.test(body)) throw new Error('头部文案不符: ' + body);
+  if (!/总览/.test(body)) throw new Error('头部页签不符: ' + body);
   return { head: body.slice(0, 40) };
 });
 await step(page, '1b 显形门：temple25 → 中土残页显形（暗线播报→gateMet）', async () => {
@@ -115,7 +115,19 @@ await step(page, '2 残页链 3/3：节拍等待 + 顺序购买 + 组织指派�
         el.click();
         return { found: true, clicked: true };
       }, idx).catch(() => ({ found: false }));
-      if (r && r.found) { ok = true; bought.push(idx); }
+      if (r && r.found) {
+        ok = true; bought.push(idx);
+        // v5.2.0 起寻访是「付 FP 起任务 + 游戏天推进」：点完要等它到点，页面数才 +1。
+        //   旧脚本在点击后立刻跳出，第三页（3 天）永远停在 2 → 后续组织/建筑全部懒在那。
+        for (let w = 0; w < 30; w++) {
+          const done = await page.evaluate(i => {
+            const line = window.S.religion.chron.lines.zhongtu;
+            return (line.pages || 0) > i;
+          }, idx);
+          if (done) break;
+          await page.evaluate(() => window.__R.tick(1));
+        }
+      }
       await page.evaluate(() => window.__R.tick(1));
     }
     if (!ok) throw new Error(`第 ${idx + 1} 页 260 天内不可寻访（节拍/资源卡死）`);
@@ -236,19 +248,18 @@ await step(page, '6a 投喂筹码（一次清空忠诚，v4.6.68）', async () =
   if (loy > 1) throw new Error('忠诚未清空 loy=' + loy);
   return { chips, loy };
 });
-await step(page, '6b 贴线触发对决：胜方烧 25% + 拍点 + 冷却 10 天', async () => {
+await step(page, '6b 贴线触发对决：胜方烧 25% + 冷却 10 天', async () => {
   // v4.6.66：筹码收益含发源地建筑加成（xuelang lv1 → chipMult 1.35），烧 25% 期望按实收筹码算
   const chipsBefore = await page.evaluate(() => (((window.S.religion.orgs || {}).xuanmen || {}).chips) || 0);
   await page.evaluate(() => { window.S.religion.rivalry = { zhongtu: { diff: 309 } }; });
   await page.evaluate(() => window.__R.tick(0.2));
   const s = await page.evaluate(() => {
     const r = window.S.religion.rivalry.zhongtu, o = window.S.religion.orgs;
-    return { wins: (o.xuanmen || {}).wins, epBonus: (o.xuanmen || {}).epBonus,
+    return { wins: (o.xuanmen || {}).wins,
       chipsAfter: (o.xuanmen || {}).chips, coolUntil: r.coolUntil, days: window.S.religion.duty.days,
       diff: r.diff, feed: (window.S.religion.chron.feed || []).map(f => f.txt).slice(-1)[0] };
   });
   if (!s.wins) throw new Error('对决未发生: ' + JSON.stringify(s));
-  if (s.epBonus < 0.2) throw new Error('拍点未记 epBonus=' + s.epBonus);
   if (!(s.coolUntil > s.days)) throw new Error('冷却未写');
   if (Math.abs(s.chipsAfter - chipsBefore * 0.75) > 0.01) throw new Error(`胜方筹码未按 25% 烧 chipsBefore=${chipsBefore} chipsAfter=${s.chipsAfter}`);
   return s;
@@ -261,9 +272,9 @@ await step(page, '6c 冷却期内不二场（diff 贴线也不触发）', async 
   return { cooledOk: true };
 });
 
-// ── 阶段 7：战线推进（拍点加成）───────────────────────────────────────
-await step(page, '7 战步 s1 推进：EP 奖励 ×(1+lineEpBonus)', async () => {
-  await page.evaluate(() => { window.S.faith = Math.max(window.S.faith, 3000); });
+// ── 阶段 7：战线推进（只耗 FP）───────────────────────────────────────
+await step(page, '7 战步 s1 推进：只消耗 FP、不发 EP', async () => {
+  await page.evaluate(() => { window.S.faith = Math.max(window.S.faith, 10000); });
   await page.evaluate(() => { window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); window.__qa.sim.render(); });
   const ep0 = await page.evaluate(() => window.S.ep);
   const info = await page.evaluate(() => {
@@ -271,19 +282,21 @@ await step(page, '7 战步 s1 推进：EP 奖励 ×(1+lineEpBonus)', async () =>
     const el = document.querySelector('[data-chron-step="zhongtu"][data-chron-stepid="s1"]');
     if (!el) return { err: 's1 按钮不存在' };
     const cls = el.className;
-    window.S.faith = Math.max(window.S.faith, 3000);
-    const ep0 = window.S.ep;
+    window.S.faith = Math.max(window.S.faith, 10000);
+    const ep0 = window.S.ep, faith0 = window.S.faith;
     el.click();
     const line = window.S.religion.chron.lines.zhongtu;
-    return { cls, epGot: Math.round(window.S.ep - ep0), s1: (line.steps.era1 || {}).s1, eraState: line.eraState,
+    return { cls, epGot: Math.round(window.S.ep - ep0), faithPaid: Math.round(faith0 - window.S.faith),
+      s1: (line.steps.era1 || {}).s1, eraState: line.eraState,
       feed: (window.S.religion.chron.feed || []).slice(-1).map(f => f.txt)[0],
       faith: Math.round(window.S.faith) };
   });
   if (info.err) throw new Error(info.err);
   await page.evaluate(() => window.__R.tick(0.05));
-  const s = { s1: info.s1, got: info.epGot, info };
+  const s = { s1: info.s1, paid: info.faithPaid, got: info.epGot, info };
   if (s.s1 !== 'done') throw new Error('s1 未完成: ' + JSON.stringify(s));
-  if (s.got < 2000) throw new Error('EP 奖励未到账（期望 ≥2400）: ' + s.got + ' info=' + JSON.stringify(info));
+  if (s.paid !== 5000) throw new Error('FP 消耗应为 stepCost(500)=5000: ' + s.paid);
+  if (s.got !== 0) throw new Error('推进不应发 EP: ' + s.got);
   return s;
 });
 
@@ -295,7 +308,7 @@ await step(page, '8a 进新章（末章 8 之后）触发封存', async () => {
   if (st !== 'sealed') throw new Error('未封存 eraState=' + st);
   return { eraState: st };
 });
-await step(page, '8b 一键同步：补发全额 + eraAfterSync 开二纪（ch9<12 → dormant）', async () => {
+await step(page, '8b 一键同步：补发剧情 + eraAfterSync 开二纪（ch9<12 → dormant）', async () => {
   await page.evaluate(() => { window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); window.__R.click('[data-chron-sync="zhongtu"]'); });
   await page.evaluate(() => window.__R.tick(0.1));
   const s = await page.evaluate(() => {
@@ -309,7 +322,7 @@ await step(page, '8b 一键同步：补发全额 + eraAfterSync 开二纪（ch9<
 });
 await step(page, '8c 历史纪回忆：era2 玩完后重开节拍（pending 恢复）', async () => {
   // ch13 → era2 激活 → 推进 z2s1 → ch14 封存 → 同步 → era2 成为历史纪（synced）→ 回忆
-  await page.evaluate(() => { window.S.chapter = '13'; window.S.faith = Math.max(window.S.faith, 3000); });
+  await page.evaluate(() => { window.S.chapter = '13'; window.S.faith = Math.max(window.S.faith, 45000); });
   await page.evaluate(() => window.__R.tick(0.2));
   await page.evaluate(() => { window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); window.__R.click('[data-chron-step="zhongtu"][data-chron-stepid="z2s1"]'); });
   await page.evaluate(() => window.__R.tick(0.1));
@@ -317,7 +330,7 @@ await step(page, '8c 历史纪回忆：era2 玩完后重开节拍（pending 恢�
   await page.evaluate(() => window.__R.tick(0.2));
   await page.evaluate(() => { window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); window.__R.click('[data-chron-sync="zhongtu"]'); });
   await page.evaluate(() => window.__R.tick(0.1));
-  await page.evaluate(() => { window.S.faith = Math.max(window.S.faith, 3000); window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); });
+  await page.evaluate(() => { window.S.faith = Math.max(window.S.faith, 45000); window.S.religion._tab = 'zhongtu'; window.__R.tab('religion'); });
   const r = await page.evaluate(() => {
     const el = document.querySelector('[data-chron-recap="zhongtu"]:not([data-chron-era])');
     if (!el) return { err: '当前纪回忆按钮不存在（synced 横幅未渲染）' };

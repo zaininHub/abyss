@@ -67,33 +67,19 @@ test('shop.buyVehicle：载具购买成功（合成 u）', () => {
   assert.equal(S.upgrades.scooter, 1);
 });
 
-test('shop.buyDmUpgrade：DM 消耗升级成功（dmsight）', () => {
+test('shop.buyDmUpgrade：DM 消耗升级成功（race_auto_maint）', () => {
   // v2.4.0：深渊商店 = 探采高级，要求 裂隙 ∧ 星图（星图 = PT 锚点 + RP 锚点 + 第 4 章 + 深空探测）
   // v2.6.1：还需 DM 已发现（深渊商店的计价资源本身没到手时不算可用）
   baseState({ _riftSeen: true, chapter: '4', upgrades: { rp_vault: 1, pt_vault: 1 }, tech: { deep_space: 1 }, resDiscovered: { dm: true } });
   const dm0 = S.dm;
-  const r = shop.buyDmUpgrade({ id: 'dmsight', dmCost: 5 });
+  const r = shop.buyDmUpgrade({ id: 'race_auto_maint', dmCost: 5 });
   assert.equal(r, true, `DM 升级应成功，实际 ${r}`);
-  assert.equal(S.upgrades.dmsight, 1);
+  assert.equal(S.upgrades.race_auto_maint, 1);
   assert.equal(S.dm, dm0 - 5, '应扣 5 DM');
 });
 
-test('shop.buyOfflineUpgrade：EP+RP 双消耗升级成功（合成 o）', () => {
-  // v4.3.5 反馈⑩：buyOfflineUpgrade 加 offline1（远程协作）科技门禁——种子补 tech.offline1
-  baseState({ tech: { offline1: true } });
-  const ep0 = S.ep, rp0 = S.rp;
-  const r = shop.buyOfflineUpgrade({ id: '_off', epCost: 0, cost: 100, req: null });
-  assert.equal(r, true, `离线升级应成功，实际 ${r}`);
-  assert.equal(S.offUpgrades && S.offUpgrades._off, true);
-  assert.equal(S.rp, rp0 - 100, '应扣 100 RP');
-});
-
-test('shop.buyOfflineUpgrade：远程协作（offline1）未研究时拒绝购买（v4.3.5 反馈⑩）', () => {
-  baseState({ tech: {} });
-  S.offUpgrades = {}; // 清掉上一用例可能写入的标记
-  const r = shop.buyOfflineUpgrade({ id: '_off', epCost: 0, cost: 0, req: null });
-  assert.equal(r, false, '未研究远程协作应拒绝，实际 ' + r);
-  assert.equal(S.offUpgrades && S.offUpgrades._off, undefined, '不应写入 offUpgrades');
+test('v5.1.8 离线升级已下线：shop 不再导出 buyOfflineUpgrade', () => {
+  assert.equal(typeof shop.buyOfflineUpgrade, 'undefined', '离线升级购买入口应整条移除');
 });
 
 test('shop.buyUpgrade：EP 不足时购买失败且不改变状态', () => {

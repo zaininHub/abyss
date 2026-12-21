@@ -35,6 +35,7 @@ const STATE_KEYS = new Set([
   ...Object.keys(S),
   'cultists', 'policies', 'projects', 'pets', 'activePets', 'colonies',
   'cosmos', 'orchestration', 'resonance', 'religion', 'bazaar', 'ai', 'delve',
+  'starchart', 'galactic', 'galaxyDone', 'starRes', 'starCps',
   'upgrades', 'buildings', 'tech', 'unlockedBuildings', 'prestigePoints',
   'allTimeEp', 'totalClicks', 'gotOffline', 'abyssGazeUnlocked',
   'storyline', '_easterEggsFound', 'wishCoins', 'wishWon', 'collapsed',
@@ -109,9 +110,9 @@ test('W2 wiki 解锁表中所有「第 N 章」引用均为真实章节号（1..
   assert.equal(bad.length, 0, `wiki 引用了不存在的章节号：${bad.join(', ')}`);
 });
 
-test('W3 wiki「六组研究 / 13 组政策」声明与真实分组数一致', () => {
+test('W3 wiki「六组研究 / 12 组政策」声明与真实分组数一致', () => {
   assert.equal(RP_GROUPS.length, 6, 'wiki 声称研究分六组，实际 RP_GROUPS 数量不符');
-  assert.equal(POLICY_GROUPS.length, 13, 'wiki 提及政策组数，实际 POLICY_GROUPS 数量不符');
+  assert.equal(POLICY_GROUPS.length, 12, 'wiki 提及政策组数，实际 POLICY_GROUPS 数量不符');
   assert.ok(WIKI_SRC.includes('分六组') || WIKI_SRC.includes('六组'), 'wiki 研究分组描述未体现「六组」');
 });
 
@@ -167,14 +168,14 @@ test('K1 研究项恰好归属一个 RP 分组，无幽灵 id，覆盖全部', (
   assert.equal(grouped.length, defined.length, '分组数与研究项数不一致');
 });
 
-test('K2 政策项 13 组 / 39 项，id 唯一、无幽灵、effect 键有消费点', () => {
+test('K2 政策项 12 组 / 36 项，id 唯一、无幽灵、effect 键有消费点', () => {
   let allSrc = '';
   const w = d => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) w(p); else if (e.name.endsWith('.js')) allSrc += readFileSync(p, 'utf8') + '\n'; } };
   w(SRC_ROOT);
   const consumed = new Set([...allSrc.matchAll(/policyMult\(\s*['"]([A-Za-z0-9_]+)['"]\s*\)/g)].map(m => m[1]));
   const ids = [];
   for (const g of POLICY_GROUPS) {
-    assert.ok(g.name && typeof g.unlock === 'function' && g.hint, `政策组 ${g.id} 结构不完整`);
+    assert.ok(g.name && typeof g.unlock === 'function' && !g.hint, `政策组 ${g.id} 结构不完整`);
     for (const p of g.policies) {
       ids.push(p.id);
       assert.ok(p.desc, `${p.id} 缺描述`);
@@ -182,8 +183,8 @@ test('K2 政策项 13 组 / 39 项，id 唯一、无幽灵、effect 键有消费
     }
   }
   assert.equal(new Set(ids).size, ids.length, '政策 id 重复');
-  assert.equal(POLICY_GROUPS.length, 13);
-  assert.equal(ids.length, 39);
+  assert.equal(POLICY_GROUPS.length, 12);
+  assert.equal(ids.length, 36);
 });
 
 test('K3 百科分组（WIKI_GROUPS.ids）全部可解析到真实章节，且每个章节至多归属一组', () => {
@@ -211,7 +212,7 @@ test('S2 每个章节 cond 在「空状态」与「富状态」下都能安全�
     prestige: 999, prestigePoints: 999, es: 1e9, faith: 1e6, expeditionsDone: 999,
     riftsSealed: 999, dm: 1e9, projectsDone: 999, allTimeEp: 1e21, runEarned: 1e21,
     riftEmber: 1e9, tech: { true_end: true }, buildings: { end_shrine: 1 },
-    upgrades: { dmmind: 1, abyss_fishbowl: 1 }, religion: { temple: 9, branch: 'sun', oracle: 9, seal: 9 },
+    upgrades: { race_auto_maint: 1, abyss_fishbowl: 1 }, religion: { temple: 9, branch: 'sun', oracle: 9, seal: 9 },
     resonance: { layers: 24, focus: 'rp' }, unlockedBuildings: { b: 1 },
     policies: { route: { id: 'order_route', lv: 1 } }, colonies: { a: true },
     cosmos: { lv: { asteroid: 1 } }, cultists: [1, 2, 3], bazaar: { trades: 999 },

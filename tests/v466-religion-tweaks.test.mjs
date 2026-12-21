@@ -102,7 +102,7 @@ test('E5 宗室区块只留总览：组织行两行式、无线程卡、开关�
   const body = src.slice(start, end);
   assert.ok(body.includes('编制 <b>${n}/${slots}</b> · 堂口'), '堂口/忠诚/团结/对抗在独立信息行');
   assert.ok(!body.includes('crew-card'), '线程卡已移入班组侧宗室子页');
-  assert.ok(body.includes('团结 <b>${unity}</b>') && body.includes('对抗 <b>${chips.toFixed(2)}</b>'), '显示团结/对抗总值（对抗 2 位小数）');
+  assert.ok(body.includes('团结 <b>${unity}</b>') && body.includes('对抗 <b data-org-chips="${o.id}">${chips.toFixed(2)}</b>'), '显示团结/对抗总值（对抗 2 位小数）');
   const idxFeed = body.indexOf('data-org-feed');
   const idxRecruit = body.indexOf('data-duty-recruit');
   const idxUpg = body.indexOf('data-org-upg');
@@ -129,7 +129,7 @@ test('E7 投喂「全部」：一次清空忠诚、含零头、线性等价分�
   assert.equal(r.ok, true, '全投成功');
   assert.equal(r.cost, 483, '成本=全部忠诚（含零头）');
   assert.equal(Math.round(S.religion.orgs.xuanmen.loyalty), 0, '忠诚清零');
-  assert.ok(Math.abs(S.religion.orgs.xuanmen.chips - 483 * mult) < 0.01, '对抗值=忠诚×chipMult（线性等价）');
+  assert.ok(Math.abs(S.religion.orgs.xuanmen.chips - 483 * mult / RIVALRY.loyaltyPerChip) < 0.01, '对抗值=忠诚÷loyaltyPerChip×chipMult（线性等价）');
   assert.equal(feedChips('xuanmen', 'all').ok, false, '忠诚为 0 时拒绝');
   // 单投语义仍保留（数字 n 按 40/枚）
   Object.assign(S.religion.orgs.xuanmen, { loyalty: 40, chips: 0 });

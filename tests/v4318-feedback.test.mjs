@@ -74,7 +74,7 @@ test('R2 卡面产出行补 outMult（与消耗侧 salPer 同口径），EP 真�
 test('R3 深入裂隙 title 改「消耗」具体口径（启动 + 探索期）', () => {
   const rift = stripComments(read('src/modules/rift.js'));
   assert.ok(!/需消耗 EP 与 DM/.test(rift), '旧「需消耗 EP 与 DM」文案应删除');
-  assert.ok(/深入裂隙：60 秒探索 · 消耗 启动/.test(rift), 'title 应写「消耗 启动 X EP + 探索期约 Y EP」');
+  assert.ok(/深入裂隙：\$\{fmtSecDays\(BALANCE\.rift\.delveDurSec\)\}探索 · 消耗 启动/.test(rift), 'title 应写「消耗 启动 X EP + 探索期约 Y EP」（v5.1.9：时长改游戏天）');
   assert.ok(/消耗 启动 \$\{fmt\(Math\.ceil\(r\.sealCost \* 0\.5\)\)\} EP \+ 探索期约 \$\{fmt\(riftDelveTotalEp\(r\.level\)\)\} EP/.test(rift), '消耗两段应引用真源（sealCost×0.5 + riftDelveTotalEp）');
 });
 

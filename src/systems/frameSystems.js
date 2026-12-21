@@ -13,6 +13,7 @@
 // main.js 内的闭包函数（render / checkAch / tickTide 等）通过 deps 注入，
 // 避免声明层反向 import 主入口造成循环依赖，同时让本文件可在纯 Node 下用 stub deps 单测。
 import { registerSystem, FRAME_PHASES as P } from '../core/systemScheduler.js';
+import { tickPurchaseQueues } from '../core/purchaseQueueRuntime.js';
 import { log, toast } from '../core/runtime.js';
 import { computeCps, staffOutputPerSec, addRp, hasTech, tickCorruption, purgeCostFor } from '../modules/economy.js';
 import { tickWages } from '../modules/wages.js';
@@ -20,12 +21,16 @@ import { tickThreads } from '../modules/threadBinding.js';
 import { tickReligion, refreshReligionAffordability } from '../modules/religions.js';
 import { moodMultFor } from '../data/threads.js';
 import { tickDelve, delveUnlocked } from '../modules/delve.js';
-import { tickBazaar, bazaarUnlocked } from '../modules/bazaar.js';
-import { tickRift, riftEtaSec, fmtEta, riftUpgradeLevel,
+import { tickRift, riftUpgradeLevel,
   riftPurgeCostMult, refreshRiftAffordability } from '../modules/rift.js'; // v4.3.14 反馈③：renderRiftLevelTech 移除（裂隙等级迁入裂隙模块）
 import { tickVehicleCollect } from '../modules/vehicles.js';
+import { stepRacing } from '../modules/racing.js'; // v5.2.1：P房 / 深渊赛车游戏天状态机
+import { stepAbyssWork, refreshAbyssWorkBars } from '../modules/abyssWork.js'; // v5.2.2：裂隙强化 / 遗物逐项工期结算
 import { tickProjects } from '../modules/projects.js';
-import { tickExpeditions, tickColonies, refreshExpeditionAffordability, updateExpeditionProgress } from '../modules/expedition.js';
+import { tickExpeditions, tickColonies, refreshExpeditionAffordability, updateExpeditionProgress, updateWarProgress } from '../modules/expedition.js';
+// v5.0 星际线程 / 战争线帧推进
+import { tickStarThreads } from '../modules/starThreads.js';
+import { tickGalactic } from '../modules/galacticWar.js';
 import { maybeTriggerEvent, peekNextEvent } from '../modules/events.js';
 import { gainPetExp, renderPetGrid, refreshPetsAffordability } from '../modules/pets.js';
 import { renderShapeGrid } from '../modules/shapes.js'; // v4.1.0：异形分区 1s 快刷（与异兽商店同点）
@@ -40,7 +45,7 @@ import { orchestrationUnlocked, orchestrationState, effectiveModeId,
   TIDE_PHASE_NAMES, MODE_BY_ID } from '../core/orchestration.js';
 import { tickResonance } from '../core/resonance.js'; // v3.10.0：相位共鸣推进
 import { syncMirrorMerit } from '../modules/mirror.js'; // v2.5.0：镜像战功结算（本局产出 siphon）
-import { refreshShopAffordability, refreshShopChain, refreshOfflineAffordability } from '../modules/shop.js';
+import { refreshShopAffordability, refreshShopChain } from '../modules/shop.js';
 import { refreshTechState, refreshEternalAffordability } from '../modules/tech.js';
 import { refreshRelicAffordability } from '../modules/relics.js';
 import { crewShown, renderCrewPanel } from '../modules/crew.js';
@@ -57,6 +62,12 @@ const { AFTER_EP_AUX, AFTER_PRODUCERS, FRAME } = P;
 export function registerFrameSystems(deps = {}) {
   const D = deps;
   const doc = () => (typeof document !== 'undefined' ? document : null);
+
+  // ===== ⓪ FRAME 最前：建造队列（游戏天）=====
+  registerSystem({
+    id: 'purchase-queue', phase: FRAME, order: 5,
+    run: (ctx) => { tickPurchaseQueues(ctx.dt); },
+  });
 
   // ===== ① AFTER_EP_AUX：薪资 → 线程晋升 → 个人贡献分摊 =====
   registerSystem({
@@ -105,10 +116,6 @@ export function registerFrameSystems(deps = {}) {
     run: (ctx) => { tickDelve(ctx.dt); },
   });
   registerSystem({
-    id: 'bazaar', phase: AFTER_PRODUCERS, order: 40,
-    run: (ctx) => { tickBazaar(ctx.dt); },
-  });
-  registerSystem({
     id: 'mirror', phase: AFTER_PRODUCERS, order: 50,
     run: () => { syncMirrorMerit(); },
   });
@@ -125,28 +132,15 @@ export function registerFrameSystems(deps = {}) {
       if (typeof D.refreshTabVisibility === 'function') D.refreshTabVisibility();
       if (typeof refreshReligionAffordability === 'function') refreshReligionAffordability();
       if (S._riftSeen && !S.activeRift && !S.riftExpedition) d.rift = true;
-      const document_ = doc();
-      if (!document_) return;
-      const etaLabelEl = document_.getElementById('rift-eta-label');
-      const etaTabEl = document_.getElementById('rift-eta-tab');
-      if (!etaTabEl) return;
-      if (S.activeRift) {
-        if (etaLabelEl) etaLabelEl.textContent = '当前裂隙';
-        etaTabEl.textContent = `进行中 · 剩余 ${fmtEta(Math.max(0, Math.ceil((S.activeRift.expiresAt - Date.now()) / 1000)))}`;
-      } else {
-        if (etaLabelEl) etaLabelEl.textContent = '下次裂隙';
-        etaTabEl.textContent = fmtEta(riftEtaSec());
-      }
+      // 深渊页签的「下次裂隙」统计行已下线，倒计时只由左列 #rift-panel 原地刷新。
     },
   });
 
-  // 深潜 / 集市面板为 innerHTML 重建，保持 5s 低频（1s 会吞点击 / 闪烁）
+  // 深潜面板为 innerHTML 重建，保持 5s 低频（1s 会吞点击 / 闪烁）
   registerSystem({
     id: 'panel-check', phase: FRAME, order: 20, intervalSec: 5,
     run: (ctx) => {
       if (delveUnlocked()) ctx.dirty.delve = true;
-      // v3.12.0 反馈⑬：未买断时购买卡也要随 PP 变化刷新（低频，不吞点击）
-      ctx.dirty.bazaar = true;
     },
   });
 
@@ -200,6 +194,24 @@ export function registerFrameSystems(deps = {}) {
     },
   });
 
+  // v5.2.1：P房 / 深渊赛车——比赛、冷静、维护全部按游戏时钟到点结算。
+  registerSystem({
+    id: 'racing', phase: FRAME, order: 55,
+    run: (ctx) => {
+      const out = stepRacing(ctx.dt);
+      if (out.changed) { ctx.dirty.top = true; ctx.dirty.riftTab = true; }
+    },
+  });
+
+  // v5.2.2：裂隙强化 / 遗物——每个升级项各自的游戏天工期，到点由本系统结算升级。
+  registerSystem({
+    id: 'abyss-work', phase: FRAME, order: 56,
+    run: (ctx) => {
+      const out = stepAbyssWork(ctx.dt);
+      if (out.changed) { ctx.dirty.riftTab = true; ctx.dirty.relics = true; }
+    },
+  });
+
   registerSystem({
     id: 'projects', phase: FRAME, order: 60,
     run: (ctx) => { if (tickProjects()) ctx.dirty.projects = true; },
@@ -234,6 +246,32 @@ export function registerFrameSystems(deps = {}) {
     run: () => { updateExpeditionProgress(); },
   });
 
+  // v5.5（第 25 轮）：星区进攻进度条每秒原地刷新。
+  registerSystem({
+    id: 'war-progress', phase: FRAME, order: 83, intervalMs: 1000,
+    enabled: (ctx) => Object.keys((ctx.S.galactic && ctx.S.galactic.attacks) || {}).length > 0,
+    run: () => { updateWarProgress(); },
+  });
+
+  // v5.0 星际：线程扣 CPS / 产线路进度；任务、建造、帝国反攻、死星推进。
+  //   UI 置脏做 5s 节流，避免每帧重建星际面板吞掉点击。
+  let starUiAcc = 0;
+  registerSystem({
+    id: 'interstellar', phase: FRAME, order: 82,
+    run: (ctx) => {
+      const st = ctx.S.starchart || {};
+      const cutBefore = !!st.supplyCut;
+      tickStarThreads(ctx.dt);
+      const war = tickGalactic(ctx.dt);
+      const cutAfter = !!st.supplyCut;
+      starUiAcc += ctx.dt;
+      if (war || cutBefore !== cutAfter || starUiAcc >= 5) {
+        ctx.dirty.expedition = true;
+        starUiAcc = 0;
+      }
+    },
+  });
+
   // 章节推进 + 图鉴持久化 + 章节馈赠
   registerSystem({
     id: 'chapter', phase: FRAME, order: 90,
@@ -250,10 +288,9 @@ export function registerFrameSystems(deps = {}) {
         ctx.dirty.story = true;
         ctx.dirty.tech = true; // v4.3.19 反馈⑦：跨章即时显现 minChapter 科技（如 ch3 的「深空探测」），无需等面板切换
         S.chaptersUnlocked = S.chaptersUnlocked || {};
-        const slId = S.storyline && S.storyline !== 'default' ? S.storyline : 'line_order';
-        S.chaptersUnlocked[slId] = S.chaptersUnlocked[slId] || [];
+        S.chaptersUnlocked['default'] = S.chaptersUnlocked['default'] || [];
         const code = chapterCode(chNowStr);
-        if (!S.chaptersUnlocked[slId].includes(code)) S.chaptersUnlocked[slId].push(code);
+        if (!S.chaptersUnlocked['default'].includes(code)) S.chaptersUnlocked['default'].push(code);
         const chId = nNow;
         const gift = Math.max(5, chId * 5);
         addRp(gift);
@@ -318,10 +355,6 @@ export function registerFrameSystems(deps = {}) {
   registerSystem({
     id: 'code-rain', phase: FRAME, order: 130,
     run: () => { if (typeof D.ensureCodeRain === 'function') D.ensureCodeRain(); },
-  });
-  registerSystem({
-    id: 'crossroad', phase: FRAME, order: 140,
-    run: () => { if (typeof D.updateCrossroad === 'function') D.updateCrossroad(); },
   });
   registerSystem({
     id: 'events', phase: FRAME, order: 150,
@@ -482,11 +515,11 @@ export function registerFrameSystems(deps = {}) {
       refreshTechState();
       refreshEternalAffordability(); // v4.8.12 反馈⑤：永恒矩阵 ES 余额变化即时灰显
       refreshShopAffordability();
-      refreshOfflineAffordability(); // v4.8.12 反馈⑤：离线升级 RP/EP 余额变化即时灰显
       refreshRelicAffordability();
       refreshPetsAffordability();
       refreshReligionAffordability();
       refreshRiftAffordability();
+      refreshAbyssWorkBars(); // v5.2.2：逐项工期进度条原地刷新
       refreshExpeditionAffordability();
       refreshAssistantAffordability();
       // v4.3.14 反馈③：科技树「裂隙等级」挂载点已删（迁入裂隙模块）——renderRiftLevelTech 调用下线
@@ -562,7 +595,7 @@ export function registerFrameSystems(deps = {}) {
  * 由 tests/v3100-state-schema.test.mjs 双向锁死：注入键 ↔ 本文件 D.<key> 消费点。
  */
 export const FRAME_DEPS_KEYS = Object.freeze([
-  'policyTickRefresh', 'updateProjectProgress', 'refreshTabVisibility', 'updateCrossroad',
+  'policyTickRefresh', 'updateProjectProgress', 'refreshTabVisibility',
   'ensureCodeRain', 'tickTide', 'checkMiles', 'checkAch', 'discoverCheck',
   'renderQuickSwitches', 'render',
 ]);
@@ -628,13 +661,13 @@ export function buildTideSchedulingHtml(ctx) {
 }
 
 export const FRAME_SYSTEM_IDS = Object.freeze([
+  'purchase-queue',
   'wages', 'threads', 'crew-earned',
-  'religion', 'policy-refresh', 'delve', 'bazaar', 'mirror',
-  'tab-visibility', 'panel-check', 'rift', 'auto-purify', 'vehicle', 'projects',
-  'project-progress', 'expeditions', 'expedition-progress', 'chapter', 'gates', 'tide', 'corruption',
-  'code-rain', 'tide-schedule', 'crossroad', 'events', 'prophecy', 'pet-exp', 'pet-ui',
+  'religion', 'policy-refresh', 'delve', 'mirror',
+  'tab-visibility', 'panel-check', 'rift', 'auto-purify', 'vehicle', 'racing', 'abyss-work', 'projects',
+  'project-progress', 'expeditions', 'expedition-progress', 'war-progress', 'interstellar', 'chapter', 'gates', 'tide', 'corruption',
+  'code-rain', 'tide-schedule', 'events', 'prophecy', 'pet-exp', 'pet-ui',
   'special-tasks', 'easter-eggs', 'idle', 'milestones', 'achievements',
   'discover', 'ai', 'dirty-tide', 'dirty-corruption', 'dirty-wage', 'collapse-ui',
   'dirty-basics', 'dirty-periodic', 'relic-sig', 'affordability', 'shop-unlock', 'render',
 ]);
-

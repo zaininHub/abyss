@@ -58,7 +58,13 @@ export function snackSpecialPrice(tier) { return 60 * Math.max(1, tier || 1); } 
 //   计数持久化在 S._petBuys（跨晋升保留，避免每次重开都要重新解锁）。
 // v4.8.12 反馈①：专用零食也按档位「一只一只」解锁——先买够上一只（低档）的专用零食，
 //   下一只（更高档）的专用零食才会出现；专供货架逐格放出，压住高级异兽的速升节奏。
+// v5.2.5（用户 12-12）：解锁份数改成递增——第 n 只 = specialStep × n（5/10/15/20/25…），
+//   越往后的心头好要囤得越多，不再一律 5 份。
 export const PET_GOODS_GATE = { meat: 30, brew: 15, special: 30, specialStep: 5 };
+/** 解锁「档序 idx（0 起）」这只专用零食所需的上一只份数：第一只免费，之后 5、10、15… */
+export function petSpecialStep(idx) {
+  return PET_GOODS_GATE.specialStep * Math.max(0, Math.floor(Number(idx) || 0));
+}
 export function petBuyCount(st, id) {
   return ((st && st._petBuys && st._petBuys[id]) || 0);
 }
@@ -91,13 +97,25 @@ export function petSpecialChain(st) {
 }
 export function petSpecialUnlocked(st, id) {
   if (!petGoodsUnlocked(st, 'special')) return false; // 先买够通用零食，专用货架才开张
+  // v5.3.1（用户 12-13）：对应异兽没买入就不解锁——链只列已拥有的异兽，
+  //   这里再显式挡一次，避免 QA/旧档绕过渲染直接调用购买入口。
+  if (!st || !st.pets || !st.pets[id]) return false;
   if (petBuyCount(st, 'sp_' + id) > 0) return true;    // 买过就永久解锁，不因后来买入低档异兽被收回
   const chain = petSpecialChain(st);
   const idx = chain.indexOf(id);
   if (idx < 0) return false;
   if (idx === 0) return true; // 第一只默认开放
   const prev = chain[idx - 1];
-  return petBuyCount(st, 'sp_' + prev) >= PET_GOODS_GATE.specialStep;
+  return petBuyCount(st, 'sp_' + prev) >= petSpecialStep(idx);
+}
+
+/** v5.3.1（用户 12-13）：下一只专用零食解锁后，这一只改成一次买 5 份。
+ *  最后一只没有下一只，仍是 1 份；未拥有该异兽或未解锁时同样退 1。 */
+export function petSpecialBatch(st, id) {
+  if (!st || !st.pets || !st.pets[id] || !petSpecialUnlocked(st, id)) return 1;
+  const chain = petSpecialChain(st);
+  const next = chain[chain.indexOf(id) + 1];
+  return next && petSpecialUnlocked(st, next) ? 5 : 1;
 }
 
 // v4.6.31 反馈③：专用零食「风味化」——不点名适合谁（玩家自己发现），名字走经典联想：
@@ -155,8 +173,9 @@ export function petQuestHint(id, name) {
 // v4.6.29 仓库（库存系统）：解锁 PT（购买饵料仓库 pt_vault）同步解锁初始仓——粮食 200 / 零食 20，
 //   消耗 PT 升级扩容（每级容量 ×2）。
 export const PET_SILO = {
-  foodBase: 200, foodGrowth: 2, foodCostBase: 40, foodCostGrowth: 1.8,
-  snackBase: 20, snackGrowth: 2, snackCostBase: 24, snackCostGrowth: 1.9,
+  // v5.0 反馈：异兽仓库（粮仓/零食仓扩容）价格大幅提高——基础价 ×4、成长各 +0.1
+  foodBase: 200, foodGrowth: 2, foodCostBase: 160, foodCostGrowth: 1.9,
+  snackBase: 20, snackGrowth: 2, snackCostBase: 96, snackCostGrowth: 2.0,
 };
 export function petSiloFoodCap(lv) { return Math.round(PET_SILO.foodBase * Math.pow(PET_SILO.foodGrowth, lv || 0)); }
 export function petSiloSnackCap(lv) { return Math.round(PET_SILO.snackBase * Math.pow(PET_SILO.snackGrowth, lv || 0)); }
@@ -182,7 +201,7 @@ export const PETS = [
     near: (st) => _relLines(st).some(l => (l.pages || 0) >= 2),
     hint: '旧纸堆深处传来细碎的啃食声，等你靠近时又停了。',
     reveal: '一只沾着纸灰的小虫从残页里钻出来，抖了抖翅膀，落在你的袖口。'},
-  {id:'schism_witness',icon:'🕯️',name:'分宗见证者',price:9600,tier:5,desc:'出战 本线拍点 EP +10%',anim:'b',spark:'❖',hidden:true,scope:'religion',
+  {id:'schism_witness',icon:'🕯️',name:'分宗见证者',price:9600,tier:5,desc:'出战 本线推进 FP -10%',anim:'b',spark:'❖',hidden:true,scope:'religion',
     cond: (st) => _relLines(st).some(l => !!l.splitOrg),
     near: (st) => parseInt(st && st.chapter, 10) >= 5,
     hint: '远处有人压低声音争论「正统」二字，灯影里多了一道不属于任何一派的影子。',
@@ -246,8 +265,9 @@ export function petIsActive(st, id) {
 export function petReligionRelicDiscount(st) {
   return petIsActive(st, 'relic_moth') ? 0.08 : 0;
 }
-export function petReligionEpMult(st) {
-  return petIsActive(st, 'schism_witness') ? 1.10 : 1;
+// 战线推进只消耗 FP：分宗见证者出战 → 本线推进 FP -10%
+export function petReligionStepDiscount(st) {
+  return petIsActive(st, 'schism_witness') ? 0.10 : 0;
 }
 // 大世界玩法：斋堂食客出战时，通用零食投喂经验翻倍（不改任务进度/产出数值）
 export function petGenericSnackExpMult(st) {

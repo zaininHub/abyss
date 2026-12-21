@@ -12,7 +12,6 @@ global.window = { addEventListener() {} };
 
 const { S } = await import('../src/state.js');
 const E = await import('../src/modules/expedition.js');
-const cosmos = await import('../src/modules/cosmos.js');
 
 function setup(extra = {}) {
   Object.assign(S, {
@@ -21,6 +20,7 @@ function setup(extra = {}) {
     expeditions: [], expeditionsDone: 0, galaxyDone: {}, colonies: {},
     starCps: 0, starRes: {}, jumpUses: 0, fuelMode: false, rpTheories: {},
     activePets: [], pets: {}, starCpsMode: undefined,
+    tidePhase: 1, // v5.0：平潮（ expeditions 时间倍率 1）——旧断言按 1 游戏天
   }, extra);
   S.starchart = extra.starchart === undefined ? { day: 0, fuelUnlocked: false } : extra.starchart;
 }
@@ -43,12 +43,12 @@ test('v4.8.13 远征按在线游戏天完成，不再依赖 Date.now 毫秒', ()
   assert.equal(S.expeditions.length, 1);
   const ex = S.expeditions[0];
   assert.ok(Number.isFinite(ex.startDay) && Number.isFinite(ex.durDays), '记录必须落游戏天字段');
-  assert.equal(ex.durDays, 1, '月球 1 游戏天');
+  assert.equal(ex.durDays, 0.95, '月球远航 Lv1 缩短 5%');
 
-  E.tickExpeditions(599);
+  E.tickExpeditions(569);
   assert.equal(S.expeditions.length, 1, '差 1 秒不返航');
   E.tickExpeditions(1);
-  assert.equal(S.expeditions.length, 0, '满 1 在线游戏天返航');
+  assert.equal(S.expeditions.length, 0, '满 0.95 在线游戏天返航');
   assert.equal(S.expeditionsDone, 1);
   assert.equal(S.galaxyDone.moon, 1);
   assert.ok((S.starCps || 0) > 0, '返航结算 CPS');
@@ -96,14 +96,4 @@ test('v4.8.13 相对论说明块已删除；燃料解锁入口存在', () => {
   assert.ok(src.includes('FUEL_UNLOCK_COST'), '买断成本应有单一常量');
 });
 
-test('v4.8.13 宇宙探索未解锁/星球过少时不提前露出', () => {
-  const src = readFileSync(new URL('../src/modules/cosmos.js', import.meta.url), 'utf8');
-  assert.match(src, /if \(!cosmosShown\(\)\) return '';/, '未解锁或探索星球不足时不渲染');
-  const C = cosmos;
-  Object.assign(S, { tech: { deep_space: true }, upgrades: { rp_vault: 1, pt_vault: 1 }, resDiscovered: { rp: true }, chapter: '12', galaxyDone: {} });
-  assert.equal(C.cosmosShown(), false, '未探索星球时隐藏');
-  S.galaxyDone = { moon: 1, mars: 1 };
-  assert.equal(C.cosmosShown(), false, '仅探索 2 个星球时仍隐藏');
-  S.galaxyDone = { moon: 1, mars: 1, jupiter: 1 };
-  assert.equal(C.cosmosShown(), true, '探索 3 个星球后展示');
-});
+

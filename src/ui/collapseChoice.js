@@ -1,8 +1,8 @@
 // v4.6.12：深渊吞噬·命运抉择从 main.js 抽出。
 // 只负责弹框开合与两条结算分支；存档/置脏/时钟暂停都由调用方注入。
 export function createCollapseChoice(deps) {
-  const { S, save, dirty, log, toast, fmt, askConfirm,
-    unlockAchievement, doPrestige, checkAch, pause, resume } = deps;
+  const { S, save, dirty, toast, askConfirm,
+    unlockAchievement, openTalentModal, checkAch, pause, resume } = deps;
 
   function show() {
     const m = document.getElementById('collapse-modal');
@@ -24,7 +24,6 @@ export function createCollapseChoice(deps) {
       S.ep = Math.max(0, (S.ep || 0) - paid);
       S.corruption = 0;
       unlockAchievement(S, 'demon_friend');
-      log(`贿赂深渊：上缴 ${fmt(paid)} EP（90%）——深渊收下了祭品，你成为了深渊的朋友（本局继续，腐化已被深渊收回）`, 'good');
       toast('🤝 成就解锁：恶魔的朋友');
       checkAch(); // 立即点亮成就面板
     } else {
@@ -33,10 +32,11 @@ export function createCollapseChoice(deps) {
       unlockAchievement(S, 'collapsed'); // 旧「被深渊吞噬」成就同步点亮
       S.abyssSplinter = (S.abyssSplinter || 0) + 1;
       S.collapsed = true;
-      log('同归于尽：你引爆了全部效能核心——崩溃吞没了你，也杀死了深渊。新局将在灰烬中重启', 'bad');
       toast('🌑 成就解锁：凝视深渊');
-      S.collapsed = false; // 崩溃已结算（强制转生是唯一收尾，非「转生逃离吞噬」）
-      doPrestige(null);
+      S.collapsed = false; // 崩溃已结算（转生由玩家在天赋弹窗中确认，不直接执行）
+      toast('🌑 深渊已被重创——选择一项天赋完成转生');
+      // 5.x-alpha 反馈①：晋升必须由玩家点击天赋确认，不在这里直接 doPrestige
+      openTalentModal();
       dirty.shop = true; dirty.tech = true; dirty.pets = true;
     }
     save(S);
